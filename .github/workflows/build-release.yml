@@ -384,8 +384,8 @@ jobs:
               }
             }
 
-            const { data: assets } = await github.rest.repos.listReleaseAssets({
-              owner, repo, release_id: release.id,
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
+              owner, repo, release_id: release.id, per_page: 100,
             });
 
             const formatSize = (bytes) => {
