@@ -759,8 +759,8 @@ jobs:
             const version = '${{ needs.build-metadata.outputs.version }}';
 
             const { data: release } = await github.rest.repos.getReleaseByTag({ owner, repo, tag });
-            const { data: assets } = await github.rest.repos.listReleaseAssets({
-              owner, repo, release_id: release.id,
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
+              owner, repo, release_id: release.id, per_page: 100,
             });
 
             const formatSize = (bytes) => {
