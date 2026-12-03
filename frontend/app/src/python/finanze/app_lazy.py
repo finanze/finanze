@@ -139,6 +139,9 @@ class LazyComponents:
         )
         from infrastructure.client.interests.ecb_client import ECBClient
         from infrastructure.client.ai.openai.openai_client import OpenAIClient
+        from infrastructure.client.ai.anthropic.anthropic_client import (
+            AnthropicClient,
+        )
         from infrastructure.client.ai.chatgpt.chatgpt_client import ChatGPTClient
         from infrastructure.client.ai.chatgpt.chatgpt_oauth import ChatGPTOAuth
         from infrastructure.repository.host_identity.host_identity_repository import (
@@ -402,6 +405,7 @@ class LazyComponents:
                 ChatGPTOAuth(HostIdentityRepository(db_client), None),
                 d.ext_int_repo,
             ),
+            ExternalIntegrationId.ANTHROPIC: AnthropicClient(),
         }
         external_integrations = {
             ExternalIntegrationId.ETHERSCAN: True,
