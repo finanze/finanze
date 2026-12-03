@@ -19,6 +19,7 @@ ManageableIntegration = Literal[
     "CRYPTOCOMPARE",
     "OPENROUTER",
     "OPENAI",
+    "ANTHROPIC",
     "OPENAI_COMPATIBLE",
     "LOCAL_MODELS",
 ]

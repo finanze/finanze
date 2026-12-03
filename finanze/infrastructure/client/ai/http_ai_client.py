@@ -61,6 +61,9 @@ class HttpAIClient(AIClient):
     async def _should_retry(self, response: HttpResponse) -> bool:
         return response.status in self.RETRYABLE_STATUSES
 
+    def _retry_delay(self, response: HttpResponse, attempt: int) -> float:
+        return self.BACKOFF_SECONDS * (2 ** (attempt - 1))
+
     async def _request(
         self,
         method: str,
@@ -81,7 +84,7 @@ class HttpAIClient(AIClient):
             if attempt >= self.MAX_RETRIES or not await self._should_retry(response):
                 return response
             attempt += 1
-            await asyncio.sleep(self.BACKOFF_SECONDS * (2 ** (attempt - 1)))
+            await asyncio.sleep(self._retry_delay(response, attempt))
 
     async def _send(
         self,
