@@ -389,3 +389,9 @@ class InstrumentProviderUnavailable(Exception):
     """Raised when a price provider failed, so a missing quote proves nothing"""
 
     pass
+
+
+class BenchmarkHistoryUnavailable(Exception):
+    """Raised when no benchmark data could be loaded, neither cached nor remote"""
+
+    pass

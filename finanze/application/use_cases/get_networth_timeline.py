@@ -8,13 +8,21 @@ from typing import Optional
 
 from application.ports.entity_port import EntityPort
 from application.ports.exchange_rate_storage import ExchangeRateStorage
+from application.ports.historic_exchange_rate_provider import (
+    HistoricExchangeRateProvider,
+)
 from application.ports.historic_metal_price_provider import HistoricMetalPriceProvider
 from application.ports.networth_timeline_port import NetworthTimelinePort
 from application.ports.real_estate_port import RealEstatePort
 from dateutil.tz import tzlocal
 from domain.commodity import COMMODITY_HISTORIC_CUTOFF, CommodityType, to_troy_ounces
 from domain.dezimal import Dezimal
-from domain.exchange_rate import ExchangeRates, HistoricMetalRates
+from domain.exchange_rate import (
+    FX_HISTORY_BASE,
+    CurrencyConverter,
+    HistoricExchangeRates,
+    HistoricMetalRates,
+)
 from domain.global_position import ProductType
 from domain.networth_timeline import (
     REAL_ESTATE_BUCKET,
@@ -31,7 +39,7 @@ from domain.use_cases.get_networth_timeline import GetNetworthTimeline
 
 _DEBT_TYPES = {ProductType.CARD, ProductType.LOAN, ProductType.CREDIT}
 
-_CALC_VERSION = "3"
+_CALC_VERSION = "4"
 
 _HistoricRates = dict[CommodityType, Optional[HistoricMetalRates]]
 
@@ -60,8 +68,10 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         entity_port: EntityPort,
         real_estate_port: RealEstatePort,
         historic_metal_price_provider: HistoricMetalPriceProvider,
+        historic_exchange_rate_provider: Optional[HistoricExchangeRateProvider] = None,
     ):
         self._port = networth_timeline_port
+        self._historic_fx_provider = historic_exchange_rate_provider
         self._exchange_rate_storage = exchange_rate_storage
         self._entity_port = entity_port
         self._real_estate_port = real_estate_port
@@ -80,7 +90,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         real_estate_list = await self._real_estate_port.get_all()
         mortgage_refs = self._collect_mortgage_refs(real_estate_list)
 
-        rates = await self._exchange_rate_storage.get()
+        rates = CurrencyConverter(await self._exchange_rate_storage.get())
         yesterday = datetime.now(tzlocal()).date() - timedelta(days=1)
 
         if not query.no_calculation and not self._lock.locked():
@@ -111,7 +121,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         target_currency: str,
         excluded_ids: list[str],
         mortgage_refs: set[str],
-        rates: ExchangeRates,
+        rates: CurrencyConverter,
         yesterday: date,
         recalculate: bool = False,
     ):
@@ -122,6 +132,12 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         base_signature = self._signature(
             target_currency, excluded_ids, mortgage_refs, snapshots
         )
+        historic_fx, fx_part = await self._resolve_historic_fx(
+            snapshots, mortgage_refs, target_currency
+        )
+        if fx_part:
+            base_signature = f"{base_signature}|{fx_part}"
+        rates = CurrencyConverter(rates.current, historic_fx)
         historic, historic_part = await self._resolve_historic_rates(
             snapshots, state, base_signature, yesterday, force=recalculate
         )
@@ -142,6 +158,9 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             return
 
         commodity_days = self._commodity_days(snapshots, historic, yesterday)
+        commodity_days |= self._fx_days(
+            snapshots, mortgage_refs, target_currency, historic_fx, yesterday
+        )
         max_day = max(s.moment.date() for s in snapshots)
         if commodity_days:
             max_day = max(max_day, max(commodity_days))
@@ -174,40 +193,151 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             wipe,
         )
 
+    @staticmethod
+    def _counted_holdings(
+        snapshot: PositionSnapshot, mortgage_refs: set[str]
+    ) -> list[HoldingValuation]:
+        # A property-linked mortgage is already netted into real estate equity,
+        # so it must not also be counted in the loan debt bucket.
+        return [
+            holding
+            for holding in snapshot.holdings
+            if not (
+                holding.product_type == ProductType.LOAN
+                and holding.loan_ref
+                and holding.loan_ref in mortgage_refs
+            )
+        ]
+
     def _snapshot_breakdown(
         self,
         snapshot: PositionSnapshot,
         mortgage_refs: set[str],
         target_currency: str,
-        rates: ExchangeRates,
         historic: _HistoricRates,
-    ) -> dict[str, Dezimal]:
+    ) -> tuple[dict[str, Dezimal], list[HoldingValuation]]:
+        """Splits a snapshot into the amounts already in the target currency and
+        the foreign holdings, which are converted with each day's rate."""
         breakdown: dict[str, Dezimal] = {}
-        for holding in snapshot.holdings:
-            # A property-linked mortgage is already netted into real estate
-            # equity, so it must not also be counted in the loan debt bucket.
-            if (
-                holding.product_type == ProductType.LOAN
-                and holding.loan_ref
-                and holding.loan_ref in mortgage_refs
-            ):
-                continue
+        foreign: list[HoldingValuation] = []
+        for holding in self._counted_holdings(snapshot, mortgage_refs):
             # Revaluable commodities are valued per day from historic prices.
             if self._is_revaluable(holding, historic):
                 continue
-            converted = self._convert(
-                holding.amount,
-                holding.currency or target_currency,
-                target_currency,
-                rates,
-            )
-            if converted is None:
+            currency = holding.currency or target_currency
+            if currency.upper() != target_currency.upper():
+                foreign.append(holding)
                 continue
+            amount = holding.amount
             if holding.product_type in _DEBT_TYPES:
-                converted = -converted
+                amount = -amount
             key = holding.product_type.value
-            breakdown[key] = breakdown.get(key, Dezimal(0)) + converted
-        return breakdown
+            breakdown[key] = breakdown.get(key, Dezimal(0)) + amount
+        return breakdown, foreign
+
+    def _foreign_value_at(
+        self,
+        holding: HoldingValuation,
+        day: date,
+        target_currency: str,
+        rates: CurrencyConverter,
+    ) -> Optional[Dezimal]:
+        converted = self._convert(
+            holding.amount, holding.currency, target_currency, rates, day
+        )
+        if converted is None:
+            return None
+        if holding.product_type in _DEBT_TYPES:
+            return -converted
+        return converted
+
+    # --- Historic exchange rates ---
+
+    def _foreign_currencies(
+        self,
+        snapshots: list[PositionSnapshot],
+        mortgage_refs: set[str],
+        target_currency: str,
+    ) -> tuple[set[str], Optional[date]]:
+        currencies: set[str] = set()
+        first: Optional[date] = None
+        target = target_currency.upper()
+        for snapshot in snapshots:
+            for holding in self._counted_holdings(snapshot, mortgage_refs):
+                currency = (holding.currency or target).upper()
+                if currency == target:
+                    continue
+                currencies.add(currency)
+                day = snapshot.moment.date()
+                if first is None or day < first:
+                    first = day
+        return currencies, first
+
+    async def _resolve_historic_fx(
+        self,
+        snapshots: list[PositionSnapshot],
+        mortgage_refs: set[str],
+        target_currency: str,
+    ) -> tuple[Optional[HistoricExchangeRates], str]:
+        currencies, _ = self._foreign_currencies(
+            snapshots, mortgage_refs, target_currency
+        )
+        if not currencies or self._historic_fx_provider is None:
+            return None, ""
+        wanted = sorted((currencies | {target_currency.upper()}) - {FX_HISTORY_BASE})
+        historic = None
+        try:
+            historic = await self._historic_fx_provider.get_historic_rates(set(wanted))
+        except Exception:
+            self._log.exception("Failed to load historic exchange rates")
+        loaded = historic.series if historic is not None else {}
+        part = "fx:" + ",".join(
+            f"{currency}:{'present' if currency in loaded else 'missing'}"
+            for currency in wanted
+        )
+        return historic, part
+
+    def _fx_days(
+        self,
+        snapshots: list[PositionSnapshot],
+        mortgage_refs: set[str],
+        target_currency: str,
+        historic_fx: Optional[HistoricExchangeRates],
+        yesterday: date,
+    ) -> set[date]:
+        """Days on which held foreign-currency amounts change value only because
+        of the exchange rate, so net worth moves between snapshots."""
+        if historic_fx is None or not historic_fx.series:
+            return set()
+        target = target_currency.upper()
+        by_holder: dict[str, list[PositionSnapshot]] = defaultdict(list)
+        for snapshot in snapshots:
+            by_holder[snapshot.holder].append(snapshot)
+        days: set[date] = set()
+        for holder_snapshots in by_holder.values():
+            holder_snapshots.sort(key=lambda snapshot: snapshot.moment)
+            for index, snapshot in enumerate(holder_snapshots):
+                currencies = {
+                    (holding.currency or target).upper()
+                    for holding in self._counted_holdings(snapshot, mortgage_refs)
+                } - {target}
+                if not currencies:
+                    continue
+                end = (
+                    holder_snapshots[index + 1].moment.date()
+                    if index + 1 < len(holder_snapshots)
+                    else yesterday
+                )
+                if snapshot.holder_deleted_at is not None:
+                    end = min(end, snapshot.holder_deleted_at)
+                days.update(
+                    historic_fx.days_between(
+                        currencies | {target},
+                        snapshot.moment.date(),
+                        min(end, yesterday),
+                    )
+                )
+        return days
 
     # --- Commodity revaluation from historic metal prices ---
 
@@ -303,7 +433,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         day: date,
         historic: _HistoricRates,
         target_currency: str,
-        rates: ExchangeRates,
+        rates: CurrencyConverter,
     ) -> Optional[Dezimal]:
         metal_rates = historic.get(holding.commodity_type)
         if metal_rates is not None and day < COMMODITY_HISTORIC_CUTOFF:
@@ -313,7 +443,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
                 price = metal_rates.price_at(day, native)
                 if price is not None:
                     converted = self._convert(
-                        ounces * price, native, target_currency, rates
+                        ounces * price, native, target_currency, rates, day
                     )
                     if converted is not None:
                         return converted
@@ -325,6 +455,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             holding.currency or target_currency,
             target_currency,
             rates,
+            day,
         )
 
     def _carry_forward(
@@ -332,14 +463,14 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         snapshots: list[PositionSnapshot],
         mortgage_refs: set[str],
         target_currency: str,
-        rates: ExchangeRates,
+        rates: CurrencyConverter,
         yesterday: date,
         historic: _HistoricRates,
         commodity_days: set[date],
     ) -> list[NetworthTimelinePoint]:
-        breakdown_of: dict[int, dict[str, Dezimal]] = {
+        breakdown_of: dict[int, tuple[dict[str, Dezimal], list[HoldingValuation]]] = {
             id(snapshot): self._snapshot_breakdown(
-                snapshot, mortgage_refs, target_currency, rates, historic
+                snapshot, mortgage_refs, target_currency, historic
             )
             for snapshot in snapshots
         }
@@ -383,10 +514,17 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
                     and day >= snapshot.holder_deleted_at
                 ):
                     continue
-                for product_type, value in breakdown_of[id(snapshot)].items():
+                base_breakdown, foreign = breakdown_of[id(snapshot)]
+                for product_type, value in base_breakdown.items():
                     breakdown[product_type] = (
                         breakdown.get(product_type, Dezimal(0)) + value
                     )
+                for holding in foreign:
+                    value = self._foreign_value_at(holding, day, target_currency, rates)
+                    if value is None:
+                        continue
+                    key = holding.product_type.value
+                    breakdown[key] = breakdown.get(key, Dezimal(0)) + value
                 for holding in revaluable_of[id(snapshot)]:
                     value = self._commodity_value_at(
                         holding, day, historic, target_currency, rates
@@ -408,7 +546,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         real_estate_list: list[RealEstate],
         mortgage_refs: set[str],
         target_currency: str,
-        rates: ExchangeRates,
+        rates: CurrencyConverter,
     ) -> list[tuple[date, dict[str, Dezimal]]]:
         if not real_estate_list:
             return []
@@ -482,7 +620,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         real_estate_list: list[RealEstate],
         mortgage_refs: set[str],
         target_currency: str,
-        rates: ExchangeRates,
+        rates: CurrencyConverter,
     ) -> list[tuple[date, dict[str, Dezimal]]]:
         mortgage_valuations = await self._port.get_mortgage_valuations(
             sorted(mortgage_refs)
@@ -579,7 +717,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         self,
         real_estate: RealEstate,
         target_currency: str,
-        rates: ExchangeRates,
+        rates: CurrencyConverter,
     ) -> list[tuple[date, Dezimal]]:
         purchase_date = real_estate.purchase_info.date
 
@@ -763,21 +901,14 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         value: Dezimal,
         source_currency: Optional[str],
         target_currency: str,
-        rates: ExchangeRates,
+        rates: CurrencyConverter,
+        day: Optional[date] = None,
     ) -> Optional[Dezimal]:
-        if not source_currency or source_currency.upper() == target_currency.upper():
-            return value
-        quotes = rates.get(target_currency) or rates.get(target_currency.upper()) or {}
-        rate = quotes.get(source_currency)
-        if rate is None:
-            rate = quotes.get(source_currency.upper())
-        if rate is None:
+        converted = rates.convert(value, source_currency, target_currency, day)
+        if converted is None:
             self._log.warning(
                 "Missing exchange rate %s->%s for net worth timeline",
                 source_currency,
                 target_currency,
             )
-            return None
-        if rate == 0:
-            return None
-        return value / rate
+        return converted

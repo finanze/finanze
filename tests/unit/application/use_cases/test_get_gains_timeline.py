@@ -8,7 +8,11 @@ from application.ports.gains_timeline_port import GainsTimelinePort
 from application.use_cases.get_gains_timeline import GetGainsTimelineImpl
 from domain.commodity import COMMODITY_HISTORIC_CUTOFF, CommodityType, WeightUnit
 from domain.dezimal import Dezimal
-from domain.exchange_rate import HistoricMetalRates
+from domain.exchange_rate import (
+    HistoricExchangeRates,
+    HistoricExchangeRateSeries,
+    HistoricMetalRates,
+)
 from domain.gains_timeline import (
     AssetSnapshot,
     AssetValuation,
@@ -6464,3 +6468,111 @@ class TestGetGainsTimelineSplitSafety:
 
         assert result.quality in {GainsQuality.ESTIMATED, GainsQuality.DEGRADED}
         assert result.warnings
+
+
+class TestGetGainsTimelineHistoricExchangeRates:
+    @staticmethod
+    def _usd_history(overrides):
+        days = []
+        day = date(2025, 1, 2)
+        while day < date.today():
+            if day.weekday() < 5:
+                days.append(day)
+            day += timedelta(days=1)
+        return HistoricExchangeRates(
+            series={
+                "USD": HistoricExchangeRateSeries(
+                    days=tuple(days),
+                    units_per_eur=tuple(
+                        Dezimal(overrides.get(day, "1.25")) for day in days
+                    ),
+                )
+            }
+        )
+
+    @staticmethod
+    def _usd_snapshot(day, quantity, market_value, cost_basis):
+        return AssetSnapshot(
+            holder="wallet",
+            moment=datetime(day.year, day.month, day.day, 12),
+            valuations=[
+                AssetValuation(
+                    product_type=ProductType.CRYPTO,
+                    asset_key="BTC",
+                    currency="USD",
+                    quantity=Dezimal(quantity),
+                    market_value=Dezimal(market_value),
+                    cost_basis=Dezimal(cost_basis),
+                )
+            ],
+        )
+
+    def _use_case(self, fx_history):
+        port = AsyncMock(spec=GainsTimelinePort)
+        port.get_data_version.return_value = "1"
+        port.get_asset_snapshots.return_value = [
+            self._usd_snapshot(date(2025, 1, 2), "1", "125", "125"),
+            self._usd_snapshot(date(2025, 1, 6), "2", "250", "225"),
+        ]
+        port.get_flows.return_value = [
+            GainsFlow(
+                holder="wallet",
+                product_type=ProductType.CRYPTO,
+                asset_key="BTC",
+                moment=datetime(2025, 1, 3, 12),
+                amount=Dezimal(100),
+                currency="USD",
+                quantity=Dezimal(1),
+                transaction_type=TxType.BUY,
+            )
+        ]
+        port.get_settlements.return_value = []
+        exchange = AsyncMock()
+        exchange.get.return_value = {"EUR": {"USD": Dezimal("1.25")}}
+        entity = AsyncMock()
+        entity.get_disabled_entities.return_value = []
+        metal = AsyncMock()
+        metal.get_partial_historic_rates.return_value = None
+        fx = AsyncMock()
+        fx.get_historic_rates.return_value = fx_history
+        use_case = GetGainsTimelineImpl(
+            port, exchange, entity, metal, historic_exchange_rate_provider=fx
+        )
+        return use_case, fx
+
+    @pytest.mark.asyncio
+    async def test_flows_use_their_own_day_and_values_the_valuation_day(self):
+        use_case, fx = self._use_case(self._usd_history({date(2025, 1, 3): "1.00"}))
+
+        timeline = await use_case.execute(_query())
+
+        fx.get_historic_rates.assert_awaited_once_with({"USD", "EUR"})
+        points = {point.date: point.metrics for point in timeline.points}
+        assert points[date(2025, 1, 2)].value == Dezimal(100)
+        assert points[date(2025, 1, 3)].value == Dezimal(125)
+        # 125 USD opening basis at 1.25 plus the 100 USD buy on a 1.00 day
+        assert points[date(2025, 1, 6)].net_contributions == Dezimal(200)
+        assert points[date(2025, 1, 6)].value == Dezimal(200)
+        assert GainsWarning.FX_AT_CURRENT_RATES not in timeline.warnings
+        assert max(points) == date.today() - timedelta(days=1)
+
+    @pytest.mark.asyncio
+    async def test_unavailable_history_falls_back_and_warns(self):
+        use_case, _ = self._use_case(None)
+
+        timeline = await use_case.execute(_query())
+
+        points = {point.date: point.metrics for point in timeline.points}
+        assert points[date(2025, 1, 6)].net_contributions == Dezimal(180)
+        assert GainsWarning.FX_AT_CURRENT_RATES in timeline.warnings
+        assert max(points) == date(2025, 1, 6)
+
+    @pytest.mark.asyncio
+    async def test_provider_errors_do_not_break_the_timeline(self):
+        use_case, fx = self._use_case(None)
+        fx.get_historic_rates.side_effect = RuntimeError("boom")
+
+        timeline = await use_case.execute(_query())
+
+        assert timeline.points
+        assert GainsWarning.FX_AT_CURRENT_RATES in timeline.warnings

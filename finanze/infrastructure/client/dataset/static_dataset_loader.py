@@ -1,0 +1,153 @@
+import asyncio
+import json
+import logging
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Callable, Generic, Optional, TypeVar
+
+import httpx
+
+from infrastructure.client.dataset.static_dataset_store import StaticDatasetStore
+from infrastructure.client.http.http_session import get_http_session
+
+T = TypeVar("T")
+
+
+def previous_weekday(today: date) -> date:
+    """Latest weekday strictly before ``today``: the newest daily close a
+    dataset published once per working day can be expected to contain."""
+    day = today - timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day
+
+
+class StaticDatasetLoader(Generic[T]):
+    """Loads small JSON datasets published on the static site.
+
+    Lookup order is memory, local store and remote. A dataset is only
+    re-downloaded when ``is_fresh`` says it is outdated, at most once per
+    cooldown, and the last good copy keeps being served when the remote is
+    unreachable or publishes something invalid.
+    """
+
+    TIMEOUT = 15
+    REFRESH_COOLDOWN = timedelta(hours=1)
+
+    def __init__(
+        self,
+        name: str,
+        base_url: str,
+        parse: Callable[[str, Any], Optional[T]],
+        is_fresh: Callable[[T], bool],
+        store: Optional[StaticDatasetStore] = None,
+    ):
+        self._name = name
+        self._base_url = base_url.rstrip("/")
+        self._parse = parse
+        self._is_fresh = is_fresh
+        self._store = store
+        self._log = logging.getLogger(__name__)
+        self._session = get_http_session()
+        self._datasets: dict[str, T] = {}
+        self._last_attempt: dict[str, datetime] = {}
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    async def load(self, key: str) -> Optional[T]:
+        cached = self._datasets.get(key)
+        if cached is not None and self._is_fresh(cached):
+            return cached
+
+        if cached is None:
+            stored = await self._load_from_store(key)
+            if stored is not None:
+                self._datasets[key] = stored
+                cached = stored
+                if self._is_fresh(stored):
+                    return stored
+
+        return await self._refresh(key, cached)
+
+    async def _refresh(self, key: str, current: Optional[T]) -> Optional[T]:
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            latest = self._datasets.get(key, current)
+            if latest is not None and self._is_fresh(latest):
+                return latest
+
+            if not self._cooldown_elapsed(key):
+                return latest
+
+            self._last_attempt[key] = datetime.now(timezone.utc)
+            raw = await self._fetch_remote(key)
+            if raw is None:
+                return latest
+
+            dataset = self._safe_parse(key, raw)
+            if dataset is None:
+                return latest
+
+            self._datasets[key] = dataset
+            await self._persist(key, raw)
+            return dataset
+
+    def _cooldown_elapsed(self, key: str) -> bool:
+        last = self._last_attempt.get(key)
+        if last is None:
+            return True
+        return datetime.now(timezone.utc) - last >= self.REFRESH_COOLDOWN
+
+    async def _fetch_remote(self, key: str) -> Optional[Any]:
+        url = f"{self._base_url}/{key}.json"
+        try:
+            response = await self._session.get(url, timeout=self.TIMEOUT)
+            if not response.ok:
+                body = await response.text()
+                self._log.error(
+                    f"Error fetching {self._name} dataset {key}: "
+                    f"{response.status} {body[:200]}"
+                )
+                return None
+            return await response.json()
+        except (httpx.RequestError, TimeoutError) as e:
+            self._log.error(f"Failed fetching {self._name} dataset {key}: {e}")
+            return None
+        except ValueError as e:
+            self._log.error(f"Failed decoding {self._name} dataset {key}: {e}")
+            return None
+
+    def _safe_parse(self, key: str, raw: Any) -> Optional[T]:
+        try:
+            dataset = self._parse(key, raw)
+        except Exception as e:
+            self._log.error(f"Invalid {self._name} dataset {key}: {e}")
+            return None
+        if dataset is None:
+            self._log.error(f"Invalid {self._name} dataset {key}")
+        return dataset
+
+    async def _persist(self, key: str, raw: Any) -> None:
+        if self._store is None:
+            return
+        try:
+            await self._store.save(key, json.dumps(raw, separators=(",", ":")))
+        except Exception as e:
+            self._log.warning(f"Failed to persist {self._name} dataset {key}: {e}")
+
+    async def _load_from_store(self, key: str) -> Optional[T]:
+        if self._store is None:
+            return None
+        try:
+            raw_text = await self._store.load(key)
+        except Exception as e:
+            self._log.warning(
+                f"Failed to load {self._name} dataset {key} from store: {e}"
+            )
+            return None
+        if not raw_text:
+            return None
+        try:
+            raw = json.loads(raw_text)
+        except ValueError as e:
+            self._log.warning(f"Corrupt stored {self._name} dataset {key}: {e}")
+            return None
+        return self._safe_parse(key, raw)

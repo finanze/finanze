@@ -48,6 +48,7 @@ from domain.use_cases.get_backups import GetBackups
 from domain.use_cases.get_cloud_auth import GetCloudAuth
 from domain.use_cases.get_contributions import GetContributions
 from domain.use_cases.get_crypto_asset_details import GetCryptoAssetDetails
+from domain.use_cases.get_benchmark_history import GetBenchmarkHistory
 from domain.use_cases.get_euribor_rates import GetEuriborRates
 from domain.use_cases.get_exchange_rates import GetExchangeRates
 from domain.use_cases.get_external_integrations import GetExternalIntegrations
@@ -231,6 +232,7 @@ from infrastructure.controller.routes.disconnect_external_integration import (
     disconnect_external_integration,
 )
 from infrastructure.controller.routes.exchange_rates import exchange_rates
+from infrastructure.controller.routes.benchmark_history import benchmark_history
 from infrastructure.controller.routes.get_euribor_rates import get_euribor_rates
 from infrastructure.controller.routes.export_file import export_file
 from infrastructure.controller.routes.export_sheets import export_sheets
@@ -444,6 +446,7 @@ async def register_routes(
     import_local_model_uc: ImportLocalModel,
     poll_external_integration_connection_uc: PollExternalIntegrationConnection,
     forward_integration_oauth_callback_uc: ForwardIntegrationOAuthCallback,
+    get_benchmark_history_uc: GetBenchmarkHistory,
 ):
     @app.route("/api/v1/login", methods=["POST"])
     async def user_login_route():
@@ -842,6 +845,10 @@ async def register_routes(
     @app.route("/api/v1/gains-timeline", methods=["GET"])
     async def gains_timeline_route():
         return await gains_timeline(get_gains_timeline_uc)
+
+    @app.route("/api/v1/benchmarks/<benchmark_id>/history", methods=["GET"])
+    async def benchmark_history_route(benchmark_id: str):
+        return await benchmark_history(get_benchmark_history_uc, benchmark_id)
 
     @app.route("/api/v1/assets/instruments", methods=["GET"])
     async def instruments_route():

@@ -1836,6 +1836,18 @@
       "1M": "1M",
       "1W": "1W",
       "YTD": "YTD"
+    },
+    "view": "Ansicht",
+    "views": {
+      "networth": "Vermögen",
+      "returns": "Rendite"
+    },
+    "returns": {
+      "loading": "Rendite wird geladen",
+      "error": "Die Rendite deiner Anlagen konnte nicht geladen werden",
+      "retry": "Erneut versuchen",
+      "noData": "Noch kein Renditeverlauf für deine Aktien und Fonds",
+      "scope": "Zeitgewichtete Rendite deiner Aktien, ETFs und Fonds"
     }
   },
   "evolutionChart": {
@@ -1869,7 +1881,42 @@
       "REPLAYED_POSITIONS": "Einige Positionen wurden aus Transaktionen rekonstruiert.",
       "INFERRED_FLOWS": "Einige Bewegungen wurden aus Änderungen der Stückzahl oder der Kosten abgeleitet, daher sind Einzahlungen und Renditen Schätzwerte.",
       "ORPHAN_SELLS": "Zu einigen Verkäufen gibt es keinen passenden Kauf, sie wurden beim Gewinn nicht berücksichtigt. Der Positionsverlauf ist daher unvollständig.",
-      "PARTIAL_COST_BASIS": "Für einige Positionen sind keine Kosten erfasst, daher umfasst der Gewinn nur die Positionen mit erfassten Kosten."
+      "PARTIAL_COST_BASIS": "Für einige Positionen sind keine Kosten erfasst, daher umfasst der Gewinn nur die Positionen mit erfassten Kosten.",
+      "FX_AT_CURRENT_RATES": "Einige Positionen in einer anderen Währung wurden zum heutigen Wechselkurs umgerechnet, daher berücksichtigen ihre früheren Werte keine Währungsschwankungen. Das kann den Vergleich mit einer Benchmark in deiner Basiswährung verzerren."
+    }
+  },
+  "benchmarks": {
+    "names": {
+      "SP500": "S&P 500",
+      "MSCI_WORLD": "MSCI World",
+      "GOLD": "Gold"
+    },
+    "compare": "Vergleichen",
+    "compareWith": "Vergleichen mit",
+    "versus": "vs. {benchmark}",
+    "none": "Keine",
+    "you": "Du",
+    "yourInvestments": "Deine Anlagen",
+    "difference": "Differenz",
+    "percentagePoints": "{value} Pp.",
+    "yourValue": "Dein Wert",
+    "sameMoneyIn": "Gleiches Geld in {benchmark}",
+    "whatIf": "Gleiches Geld in {benchmark}: {whatIf} statt deiner {value}",
+    "since": "ab {date}",
+    "loading": "{benchmark} wird geladen",
+    "error": "{benchmark}-Daten konnten nicht geladen werden",
+    "unavailable": "{benchmark}-Daten sind gerade nicht verfügbar. Prüfe deine Verbindung und versuche es erneut.",
+    "noOverlap": "Keine {benchmark}-Daten für diesen Zeitraum",
+    "retry": "Erneut versuchen",
+    "staleShort": "Daten vom {date}",
+    "info": {
+      "title": "Über diesen Vergleich",
+      "proxy": "{benchmark} wird über {proxy} ({isin}) abgebildet, ein thesaurierendes börsengehandeltes Produkt: Sein Kurs enthält bereits reinvestierte Dividenden, sofern vorhanden, und seine laufenden Kosten.",
+      "currency": "Beide Renditen werden in {currency}, deiner Basiswährung, angegeben.",
+      "lag": "Marktdaten können einen Tag verzögert sein.",
+      "method": "Deine Rendite ist zeitgewichtet, daher verzerren Einzahlungen und Entnahmen sie nicht. Der Wert mit „gleichem Geld“ bildet deine Einzahlungen und Entnahmen in der Benchmark nach.",
+      "start": "Der Vergleich beginnt am {date}, dem ersten Tag mit Daten für beide.",
+      "stale": "Die Benchmark konnte nicht aktualisiert werden und zeigt daher Daten vom {date}."
     }
   },
   "export": {

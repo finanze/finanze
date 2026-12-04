@@ -31,15 +31,24 @@ import {
 } from "@/components/ui/Popover"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import { Sensitive } from "@/components/ui/Sensitive"
+import { BenchmarkSelector } from "@/components/benchmark/BenchmarkSelector"
+import { BenchmarkSummary } from "@/components/benchmark/BenchmarkSummary"
+import { ReturnsTooltip } from "@/components/benchmark/ReturnsTooltip"
+import { GainsWarningsNotice } from "@/components/GainsWarningsNotice"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
+import { useFinancialData } from "@/context/FinancialDataContext"
 import {
   formatCompactCurrency,
   formatCurrency,
   formatDate,
+  formatPercentTick,
 } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useBenchmarkHistory } from "@/hooks/useBenchmarkHistory"
+import { useBenchmarkPreference } from "@/hooks/useBenchmarkPreference"
+import { useInvestmentReturnsTimeline } from "@/hooks/useInvestmentReturnsTimeline"
 import {
   ASSET_TYPE_TO_COLOR_MAP,
   getIconForAssetType,
@@ -48,8 +57,38 @@ import { getNetworthTimeline } from "@/services/api"
 import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
 import { DataDisplayMode } from "@/types"
 import type { NetworthTimelinePoint } from "@/types/networthTimeline"
+import type { ComparisonWindow, ReturnsChartRow } from "@/types/benchmark"
+import { ProductType, type EntitiesPosition } from "@/types/position"
+import {
+  buildBenchmarkComparison,
+  buildPortfolioReturns,
+  getDelayedStartDate,
+  isBenchmarkCurrency,
+} from "@/utils/benchmarkComparison"
 
 type RangeKey = "ALL" | "1Y" | "6M" | "3M" | "1M" | "1W"
+
+type TimelineView = "networth" | "returns"
+
+const TIMELINE_VIEWS: TimelineView[] = ["networth", "returns"]
+
+const RETURNS_PRODUCT_TYPES = [ProductType.STOCK_ETF, ProductType.FUND]
+
+function hasProductEntries(
+  positionsData: EntitiesPosition | null,
+  productTypes: ProductType[],
+): boolean {
+  if (!positionsData?.positions) return false
+  return Object.values(positionsData.positions)
+    .flat()
+    .some(position =>
+      productTypes.some(productType => {
+        const product = position.products[productType] as
+          { entries?: unknown[] } | undefined
+        return (product?.entries?.length ?? 0) > 0
+      }),
+    )
+}
 
 const RANGE_KEYS: RangeKey[] = ["ALL", "1Y", "6M", "3M", "1M", "1W"]
 
@@ -160,6 +199,7 @@ function readPrefs(): {
   showTotal: boolean
   fitYAxis?: boolean
   hiddenTypes: string[]
+  view?: TimelineView
 } | null {
   try {
     const raw = localStorage.getItem(PREFS_KEY)
@@ -199,6 +239,7 @@ export default function NetWorthTimelineCard({
 }: NetWorthTimelineCardProps) {
   const { t, locale } = useI18n()
   const { settings } = useAppContext()
+  const { positionsData } = useFinancialData()
   const { mode } = useDataDisplayMode()
   const isPrivate = mode === DataDisplayMode.PRIVATE
   const defaultCurrency = settings.general.defaultCurrency
@@ -232,6 +273,9 @@ export default function NetWorthTimelineCard({
     () => new Set(readPrefs()?.hiddenTypes ?? defaultHiddenTypes ?? []),
   )
   const [expanded, setExpanded] = useState(false)
+  const [view, setView] = useState<TimelineView>(
+    () => readPrefs()?.view ?? "networth",
+  )
 
   useEffect(() => {
     try {
@@ -242,12 +286,13 @@ export default function NetWorthTimelineCard({
           showTotal,
           fitYAxis,
           hiddenTypes: [...hiddenTypes],
+          view,
         }),
       )
     } catch (e) {
       void e
     }
-  }, [chartType, showTotal, fitYAxis, hiddenTypes])
+  }, [chartType, showTotal, fitYAxis, hiddenTypes, view])
 
   useModalBackHandler(expanded, () => setExpanded(false))
 
@@ -258,8 +303,23 @@ export default function NetWorthTimelineCard({
   // projected one, so the user reads the relative change between the two.
   const isForecast = !!forecastPoint
 
+  const canShowReturns = useMemo(
+    () =>
+      !isForecast && hasProductEntries(positionsData, RETURNS_PRODUCT_TYPES),
+    [isForecast, positionsData],
+  )
+  const isReturnsView = canShowReturns && view === "returns"
+  // the net worth history is only requested once its view has been shown
+  const [networthRequested, setNetworthRequested] = useState(
+    () => !isReturnsView,
+  )
+
   useEffect(() => {
-    if (loadedRef.current) return
+    if (!isReturnsView) setNetworthRequested(true)
+  }, [isReturnsView])
+
+  useEffect(() => {
+    if (!networthRequested || loadedRef.current) return
     loadedRef.current = true
     let cancelled = false
 
@@ -307,13 +367,13 @@ export default function NetWorthTimelineCard({
     return () => {
       cancelled = true
     }
-  }, [defaultCurrency, t])
+  }, [defaultCurrency, t, networthRequested])
 
   // Widen the loaded window on demand when the user selects a range/custom range
   // that needs older data than what is currently cached. Narrower selections are
   // served from memory; we only ever fetch (and cache) a wider window.
   useEffect(() => {
-    if (!loadedRef.current) return
+    if (!loadedRef.current || isReturnsView) return
     if (coveredFrom === null) return // everything is already loaded
 
     const needed = neededCutoff(range, customFrom, customTo)
@@ -346,7 +406,7 @@ export default function NetWorthTimelineCard({
     return () => {
       cancelled = true
     }
-  }, [range, customFrom, customTo, coveredFrom, defaultCurrency])
+  }, [range, customFrom, customTo, coveredFrom, defaultCurrency, isReturnsView])
 
   const allPoints = useMemo(() => {
     if (isForecast) {
@@ -415,6 +475,50 @@ export default function NetWorthTimelineCard({
     if (!cutoff) return allPoints
     return allPoints.filter(p => p.date >= cutoff)
   }, [allPoints, range, customFrom, customTo, isForecast])
+
+  const returnsState = useInvestmentReturnsTimeline(
+    isReturnsView,
+    defaultCurrency,
+    positionsData,
+  )
+  const returnsTimeline = returnsState.timeline
+  const returnsCurrency = returnsTimeline?.currency || defaultCurrency
+  const [benchmarkPreference, setBenchmarkPreference] = useBenchmarkPreference()
+  const canCompare = isBenchmarkCurrency(defaultCurrency)
+  const benchmarkId = isReturnsView && canCompare ? benchmarkPreference : null
+  // the full benchmark history is requested once and sliced per window
+  const benchmarkState = useBenchmarkHistory(benchmarkId, defaultCurrency)
+
+  const returnsWindow = useMemo<ComparisonWindow>(() => {
+    if (customFrom || customTo) {
+      return { from: customFrom || undefined, to: customTo || undefined }
+    }
+    return { from: rangeCutoff(range) ?? undefined }
+  }, [range, customFrom, customTo])
+
+  const portfolioReturns = useMemo(
+    () =>
+      isReturnsView && returnsTimeline
+        ? buildPortfolioReturns(returnsTimeline.points, returnsWindow)
+        : null,
+    [isReturnsView, returnsTimeline, returnsWindow],
+  )
+
+  const comparison = useMemo(
+    () =>
+      portfolioReturns && returnsTimeline && benchmarkState.data
+        ? buildBenchmarkComparison(
+            returnsTimeline.points,
+            benchmarkState.data.points,
+            returnsWindow,
+          )
+        : null,
+    [portfolioReturns, returnsTimeline, benchmarkState.data, returnsWindow],
+  )
+
+  const returnRows: ReturnsChartRow[] =
+    comparison?.rows ?? portfolioReturns?.rows ?? []
+  const comparedBenchmark = comparison ? benchmarkId : null
 
   const stackedFit = fitYAxis && chartType === "stacked"
 
@@ -810,6 +914,242 @@ export default function NetWorthTimelineCard({
     )
   }
 
+  const renderReturnsChart = (height: number | string, isExpanded: boolean) => {
+    let minValue = 0
+    let maxValue = 0
+    for (const row of returnRows) {
+      minValue = Math.min(minValue, row.portfolioPct, row.benchmarkPct ?? 0)
+      maxValue = Math.max(maxValue, row.portfolioPct, row.benchmarkPct ?? 0)
+    }
+    const padding = (maxValue - minValue) * 0.1 || 0.01
+    const domain: [number, number] = [minValue - padding, maxValue + padding]
+    const gridTicks = niceGridTicks(
+      domain[1],
+      isExpanded ? 7 : 4,
+      domain[0],
+    ).filter(tick => Math.abs(tick) > 1e-9)
+
+    return (
+      <div
+        className="relative"
+        style={{ height }}
+        data-testid="networth-returns-chart"
+      >
+        {returnsState.isLoading && (
+          <div className="absolute right-2 top-2 z-10">
+            <LoadingSpinner size="sm" />
+          </div>
+        )}
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart
+            data={returnRows}
+            margin={{ top: 10, right: 0, left: 0, bottom: 0 }}
+            onMouseDown={handleDragStart}
+            onMouseMove={handleDragMove}
+            onMouseUp={handleDragEnd}
+            onMouseLeave={handleDragEnd}
+            style={{ cursor: dragStart ? "col-resize" : "crosshair" }}
+          >
+            {isExpanded && (
+              <CartesianGrid
+                horizontal={false}
+                vertical
+                strokeDasharray="3 3"
+                stroke="hsl(var(--foreground))"
+                strokeOpacity={0.12}
+              />
+            )}
+            {gridTicks.map(tick => (
+              <ReferenceLine
+                key={tick}
+                y={tick}
+                stroke="hsl(var(--foreground))"
+                strokeOpacity={0.07}
+                label={makeGridLabel(formatPercentTick(tick, locale))}
+              />
+            ))}
+            <ReferenceLine
+              y={0}
+              stroke="hsl(var(--muted-foreground))"
+              strokeOpacity={0.45}
+              label={makeGridLabel(formatPercentTick(0, locale))}
+            />
+            <XAxis
+              dataKey="date"
+              height={28}
+              tick={{ fontSize: 11 }}
+              tickLine={false}
+              axisLine={{ stroke: "hsl(var(--border))", strokeWidth: 1 }}
+              tickMargin={8}
+              minTickGap={isExpanded ? 24 : 64}
+              tickFormatter={formatAxisDate}
+            />
+            <YAxis
+              mirror
+              width={0}
+              domain={domain}
+              tick={false}
+              tickLine={false}
+              axisLine={false}
+            />
+            <Tooltip
+              cursor={!dragStart}
+              content={({ active, payload, label }) => {
+                if (dragStart) return null
+                if (!active || !payload || payload.length === 0) return null
+                return (
+                  <ReturnsTooltip
+                    date={String(label)}
+                    row={payload[0].payload as ReturnsChartRow}
+                    benchmarkId={comparedBenchmark}
+                    currency={returnsCurrency}
+                  />
+                )
+              }}
+            />
+            <Line
+              type="monotone"
+              dataKey="portfolioPct"
+              name={t.benchmarks.yourInvestments}
+              stroke="hsl(var(--chart-1))"
+              strokeWidth={2}
+              dot={false}
+              isAnimationActive={false}
+            />
+            {comparedBenchmark && (
+              <Line
+                type="monotone"
+                dataKey="benchmarkPct"
+                name={t.benchmarks.names[comparedBenchmark]}
+                stroke="hsl(var(--chart-3))"
+                strokeWidth={2}
+                strokeDasharray="5 4"
+                dot={false}
+                isAnimationActive={false}
+              />
+            )}
+            {dragStart && dragEnd && dragStart !== dragEnd && (
+              <ReferenceArea
+                x1={dragStart}
+                x2={dragEnd}
+                fill="hsl(var(--primary))"
+                fillOpacity={0.12}
+                stroke="hsl(var(--primary))"
+                strokeOpacity={0.4}
+              />
+            )}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    )
+  }
+
+  const renderViewToggle = () => (
+    <div
+      className="inline-flex h-7 items-center overflow-hidden rounded-md border border-input"
+      role="group"
+      aria-label={t.netWorthTimeline.view}
+      data-testid="networth-view-toggle"
+    >
+      {TIMELINE_VIEWS.map((kind, index) => {
+        const active = (isReturnsView ? "returns" : "networth") === kind
+        return (
+          <button
+            key={kind}
+            type="button"
+            aria-pressed={active}
+            onClick={() => setView(kind)}
+            data-testid={`networth-view-${kind}`}
+            className={cn(
+              "h-full px-2.5 text-xs font-medium transition-colors",
+              index > 0 && "border-l border-input",
+              active
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+            )}
+          >
+            {t.netWorthTimeline.views[kind]}
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  const renderReturnsSummary = () => {
+    if (!isReturnsView || !portfolioReturns) return null
+    return (
+      <div className="space-y-1.5" data-testid="networth-returns-summary">
+        <p className="text-[11px] text-muted-foreground">
+          {t.netWorthTimeline.returns.scope}
+        </p>
+        <BenchmarkSummary
+          benchmarkId={benchmarkId}
+          benchmark={benchmarkState}
+          comparison={comparison}
+          portfolioReturn={
+            comparison?.summary.portfolioReturn ??
+            portfolioReturns.summary.portfolioReturn
+          }
+          currency={returnsCurrency}
+          delayedStartDate={getDelayedStartDate(
+            comparison,
+            portfolioReturns.startDate,
+          )}
+          fxWarning={returnsTimeline?.warnings?.includes("FX_AT_CURRENT_RATES")}
+          showWhatIf
+          contentClassName="z-[18050]"
+          addon={
+            <GainsWarningsNotice
+              warnings={returnsTimeline?.warnings ?? []}
+              contentClassName="z-[18050]"
+            />
+          }
+        />
+      </div>
+    )
+  }
+
+  const renderReturnsBody = (chartHeight: number, isExpanded: boolean) => {
+    if (!returnsTimeline && returnsState.hasError) {
+      return (
+        <div
+          className="flex h-[260px] flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"
+          data-testid="networth-returns-error"
+        >
+          <p>{t.netWorthTimeline.returns.error}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={returnsState.retry}
+          >
+            {t.netWorthTimeline.returns.retry}
+          </Button>
+        </div>
+      )
+    }
+    if (!returnsTimeline) {
+      return (
+        <div
+          className="flex h-[260px] items-center justify-center gap-3 text-sm text-muted-foreground"
+          data-testid="networth-returns-loading"
+        >
+          <LoadingSpinner size="sm" />
+          {t.netWorthTimeline.returns.loading}
+        </div>
+      )
+    }
+    if (returnRows.length === 0) {
+      return (
+        <div className="flex h-[260px] flex-col items-center justify-center text-center text-sm text-muted-foreground">
+          <LineChartIcon className="mb-3 h-10 w-10 opacity-50" />
+          <p>{t.netWorthTimeline.returns.noData}</p>
+        </div>
+      )
+    }
+    return renderReturnsChart(chartHeight, isExpanded)
+  }
+
   const renderRangeButtons = () => (
     <div className="inline-flex h-7 items-center overflow-hidden rounded-md border border-input">
       {RANGE_KEYS.map((key, index) => {
@@ -1002,6 +1342,7 @@ export default function NetWorthTimelineCard({
   }
 
   const renderBody = (chartHeight: number, isExpanded: boolean) => {
+    if (isReturnsView) return renderReturnsBody(chartHeight, isExpanded)
     if (!isForecast && loading) {
       return (
         <div className="flex justify-center items-center h-[260px]">
@@ -1037,11 +1378,25 @@ export default function NetWorthTimelineCard({
 
   const renderControls = () => (
     <div className="flex flex-wrap items-center gap-2 justify-end">
+      {canShowReturns && renderViewToggle()}
       {!isForecast && renderRangeButtons()}
-      {renderTypeFilter()}
+      {isReturnsView
+        ? canCompare && (
+            <BenchmarkSelector
+              value={benchmarkId}
+              onChange={setBenchmarkPreference}
+              variant="outline"
+              contentClassName="z-[18050]"
+            />
+          )
+        : renderTypeFilter()}
       {!isForecast && renderDateRange()}
     </div>
   )
+
+  const isChartReady = isReturnsView
+    ? returnRows.length > 0
+    : !(loading || error || !hasData || isHistoryBuilding)
 
   return (
     <>
@@ -1067,6 +1422,7 @@ export default function NetWorthTimelineCard({
               </div>
             </div>
             <div className="lg:hidden">{renderControls()}</div>
+            {renderReturnsSummary()}
           </CardHeader>
           <CardContent className="p-0 overflow-visible">
             <div className="-mb-7">{renderBody(300, false)}</div>
@@ -1094,13 +1450,18 @@ export default function NetWorthTimelineCard({
               </Button>
             </div>
             <div className="mb-4">{renderControls()}</div>
+            {isReturnsView && portfolioReturns && (
+              <div className="mb-4">{renderReturnsSummary()}</div>
+            )}
             <div className="flex-1 min-h-0 flex flex-col">
-              {loading || error || !hasData || isHistoryBuilding ? (
-                renderBody(400, true)
-              ) : (
+              {isChartReady ? (
                 <div className="flex-1 min-h-0">
-                  {renderChart("100%", true)}
+                  {isReturnsView
+                    ? renderReturnsChart("100%", true)
+                    : renderChart("100%", true)}
                 </div>
+              ) : (
+                renderBody(400, true)
               )}
             </div>
             <button

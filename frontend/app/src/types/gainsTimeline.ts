@@ -29,6 +29,7 @@ export type GainsWarning =
   | "INFERRED_FLOWS"
   | "ORPHAN_SELLS"
   | "PARTIAL_COST_BASIS"
+  | "FX_AT_CURRENT_RATES"
 
 export type GainsNotApplicableReason = "IRR_UNVALUED_FLOWS" | "NO_COST_BASIS"
 

@@ -932,6 +932,7 @@ function FundsInvestmentPageContent({
                       query={gainsQuery}
                       currency={settings.general.defaultCurrency}
                       className="h-full"
+                      supportsBenchmark
                       expanded={isEvolutionExpanded}
                       onExpandedChange={setIsEvolutionExpanded}
                       titleAddon={

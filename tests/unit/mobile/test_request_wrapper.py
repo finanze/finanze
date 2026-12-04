@@ -1,6 +1,6 @@
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,7 +13,8 @@ import pytest
 from domain.budget import BudgetComparison, BudgetLabelComparison
 from domain.cashflow import CashflowGranularity
 from domain.dezimal import Dezimal
-from domain.exception.exceptions import InvalidLabelingRule
+from domain.benchmark import BenchmarkHistory, BenchmarkId, BenchmarkPoint
+from domain.exception.exceptions import BenchmarkHistoryUnavailable, InvalidLabelingRule
 from domain.earnings_expenses import FlowType
 from domain.entity import Feature
 from domain.fetch_result import FetchResult, FetchResultCode
@@ -317,3 +318,60 @@ async def test_unexpected_mobile_exception_is_reported(mobile_transport):
         error,
         tags={"http_method": "GET", "route": "/api/v1/unexpected"},
     )
+
+
+def _benchmark_route(mobile_transport, use_case):
+    module = _load_module(
+        "mobile_benchmark_history",
+        ROOT / "finanze/infrastructure/controller/routes/benchmark_history.py",
+    )
+
+    async def route(request):
+        return await module.benchmark_history(
+            use_case, request.view_args["benchmark_id"]
+        )
+
+    mobile_transport.router.add(
+        "GET", "/api/v1/benchmarks/<benchmark_id>/history", route
+    )
+
+
+@pytest.mark.asyncio
+async def test_benchmark_history_through_mobile_router(mobile_transport):
+    use_case = AsyncMock()
+    use_case.execute.return_value = BenchmarkHistory(
+        benchmark=BenchmarkId.GOLD,
+        currency="USD",
+        updated_at=datetime(2026, 12, 4, 5, 30, tzinfo=timezone.utc),
+        stale=False,
+        points=[BenchmarkPoint(date=date(2026, 12, 3), value=Dezimal("33.5"))],
+    )
+    _benchmark_route(mobile_transport, use_case)
+
+    response = await mobile_transport.router.handle(
+        "GET",
+        "/api/v1/benchmarks/GOLD/history?currency=USD&from_date=2026-12-01",
+        None,
+        {},
+    )
+
+    assert response["status"] == 200
+    payload = json.loads(response["json"])
+    assert payload["proxy"] is None
+    assert payload["points"] == [{"date": "2026-12-03", "value": 33.5}]
+    query = use_case.execute.await_args.args[0]
+    assert query.from_date == date(2026, 12, 1)
+
+
+@pytest.mark.asyncio
+async def test_unavailable_benchmark_returns_503_on_mobile(mobile_transport):
+    use_case = AsyncMock()
+    use_case.execute.side_effect = BenchmarkHistoryUnavailable("offline")
+    _benchmark_route(mobile_transport, use_case)
+
+    response = await mobile_transport.router.handle(
+        "GET", "/api/v1/benchmarks/SP500/history?currency=EUR", None, {}
+    )
+
+    assert response["status"] == 503
+    assert json.loads(response["json"])["code"] == "BENCHMARK_UNAVAILABLE"

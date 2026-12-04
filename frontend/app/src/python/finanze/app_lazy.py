@@ -138,6 +138,12 @@ class LazyComponents:
             TemplateRepository,
         )
         from infrastructure.client.interests.ecb_client import ECBClient
+        from infrastructure.client.benchmark.benchmark_dataset_client import (
+            BenchmarkDatasetClient,
+        )
+        from infrastructure.client.dataset.mobile_static_dataset_store import (
+            MobileStaticDatasetStore,
+        )
         from infrastructure.client.ai.openai.openai_client import OpenAIClient
         from infrastructure.client.ai.chatgpt.chatgpt_client import ChatGPTClient
         from infrastructure.client.ai.chatgpt.chatgpt_oauth import ChatGPTOAuth
@@ -295,6 +301,9 @@ class LazyComponents:
         from application.use_cases.delete_real_estate import DeleteRealEstateImpl
         from application.use_cases.calculate_loan import CalculateLoanImpl
         from application.use_cases.calculate_savings import CalculateSavingsImpl
+        from application.use_cases.get_benchmark_history import (
+            GetBenchmarkHistoryImpl,
+        )
         from application.use_cases.get_euribor_rates import GetEuriborRatesImpl
         from application.use_cases.forecast import ForecastImpl
         from application.use_cases.update_contributions import UpdateContributionsImpl
@@ -689,6 +698,9 @@ class LazyComponents:
         self.calc_loan = CalculateLoanImpl(d.loan_calculator)
         self.calc_savings = CalculateSavingsImpl()
         self.get_euribor = GetEuriborRatesImpl(ECBClient())
+        self.get_benchmark_history = GetBenchmarkHistoryImpl(
+            BenchmarkDatasetClient(store=MobileStaticDatasetStore("benchmarks"))
+        )
 
         self.forecast = ForecastImpl(
             d.position_repo,

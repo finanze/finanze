@@ -67,6 +67,7 @@ class GainsWarning(str, Enum):
     INFERRED_FLOWS = "INFERRED_FLOWS"
     ORPHAN_SELLS = "ORPHAN_SELLS"
     PARTIAL_COST_BASIS = "PARTIAL_COST_BASIS"
+    FX_AT_CURRENT_RATES = "FX_AT_CURRENT_RATES"
 
 
 class GainsNotApplicableReason(str, Enum):
