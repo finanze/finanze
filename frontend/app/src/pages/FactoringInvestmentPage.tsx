@@ -32,6 +32,7 @@ import {
 import { ProductType, type FactoringDetail } from "@/types/position"
 import { useEntityImages } from "@/hooks/useEntityImages"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
+import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import {
   ArrowLeft,
   ArrowDownWideNarrow,
@@ -996,6 +997,10 @@ function FactoringViewContent({
               <PinAssetButton
                 assetId="factoring"
                 className="hidden md:inline-flex"
+              />
+              <CategoryGoalButton
+                productType={ProductType.FACTORING}
+                label={t.common.factoring}
               />
             </div>
           </div>

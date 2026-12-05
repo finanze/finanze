@@ -1919,6 +1919,48 @@
       "stale": "Die Benchmark konnte nicht aktualisiert werden und zeigt daher Daten vom {date}."
     }
   },
+  "goals": {
+    "goal": "Ziel",
+    "goals": "Ziele",
+    "setGoal": "Ziel festlegen",
+    "editGoal": "Ziel bearbeiten",
+    "metric": {
+      "VALUE": "Wert",
+      "CONTRIBUTED": "Eingezahlt"
+    },
+    "metricHint": {
+      "VALUE": "Diesen Marktwert erreichen.",
+      "CONTRIBUTED": "Seit einem Datum netto investierter Betrag, basierend auf deinen Transaktionen."
+    },
+    "targetAmount": "Zielbetrag",
+    "startDate": "Ab",
+    "targetDate": "Frist",
+    "ofTarget": "{current} von {target}",
+    "remaining": "Noch {amount}",
+    "reached": "Ziel erreicht",
+    "daysLeft": "Noch {count} Tage",
+    "dayLeft": "Noch 1 Tag",
+    "monthsLeft": "Noch {count} Monate",
+    "monthLeft": "Noch 1 Monat",
+    "dueToday": "Heute fällig",
+    "overdue": "Frist abgelaufen",
+    "perMonth": "≈ {amount}/Monat",
+    "since": "seit {date}",
+    "assetGoals": "Nach Anlage",
+    "notHeld": "Nicht im Portfolio",
+    "unknownProgress": "Der Fortschritt kann nicht berechnet werden: Ein Wechselkurs fehlt.",
+    "progressLabel": "Zielfortschritt: {name}",
+    "errors": {
+      "generic": "Das Ziel konnte nicht gespeichert werden. Bitte versuche es erneut.",
+      "delete": "Das Ziel konnte nicht gelöscht werden. Bitte versuche es erneut.",
+      "GOAL_ALREADY_EXISTS": "Hier gibt es bereits ein Ziel.",
+      "GOAL_NOT_FOUND": "Dieses Ziel existiert nicht mehr.",
+      "INVALID_GOAL": "Prüfe den Betrag und die Daten.",
+      "invalidAmount": "Gib einen Betrag größer als null ein.",
+      "startRequired": "Wähle das Startdatum.",
+      "dateOrder": "Die Frist muss nach dem Startdatum liegen."
+    }
+  },
   "export": {
     "title": "Export & Import",
     "intro": "Steuere, wie Daten zwischen Finanze und deinen Tabellen fließen.",

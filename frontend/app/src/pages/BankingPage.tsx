@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button"
 import { Badge } from "@/components/ui/Badge"
 import { InvestmentFilters } from "@/components/InvestmentFilters"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
+import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import {
   ManualPositionsManager,
   useManualPositions,
@@ -1084,6 +1085,10 @@ export default function BankingPage() {
                 <PinAssetButton
                   assetId="banking"
                   className="hidden md:inline-flex"
+                />
+                <CategoryGoalButton
+                  productType={ProductType.ACCOUNT}
+                  label={t.banking.title}
                 />
               </div>
             </div>

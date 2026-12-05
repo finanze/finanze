@@ -54,6 +54,10 @@ import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { InvestmentPerformanceIndicator } from "@/components/ui/InvestmentPerformanceIndicator"
 import { ManualPositionActions } from "@/components/manual/ManualPositionActions"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
+import {
+  AssetGoalButton,
+  CategoryGoalButton,
+} from "@/components/goals/CategoryGoalButton"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 
@@ -616,6 +620,10 @@ export default function CommoditiesInvestmentPage() {
                   size="icon"
                   className="hidden md:inline-flex"
                 />
+                <CategoryGoalButton
+                  productType={ProductType.COMMODITY}
+                  label={t.commodityManagement.title}
+                />
               </h2>
             </div>
             <div className="flex items-center gap-2">
@@ -1047,6 +1055,12 @@ export default function CommoditiesInvestmentPage() {
                           /{t.enums.weightUnit[displayUnit as WeightUnit]}
                         </span>
                       )}
+                    <AssetGoalButton
+                      productType={ProductType.COMMODITY}
+                      assetKey={typedType}
+                      label={t.enums.commodityType[typedType]}
+                      className="font-normal"
+                    />
                   </h3>
                   {groupTotal > 0 && (
                     <span className="text-xl font-bold">

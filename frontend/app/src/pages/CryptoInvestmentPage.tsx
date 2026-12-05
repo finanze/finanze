@@ -65,6 +65,7 @@ import {
 } from "lucide-react"
 import { getIconForAssetType } from "@/utils/dashboardUtils"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
+import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import { useNavigate } from "react-router-dom"
 import { MultiSelectOption } from "@/components/ui/MultiSelect"
 import { AnimatePresence, motion } from "framer-motion"
@@ -3103,6 +3104,10 @@ function CryptoInvestmentContent({
             <PinAssetButton
               assetId="crypto"
               className="hidden md:inline-flex"
+            />
+            <CategoryGoalButton
+              productType={ProductType.CRYPTO}
+              label={t.common.cryptoInvestments}
             />
           </div>
         </div>
