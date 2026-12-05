@@ -33,6 +33,7 @@ import {
 import { ProductType, type RealEstateCFDetail } from "@/types/position"
 import { useEntityImages } from "@/hooks/useEntityImages"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
+import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import {
   ArrowLeft,
   ArrowRight,
@@ -1137,6 +1138,10 @@ function RealEstateViewContent({
               <PinAssetButton
                 assetId="real-estate-cf"
                 className="hidden md:inline-flex"
+              />
+              <CategoryGoalButton
+                productType={ProductType.REAL_ESTATE_CF}
+                label={t.common.realEstateCf}
               />
             </div>
           </div>

@@ -23,6 +23,7 @@ import {
 import { ProductType, type Deposit } from "@/types/position"
 import { useEntityImages } from "@/hooks/useEntityImages"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
+import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import {
   ArrowLeft,
   ArrowDownWideNarrow,
@@ -521,6 +522,10 @@ function DepositsViewContent({
               <PinAssetButton
                 assetId="deposits"
                 className="hidden md:inline-flex"
+              />
+              <CategoryGoalButton
+                productType={ProductType.DEPOSIT}
+                label={t.common.deposits}
               />
             </div>
           </div>
