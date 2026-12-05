@@ -1904,6 +1904,48 @@
       "PARTIAL_COST_BASIS": "Algunas posiciones no tienen coste registrado, así que la ganancia solo cubre las que sí lo tienen."
     }
   },
+  "goals": {
+    "goal": "Meta",
+    "goals": "Metas",
+    "setGoal": "Definir meta",
+    "editGoal": "Editar meta",
+    "metric": {
+      "VALUE": "Valor",
+      "CONTRIBUTED": "Aportado"
+    },
+    "metricHint": {
+      "VALUE": "Alcanzar este valor de mercado.",
+      "CONTRIBUTED": "Importe neto invertido desde una fecha, según tus transacciones."
+    },
+    "targetAmount": "Importe",
+    "startDate": "Desde",
+    "targetDate": "Fecha límite",
+    "ofTarget": "{current} de {target}",
+    "remaining": "Faltan {amount}",
+    "reached": "Meta alcanzada",
+    "daysLeft": "Quedan {count} días",
+    "dayLeft": "Queda 1 día",
+    "monthsLeft": "Quedan {count} meses",
+    "monthLeft": "Queda 1 mes",
+    "dueToday": "Vence hoy",
+    "overdue": "Fecha límite superada",
+    "perMonth": "≈ {amount}/mes",
+    "since": "desde el {date}",
+    "assetGoals": "Por activo",
+    "notHeld": "Sin posición",
+    "unknownProgress": "No se puede calcular el progreso: falta un tipo de cambio.",
+    "progressLabel": "Progreso de la meta: {name}",
+    "errors": {
+      "generic": "No se pudo guardar la meta. Inténtalo de nuevo.",
+      "delete": "No se pudo eliminar la meta. Inténtalo de nuevo.",
+      "GOAL_ALREADY_EXISTS": "Ya hay una meta aquí.",
+      "GOAL_NOT_FOUND": "Esta meta ya no existe.",
+      "INVALID_GOAL": "Revisa el importe y las fechas.",
+      "invalidAmount": "Introduce un importe mayor que cero.",
+      "startRequired": "Elige la fecha de inicio.",
+      "dateOrder": "La fecha límite debe ser posterior a la de inicio."
+    }
+  },
   "export": {
     "title": "Exportar e Importar",
     "intro": "Coordina cómo fluye la información entre Finanze y tus hojas.",

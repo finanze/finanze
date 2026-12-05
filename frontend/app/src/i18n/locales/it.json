@@ -1904,6 +1904,48 @@
       "PARTIAL_COST_BASIS": "Alcune posizioni non hanno un costo registrato, quindi il guadagno copre solo quelle che ce l'hanno."
     }
   },
+  "goals": {
+    "goal": "Obiettivo",
+    "goals": "Obiettivi",
+    "setGoal": "Imposta obiettivo",
+    "editGoal": "Modifica obiettivo",
+    "metric": {
+      "VALUE": "Valore",
+      "CONTRIBUTED": "Versato"
+    },
+    "metricHint": {
+      "VALUE": "Raggiungere questo valore di mercato.",
+      "CONTRIBUTED": "Importo netto investito da una data, in base alle tue transazioni."
+    },
+    "targetAmount": "Importo obiettivo",
+    "startDate": "Dal",
+    "targetDate": "Scadenza",
+    "ofTarget": "{current} di {target}",
+    "remaining": "Mancano {amount}",
+    "reached": "Obiettivo raggiunto",
+    "daysLeft": "Mancano {count} giorni",
+    "dayLeft": "Manca 1 giorno",
+    "monthsLeft": "Mancano {count} mesi",
+    "monthLeft": "Manca 1 mese",
+    "dueToday": "Scade oggi",
+    "overdue": "Scadenza superata",
+    "perMonth": "≈ {amount}/mese",
+    "since": "dal {date}",
+    "assetGoals": "Per bene",
+    "notHeld": "Non in portafoglio",
+    "unknownProgress": "Impossibile calcolare l'avanzamento: manca un tasso di cambio.",
+    "progressLabel": "Avanzamento dell'obiettivo: {name}",
+    "errors": {
+      "generic": "Impossibile salvare l'obiettivo. Riprova.",
+      "delete": "Impossibile eliminare l'obiettivo. Riprova.",
+      "GOAL_ALREADY_EXISTS": "Esiste già un obiettivo qui.",
+      "GOAL_NOT_FOUND": "Questo obiettivo non esiste più.",
+      "INVALID_GOAL": "Controlla l'importo e le date.",
+      "invalidAmount": "Inserisci un importo maggiore di zero.",
+      "startRequired": "Scegli la data di inizio.",
+      "dateOrder": "La scadenza deve essere successiva alla data di inizio."
+    }
+  },
   "export": {
     "title": "Esporta e Importa",
     "intro": "Coordina come i dati fluiscono tra Finanze e i tuoi fogli di calcolo.",

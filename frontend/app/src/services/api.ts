@@ -100,6 +100,7 @@ import type {
   NetworthTimelineQuery,
 } from "../types/networthTimeline"
 import type { GainsTimeline, GainsTimelineQuery } from "../types/gainsTimeline"
+import type { Goal, GoalRequest } from "../types/goal"
 import {
   TransactionQueryRequest,
   TransactionsResult,
@@ -1247,6 +1248,25 @@ export async function getGainsTimeline(
   }
 
   return (await getApiClient()).get(`/gains-timeline?${params.toString()}`)
+}
+
+export async function getGoals(): Promise<Goal[]> {
+  return (await getApiClient()).get("/goals")
+}
+
+export async function createGoal(request: GoalRequest): Promise<Goal> {
+  return (await getApiClient()).post("/goals", request)
+}
+
+export async function updateGoal(
+  goalId: string,
+  request: GoalRequest,
+): Promise<void> {
+  return (await getApiClient()).put(`/goals/${goalId}`, request)
+}
+
+export async function deleteGoal(goalId: string): Promise<void> {
+  return (await getApiClient()).delete(`/goals/${goalId}`)
 }
 
 export async function calculateSavings(
