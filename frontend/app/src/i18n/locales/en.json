@@ -1836,6 +1836,18 @@
       "1M": "1M",
       "1W": "1W",
       "YTD": "YTD"
+    },
+    "view": "View",
+    "views": {
+      "networth": "Net worth",
+      "returns": "Returns"
+    },
+    "returns": {
+      "loading": "Loading returns",
+      "error": "Could not load the returns of your investments",
+      "retry": "Retry",
+      "noData": "No return history for your stocks and funds yet",
+      "scope": "Time-weighted return of your stocks, ETFs and funds"
     }
   },
   "evolutionChart": {
@@ -1869,7 +1881,44 @@
       "REPLAYED_POSITIONS": "Some positions were rebuilt from transactions.",
       "INFERRED_FLOWS": "Some movements were deduced from changes in quantity or cost, so contributions and returns are estimates.",
       "ORPHAN_SELLS": "Some sales have no matching purchase and were left out of the gain, so the position history is incomplete.",
-      "PARTIAL_COST_BASIS": "Some positions have no recorded cost, so the gain only covers those that do."
+      "PARTIAL_COST_BASIS": "Some positions have no recorded cost, so the gain only covers those that do.",
+      "FX_AT_CURRENT_RATES": "Some positions in another currency were converted at today's exchange rate, so their past values ignore currency moves. This can bias the comparison with a benchmark in your base currency."
+    }
+  },
+  "benchmarks": {
+    "names": {
+      "SP500": "S&P 500",
+      "MSCI_WORLD": "MSCI World",
+      "GOLD": "Gold"
+    },
+    "compare": "Compare",
+    "compareWith": "Compare with",
+    "versus": "vs {benchmark}",
+    "none": "None",
+    "you": "You",
+    "yourInvestments": "Your investments",
+    "difference": "Difference",
+    "percentagePoints": "{value} pp",
+    "yourValue": "Your value",
+    "sameMoneyIn": "Same money in {benchmark}",
+    "whatIf": "Same money in {benchmark}: {whatIf} vs your {value}",
+    "since": "from {date}",
+    "until": "until {date}",
+    "loading": "Loading {benchmark}",
+    "error": "Could not load {benchmark} data",
+    "unavailable": "{benchmark} data is not available right now. Check your connection and try again.",
+    "noOverlap": "No {benchmark} data for this period",
+    "retry": "Retry",
+    "staleShort": "Data as of {date}",
+    "info": {
+      "title": "About this comparison",
+      "proxy": "{benchmark} is tracked through {proxy} ({isin}), an accumulating exchange-traded product: its price already includes reinvested dividends, where applicable, and its running costs.",
+      "currency": "Both returns are expressed in {currency}, your base currency.",
+      "lag": "Market data may lag by one day.",
+      "method": "Your return is time-weighted, so contributions and withdrawals do not distort it. The \"same money\" value replays your contributions and withdrawals into the benchmark.",
+      "start": "The comparison starts on {date}, the first day with data for both.",
+      "end": "The comparison ends on {date}, the last day with {benchmark} data; later days will be compared once they are published.",
+      "stale": "The benchmark could not be refreshed, so it shows data as of {date}."
     }
   },
   "export": {

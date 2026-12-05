@@ -138,6 +138,15 @@ async def test_feature_services_are_created_only_in_lazy(
     components.constructors["RestoreRecurringMovementImpl"].assert_called_once_with(
         ignored_repo
     )
+    components.constructors["MobileStaticDatasetStore"].assert_called_once_with(
+        "benchmarks"
+    )
+    components.constructors["BenchmarkDatasetClient"].assert_called_once_with(
+        store=components.constructors["MobileStaticDatasetStore"].return_value
+    )
+    components.constructors["GetBenchmarkHistoryImpl"].assert_called_once_with(
+        components.constructors["BenchmarkDatasetClient"].return_value
+    )
 
 
 @pytest.mark.parametrize("include_connections", [True, False])
@@ -188,6 +197,10 @@ def test_feature_routes_bind_lazy_services(
     assert (
         bindings[("DELETE", "/api/v1/cashflow/recurring/ignored/<ignored_id>")]
         is lazy.restore_recurring_movement
+    )
+    assert (
+        bindings[("GET", "/api/v1/benchmarks/<benchmark_id>/history")]
+        is lazy.get_benchmark_history
     )
 
 

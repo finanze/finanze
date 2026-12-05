@@ -74,6 +74,7 @@ from application.use_cases.get_cloud_auth import GetCloudAuthImpl
 from application.use_cases.get_contributions import GetContributionsImpl
 from application.use_cases.get_crypto_asset_details import GetCryptoAssetDetailsImpl
 from application.use_cases.get_exchange_rates import GetExchangeRatesImpl
+from application.use_cases.get_benchmark_history import GetBenchmarkHistoryImpl
 from application.use_cases.get_euribor_rates import GetEuriborRatesImpl
 from application.use_cases.get_external_integrations import GetExternalIntegrationsImpl
 from application.use_cases.get_historic import GetHistoricImpl
@@ -286,6 +287,15 @@ from infrastructure.client.instrument.instrument_provider_adapter import (
     InstrumentProviderAdapter,
 )
 from infrastructure.client.rates.crypto.crypto_price_client import CryptoAssetInfoClient
+from infrastructure.client.benchmark.benchmark_dataset_client import (
+    BenchmarkDatasetClient,
+)
+from infrastructure.client.dataset.file_static_dataset_store import (
+    FileStaticDatasetStore,
+)
+from infrastructure.client.rates.fx.historic_exchange_rate_client import (
+    HistoricExchangeRateClient,
+)
 from infrastructure.client.rates.crypto.file_crypto_dataset_store import (
     FileCryptoDatasetStore,
 )
@@ -726,6 +736,12 @@ class FinanzeServer:
         )
         metal_price_client = MetalPriceClient()
         historic_metal_price_client = HistoricMetalPriceClient()
+        historic_exchange_rate_client = HistoricExchangeRateClient(
+            store=FileStaticDatasetStore(str(args.data_dir), "fx")
+        )
+        benchmark_dataset_client = BenchmarkDatasetClient(
+            store=FileStaticDatasetStore(str(args.data_dir), "benchmarks")
+        )
         instrument_provider = InstrumentProviderAdapter()
         public_key_derivation = PublicKeyDerivationAdapter()
 
@@ -952,6 +968,7 @@ class FinanzeServer:
             historic_metal_price_client,
             instrument_provider,
             instrument_price_history_repository,
+            historic_exchange_rate_provider=historic_exchange_rate_client,
         )
         get_networth_timeline = GetNetworthTimelineImpl(
             networth_timeline_repository,
@@ -959,6 +976,7 @@ class FinanzeServer:
             entity_repository,
             real_estate_repository,
             historic_metal_price_client,
+            historic_exchange_rate_provider=historic_exchange_rate_client,
         )
         get_networth_summary = GetNetworthSummaryImpl(
             position_repository,
@@ -1121,6 +1139,7 @@ class FinanzeServer:
         calculate_loan = CalculateLoanImpl(loan_calculator)
         calculate_savings = CalculateSavingsImpl()
         get_euribor_rates = GetEuriborRatesImpl(ecb_client)
+        get_benchmark_history = GetBenchmarkHistoryImpl(benchmark_dataset_client)
         forecast = ForecastImpl(
             position_port=position_repository,
             auto_contributions_port=auto_contrib_repository,
@@ -1537,6 +1556,7 @@ class FinanzeServer:
             import_local_model_uc=import_local_model,
             poll_external_integration_connection_uc=poll_external_integration_connection,
             forward_integration_oauth_callback_uc=forward_integration_oauth_callback,
+            get_benchmark_history_uc=get_benchmark_history,
         )
 
         self._log.info("Setting up MCP server...")
