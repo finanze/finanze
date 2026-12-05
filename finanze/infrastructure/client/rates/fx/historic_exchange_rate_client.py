@@ -42,10 +42,15 @@ def parse_fx_dataset(key: str, raw: Any) -> Optional[HistoricExchangeRateSeries]
     values = tuple(Dezimal(str(value)) for value in raw_values)
     if any(value <= 0 for value in values):
         return None
-    return HistoricExchangeRateSeries(days=days, units_per_eur=values)
+    return HistoricExchangeRateSeries(
+        days=days, units_per_eur=values, ended=raw.get("ended") is True
+    )
 
 
 def is_fx_dataset_fresh(series: HistoricExchangeRateSeries) -> bool:
+    # a discontinued currency will never publish a newer rate
+    if series.ended:
+        return True
     last_day = series.last_day
     if last_day is None:
         return False

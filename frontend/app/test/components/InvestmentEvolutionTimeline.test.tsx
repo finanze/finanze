@@ -237,6 +237,7 @@ function benchmarkHistory(
     source: "justetf",
     updated_at: "2025-01-03T05:30:12+00:00",
     stale: false,
+    last_date: "2025-01-03",
     proxy: {
       isin: "IE00B5BMR087",
       name: "iShares Core S&P 500 UCITS ETF (Acc)",
@@ -782,7 +783,7 @@ describe("InvestmentEvolutionTimeline", () => {
     expect(screen.queryByTestId("benchmark-error")).toBeNull()
   })
 
-  it("flags stale benchmark data with its date", async () => {
+  it("flags stale benchmark data with its last close", async () => {
     setDesktop(true)
     localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
     api.getGainsTimeline.mockResolvedValue(indexedTimeline())
@@ -790,6 +791,7 @@ describe("InvestmentEvolutionTimeline", () => {
       benchmarkHistory({
         stale: true,
         updated_at: "2024-11-20T05:30:12+00:00",
+        last_date: "2024-11-15",
       }),
     )
 
@@ -802,7 +804,7 @@ describe("InvestmentEvolutionTimeline", () => {
     )
 
     expect(await screen.findByTestId("benchmark-stale")).toHaveTextContent(
-      "Data as of Nov 20, 2024",
+      "Data as of Nov 15, 2024",
     )
   })
 
@@ -829,6 +831,99 @@ describe("InvestmentEvolutionTimeline", () => {
       expect(api.getBenchmarkHistory).toHaveBeenCalledTimes(1)
     })
     await waitFor(() => expect(chartValues()).toContain("benchmarkPct"))
+  })
+
+  it("describes the comparison without a proxy", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(benchmarkHistory({ proxy: null }))
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    fireEvent.click(await screen.findByTestId("benchmark-info"))
+
+    expect(
+      await screen.findByText("Both returns are expressed in EUR."),
+    ).toBeVisible()
+    expect(screen.queryByTestId("benchmark-info-proxy")).toBeNull()
+  })
+
+  it("stops requesting the benchmark for a timeline without index", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    const withoutIndex = indexedTimeline()
+    withoutIndex.points = withoutIndex.points.map(point => ({
+      ...point,
+      index: null,
+    }))
+    api.getGainsTimeline.mockResolvedValue(withoutIndex)
+    api.getBenchmarkHistory.mockResolvedValue(benchmarkHistory())
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("evolution-timeline-chart")).toBeVisible()
+    // the first load cannot know yet, so both start in parallel
+    expect(api.getBenchmarkHistory).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByTestId("evolution-timeline-period-YTD"))
+
+    await waitFor(() => expect(api.getGainsTimeline).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId("evolution-timeline-chart")).toBeVisible()
+    expect(api.getBenchmarkHistory).toHaveBeenCalledTimes(1)
+  })
+
+  it("leaves the benchmark out of the legend when it fails", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockRejectedValue({
+      code: "BENCHMARK_UNAVAILABLE",
+    })
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("benchmark-error")).toBeVisible()
+    expect(screen.getByText("Your investments")).toBeVisible()
+    expect(screen.queryByTestId("evolution-legend-benchmark")).toBeNull()
+    expect(screen.queryByText("S&P 500")).toBeNull()
+  })
+
+  it("shows the benchmark in the legend once it is compared", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(benchmarkHistory())
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(
+      await screen.findByTestId("evolution-legend-benchmark"),
+    ).toHaveTextContent("S&P 500")
   })
 
   it("explains the exchange rate warning", async () => {

@@ -344,6 +344,7 @@ async def test_benchmark_history_through_mobile_router(mobile_transport):
         currency="USD",
         updated_at=datetime(2026, 12, 4, 5, 30, tzinfo=timezone.utc),
         stale=False,
+        last_date=date(2026, 12, 3),
         points=[BenchmarkPoint(date=date(2026, 12, 3), value=Dezimal("33.5"))],
     )
     _benchmark_route(mobile_transport, use_case)
@@ -358,6 +359,7 @@ async def test_benchmark_history_through_mobile_router(mobile_transport):
     assert response["status"] == 200
     payload = json.loads(response["json"])
     assert payload["proxy"] is None
+    assert payload["last_date"] == "2026-12-03"
     assert payload["points"] == [{"date": "2026-12-03", "value": 33.5}]
     query = use_case.execute.await_args.args[0]
     assert query.from_date == date(2026, 12, 1)

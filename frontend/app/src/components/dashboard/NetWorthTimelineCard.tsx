@@ -63,6 +63,7 @@ import {
   buildBenchmarkComparison,
   buildPortfolioReturns,
   getDelayedStartDate,
+  hasIndexValues,
   isBenchmarkCurrency,
 } from "@/utils/benchmarkComparison"
 
@@ -88,6 +89,27 @@ function hasProductEntries(
         return (product?.entries?.length ?? 0) > 0
       }),
     )
+}
+
+// Identifies the stock and fund positions the returns history is built from,
+// so refreshing an unrelated entity (e.g. crypto) keeps the cached history.
+function returnsSourceSignature(
+  positionsData: EntitiesPosition | null,
+): string {
+  if (!positionsData?.positions) return ""
+  const parts: string[] = []
+  for (const entityId of Object.keys(positionsData.positions).sort()) {
+    for (const position of positionsData.positions[entityId]) {
+      const counts = RETURNS_PRODUCT_TYPES.map(productType => {
+        const product = position.products[productType] as
+          { entries?: unknown[] } | undefined
+        return product?.entries?.length ?? 0
+      })
+      if (counts.every(count => count === 0)) continue
+      parts.push([entityId, position.id, position.date, ...counts].join(":"))
+    }
+  }
+  return parts.join("|")
 }
 
 const RANGE_KEYS: RangeKey[] = ["ALL", "1Y", "6M", "3M", "1M", "1W"]
@@ -298,6 +320,10 @@ export default function NetWorthTimelineCard({
 
   const loadedRef = useRef(false)
   const fetchSeqRef = useRef(0)
+  // read by the first load, which may start long after the selection changed
+  // (e.g. a range picked in the returns view before switching to net worth)
+  const neededCutoffRef = useRef(neededCutoff(range, customFrom, customTo))
+  neededCutoffRef.current = neededCutoff(range, customFrom, customTo)
 
   // Forecast mode replaces the whole series with just the present point and the
   // projected one, so the user reads the relative change between the two.
@@ -329,7 +355,7 @@ export default function NetWorthTimelineCard({
       setCurrency(cur || defaultCurrency)
     }
 
-    const initialCutoff = rangeCutoff(INITIAL_RANGE)
+    const initialCutoff = neededCutoffRef.current
 
     const load = async () => {
       try {
@@ -476,18 +502,28 @@ export default function NetWorthTimelineCard({
     return allPoints.filter(p => p.date >= cutoff)
   }, [allPoints, range, customFrom, customTo, isForecast])
 
+  const returnsSource = useMemo(
+    () => returnsSourceSignature(positionsData),
+    [positionsData],
+  )
   const returnsState = useInvestmentReturnsTimeline(
     isReturnsView,
     defaultCurrency,
-    positionsData,
+    returnsSource,
   )
   const returnsTimeline = returnsState.timeline
   const returnsCurrency = returnsTimeline?.currency || defaultCurrency
   const [benchmarkPreference, setBenchmarkPreference] = useBenchmarkPreference()
   const canCompare = isBenchmarkCurrency(defaultCurrency)
   const benchmarkId = isReturnsView && canCompare ? benchmarkPreference : null
+  // an index-less history cannot be compared, so it does not need a benchmark
+  const returnsCanCompare =
+    returnsTimeline === null || hasIndexValues(returnsTimeline.points)
   // the full benchmark history is requested once and sliced per window
-  const benchmarkState = useBenchmarkHistory(benchmarkId, defaultCurrency)
+  const benchmarkState = useBenchmarkHistory(
+    returnsCanCompare ? benchmarkId : null,
+    defaultCurrency,
+  )
 
   const returnsWindow = useMemo<ComparisonWindow>(() => {
     if (customFrom || customTo) {

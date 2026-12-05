@@ -22,7 +22,8 @@ export interface BenchmarkHistory {
   source: string
   updated_at: string | null
   stale: boolean
-  proxy: BenchmarkProxy
+  last_date: string
+  proxy: BenchmarkProxy | null
   points: BenchmarkPoint[]
 }
 

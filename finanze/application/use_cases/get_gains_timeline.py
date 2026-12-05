@@ -114,6 +114,20 @@ _InstrumentKey = tuple[ProductType, str]
 _PriceHistory = dict[_InstrumentKey, dict[date, Dezimal]]
 _HistoricRates = dict[CommodityType, Optional[HistoricMetalRates]]
 
+
+@dataclass(frozen=True)
+class _CacheEntry:
+    data_version: str
+    expires_at: float
+    timeline: GainsTimeline
+    fx_currencies: frozenset[str]
+    fx_version: str
+
+
+# recorded contributions before conversion, keyed by the currency they were
+# denominated in and the day whose rate converted them
+_NativeContributions = dict[_AssetIdentity, dict[tuple[str, date], Dezimal]]
+
 # Only blacklist a fetch's empty tail once providers have had time to publish it.
 _TAIL_SETTLE_DAYS = 7
 
@@ -173,7 +187,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         self._instrument_history_provider = instrument_history_provider
         self._instrument_price_history = instrument_price_history
         self._lock = asyncio.Lock()
-        self._cache: dict[str, tuple[str, float, GainsTimeline]] = {}
+        self._cache: dict[str, _CacheEntry] = {}
         self._splits_by_key: dict[_InstrumentKey, dict[date, Dezimal]] = {}
         self._log = logging.getLogger(__name__)
 
@@ -190,8 +204,14 @@ class GetGainsTimelineImpl(GetGainsTimeline):
 
         async with self._lock:
             cached = self._cache.get(cache_key)
-            if cached is not None and cached[0] == data_version and cached[1] > now:
-                return self._slice(cached[2], query)
+            if (
+                cached is not None
+                and cached.data_version == data_version
+                and cached.expires_at > now
+                and await self._historic_fx_version(cached.fx_currencies)
+                == cached.fx_version
+            ):
+                return self._slice(cached.timeline, query)
 
             if query.calculation_mode == GainsCalculationMode.SNAPSHOTS:
                 snapshots = await self._port.get_asset_snapshots(
@@ -200,7 +220,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 historic = await self._resolve_historic_rates(
                     snapshots, query, yesterday
                 )
-                converter = await self._currency_converter(
+                converter, fx_currencies = await self._currency_converter(
                     query, rates, snapshots, [], []
                 )
                 timeline = self._calculate_snapshots(
@@ -225,7 +245,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 historic = await self._resolve_historic_rates(
                     snapshots, query, yesterday
                 )
-                converter = await self._currency_converter(
+                converter, fx_currencies = await self._currency_converter(
                     query, rates, snapshots, flows, settlements
                 )
                 self._inherit_transfer_portfolios(flows)
@@ -258,10 +278,12 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 and GainsWarning.FX_AT_CURRENT_RATES not in timeline.warnings
             ):
                 timeline.warnings.append(GainsWarning.FX_AT_CURRENT_RATES)
-            self._cache[cache_key] = (
-                data_version,
-                now + self.CACHE_TTL_SECONDS,
-                timeline,
+            self._cache[cache_key] = _CacheEntry(
+                data_version=data_version,
+                expires_at=now + self.CACHE_TTL_SECONDS,
+                timeline=timeline,
+                fx_currencies=fx_currencies,
+                fx_version=converter.historic.version() if converter.historic else "",
             )
             return self._slice(timeline, query)
 
@@ -298,7 +320,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         snapshots: list[AssetSnapshot],
         flows: list[GainsFlow],
         settlements: list[GainsSettlement],
-    ) -> CurrencyConverter:
+    ) -> tuple[CurrencyConverter, frozenset[str]]:
         currencies = {
             valuation.currency
             for snapshot in snapshots
@@ -311,15 +333,30 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         )
         currencies = {currency.upper() for currency in currencies}
         base = query.base_currency.upper()
-        historic = None
-        if self._historic_fx_provider is not None and currencies - {base}:
-            try:
-                historic = await self._historic_fx_provider.get_historic_rates(
-                    currencies | {base}
-                )
-            except Exception:
-                self._log.exception("Failed to load historic exchange rates")
-        return CurrencyConverter(rates, historic)
+        fx_currencies = (
+            frozenset(currencies | {base}) if currencies - {base} else frozenset()
+        )
+        historic = await self._historic_fx(fx_currencies)
+        return CurrencyConverter(rates, historic), fx_currencies
+
+    async def _historic_fx(
+        self, currencies: frozenset[str]
+    ) -> Optional[HistoricExchangeRates]:
+        if self._historic_fx_provider is None or not currencies:
+            return None
+        try:
+            return await self._historic_fx_provider.get_historic_rates(set(currencies))
+        except Exception:
+            self._log.exception("Failed to load historic exchange rates")
+            return None
+
+    async def _historic_fx_version(self, currencies: frozenset[str]) -> str:
+        # served from the dataset loader's memory, so checking it on a cache hit
+        # is cheap and lets newly published rates replace a fallback timeline
+        if not currencies:
+            return ""
+        historic = await self._historic_fx(currencies)
+        return historic.version() if historic is not None else ""
 
     def _fx_days(
         self,
@@ -709,6 +746,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         previous_assets: dict[_AssetIdentity, AssetValuation] = {}
         previous_asset_values: dict[_AssetIdentity, Dezimal] = dict(opening_values)
         contributions: dict[_AssetIdentity, Dezimal] = defaultdict(lambda: Dezimal(0))
+        native_contributions: _NativeContributions = defaultdict(
+            lambda: defaultdict(lambda: Dezimal(0))
+        )
         previous_values: dict[ProductType, Dezimal] = defaultdict(lambda: Dezimal(0))
         indices: dict[ProductType, Dezimal] = defaultdict(lambda: Dezimal(100))
         opening_by_type = self._sum_by_type(opening_values)
@@ -869,6 +909,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                             identity,
                             period_flows,
                             contributions,
+                            native_contributions,
                             unreconciled_flows,
                             query.base_currency,
                             rates,
@@ -892,6 +933,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                             identity,
                             period_flows,
                             contributions,
+                            native_contributions,
                             unreconciled_flows,
                             query.base_currency,
                             rates,
@@ -958,6 +1000,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 if converted is not None:
                     period_flows[identity] += converted
                     contributions[identity] += converted
+                    native_contributions[identity][
+                        (settlement.currency, settlement.moment.date())
+                    ] -= settlement.net_proceeds
                     provenance.add(GainsFlowProvenance.SETTLEMENT)
                 else:
                     provenance.add(GainsFlowProvenance.UNKNOWN)
@@ -988,6 +1033,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                             if settlement_value is not None:
                                 period_flows[identity] -= settlement_value
                                 contributions[identity] -= settlement_value
+                                native_contributions[identity][(identity[3], day)] -= (
+                                    position.book_value
+                                )
                                 provenance.add(GainsFlowProvenance.SETTLEMENT)
                         settled_replay.add(identity)
             for identity in settled_replay:
@@ -1068,6 +1116,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 current_assets,
                 period_flows,
                 contributions,
+                native_contributions,
                 unreconciled_flows,
                 previous_assets,
                 observed_fixed_income_assets,
@@ -1144,6 +1193,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 current_assets,
                 period_flows,
                 contributions,
+                native_contributions,
                 unreconciled_flows,
                 query.base_currency,
                 rates,
@@ -1213,8 +1263,12 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                             day,
                         )
                         recorded = contributions[identity]
+                        recorded_native = [native_contributions.get(identity, {})]
                         if replay_identity is not None and replay_identity != identity:
                             recorded += contributions[replay_identity]
+                            recorded_native.append(
+                                native_contributions.get(replay_identity, {})
+                            )
                         if identity_key in seeded_opening_keys:
                             # the seeded cost is already priced into the opening value,
                             # so only the cost added inside the range is a contribution
@@ -1235,7 +1289,15 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                                 if stored_cost is not None and opening_cost is not None
                                 else None
                             )
-                            reference = recorded
+                            # the target is priced at today's rate, so the flows
+                            # it is checked against have to be restated at it too
+                            reference = self._restated_contributions(
+                                recorded,
+                                recorded_native,
+                                query.base_currency,
+                                rates,
+                                day,
+                            )
                         else:
                             target = stored_cost
                             reference = replay_book
@@ -1247,6 +1309,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                             correction = target - reference
                             period_flows[identity] += correction
                             contributions[identity] += correction
+                            native_contributions[identity][
+                                (query.base_currency, day)
+                            ] += correction
                             provenance.add(
                                 GainsFlowProvenance.NET_CONTRIBUTION_FALLBACK
                             )
@@ -1324,6 +1389,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                             identity,
                             period_flows,
                             contributions,
+                            native_contributions,
                             unreconciled_flows,
                             query.base_currency,
                             rates,
@@ -1367,6 +1433,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 if inferred is not None:
                     period_flows[identity] += inferred
                     contributions[identity] += inferred
+                    native_contributions[identity][(query.base_currency, day)] += (
+                        inferred
+                    )
                     if inferred_provenance is not None:
                         provenance.add(inferred_provenance)
                 unreconciled_flows.pop(identity, None)
@@ -3432,6 +3501,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         current_assets: dict[_AssetIdentity, AssetValuation],
         period_flows: dict[_AssetIdentity, Dezimal],
         contributions: dict[_AssetIdentity, Dezimal],
+        native_contributions: _NativeContributions,
         unreconciled_flows: dict[_AssetIdentity, list[GainsFlow]],
         target_currency: str,
         rates,
@@ -3476,6 +3546,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     identity,
                     period_flows,
                     contributions,
+                    native_contributions,
                     unreconciled_flows,
                     target_currency,
                     rates,
@@ -4177,6 +4248,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         identity: _AssetIdentity,
         period_flows: dict[_AssetIdentity, Dezimal],
         contributions: dict[_AssetIdentity, Dezimal],
+        native_contributions: _NativeContributions,
         unreconciled_flows: dict[_AssetIdentity, list[GainsFlow]],
         target_currency: str,
         rates,
@@ -4196,6 +4268,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             if converted is not None:
                 period_flows[identity] += converted
                 contributions[identity] += converted
+                native_contributions[identity][(flow.currency, flow.moment.date())] += (
+                    cash
+                )
                 provenance.add(GainsFlowProvenance.ACTIVITY)
             else:
                 provenance.add(GainsFlowProvenance.UNKNOWN)
@@ -4206,6 +4281,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             )
             if converted_fee is not None:
                 contributions[identity] += converted_fee
+                native_contributions[identity][(flow.currency, flow.moment.date())] += (
+                    fee_cost
+                )
         unreconciled_flows[identity].append(flow)
 
     def _record_ready_fixed_income_flows(
@@ -4214,6 +4292,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         current_assets: dict[_AssetIdentity, AssetValuation],
         period_flows: dict[_AssetIdentity, Dezimal],
         contributions: dict[_AssetIdentity, Dezimal],
+        native_contributions: _NativeContributions,
         unreconciled_flows: dict[_AssetIdentity, list[GainsFlow]],
         previous_assets: dict[_AssetIdentity, AssetValuation],
         observed_assets: set[_AssetIdentity],
@@ -4267,6 +4346,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     identity,
                     period_flows,
                     contributions,
+                    native_contributions,
                     unreconciled_flows,
                     target_currency,
                     rates,
@@ -4467,6 +4547,29 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             period_return=metrics.period_return,
             index=index,
         )
+
+    @staticmethod
+    def _restated_contributions(
+        recorded: Dezimal,
+        native_ledgers: list[dict[tuple[str, date], Dezimal]],
+        target_currency: str,
+        rates: CurrencyConverter,
+        day: date,
+    ) -> Dezimal:
+        # adds only the rate change since each amount was booked, so an
+        # unchanged rate restates to exactly what was recorded
+        restated = recorded
+        for ledger in native_ledgers:
+            for (currency, booked_day), amount in ledger.items():
+                if booked_day == day or currency.upper() == target_currency.upper():
+                    continue
+                at_day = rates.convert(amount, currency, target_currency, day)
+                at_booking = rates.convert(
+                    amount, currency, target_currency, booked_day
+                )
+                if at_day is not None and at_booking is not None:
+                    restated += at_day - at_booking
+        return restated
 
     def _convert(
         self,

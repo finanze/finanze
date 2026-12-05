@@ -134,6 +134,7 @@ function benchmarkHistory(): BenchmarkHistory {
     source: "justetf",
     updated_at: null,
     stale: false,
+    last_date: isoDaysAgo(51),
     proxy: { isin: "IE00B5BMR087", name: "iShares Core S&P 500" },
     points: [
       { date: isoDaysAgo(601), value: 40 },
@@ -242,8 +243,91 @@ describe("NetWorthTimelineCard returns view", () => {
 
     fireEvent.click(screen.getAllByTestId("networth-view-networth")[0])
 
-    await waitFor(() => expect(api.getNetworthTimeline).toHaveBeenCalled())
+    // the first net worth load already covers the range picked in returns
+    await waitFor(() =>
+      expect(api.getNetworthTimeline).toHaveBeenCalledWith({
+        base_currency: "EUR",
+        from_date: undefined,
+      }),
+    )
+    expect(api.getNetworthTimeline).toHaveBeenCalledWith({
+      base_currency: "EUR",
+      no_calculation: true,
+      from_date: undefined,
+    })
+    expect(
+      api.getNetworthTimeline.mock.calls.every(
+        ([request]) => request.from_date === undefined,
+      ),
+    ).toBe(true)
     expect(screen.queryByTestId("benchmark-summary")).toBeNull()
+  })
+
+  it("skips the benchmark when the returns history has no index", async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ view: "returns" }))
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    const withoutIndex = gainsTimeline()
+    withoutIndex.points = withoutIndex.points.map(point => ({
+      ...point,
+      index: null,
+    }))
+    api.getGainsTimeline.mockResolvedValue(withoutIndex)
+    renderCard()
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("networth-returns-loading")).toBeNull(),
+    )
+    // requested in parallel while the index is still unknown
+    expect(api.getBenchmarkHistory).toHaveBeenCalledTimes(1)
+    clearBenchmarkHistoryCache()
+
+    fireEvent.click(screen.getAllByTestId("networth-view-networth")[0])
+    await waitFor(() => expect(api.getNetworthTimeline).toHaveBeenCalled())
+    fireEvent.click(screen.getAllByTestId("networth-view-returns")[0])
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("networth-returns-loading")).toBeNull(),
+    )
+    expect(api.getGainsTimeline).toHaveBeenCalledTimes(1)
+    expect(api.getBenchmarkHistory).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps the returns history when an unrelated entity refreshes", async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ view: "returns" }))
+    const stocks = positions(ProductType.STOCK_ETF)
+    financialData.positionsData = stocks
+    const { rerender } = renderCard()
+    const renderAgain = () =>
+      rerender(
+        <I18nProvider>
+          <NetWorthTimelineCard />
+        </I18nProvider>,
+      )
+
+    expect(
+      await screen.findByTestId("networth-returns-chart"),
+    ).toBeInTheDocument()
+    expect(api.getGainsTimeline).toHaveBeenCalledTimes(1)
+
+    financialData.positionsData = {
+      positions: {
+        ...stocks.positions,
+        crypto: positions(ProductType.CRYPTO).positions.entity,
+      },
+    }
+    renderAgain()
+    expect(
+      await screen.findByTestId("networth-returns-chart"),
+    ).toBeInTheDocument()
+    expect(api.getGainsTimeline).toHaveBeenCalledTimes(1)
+
+    financialData.positionsData = {
+      positions: {
+        entity: [{ ...stocks.positions.entity[0], id: "refreshed" }],
+      },
+    }
+    renderAgain()
+    await waitFor(() => expect(api.getGainsTimeline).toHaveBeenCalledTimes(2))
   })
 
   it("offers a retry when the returns history fails", async () => {

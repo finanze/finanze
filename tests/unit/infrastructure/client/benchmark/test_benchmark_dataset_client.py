@@ -1,3 +1,4 @@
+import asyncio
 import copy
 import json
 from datetime import date, datetime, timedelta, timezone
@@ -282,3 +283,27 @@ class TestLoading:
         client = _client(store=store, response=_response(FRESH))
 
         assert await client.get_dataset(BenchmarkId.SP500) is not None
+
+    @pytest.mark.asyncio
+    async def test_concurrent_cold_loads_read_the_store_once(self):
+        store = MemoryStore({"SP500": json.dumps(FRESH)})
+        reads = 0
+        load = store.load
+
+        async def counted_load(key):
+            nonlocal reads
+            reads += 1
+            await asyncio.sleep(0)
+            return await load(key)
+
+        store.load = counted_load
+        client = _client(store=store, response=_response(FRESH))
+
+        first, second = await asyncio.gather(
+            client.get_dataset(BenchmarkId.SP500),
+            client.get_dataset(BenchmarkId.SP500),
+        )
+
+        assert first is second
+        assert reads == 1
+        _get_mock(client).assert_not_awaited()

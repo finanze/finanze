@@ -95,3 +95,35 @@ def test_missing_or_zero_rate_returns_none():
 def test_version_reflects_loaded_series():
     assert HISTORIC.version() == "GBP:2025-01-02,USD:2025-01-06"
     assert HistoricExchangeRates().version() == ""
+
+
+def _series(*days, ended=False):
+    return HistoricExchangeRateSeries(
+        days=days, units_per_eur=tuple(Dezimal(1) for _ in days), ended=ended
+    )
+
+
+def test_series_settles_until_the_next_publication_day():
+    # Friday: the weekend lookups already resolve to it
+    assert _series(date(2025, 1, 3)).settled_until == date(2025, 1, 5)
+    # Wednesday: Thursday's rate is still pending
+    assert _series(date(2025, 1, 1)).settled_until == date(2025, 1, 1)
+
+
+def test_ended_or_empty_series_never_holds_back():
+    assert _series(date(2025, 1, 1), ended=True).settled_until is None
+    assert _series().settled_until is None
+
+
+def test_settled_until_is_the_earliest_pending_series():
+    rates = HistoricExchangeRates(
+        series={
+            "USD": _series(date(2025, 1, 3)),
+            "GBP": _series(date(2025, 1, 1)),
+            "RUB": _series(date(2022, 3, 1), ended=True),
+        }
+    )
+
+    assert rates.settled_until({"USD", "GBP", "RUB"}) == date(2025, 1, 1)
+    assert rates.settled_until({"usd"}) == date(2025, 1, 5)
+    assert rates.settled_until({"RUB", "JPY"}) is None

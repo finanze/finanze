@@ -1,6 +1,6 @@
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Optional
 
 from domain.commodity import WeightUnit
@@ -49,14 +49,30 @@ FX_HISTORY_MAX_STALENESS_DAYS = 7
 
 @dataclass(frozen=True)
 class HistoricExchangeRateSeries:
-    """Daily reference rates of one currency, as units per 1 EUR."""
+    """Daily reference rates of one currency, as units per 1 EUR.
+
+    ``ended`` marks a series that is no longer published, so its last day is
+    final rather than a sign of a pending update."""
 
     days: tuple[date, ...]
     units_per_eur: tuple[Dezimal, ...]
+    ended: bool = False
 
     @property
     def last_day(self) -> Optional[date]:
         return self.days[-1] if self.days else None
+
+    @property
+    def settled_until(self) -> Optional[date]:
+        """Last day whose lookup can no longer change: up to the day before the
+        next publication day after ``last_day``, so a weekend following a
+        Friday rate is already final. ``None`` when nothing is pending."""
+        if self.ended or not self.days:
+            return None
+        next_publication = self.days[-1] + timedelta(days=1)
+        while next_publication.weekday() >= 5:
+            next_publication += timedelta(days=1)
+        return next_publication - timedelta(days=1)
 
     def rate_at(self, day: date) -> Optional[Dezimal]:
         index = bisect_right(self.days, day) - 1
@@ -90,6 +106,15 @@ class HistoricExchangeRates:
             last = bisect_right(series.days, end)
             days.update(series.days[first:last])
         return days
+
+    def settled_until(self, currencies: set[str]) -> Optional[date]:
+        settled = [
+            series.settled_until
+            for currency in currencies
+            if (series := self.series.get(currency.upper())) is not None
+            and series.settled_until is not None
+        ]
+        return min(settled) if settled else None
 
     def version(self) -> str:
         return ",".join(

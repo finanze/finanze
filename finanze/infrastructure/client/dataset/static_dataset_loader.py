@@ -27,11 +27,13 @@ class StaticDatasetLoader(Generic[T]):
     Lookup order is memory, local store and remote. A dataset is only
     re-downloaded when ``is_fresh`` says it is outdated, at most once per
     cooldown, and the last good copy keeps being served when the remote is
-    unreachable or publishes something invalid.
+    unreachable or publishes something invalid. A key the remote does not
+    publish (404) is retried less often.
     """
 
     TIMEOUT = 15
     REFRESH_COOLDOWN = timedelta(hours=1)
+    NOT_PUBLISHED_COOLDOWN = timedelta(hours=24)
 
     def __init__(
         self,
@@ -50,6 +52,7 @@ class StaticDatasetLoader(Generic[T]):
         self._session = get_http_session()
         self._datasets: dict[str, T] = {}
         self._last_attempt: dict[str, datetime] = {}
+        self._cooldowns: dict[str, timedelta] = {}
         self._locks: dict[str, asyncio.Lock] = {}
 
     async def load(self, key: str) -> Optional[T]:
@@ -57,49 +60,50 @@ class StaticDatasetLoader(Generic[T]):
         if cached is not None and self._is_fresh(cached):
             return cached
 
-        if cached is None:
-            stored = await self._load_from_store(key)
-            if stored is not None:
-                self._datasets[key] = stored
-                cached = stored
-                if self._is_fresh(stored):
-                    return stored
-
-        return await self._refresh(key, cached)
-
-    async def _refresh(self, key: str, current: Optional[T]) -> Optional[T]:
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
-            latest = self._datasets.get(key, current)
+            latest = self._datasets.get(key)
+            if latest is None:
+                latest = await self._load_from_store(key)
+                if latest is not None:
+                    self._datasets[key] = latest
             if latest is not None and self._is_fresh(latest):
                 return latest
+            return await self._refresh(key, latest)
 
-            if not self._cooldown_elapsed(key):
-                return latest
+    async def _refresh(self, key: str, latest: Optional[T]) -> Optional[T]:
+        if not self._cooldown_elapsed(key):
+            return latest
 
-            self._last_attempt[key] = datetime.now(timezone.utc)
-            raw = await self._fetch_remote(key)
-            if raw is None:
-                return latest
+        self._last_attempt[key] = datetime.now(timezone.utc)
+        self._cooldowns.pop(key, None)
+        raw = await self._fetch_remote(key)
+        if raw is None:
+            return latest
 
-            dataset = self._safe_parse(key, raw)
-            if dataset is None:
-                return latest
+        dataset = self._safe_parse(key, raw)
+        if dataset is None:
+            return latest
 
-            self._datasets[key] = dataset
-            await self._persist(key, raw)
-            return dataset
+        self._datasets[key] = dataset
+        await self._persist(key, raw)
+        return dataset
 
     def _cooldown_elapsed(self, key: str) -> bool:
         last = self._last_attempt.get(key)
         if last is None:
             return True
-        return datetime.now(timezone.utc) - last >= self.REFRESH_COOLDOWN
+        cooldown = self._cooldowns.get(key, self.REFRESH_COOLDOWN)
+        return datetime.now(timezone.utc) - last >= cooldown
 
     async def _fetch_remote(self, key: str) -> Optional[Any]:
         url = f"{self._base_url}/{key}.json"
         try:
             response = await self._session.get(url, timeout=self.TIMEOUT)
+            if response.status == 404:
+                self._cooldowns[key] = self.NOT_PUBLISHED_COOLDOWN
+                self._log.warning(f"{self._name} dataset {key} is not published")
+                return None
             if not response.ok:
                 body = await response.text()
                 self._log.error(

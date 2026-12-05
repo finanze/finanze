@@ -23,6 +23,7 @@ def _history(**overrides) -> BenchmarkHistory:
         "currency": "EUR",
         "updated_at": datetime(2026, 12, 4, 5, 30, 12, tzinfo=timezone.utc),
         "stale": False,
+        "last_date": date(2026, 12, 3),
         "proxy": BenchmarkProxy(isin="IE00B5BMR087", name="iShares Core S&P 500"),
         "source": "justetf",
         "points": [
@@ -60,6 +61,7 @@ async def test_parses_query_and_serializes_history():
         "source": "justetf",
         "updated_at": "2026-12-04T05:30:12+00:00",
         "stale": False,
+        "last_date": "2026-12-03",
         "proxy": {"isin": "IE00B5BMR087", "name": "iShares Core S&P 500"},
         "points": [
             {"date": "2026-12-02", "value": 612.34},

@@ -88,6 +88,7 @@ class BenchmarkHistory:
     currency: str
     updated_at: datetime
     stale: bool
+    last_date: date
     proxy: Optional[BenchmarkProxy] = None
     source: Optional[str] = None
     points: list[BenchmarkPoint] = field(default_factory=list)

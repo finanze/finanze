@@ -65,6 +65,8 @@ async def test_returns_window_with_previous_close_and_metadata():
     assert result.source == "justetf"
     assert result.updated_at == UPDATED_AT
     assert result.stale is False
+    # the series' own last close, even when the window ends earlier
+    assert result.last_date == today
     assert [p.date for p in result.points] == [
         today - timedelta(days=5),
         today - timedelta(days=4),
@@ -81,6 +83,7 @@ async def test_marks_old_data_as_stale():
     )
 
     assert result.stale is True
+    assert result.last_date == _today() - timedelta(days=7)
     assert len(result.points) == 5
 
 

@@ -132,7 +132,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         base_signature = self._signature(
             target_currency, excluded_ids, mortgage_refs, snapshots
         )
-        historic_fx, fx_part = await self._resolve_historic_fx(
+        historic_fx, fx_part, fx_currencies = await self._resolve_historic_fx(
             snapshots, mortgage_refs, target_currency
         )
         if fx_part:
@@ -167,7 +167,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         if not wipe and last_computed is not None and last_computed >= max_day:
             return
 
-        all_points = self._carry_forward(
+        points_to_persist = self._carry_forward(
             snapshots,
             mortgage_refs,
             target_currency,
@@ -175,20 +175,24 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             yesterday,
             historic,
             commodity_days,
+            since=last_computed,
         )
 
-        if wipe:
-            points_to_persist = all_points
-        else:
-            points_to_persist = [
-                p for p in all_points if last_computed is None or p.date > last_computed
-            ]
-
+        # Days valued before their reference rate was published are not final,
+        # so the memo stops short of them and the next run recomputes them.
+        settled = (
+            historic_fx.settled_until(fx_currencies)
+            if historic_fx is not None
+            else None
+        )
         await self._port.persist(
             points_to_persist,
             target_currency,
             NetworthTimelineState(
-                inputs_signature=signature, last_computed_date=max_day
+                inputs_signature=signature,
+                last_computed_date=max_day
+                if settled is None
+                else min(max_day, settled),
             ),
             wipe,
         )
@@ -215,41 +219,27 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         mortgage_refs: set[str],
         target_currency: str,
         historic: _HistoricRates,
-    ) -> tuple[dict[str, Dezimal], list[HoldingValuation]]:
+    ) -> tuple[dict[str, Dezimal], dict[tuple[str, str], Dezimal]]:
         """Splits a snapshot into the amounts already in the target currency and
-        the foreign holdings, which are converted with each day's rate."""
+        the signed foreign sums per bucket and currency, which are converted
+        with each day's rate."""
         breakdown: dict[str, Dezimal] = {}
-        foreign: list[HoldingValuation] = []
+        foreign: dict[tuple[str, str], Dezimal] = {}
         for holding in self._counted_holdings(snapshot, mortgage_refs):
             # Revaluable commodities are valued per day from historic prices.
             if self._is_revaluable(holding, historic):
                 continue
-            currency = holding.currency or target_currency
-            if currency.upper() != target_currency.upper():
-                foreign.append(holding)
-                continue
             amount = holding.amount
             if holding.product_type in _DEBT_TYPES:
                 amount = -amount
-            key = holding.product_type.value
-            breakdown[key] = breakdown.get(key, Dezimal(0)) + amount
+            product_type = holding.product_type.value
+            currency = holding.currency or target_currency
+            if currency.upper() != target_currency.upper():
+                key = (product_type, currency)
+                foreign[key] = foreign.get(key, Dezimal(0)) + amount
+                continue
+            breakdown[product_type] = breakdown.get(product_type, Dezimal(0)) + amount
         return breakdown, foreign
-
-    def _foreign_value_at(
-        self,
-        holding: HoldingValuation,
-        day: date,
-        target_currency: str,
-        rates: CurrencyConverter,
-    ) -> Optional[Dezimal]:
-        converted = self._convert(
-            holding.amount, holding.currency, target_currency, rates, day
-        )
-        if converted is None:
-            return None
-        if holding.product_type in _DEBT_TYPES:
-            return -converted
-        return converted
 
     # --- Historic exchange rates ---
 
@@ -278,12 +268,12 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         snapshots: list[PositionSnapshot],
         mortgage_refs: set[str],
         target_currency: str,
-    ) -> tuple[Optional[HistoricExchangeRates], str]:
+    ) -> tuple[Optional[HistoricExchangeRates], str, set[str]]:
         currencies, _ = self._foreign_currencies(
             snapshots, mortgage_refs, target_currency
         )
         if not currencies or self._historic_fx_provider is None:
-            return None, ""
+            return None, "", set()
         wanted = sorted((currencies | {target_currency.upper()}) - {FX_HISTORY_BASE})
         historic = None
         try:
@@ -295,7 +285,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             f"{currency}:{'present' if currency in loaded else 'missing'}"
             for currency in wanted
         )
-        return historic, part
+        return historic, part, set(wanted)
 
     def _fx_days(
         self,
@@ -467,19 +457,16 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         yesterday: date,
         historic: _HistoricRates,
         commodity_days: set[date],
+        since: Optional[date] = None,
     ) -> list[NetworthTimelinePoint]:
-        breakdown_of: dict[int, tuple[dict[str, Dezimal], list[HoldingValuation]]] = {
-            id(snapshot): self._snapshot_breakdown(
-                snapshot, mortgage_refs, target_currency, historic
-            )
-            for snapshot in snapshots
-        }
-        revaluable_of: dict[int, list[HoldingValuation]] = {
-            id(snapshot): [
-                h for h in snapshot.holdings if self._is_revaluable(h, historic)
-            ]
-            for snapshot in snapshots
-        }
+        """Builds the points after ``since`` (all of them when ``None``); earlier
+        days only advance the holders' current snapshots."""
+        # Filled lazily: an incremental run only prices the snapshots still
+        # current after ``since``.
+        breakdown_of: dict[
+            int, tuple[dict[str, Dezimal], dict[tuple[str, str], Dezimal]]
+        ] = {}
+        revaluable_of: dict[int, list[HoldingValuation]] = {}
 
         by_day: dict[date, list[PositionSnapshot]] = defaultdict(list)
         for snapshot in snapshots:
@@ -503,6 +490,8 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         for day in sorted(days):
             for snapshot in sorted(by_day.get(day, []), key=lambda s: s.moment):
                 current[snapshot.holder] = snapshot
+            if since is not None and day <= since:
+                continue
 
             breakdown: dict[str, Dezimal] = {}
             for snapshot in current.values():
@@ -514,18 +503,27 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
                     and day >= snapshot.holder_deleted_at
                 ):
                     continue
-                base_breakdown, foreign = breakdown_of[id(snapshot)]
+                key = id(snapshot)
+                if key not in breakdown_of:
+                    breakdown_of[key] = self._snapshot_breakdown(
+                        snapshot, mortgage_refs, target_currency, historic
+                    )
+                    revaluable_of[key] = [
+                        h for h in snapshot.holdings if self._is_revaluable(h, historic)
+                    ]
+                base_breakdown, foreign = breakdown_of[key]
                 for product_type, value in base_breakdown.items():
                     breakdown[product_type] = (
                         breakdown.get(product_type, Dezimal(0)) + value
                     )
-                for holding in foreign:
-                    value = self._foreign_value_at(holding, day, target_currency, rates)
+                for (product_type, currency), amount in foreign.items():
+                    value = self._convert(amount, currency, target_currency, rates, day)
                     if value is None:
                         continue
-                    key = holding.product_type.value
-                    breakdown[key] = breakdown.get(key, Dezimal(0)) + value
-                for holding in revaluable_of[id(snapshot)]:
+                    breakdown[product_type] = (
+                        breakdown.get(product_type, Dezimal(0)) + value
+                    )
+                for holding in revaluable_of[key]:
                     value = self._commodity_value_at(
                         holding, day, historic, target_currency, rates
                     )

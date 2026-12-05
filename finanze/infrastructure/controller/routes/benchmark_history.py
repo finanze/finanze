@@ -53,6 +53,7 @@ async def benchmark_history(
             "source": result.source,
             "updated_at": result.updated_at.isoformat(),
             "stale": result.stale,
+            "last_date": result.last_date.isoformat(),
             "proxy": proxy,
             "points": [
                 {"date": point.date.isoformat(), "value": point.value}

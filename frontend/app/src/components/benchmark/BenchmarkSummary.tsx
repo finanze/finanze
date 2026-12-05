@@ -132,7 +132,12 @@ function Chip({
 }
 
 function staleDate(history: BenchmarkHistory): string | null {
-  return history.updated_at ?? history.points.at(-1)?.date ?? null
+  return (
+    history.last_date ??
+    history.updated_at ??
+    history.points.at(-1)?.date ??
+    null
+  )
 }
 
 function BenchmarkInfo({
@@ -170,12 +175,14 @@ function BenchmarkInfo({
         <div className="space-y-2">
           <h4 className="text-sm font-medium">{t.benchmarks.info.title}</h4>
           <ul className="space-y-1.5 text-xs text-muted-foreground">
-            <li data-testid="benchmark-info-proxy">
-              {t.benchmarks.info.proxy
-                .replace("{benchmark}", name)
-                .replace("{proxy}", history.proxy.name)
-                .replace("{isin}", history.proxy.isin)}
-            </li>
+            {history.proxy && (
+              <li data-testid="benchmark-info-proxy">
+                {t.benchmarks.info.proxy
+                  .replace("{benchmark}", name)
+                  .replace("{proxy}", history.proxy.name)
+                  .replace("{isin}", history.proxy.isin)}
+              </li>
+            )}
             <li>
               {t.benchmarks.info.currency.replace("{currency}", currency)}
             </li>

@@ -77,6 +77,7 @@ def _build(
     metal=None,
     history_provider=None,
     history_storage=None,
+    fx_provider=None,
 ):
     port = AsyncMock(spec=GainsTimelinePort)
     port.get_data_version.return_value = "1"
@@ -97,7 +98,13 @@ def _build(
 
     return (
         GetGainsTimelineImpl(
-            port, exchange, entity, metal, history_provider, history_storage
+            port,
+            exchange,
+            entity,
+            metal,
+            history_provider,
+            history_storage,
+            fx_provider,
         ),
         port,
     )
@@ -6576,3 +6583,88 @@ class TestGetGainsTimelineHistoricExchangeRates:
 
         assert timeline.points
         assert GainsWarning.FX_AT_CURRENT_RATES in timeline.warnings
+
+    @pytest.mark.asyncio
+    async def test_replay_handover_restates_flows_at_the_snapshot_rate(self):
+        fx = AsyncMock()
+        fx.get_historic_rates.return_value = self._usd_history(
+            {date(2025, 1, 2): "1.00", date(2025, 1, 3): "1.00"}
+        )
+
+        def fund_snapshot(day, quantity, market_value, cost_basis):
+            return AssetSnapshot(
+                holder="wallet",
+                moment=datetime(day.year, day.month, day.day, 12),
+                valuations=[
+                    AssetValuation(
+                        product_type=ProductType.FUND,
+                        asset_key="ACC",
+                        currency="USD",
+                        quantity=Dezimal(quantity),
+                        market_value=Dezimal(market_value),
+                        cost_basis=Dezimal(cost_basis),
+                    )
+                ],
+            )
+
+        use_case, port = _build(
+            [
+                fund_snapshot(date(2025, 1, 2), "10", "1000", "900"),
+                fund_snapshot(date(2025, 1, 7), "11", "1100", "1000"),
+            ],
+            flows=[
+                GainsFlow(
+                    holder="wallet",
+                    product_type=ProductType.FUND,
+                    asset_key="ACC",
+                    moment=datetime(2025, 1, 3, 12),
+                    amount=Dezimal(100),
+                    currency="USD",
+                    quantity=Dezimal(1),
+                    transaction_type=TxType.BUY,
+                )
+            ],
+            rates={"EUR": {"USD": Dezimal("1.25")}},
+            fx_provider=fx,
+        )
+
+        timeline = await use_case.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.FUND)],
+                entities=[uuid4()],
+                from_date=date(2025, 1, 3),
+            )
+        )
+
+        points = {point.date: point.metrics for point in timeline.points}
+        # 100 USD bought on a 1.00 day stays 100 EUR once the rate moves to 1.25
+        assert points[date(2025, 1, 3)].net_contributions == Dezimal(100)
+        assert points[date(2025, 1, 7)].net_contributions == Dezimal(100)
+        assert GainsWarning.INFERRED_FLOWS not in timeline.warnings
+
+    @pytest.mark.asyncio
+    async def test_cached_fallback_is_recomputed_once_history_is_available(self):
+        use_case, fx = self._use_case(None)
+        query = _query()
+
+        offline = await use_case.execute(query)
+        fx.get_historic_rates.return_value = self._usd_history(
+            {date(2025, 1, 3): "1.00"}
+        )
+        online = await use_case.execute(query)
+
+        assert GainsWarning.FX_AT_CURRENT_RATES in offline.warnings
+        assert GainsWarning.FX_AT_CURRENT_RATES not in online.warnings
+        points = {point.date: point.metrics for point in online.points}
+        assert points[date(2025, 1, 6)].net_contributions == Dezimal(200)
+
+    @pytest.mark.asyncio
+    async def test_unchanged_history_keeps_serving_the_cache(self):
+        use_case, fx = self._use_case(self._usd_history({date(2025, 1, 3): "1.00"}))
+        query = _query()
+
+        await use_case.execute(query)
+        await use_case.execute(query)
+
+        assert fx.get_historic_rates.await_count == 2
+        use_case._port.get_asset_snapshots.assert_awaited_once()

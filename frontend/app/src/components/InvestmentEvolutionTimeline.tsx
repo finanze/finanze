@@ -387,6 +387,7 @@ function EvolutionChart({
   benchmarkId,
   onWarningsChange,
   onIndexAvailabilityChange,
+  onComparisonAvailabilityChange,
 }: {
   queryKey: string
   currency: string
@@ -396,6 +397,7 @@ function EvolutionChart({
   benchmarkId: BenchmarkId | null
   onWarningsChange: (warnings: GainsWarning[]) => void
   onIndexAvailabilityChange: (hasIndex: boolean) => void
+  onComparisonAvailabilityChange: (hasComparison: boolean) => void
 }) {
   const { t, locale } = useI18n()
   const { mode } = useDataDisplayMode()
@@ -410,6 +412,8 @@ function EvolutionChart({
   warningsCallback.current = onWarningsChange
   const indexCallback = useRef(onIndexAvailabilityChange)
   indexCallback.current = onIndexAvailabilityChange
+  const comparisonCallback = useRef(onComparisonAvailabilityChange)
+  comparisonCallback.current = onComparisonAvailabilityChange
   const rangeBounds = useMemo(() => {
     const rangedQuery = JSON.parse(queryKey) as GainsTimelineQuery
     return { from: rangedQuery.from_date, to: rangedQuery.to_date }
@@ -465,6 +469,11 @@ function EvolutionChart({
         : null,
     [isComparing, timeline, benchmark.data],
   )
+  const hasComparison = comparison != null
+
+  useEffect(() => {
+    comparisonCallback.current(hasComparison)
+  }, [hasComparison])
 
   const chartCurrency = timeline?.currency || currency
   const points = timeline?.points || []
@@ -813,13 +822,18 @@ export function InvestmentEvolutionTimeline({
   const [customTo, setCustomTo] = useState("")
   const [warnings, setWarnings] = useState<GainsWarning[]>([])
   const [benchmarkPreference, setBenchmarkPreference] = useBenchmarkPreference()
-  // last known availability, so the selector does not blink while reloading
-  const [hasIndex, setHasIndex] = useState(false)
+  // last known availability, so the selector does not blink while reloading;
+  // null until the first timeline says whether it has index values
+  const [hasIndex, setHasIndex] = useState<boolean | null>(null)
+  const [hasComparison, setHasComparison] = useState(false)
   const baseCurrency = query.base_currency || currency
   const benchmarkEnabled =
     supportsBenchmark && isBenchmarkCurrency(baseCurrency)
   const benchmarkId = benchmarkEnabled ? benchmarkPreference : null
-  const isComparing = benchmarkId != null && hasIndex
+  const isComparing = benchmarkId != null && hasIndex === true
+  // an index-less timeline cannot be compared, so the benchmark is only
+  // requested while that is still unknown or known to be possible
+  const chartBenchmarkId = hasIndex === false ? null : benchmarkId
   const hasCustomRange = Boolean(customFrom || customTo)
   const rangedQuery = getRangedQuery(query, range, customFrom, customTo)
   const queryKey = getQueryKey(rangedQuery)
@@ -911,10 +925,15 @@ export function InvestmentEvolutionTimeline({
                       <PortfolioSwatch />
                       {t.benchmarks.yourInvestments}
                     </span>
-                    <span className="flex items-center gap-1.5">
-                      <BenchmarkSwatch />
-                      {t.benchmarks.names[benchmarkId]}
-                    </span>
+                    {hasComparison && (
+                      <span
+                        className="flex items-center gap-1.5"
+                        data-testid="evolution-legend-benchmark"
+                      >
+                        <BenchmarkSwatch />
+                        {t.benchmarks.names[benchmarkId]}
+                      </span>
+                    )}
                   </>
                 ) : (
                   <>
@@ -943,7 +962,7 @@ export function InvestmentEvolutionTimeline({
                 onToChange={setCustomTo}
                 onClear={clearCustomRange}
               />
-              {benchmarkEnabled && hasIndex && (
+              {benchmarkEnabled && hasIndex === true && (
                 <BenchmarkSelector
                   value={benchmarkId}
                   onChange={setBenchmarkPreference}
@@ -956,9 +975,10 @@ export function InvestmentEvolutionTimeline({
               benchmarkCurrency={baseCurrency}
               showGains={supportsGains}
               isFullRange={!hasCustomRange && range === WIDEST_RANGE}
-              benchmarkId={benchmarkId}
+              benchmarkId={chartBenchmarkId}
               onWarningsChange={setWarnings}
               onIndexAvailabilityChange={setHasIndex}
+              onComparisonAvailabilityChange={setHasComparison}
             />
           </motion.div>
         )}

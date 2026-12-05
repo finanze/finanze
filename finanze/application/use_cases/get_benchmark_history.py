@@ -39,6 +39,7 @@ class GetBenchmarkHistoryImpl(GetBenchmarkHistory):
             currency=currency,
             updated_at=dataset.updated_at,
             stale=stale,
+            last_date=series.last_day,
             proxy=dataset.proxy,
             source=series.source,
             points=series.window(query.from_date, query.to_date),

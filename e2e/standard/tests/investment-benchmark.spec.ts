@@ -97,6 +97,7 @@ async function fulfillBenchmark(route: Route, mock: BenchmarkMock) {
             source: 'justetf',
             updated_at: new Date().toISOString(),
             stale: false,
+            last_date: points[points.length - 1].date,
             proxy: {
                 isin: 'IE00B5BMR087',
                 name: 'iShares Core S&P 500 UCITS ETF (Acc)',
