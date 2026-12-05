@@ -446,6 +446,13 @@ def setup_lazy_routes(router: "Router", lazy: "LazyComponents") -> None:
             "get_euribor_rates",
             lz.get_euribor,
         ),
+        (
+            "GET",
+            "/api/v1/benchmarks/<benchmark_id>/history",
+            "benchmark_history",
+            "benchmark_history",
+            lz.get_benchmark_history,
+        ),
         ("POST", "/api/v1/forecast", "forecast", "forecast", lz.forecast),
         (
             "POST",

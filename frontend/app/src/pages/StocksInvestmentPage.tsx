@@ -847,6 +847,7 @@ function StocksViewContent({
                       query={gainsQuery}
                       currency={defaultCurrency}
                       className="h-full"
+                      supportsBenchmark
                       expanded={isEvolutionExpanded}
                       onExpandedChange={setIsEvolutionExpanded}
                       titleAddon={

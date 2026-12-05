@@ -10,6 +10,7 @@ from domain.exception.exceptions import (
     AddressNotFound,
     AIProviderError,
     BackupConflict,
+    BenchmarkHistoryUnavailable,
     BackupTransferFailed,
     EntityNotFound,
     ExecutionConflict,
@@ -108,6 +109,10 @@ def handle_invalid_labeling_rule(e: InvalidLabelingRule):
 
 def handle_external_labeling_unavailable(e: ExternalLabelingUnavailable):
     return jsonify({"code": "EXTERNAL_LABELING_UNAVAILABLE", "message": e.details}), 502
+
+
+def handle_benchmark_history_unavailable(e: BenchmarkHistoryUnavailable):
+    return jsonify({"code": "BENCHMARK_UNAVAILABLE", "message": str(e)}), 503
 
 
 def handle_ai_provider_error(e: AIProviderError):
@@ -242,6 +247,9 @@ def register_exception_handlers(
         ExternalLabelingUnavailable, handle_external_labeling_unavailable
     )
     app.register_error_handler(AIProviderError, handle_ai_provider_error)
+    app.register_error_handler(
+        BenchmarkHistoryUnavailable, handle_benchmark_history_unavailable
+    )
     app.register_error_handler(InvalidProvidedCredentials, handle_invalid_credentials)
     app.register_error_handler(InvalidUserCredentials, handle_invalid_login_credentials)
     app.register_error_handler(DataEncryptedError, handle_user_not_logged)
