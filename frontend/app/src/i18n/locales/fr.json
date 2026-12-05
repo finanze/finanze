@@ -1882,6 +1882,7 @@
     "sameMoneyIn": "Même somme dans {benchmark}",
     "whatIf": "Même somme dans {benchmark} : {whatIf} contre vos {value}",
     "since": "depuis le {date}",
+    "until": "jusqu'au {date}",
     "loading": "Chargement de {benchmark}",
     "error": "Impossible de charger les données de {benchmark}",
     "unavailable": "Les données de {benchmark} ne sont pas disponibles pour le moment. Vérifiez votre connexion et réessayez.",
@@ -1895,6 +1896,7 @@
       "lag": "Les données de marché peuvent avoir un jour de retard.",
       "method": "Votre rendement est pondéré dans le temps : les apports et les retraits ne le faussent pas. La valeur « même somme » rejoue vos apports et vos retraits dans l'indice de référence.",
       "start": "La comparaison commence le {date}, premier jour avec des données pour les deux.",
+      "end": "La comparaison s'arrête le {date}, dernier jour avec des données pour {benchmark} ; les jours suivants seront comparés dès leur publication.",
       "stale": "L'indice de référence n'a pas pu être actualisé ; il affiche les données au {date}."
     }
   },

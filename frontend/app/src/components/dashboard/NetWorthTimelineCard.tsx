@@ -63,6 +63,7 @@ import {
   buildBenchmarkComparison,
   buildPortfolioReturns,
   getDelayedStartDate,
+  getEarlyEndDate,
   hasIndexValues,
   isBenchmarkCurrency,
 } from "@/utils/benchmarkComparison"
@@ -1130,6 +1131,10 @@ export default function NetWorthTimelineCard({
           delayedStartDate={getDelayedStartDate(
             comparison,
             portfolioReturns.startDate,
+          )}
+          earlyEndDate={getEarlyEndDate(
+            comparison,
+            portfolioReturns.summary.endDate,
           )}
           fxWarning={returnsTimeline?.warnings?.includes("FX_AT_CURRENT_RATES")}
           showWhatIf

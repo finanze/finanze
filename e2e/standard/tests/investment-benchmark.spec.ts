@@ -22,7 +22,7 @@ const GAINS_POINTS = [
 const BENCHMARK_POINTS = [
     { days: 601, value: 40 },
     { days: 101, value: 50 },
-    { days: 51, value: 52.5 },
+    { days: 50, value: 52.5 },
 ]
 
 async function fulfillGainsTimeline(route: Route) {

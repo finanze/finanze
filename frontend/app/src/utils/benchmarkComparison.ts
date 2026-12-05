@@ -67,9 +67,15 @@ export function buildPortfolioReturns(
   }
 }
 
+function isValidBenchmarkValue(value: number | null | undefined): boolean {
+  return value != null && Number.isFinite(value) && value > 0
+}
+
 /**
  * Compares the portfolio time-weighted return against a benchmark over the
- * window, both rebased at the first date where both have data. The what-if
+ * window, both rebased at the first date where both have data and ending at
+ * the benchmark's last close, so a portfolio day the benchmark has not
+ * published yet is never compared against a stale value. The what-if
  * value replays the portfolio's own contributions and withdrawals into the
  * benchmark: W_t = W_{t-1} * B_t / B_{t-1} + (contributions_t - contributions_{t-1}).
  */
@@ -81,6 +87,15 @@ export function buildBenchmarkComparison(
   const series = indexedPointsInWindow(points, window)
   if (series.length === 0 || !benchmark?.length) return null
 
+  let lastBenchmarkDate: string | null = null
+  for (let i = benchmark.length - 1; i >= 0; i--) {
+    if (isValidBenchmarkValue(benchmark[i].value)) {
+      lastBenchmarkDate = benchmark[i].date
+      break
+    }
+  }
+  if (lastBenchmarkDate === null) return null
+
   let cursor = -1
   // both series are ascending, so a single forward pass aligns them
   const benchmarkValueAt = (date: string): number | null => {
@@ -91,7 +106,7 @@ export function buildBenchmarkComparison(
       cursor++
     }
     const value = cursor >= 0 ? benchmark[cursor].value : null
-    return value != null && Number.isFinite(value) && value > 0 ? value : null
+    return isValidBenchmarkValue(value) ? value : null
   }
 
   const rows: BenchmarkComparisonRow[] = []
@@ -102,6 +117,7 @@ export function buildBenchmarkComparison(
   let whatIf = 0
 
   for (const point of series) {
+    if (point.date > lastBenchmarkDate) break
     const benchmarkValue = benchmarkValueAt(point.date)
 
     if (rows.length === 0) {
@@ -158,4 +174,18 @@ export function getDelayedStartDate(
 ): string | null {
   if (!comparison || !portfolioStartDate) return null
   return comparison.startDate > portfolioStartDate ? comparison.startDate : null
+}
+
+/**
+ * The comparison ends earlier than the user's own series when the benchmark
+ * has not published the latest closes yet.
+ */
+export function getEarlyEndDate(
+  comparison: BenchmarkComparison | null,
+  portfolioEndDate: string | null | undefined,
+): string | null {
+  if (!comparison || !portfolioEndDate) return null
+  return comparison.summary.endDate < portfolioEndDate
+    ? comparison.summary.endDate
+    : null
 }

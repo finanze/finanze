@@ -1903,6 +1903,7 @@
     "sameMoneyIn": "Same money in {benchmark}",
     "whatIf": "Same money in {benchmark}: {whatIf} vs your {value}",
     "since": "from {date}",
+    "until": "until {date}",
     "loading": "Loading {benchmark}",
     "error": "Could not load {benchmark} data",
     "unavailable": "{benchmark} data is not available right now. Check your connection and try again.",
@@ -1916,6 +1917,7 @@
       "lag": "Market data may lag by one day.",
       "method": "Your return is time-weighted, so contributions and withdrawals do not distort it. The \"same money\" value replays your contributions and withdrawals into the benchmark.",
       "start": "The comparison starts on {date}, the first day with data for both.",
+      "end": "The comparison ends on {date}, the last day with {benchmark} data; later days will be compared once they are published.",
       "stale": "The benchmark could not be refreshed, so it shows data as of {date}."
     }
   },

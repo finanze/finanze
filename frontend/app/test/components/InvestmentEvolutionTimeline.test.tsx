@@ -80,6 +80,7 @@ vi.mock("@/i18n", () => ({
         sameMoneyIn: "Same money in {benchmark}",
         whatIf: "Same money in {benchmark}: {whatIf} vs your {value}",
         since: "from {date}",
+        until: "until {date}",
         loading: "Loading {benchmark}",
         error: "Could not load {benchmark} data",
         unavailable: "{benchmark} data is not available right now.",
@@ -93,6 +94,7 @@ vi.mock("@/i18n", () => ({
           lag: "Market data may lag by one day.",
           method: "Your return is time-weighted.",
           start: "The comparison starts on {date}.",
+          end: "The comparison ends on {date}, the last day with {benchmark} data.",
           stale: "The benchmark shows data as of {date}.",
         },
       },
@@ -781,6 +783,44 @@ describe("InvestmentEvolutionTimeline", () => {
     expect(api.getBenchmarkHistory).toHaveBeenCalledTimes(2)
     expect(api.getGainsTimeline).toHaveBeenCalledTimes(1)
     expect(screen.queryByTestId("benchmark-error")).toBeNull()
+  })
+
+  it("ends the comparison at the benchmark's last close", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(
+      benchmarkHistory({
+        last_date: "2025-01-02",
+        points: [
+          { date: "2025-01-01", value: 480 },
+          { date: "2025-01-02", value: 500 },
+        ],
+      }),
+    )
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("benchmark-end")).toHaveTextContent(
+      "until Jan 2, 2025",
+    )
+    expect(screen.getByTestId("benchmark-summary-portfolio")).toHaveTextContent(
+      "You0.0%",
+    )
+    expect(chartValues()).not.toContain("2025-01-03")
+
+    fireEvent.click(screen.getByTestId("benchmark-info"))
+    expect(
+      await screen.findByText(
+        "The comparison ends on Jan 2, 2025, the last day with S&P 500 data.",
+      ),
+    ).toBeInTheDocument()
   })
 
   it("flags stale benchmark data with its last close", async () => {

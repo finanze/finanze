@@ -134,12 +134,12 @@ function benchmarkHistory(): BenchmarkHistory {
     source: "justetf",
     updated_at: null,
     stale: false,
-    last_date: isoDaysAgo(51),
+    last_date: isoDaysAgo(50),
     proxy: { isin: "IE00B5BMR087", name: "iShares Core S&P 500" },
     points: [
       { date: isoDaysAgo(601), value: 40 },
       { date: isoDaysAgo(101), value: 50 },
-      { date: isoDaysAgo(51), value: 52.5 },
+      { date: isoDaysAgo(50), value: 52.5 },
     ],
   }
 }

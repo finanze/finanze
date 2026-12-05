@@ -1902,6 +1902,7 @@
     "sameMoneyIn": "Stessi soldi in {benchmark}",
     "whatIf": "Stessi soldi in {benchmark}: {whatIf} contro i tuoi {value}",
     "since": "dal {date}",
+    "until": "fino al {date}",
     "loading": "Caricamento di {benchmark}",
     "error": "Impossibile caricare i dati di {benchmark}",
     "unavailable": "I dati di {benchmark} non sono disponibili al momento. Controlla la connessione e riprova.",
@@ -1915,6 +1916,7 @@
       "lag": "I dati di mercato possono avere un giorno di ritardo.",
       "method": "Il tuo rendimento è ponderato nel tempo, quindi versamenti e prelievi non lo distorcono. Il valore con gli «stessi soldi» replica i tuoi versamenti e prelievi nel benchmark.",
       "start": "Il confronto inizia il {date}, il primo giorno con dati per entrambi.",
+      "end": "Il confronto termina il {date}, l'ultimo giorno con dati per {benchmark}; i giorni successivi saranno confrontati appena pubblicati.",
       "stale": "Non è stato possibile aggiornare il benchmark, quindi mostra i dati al {date}."
     }
   },

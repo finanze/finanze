@@ -59,6 +59,7 @@ import {
   buildBenchmarkComparison,
   buildPortfolioReturns,
   getDelayedStartDate,
+  getEarlyEndDate,
   hasIndexValues,
   isBenchmarkCurrency,
 } from "@/utils/benchmarkComparison"
@@ -573,6 +574,10 @@ function EvolutionChart({
           delayedStartDate={getDelayedStartDate(
             comparison,
             portfolioReturns?.startDate,
+          )}
+          earlyEndDate={getEarlyEndDate(
+            comparison,
+            portfolioReturns?.summary.endDate,
           )}
           fxWarning={timeline?.warnings?.includes("FX_AT_CURRENT_RATES")}
           compact

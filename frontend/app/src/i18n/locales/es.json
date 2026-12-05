@@ -1902,6 +1902,7 @@
     "sameMoneyIn": "Mismo dinero en {benchmark}",
     "whatIf": "Mismo dinero en {benchmark}: {whatIf} frente a tus {value}",
     "since": "desde el {date}",
+    "until": "hasta el {date}",
     "loading": "Cargando {benchmark}",
     "error": "No se pudieron cargar los datos de {benchmark}",
     "unavailable": "Los datos de {benchmark} no están disponibles ahora mismo. Comprueba tu conexión e inténtalo de nuevo.",
@@ -1915,6 +1916,7 @@
       "lag": "Los datos de mercado pueden llevar un día de retraso.",
       "method": "Tu rentabilidad está ponderada por tiempo, así que las aportaciones y retiradas no la distorsionan. El valor con el «mismo dinero» replica tus aportaciones y retiradas en el índice de referencia.",
       "start": "La comparación empieza el {date}, el primer día con datos de ambos.",
+      "end": "La comparación termina el {date}, el último día con datos de {benchmark}; los días posteriores se compararán cuando se publiquen.",
       "stale": "No se pudo actualizar el índice de referencia, así que muestra datos a {date}."
     }
   },

@@ -1879,6 +1879,7 @@
     "sameMoneyIn": "Mesmo dinheiro em {benchmark}",
     "whatIf": "Mesmo dinheiro em {benchmark}: {whatIf} face aos seus {value}",
     "since": "desde {date}",
+    "until": "até {date}",
     "loading": "A carregar {benchmark}",
     "error": "Não foi possível carregar os dados de {benchmark}",
     "unavailable": "Os dados de {benchmark} não estão disponíveis neste momento. Verifique a sua ligação e tente novamente.",
@@ -1892,6 +1893,7 @@
       "lag": "Os dados de mercado podem ter um dia de atraso.",
       "method": "A sua rendibilidade é ponderada pelo tempo, pelo que as entradas e saídas de dinheiro não a distorcem. O valor com o «mesmo dinheiro» replica as suas entradas e saídas no índice de referência.",
       "start": "A comparação começa a {date}, o primeiro dia com dados para ambos.",
+      "end": "A comparação termina a {date}, o último dia com dados de {benchmark}; os dias seguintes serão comparados quando forem publicados.",
       "stale": "Não foi possível atualizar o índice de referência, pelo que mostra dados a {date}."
     }
   },

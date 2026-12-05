@@ -145,6 +145,7 @@ function BenchmarkInfo({
   history,
   currency,
   delayedStartDate,
+  earlyEndDate,
   fxWarning,
   contentClassName,
 }: {
@@ -152,6 +153,7 @@ function BenchmarkInfo({
   history: BenchmarkHistory
   currency: string
   delayedStartDate: string | null
+  earlyEndDate: string | null
   fxWarning: boolean
   contentClassName?: string
 }) {
@@ -196,6 +198,13 @@ function BenchmarkInfo({
                 )}
               </li>
             )}
+            {earlyEndDate && (
+              <li>
+                {t.benchmarks.info.end
+                  .replace("{date}", formatDate(earlyEndDate, locale))
+                  .replace("{benchmark}", name)}
+              </li>
+            )}
             {asOf && (
               <li className="text-amber-600 dark:text-amber-400">
                 {t.benchmarks.info.stale.replace(
@@ -223,6 +232,7 @@ interface BenchmarkSummaryProps {
   portfolioReturn: number | null
   currency: string
   delayedStartDate: string | null
+  earlyEndDate?: string | null
   compact?: boolean
   showWhatIf?: boolean
   fxWarning?: boolean
@@ -238,6 +248,7 @@ export function BenchmarkSummary({
   portfolioReturn,
   currency,
   delayedStartDate,
+  earlyEndDate = null,
   compact = false,
   showWhatIf = false,
   fxWarning = false,
@@ -336,6 +347,14 @@ export function BenchmarkSummary({
           )}
         </span>
       )}
+      {benchmarkId && comparison && earlyEndDate && (
+        <span className="text-muted-foreground" data-testid="benchmark-end">
+          {t.benchmarks.until.replace(
+            "{date}",
+            formatDate(earlyEndDate, locale),
+          )}
+        </span>
+      )}
       {benchmarkId && asOf && (
         <span
           className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400"
@@ -355,6 +374,7 @@ export function BenchmarkSummary({
           history={history}
           currency={currency}
           delayedStartDate={delayedStartDate}
+          earlyEndDate={comparison ? earlyEndDate : null}
           fxWarning={fxWarning}
           contentClassName={contentClassName}
         />
