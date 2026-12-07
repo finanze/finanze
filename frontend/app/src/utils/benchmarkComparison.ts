@@ -2,6 +2,8 @@ import type {
   BenchmarkComparison,
   BenchmarkComparisonRow,
   BenchmarkCurrency,
+  ComparisonEnd,
+  ComparisonEndReason,
   BenchmarkPoint,
   ComparisonWindow,
   PortfolioReturnRow,
@@ -73,9 +75,10 @@ function isValidBenchmarkValue(value: number | null | undefined): boolean {
 
 /**
  * Compares the portfolio time-weighted return against a benchmark over the
- * window, both rebased at the first date where both have data and ending at
- * the benchmark's last close, so a portfolio day the benchmark has not
- * published yet is never compared against a stale value. The what-if
+ * window, both rebased at the first date where both have data. It ends at the
+ * benchmark's last close, so a portfolio day the benchmark has not published
+ * yet is never compared against a stale value, or earlier at `observedUntil`,
+ * past which the portfolio only carries forward its last synced values. The what-if
  * value replays the portfolio's own contributions and withdrawals into the
  * benchmark: W_t = W_{t-1} * B_t / B_{t-1} + (contributions_t - contributions_{t-1}).
  */
@@ -83,6 +86,7 @@ export function buildBenchmarkComparison(
   points: GainsTimelinePoint[] | null | undefined,
   benchmark: BenchmarkPoint[] | null | undefined,
   window?: ComparisonWindow,
+  observedUntil?: string | null,
 ): BenchmarkComparison | null {
   const series = indexedPointsInWindow(points, window)
   if (series.length === 0 || !benchmark?.length) return null
@@ -95,6 +99,14 @@ export function buildBenchmarkComparison(
     }
   }
   if (lastBenchmarkDate === null) return null
+  const endReason: ComparisonEndReason =
+    observedUntil && observedUntil < lastBenchmarkDate
+      ? "PORTFOLIO_DATA"
+      : "BENCHMARK"
+  const endDate =
+    endReason === "PORTFOLIO_DATA" && observedUntil
+      ? observedUntil
+      : lastBenchmarkDate
 
   let cursor = -1
   // both series are ascending, so a single forward pass aligns them
@@ -117,7 +129,7 @@ export function buildBenchmarkComparison(
   let whatIf = 0
 
   for (const point of series) {
-    if (point.date > lastBenchmarkDate) break
+    if (point.date > endDate) break
     const benchmarkValue = benchmarkValueAt(point.date)
 
     if (rows.length === 0) {
@@ -146,11 +158,14 @@ export function buildBenchmarkComparison(
     previousContributions = point.net_contributions
   }
 
-  if (rows.length === 0) return null
+  // a single observed day is no comparison, only the carried-forward tail
+  if (rows.length === 0 || (endReason === "PORTFOLIO_DATA" && rows.length < 2))
+    return null
 
   const last = rows[rows.length - 1]
   return {
     startDate: rows[0].date,
+    endReason,
     rows,
     summary: {
       portfolioReturn: last.portfolioPct,
@@ -178,14 +193,32 @@ export function getDelayedStartDate(
 
 /**
  * The comparison ends earlier than the user's own series when the benchmark
- * has not published the latest closes yet.
+ * has not published the latest closes yet or the portfolio has not been
+ * synced since.
  */
-export function getEarlyEndDate(
+export function getEarlyEnd(
   comparison: BenchmarkComparison | null,
   portfolioEndDate: string | null | undefined,
-): string | null {
+): ComparisonEnd | null {
   if (!comparison || !portfolioEndDate) return null
   return comparison.summary.endDate < portfolioEndDate
-    ? comparison.summary.endDate
+    ? { date: comparison.summary.endDate, reason: comparison.endReason }
     : null
+}
+
+/**
+ * The window cannot be compared because the portfolio was last observed
+ * before it, so all it holds are carried-forward values.
+ */
+export function getUnobservedSince(
+  points: GainsTimelinePoint[] | null | undefined,
+  window: ComparisonWindow | undefined,
+  observedUntil: string | null | undefined,
+): string | null {
+  if (!observedUntil) return null
+  const series = indexedPointsInWindow(points, window)
+  if (series.length === 0 || series[series.length - 1].date <= observedUntil)
+    return null
+  const observed = series.filter(point => point.date <= observedUntil).length
+  return observed < 2 ? observedUntil : null
 }

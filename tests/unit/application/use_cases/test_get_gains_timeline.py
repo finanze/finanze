@@ -6561,7 +6561,10 @@ class TestGetGainsTimelineHistoricExchangeRates:
         assert points[date(2025, 1, 6)].net_contributions == Dezimal(200)
         assert points[date(2025, 1, 6)].value == Dezimal(200)
         assert GainsWarning.FX_AT_CURRENT_RATES not in timeline.warnings
-        assert max(points) == date.today() - timedelta(days=1)
+        last_rate_day = date.today() - timedelta(days=1)
+        while last_rate_day.weekday() >= 5:
+            last_rate_day -= timedelta(days=1)
+        assert max(points) == last_rate_day
 
     @pytest.mark.asyncio
     async def test_unavailable_history_falls_back_and_warns(self):
@@ -6668,3 +6671,126 @@ class TestGetGainsTimelineHistoricExchangeRates:
 
         assert fx.get_historic_rates.await_count == 2
         use_case._port.get_asset_snapshots.assert_awaited_once()
+
+
+def _holder_snapshot(holder, day, market_value, product_type=ProductType.CRYPTO):
+    return AssetSnapshot(
+        holder=holder,
+        moment=datetime(day.year, day.month, day.day, 12),
+        valuations=[
+            AssetValuation(
+                product_type=product_type,
+                asset_key="BTC" if product_type == ProductType.CRYPTO else "FUND1",
+                currency="EUR",
+                quantity=Dezimal(1),
+                market_value=Dezimal(market_value),
+            )
+        ],
+    )
+
+
+class TestObservedUntil:
+    @staticmethod
+    def _days():
+        today = date.today()
+        return (
+            today - timedelta(days=40),
+            today - timedelta(days=20),
+            today - timedelta(days=5),
+        )
+
+    @pytest.mark.asyncio
+    async def test_ends_at_the_last_sync_of_the_bulk_of_the_value(self):
+        first, stale, recent = self._days()
+        use_case, _ = _build(
+            [
+                _holder_snapshot("broker", first, "9000"),
+                _holder_snapshot("broker", stale, "9500"),
+                _holder_snapshot("wallet", first, "500"),
+                _holder_snapshot("wallet", recent, "520"),
+            ]
+        )
+
+        timeline = await use_case.execute(_query())
+
+        assert timeline.observed_until == stale
+        assert timeline.points[-1].date == recent
+
+    @pytest.mark.asyncio
+    async def test_ignores_a_small_holder_that_stopped_syncing(self):
+        first, stale, recent = self._days()
+        use_case, _ = _build(
+            [
+                _holder_snapshot("broker", first, "9500"),
+                _holder_snapshot("broker", recent, "9600"),
+                _holder_snapshot("wallet", stale, "400"),
+            ]
+        )
+
+        timeline = await use_case.execute(_query())
+
+        assert timeline.observed_until == recent
+
+    @pytest.mark.asyncio
+    async def test_a_large_stale_holder_holds_the_date_back(self):
+        first, stale, recent = self._days()
+        use_case, _ = _build(
+            [
+                _holder_snapshot("broker", first, "5000"),
+                _holder_snapshot("broker", recent, "5000"),
+                _holder_snapshot("wallet", stale, "5000"),
+            ]
+        )
+
+        timeline = await use_case.execute(_query())
+
+        assert timeline.observed_until == stale
+
+    @pytest.mark.asyncio
+    async def test_skips_deleted_holders_and_other_products(self):
+        first, stale, recent = self._days()
+        deleted = _holder_snapshot("closed", stale, "90000")
+        deleted.holder_deleted_at = stale + timedelta(days=1)
+        use_case, _ = _build(
+            [
+                _holder_snapshot("broker", first, "1000"),
+                _holder_snapshot("broker", recent, "1000"),
+                deleted,
+                _holder_snapshot("funds", stale, "90000", ProductType.FUND),
+            ]
+        )
+
+        timeline = await use_case.execute(_query())
+
+        assert timeline.observed_until == recent
+
+    @pytest.mark.asyncio
+    async def test_is_set_in_snapshot_mode_and_kept_from_the_cache(self):
+        first, stale, recent = self._days()
+        use_case, port = _build(
+            [
+                _holder_snapshot("broker", first, "9000"),
+                _holder_snapshot("broker", stale, "9000"),
+                _holder_snapshot("wallet", recent, "100"),
+            ]
+        )
+        query = GainsTimelineQuery(
+            assets=[GainsAssetFilter(product_type=ProductType.CRYPTO)],
+            entities=[uuid4()],
+            calculation_mode=GainsCalculationMode.SNAPSHOTS,
+        )
+
+        computed = await use_case.execute(query)
+        cached = await use_case.execute(query)
+
+        assert computed.observed_until == stale
+        assert cached.observed_until == stale
+        assert port.get_asset_snapshots.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_is_none_without_snapshots(self):
+        use_case, _ = _build([])
+
+        timeline = await use_case.execute(_query())
+
+        assert timeline.observed_until is None

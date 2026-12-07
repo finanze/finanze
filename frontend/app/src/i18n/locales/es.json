@@ -1907,6 +1907,7 @@
     "error": "No se pudieron cargar los datos de {benchmark}",
     "unavailable": "Los datos de {benchmark} no están disponibles ahora mismo. Comprueba tu conexión e inténtalo de nuevo.",
     "noOverlap": "No hay datos de {benchmark} para este periodo",
+    "unobserved": "Tus inversiones no se actualizan desde el {date}; actualízalas para comparar este periodo",
     "retry": "Reintentar",
     "staleShort": "Datos a {date}",
     "info": {
@@ -1917,6 +1918,7 @@
       "method": "Tu rentabilidad está ponderada por tiempo, así que las aportaciones y retiradas no la distorsionan. El valor con el «mismo dinero» replica tus aportaciones y retiradas en el índice de referencia.",
       "start": "La comparación empieza el {date}, el primer día con datos de ambos.",
       "end": "La comparación termina el {date}, el último día con datos de {benchmark}; los días posteriores se compararán cuando se publiquen.",
+      "endData": "La comparación termina el {date}: la mayor parte de tus inversiones no se ha actualizado desde entonces, y a partir de ahí solo se repetiría su último valor. Actualiza tus entidades para ampliarla.",
       "stale": "No se pudo actualizar el índice de referencia, así que muestra datos a {date}."
     }
   },

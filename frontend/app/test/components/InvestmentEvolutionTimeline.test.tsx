@@ -85,6 +85,7 @@ vi.mock("@/i18n", () => ({
         error: "Could not load {benchmark} data",
         unavailable: "{benchmark} data is not available right now.",
         noOverlap: "No {benchmark} data for this period",
+        unobserved: "Your investments haven't been updated since {date}",
         retry: "Retry benchmark",
         staleShort: "Data as of {date}",
         info: {
@@ -95,6 +96,8 @@ vi.mock("@/i18n", () => ({
           method: "Your return is time-weighted.",
           start: "The comparison starts on {date}.",
           end: "The comparison ends on {date}, the last day with {benchmark} data.",
+          endData:
+            "The comparison ends on {date}: most of your investments haven't been updated since.",
           stale: "The benchmark shows data as of {date}.",
         },
       },
@@ -821,6 +824,76 @@ describe("InvestmentEvolutionTimeline", () => {
         "The comparison ends on Jan 2, 2025, the last day with S&P 500 data.",
       ),
     ).toBeInTheDocument()
+  })
+
+  it("ends the comparison at the last day the portfolio was synced", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    const timeline = indexedTimeline()
+    api.getGainsTimeline.mockResolvedValue({
+      ...timeline,
+      observed_until: "2025-01-03",
+      points: [
+        ...timeline.points,
+        { ...timeline.points[1], date: "2025-01-06" },
+      ],
+    })
+    api.getBenchmarkHistory.mockResolvedValue(
+      benchmarkHistory({
+        last_date: "2025-01-06",
+        points: [
+          { date: "2025-01-02", value: 500 },
+          { date: "2025-01-03", value: 525 },
+          { date: "2025-01-06", value: 550 },
+        ],
+      }),
+    )
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    const end = await screen.findByTestId("benchmark-end")
+    expect(end).toHaveTextContent("until Jan 3, 2025")
+    expect(end).toHaveAttribute("data-reason", "PORTFOLIO_DATA")
+    expect(screen.getByTestId("benchmark-summary-benchmark")).toHaveTextContent(
+      "+5.0%",
+    )
+    expect(chartValues()).not.toContain("2025-01-06")
+
+    fireEvent.click(screen.getByTestId("benchmark-info"))
+    expect(
+      await screen.findByText(
+        "The comparison ends on Jan 3, 2025: most of your investments haven't been updated since.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("explains that a period after the last sync cannot be compared", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue({
+      ...indexedTimeline(),
+      observed_until: "2025-01-02",
+    })
+    api.getBenchmarkHistory.mockResolvedValue(benchmarkHistory())
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("benchmark-unobserved")).toHaveTextContent(
+      "Your investments haven't been updated since Jan 2, 2025",
+    )
+    expect(screen.queryByTestId("benchmark-no-overlap")).not.toBeInTheDocument()
   })
 
   it("flags stale benchmark data with its last close", async () => {

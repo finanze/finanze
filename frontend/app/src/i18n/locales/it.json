@@ -1907,6 +1907,7 @@
     "error": "Impossibile caricare i dati di {benchmark}",
     "unavailable": "I dati di {benchmark} non sono disponibili al momento. Controlla la connessione e riprova.",
     "noOverlap": "Nessun dato di {benchmark} per questo periodo",
+    "unobserved": "I tuoi investimenti non sono aggiornati dal {date}; aggiornali per confrontare questo periodo",
     "retry": "Riprova",
     "staleShort": "Dati al {date}",
     "info": {
@@ -1917,6 +1918,7 @@
       "method": "Il tuo rendimento è ponderato nel tempo, quindi versamenti e prelievi non lo distorcono. Il valore con gli «stessi soldi» replica i tuoi versamenti e prelievi nel benchmark.",
       "start": "Il confronto inizia il {date}, il primo giorno con dati per entrambi.",
       "end": "Il confronto termina il {date}, l'ultimo giorno con dati per {benchmark}; i giorni successivi saranno confrontati appena pubblicati.",
+      "endData": "Il confronto termina il {date}: la maggior parte dei tuoi investimenti non è stata aggiornata da allora, e dopo quel giorno si ripeterebbe solo il loro ultimo valore. Aggiorna le tue entità per estenderlo.",
       "stale": "Non è stato possibile aggiornare il benchmark, quindi mostra i dati al {date}."
     }
   },

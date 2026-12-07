@@ -1884,6 +1884,7 @@
     "error": "Não foi possível carregar os dados de {benchmark}",
     "unavailable": "Os dados de {benchmark} não estão disponíveis neste momento. Verifique a sua ligação e tente novamente.",
     "noOverlap": "Sem dados de {benchmark} para este período",
+    "unobserved": "Os seus investimentos não são atualizados desde {date}; atualize-os para comparar este período",
     "retry": "Tentar novamente",
     "staleShort": "Dados a {date}",
     "info": {
@@ -1894,6 +1895,7 @@
       "method": "A sua rendibilidade é ponderada pelo tempo, pelo que as entradas e saídas de dinheiro não a distorcem. O valor com o «mesmo dinheiro» replica as suas entradas e saídas no índice de referência.",
       "start": "A comparação começa a {date}, o primeiro dia com dados para ambos.",
       "end": "A comparação termina a {date}, o último dia com dados de {benchmark}; os dias seguintes serão comparados quando forem publicados.",
+      "endData": "A comparação termina a {date}: a maior parte dos seus investimentos não foi atualizada desde então, e a partir daí só se repetiria o seu último valor. Atualize as suas entidades para a prolongar.",
       "stale": "Não foi possível atualizar o índice de referência, pelo que mostra dados a {date}."
     }
   },

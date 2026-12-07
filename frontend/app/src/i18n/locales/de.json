@@ -1908,6 +1908,7 @@
     "error": "{benchmark}-Daten konnten nicht geladen werden",
     "unavailable": "{benchmark}-Daten sind gerade nicht verfügbar. Prüfe deine Verbindung und versuche es erneut.",
     "noOverlap": "Keine {benchmark}-Daten für diesen Zeitraum",
+    "unobserved": "Deine Anlagen wurden seit dem {date} nicht aktualisiert; aktualisiere sie, um diesen Zeitraum zu vergleichen",
     "retry": "Erneut versuchen",
     "staleShort": "Daten vom {date}",
     "info": {
@@ -1918,6 +1919,7 @@
       "method": "Deine Rendite ist zeitgewichtet, daher verzerren Einzahlungen und Entnahmen sie nicht. Der Wert mit „gleichem Geld“ bildet deine Einzahlungen und Entnahmen in der Benchmark nach.",
       "start": "Der Vergleich beginnt am {date}, dem ersten Tag mit Daten für beide.",
       "end": "Der Vergleich endet am {date}, dem letzten Tag mit Daten für {benchmark}; spätere Tage werden verglichen, sobald sie veröffentlicht sind.",
+      "endData": "Der Vergleich endet am {date}: Der Großteil deiner Anlagen wurde seitdem nicht aktualisiert, danach würde nur ihr letzter Wert wiederholt. Aktualisiere deine Konten, um ihn zu verlängern.",
       "stale": "Die Benchmark konnte nicht aktualisiert werden und zeigt daher Daten vom {date}."
     }
   },

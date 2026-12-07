@@ -1908,6 +1908,7 @@
     "error": "Could not load {benchmark} data",
     "unavailable": "{benchmark} data is not available right now. Check your connection and try again.",
     "noOverlap": "No {benchmark} data for this period",
+    "unobserved": "Your investments haven't been updated since {date}; update them to compare this period",
     "retry": "Retry",
     "staleShort": "Data as of {date}",
     "info": {
@@ -1918,6 +1919,7 @@
       "method": "Your return is time-weighted, so contributions and withdrawals do not distort it. The \"same money\" value replays your contributions and withdrawals into the benchmark.",
       "start": "The comparison starts on {date}, the first day with data for both.",
       "end": "The comparison ends on {date}, the last day with {benchmark} data; later days will be compared once they are published.",
+      "endData": "The comparison ends on {date}: most of your investments haven't been updated since then, so after that day only their last value would be repeated. Update your entities to extend it.",
       "stale": "The benchmark could not be refreshed, so it shows data as of {date}."
     }
   },
