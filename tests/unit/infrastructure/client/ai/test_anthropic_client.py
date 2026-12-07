@@ -16,12 +16,20 @@ from domain.ai import (
     AIReasoningEffort,
 )
 from domain.dezimal import Dezimal
+from domain.entity import Feature
 from domain.exception.exceptions import (
     AIProviderError,
     AIProviderErrorCode,
     IntegrationSetupError,
     IntegrationSetupErrorCode,
     TooManyRequests,
+)
+from domain.template_fields import TEMPLATE_FIELD_MATRIX
+from domain.template_type import TemplateType
+from infrastructure.ai_import.import_schema import (
+    build_schema,
+    import_schema_fields,
+    signed_amounts,
 )
 from infrastructure.client.ai.anthropic.anthropic_client import (
     API_VERSION,
@@ -883,3 +891,89 @@ class TestAnthropicClientErrors:
         with pytest.raises(AIProviderError) as error:
             await client.generate(_request(), CREDENTIALS)
         assert error.value.code == AIProviderErrorCode.UNAVAILABLE
+
+
+NULLABLE_ENUM_SCHEMA = AIJsonSchema(
+    name="rows",
+    schema={
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["rows"],
+        "properties": {
+            "rows": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["type", "enum", "note", "kind"],
+                    "properties": {
+                        "type": {"type": ["string", "null"], "enum": ["FEE", None]},
+                        "enum": {"type": ["string", "null"]},
+                        "note": {"type": ["string", "null"], "enum": ["A", 1, None]},
+                        "kind": {"type": "string", "enum": ["BUY", "SELL"]},
+                    },
+                },
+            }
+        },
+    },
+)
+
+
+class TestAnthropicClientStructuredSchema:
+    @pytest.mark.asyncio
+    async def test_nullable_enums_drop_the_type_list(self):
+        client = _generation_client(_stream('{"rows": []}'))
+        original = json.loads(json.dumps(NULLABLE_ENUM_SCHEMA.schema))
+        await client.generate(
+            _request(response_schema=NULLABLE_ENUM_SCHEMA), CREDENTIALS
+        )
+
+        schema = _sent(client, 1)[2]["json"]["output_config"]["format"]["schema"]
+        properties = schema["properties"]["rows"]["items"]["properties"]
+        assert properties == {
+            "type": {"enum": ["FEE", None]},
+            "enum": {"type": ["string", "null"]},
+            "note": {"enum": ["A", None]},
+            "kind": {"type": "string", "enum": ["BUY", "SELL"]},
+        }
+        assert schema["properties"]["rows"]["items"]["required"] == [
+            "type",
+            "enum",
+            "note",
+            "kind",
+        ]
+        assert NULLABLE_ENUM_SCHEMA.schema == original
+
+    @pytest.mark.asyncio
+    async def test_import_schemas_never_mix_enums_and_type_lists(self):
+        def mixed(node) -> bool:
+            if isinstance(node, list):
+                return any(mixed(item) for item in node)
+            if not isinstance(node, dict):
+                return False
+            if isinstance(node.get("type"), list) and "enum" in node:
+                return True
+            return any(mixed(value) for value in node.values())
+
+        checked = 0
+        for feature in (Feature.POSITION, Feature.TRANSACTIONS):
+            for product, fields in TEMPLATE_FIELD_MATRIX.get(feature, {}).items():
+                importable = import_schema_fields(
+                    [f for f in fields if f.template_type != TemplateType.EXPORT]
+                )
+                for omit_empty in (False, True):
+                    schema = build_schema(
+                        importable,
+                        product,
+                        omit_empty=omit_empty,
+                        balance=signed_amounts(feature, product),
+                    )
+                    client = _generation_client(_stream("{}"))
+                    await client.generate(
+                        _request(response_schema=AIJsonSchema("rows", schema)),
+                        CREDENTIALS,
+                    )
+                    sent = _sent(client, 1)[2]["json"]["output_config"]["format"]
+                    assert not mixed(sent["schema"]), (feature, product)
+                    checked += 1
+        assert checked > 0

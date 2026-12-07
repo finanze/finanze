@@ -222,6 +222,38 @@ def _api_error(status: Optional[int], error: dict) -> Exception:
     )
 
 
+JSON_TYPE_CHECKS = {
+    "string": lambda value: isinstance(value, str),
+    "boolean": lambda value: isinstance(value, bool),
+    "integer": lambda value: isinstance(value, int) and not isinstance(value, bool),
+    "number": lambda value: (
+        isinstance(value, (int, float)) and not isinstance(value, bool)
+    ),
+    "null": lambda value: value is None,
+}
+
+
+def _matches_types(value, types: list) -> bool:
+    return any(JSON_TYPE_CHECKS.get(kind, lambda _: False)(value) for kind in types)
+
+
+# Anthropic rejects an enum next to a list of types, such as a nullable enum, so the
+# type list is dropped and the enum keeps only the values those types allowed
+def _structured_schema(node):
+    if isinstance(node, list):
+        return [_structured_schema(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    schema = {key: _structured_schema(value) for key, value in node.items()}
+    types = schema.get("type")
+    if isinstance(types, list) and isinstance(schema.get("enum"), list):
+        del schema["type"]
+        schema["enum"] = [
+            value for value in schema["enum"] if _matches_types(value, types)
+        ]
+    return schema
+
+
 def _retry_after(response: HttpResponse) -> Optional[float]:
     try:
         seconds = float(response.headers.get("retry-after"))
@@ -418,7 +450,7 @@ class AnthropicClient(HttpAIClient):
                 )
             output_config["format"] = {
                 "type": "json_schema",
-                "schema": request.response_schema.schema,
+                "schema": _structured_schema(request.response_schema.schema),
             }
         if request.reasoning_effort is not None:
             effort = pick_reasoning_level(info.efforts, request.reasoning_effort)
