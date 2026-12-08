@@ -156,4 +156,20 @@ describe("AIModelsCard", () => {
     expect(getAIProviders).toHaveBeenCalledTimes(2)
     expect(getAIModels).toHaveBeenCalledWith("OPENAI_COMPATIBLE", undefined)
   })
+
+  it("does not warn about providers while the list is empty", async () => {
+    renderCard()
+
+    expect(await screen.findByText(en.settings.aiModels.empty)).toBeTruthy()
+    expect(screen.queryByText(en.labels.external.noEligibleProvider)).toBeNull()
+  })
+
+  it("warns when no listed provider is ready", async () => {
+    renderCard([{ provider: "ANTHROPIC", model: "claude-haiku-5-5" }])
+
+    expect(
+      await screen.findByText(en.labels.external.noEligibleProvider),
+    ).toBeTruthy()
+    expect(screen.queryByText(en.settings.aiModels.empty)).toBeNull()
+  })
 })

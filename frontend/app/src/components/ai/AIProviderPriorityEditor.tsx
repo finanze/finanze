@@ -749,7 +749,7 @@ export function AIProviderPriorityEditor({
             </PopoverContent>
           </Popover>
         )}
-        {!effectiveProvider && !readOnly && (
+        {entries.length > 0 && !effectiveProvider && !readOnly && (
           <p className="text-xs text-amber-700 dark:text-amber-300">
             {copy.noEligibleProvider}
           </p>

@@ -6374,13 +6374,14 @@ export default function ExportPage() {
                     )}
                   </div>
                 </CardContent>
-                <CardFooter className="flex items-center justify-end gap-2 border-t border-border/60 px-3 py-3 sm:px-6 sm:py-4">
+                <CardFooter className="flex flex-wrap items-center justify-end gap-2 border-t border-border/60 px-3 py-3 sm:px-6 sm:py-4">
                   {isFileImporting &&
                   fileImportJob.job.status === "running" &&
                   fileImportJob.job.useAi ? (
                     <Button
                       variant="outline"
                       size="sm"
+                      className="w-full sm:w-auto"
                       data-testid="file-import-background"
                       onClick={fileImportJob.sendToBackground}
                     >
