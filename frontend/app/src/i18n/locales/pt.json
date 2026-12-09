@@ -578,6 +578,7 @@
     "RUNTIME_NOT_FOUND": "O programa necessário para {integration} não foi encontrado neste computador. Instale-o ou introduza o caminho completo para o executável.",
     "RUNTIME_OUTDATED": "O programa necessário para {integration} está desatualizado. Atualize-o e tente novamente.",
     "RUNTIME_NOT_AUTHENTICATED": "Não há uma sessão iniciada no programa necessário para {integration}. Inicie sessão no programa neste computador e tente novamente.",
+    "WORKSPACE_REQUIRED": "Esta chave de API de {integration} funciona em vários espaços de trabalho. Introduza o ID do espaço de trabalho a utilizar.",
     "REAUTHENTICATION_REQUIRED": "A sessão de {integration} expirou. Inicie sessão novamente em Integrações."
   },
   "errorBoundary": {
@@ -1425,6 +1426,37 @@
           ]
         }
       },
+      "ANTHROPIC": {
+        "description": "Ligue-se à API do Claude com uma chave de API para utilizar os modelos Claude em qualquer dispositivo. A utilização é faturada pela Anthropic.",
+        "help": "Como obter uma chave de API",
+        "hint": {
+          "title": "Obter uma chave de API do Claude",
+          "parts": [
+            {
+              "type": "text",
+              "value": "Inicie sessão na Claude Console em "
+            },
+            {
+              "type": "link",
+              "label": "platform.claude.com",
+              "url": "https://platform.claude.com/keys/api-keys"
+            },
+            {
+              "type": "text",
+              "value": ", crie uma chave de API e cole-a abaixo. A utilização é faturada pela Anthropic e não está incluída em planos Claude como Pro ou Max: para utilizar o seu plano, ligue antes o Claude CLI. Preencha o ID do espaço de trabalho apenas se a sua chave estiver associada à organização em vez de a um único espaço de trabalho; encontra-o em "
+            },
+            {
+              "type": "link",
+              "label": "Workspaces",
+              "url": "https://platform.claude.com/settings/workspaces"
+            },
+            {
+              "type": "text",
+              "value": "."
+            }
+          ]
+        }
+      },
       "OPENAI_COMPATIBLE": {
         "name": "IA personalizada",
         "description": "Ligue-se a uma API compatível com a OpenAI, como Ollama, LM Studio, vLLM ou llama.cpp, executada localmente ou num servidor que aloja.",
@@ -1501,6 +1533,7 @@
     },
     "aiProviderMethods": {
       "OPENAI": "Chave de API",
+      "ANTHROPIC": "Chave de API",
       "CHATGPT": "Plano ChatGPT",
       "CLAUDE_AGENT": "Claude CLI",
       "OPENROUTER": "Chave de API",

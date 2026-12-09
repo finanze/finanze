@@ -179,6 +179,7 @@ from infrastructure.client.cloud.backup.http_file_transfer_strategy import (
     HttpFileTransferStrategy,
 )
 from infrastructure.client.ai.openai.openai_client import OpenAIClient
+from infrastructure.client.ai.anthropic.anthropic_client import AnthropicClient
 from infrastructure.client.ai.chatgpt.chatgpt_client import ChatGPTClient
 from infrastructure.client.ai.chatgpt.chatgpt_oauth import ChatGPTOAuth
 from infrastructure.client.ai.openai_compatible.openai_compatible_client import (
@@ -566,6 +567,7 @@ class FinanzeServer:
                 ChatGPTOAuth(HostIdentityRepository(db_client), args.port),
                 external_integration_repository,
             ),
+            ExternalIntegrationId.ANTHROPIC: AnthropicClient(),
         }
         agent_runtime_sandbox = AgentRuntimeSandbox(
             args.data_dir / Path("agent_runtimes")
