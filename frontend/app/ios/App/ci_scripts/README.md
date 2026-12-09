@@ -2,7 +2,11 @@
 
 `ci_post_clone.sh` prepares the build on Xcode Cloud: it installs Node, pnpm, Go and
 Python, builds the native TLS client, the Pyodide assets and the web bundle, runs
-`cap sync ios` and sets the build number to `CI_BUILD_NUMBER`.
+`cap sync ios`, sets the build number to `CI_BUILD_NUMBER` and the version from the tag.
+
+- Version: a tag `v0.12.0` builds `0.12.000` with scheme `App` (full, TestFlight and AltStore)
+  and `0.12.001` with scheme `App (Store)` (App Store). Builds without a tag (develop betas)
+  take the version from `package.json`, with the full suffix `00`.
 
 - Scheme `App (Store)` builds the App Store flavor (`pnpm build:mobile:store`, no bank
   connections). Any other scheme builds the full flavor.

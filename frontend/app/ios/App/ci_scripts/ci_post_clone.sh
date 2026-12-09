@@ -60,6 +60,25 @@ fi
 log "Capacitor sync"
 pnpm exec cap sync ios
 
+# Version shown in TestFlight and the stores: the release version with a two digit
+# suffix glued to the patch number, like the AltStore versions (0.12.0 -> 0.12.000
+# for the full build, 0.12.001 for the store build). Tag builds take it from the tag
+# (v0.12.0), every other build (develop betas) from package.json.
+RELEASE_VERSION="${CI_TAG:-}"
+RELEASE_VERSION="${RELEASE_VERSION#v}"
+if [[ -z "$RELEASE_VERSION" ]]; then
+    RELEASE_VERSION="$(sed -n 's/.*"version": "\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' package.json | head -1)"
+fi
+if [[ "$RELEASE_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+    if [[ "${CI_XCODE_SCHEME:-}" == *Store* ]]; then SUFFIX="01"; else SUFFIX="00"; fi
+    MARKETING_VERSION="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}${SUFFIX}"
+    log "Version $MARKETING_VERSION (from ${CI_TAG:-package.json})"
+    sed -i '' "s/MARKETING_VERSION = [0-9.]*;/MARKETING_VERSION = $MARKETING_VERSION;/" "$IOS_PROJECT"
+    grep -c "MARKETING_VERSION = $MARKETING_VERSION;" "$IOS_PROJECT"
+else
+    echo "Keeping the version from the project: '$RELEASE_VERSION' is not x.y.z" >&2
+fi
+
 # App Store Connect rejects an upload whose build number was already used for
 # that version, so it follows the workflow's build counter.
 if [[ -n "${CI_BUILD_NUMBER:-}" ]]; then
