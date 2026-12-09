@@ -5,7 +5,8 @@
 #
 # Environment variables of the workflow (Xcode Cloud > Environment) are read by
 # the frontend build exactly as in GitHub Actions: VITE_SUPABASE_URL,
-# VITE_SUPABASE_PUBLISHABLE_KEY, VITE_GOOGLE_WEB_CLIENT_ID, VITE_BS_FRONTEND_DSN,
+# VITE_SUPABASE_PUBLISHABLE_KEY, VITE_GOOGLE_WEB_CLIENT_ID, VITE_GOOGLE_IOS_CLIENT_ID,
+# VITE_BS_FRONTEND_DSN,
 # VITE_BS_MOBILE_BACKEND_DSN and the BETTER_STACK_* ones. Mark them as secrets.
 set -euo pipefail
 
