@@ -23,6 +23,15 @@ export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_H
 NODE_MAJOR="$(tr -d 'v\n ' < "$APP_DIR/.nvmrc")"
 PNPM_VERSION="$(sed -n 's/.*"packageManager": "pnpm@\([^"]*\)".*/\1/p' "$APP_DIR/package.json")"
 
+# Which workflow variables reached this build (names only, never values).
+log "Workflow environment"
+for name in VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_GOOGLE_WEB_CLIENT_ID \
+    VITE_GOOGLE_IOS_CLIENT_ID VITE_BS_FRONTEND_DSN VITE_BS_MOBILE_BACKEND_DSN \
+    BETTER_STACK_API_TOKEN BETTER_STACK_SOURCEMAP_ORG BETTER_STACK_SOURCEMAP_PROJECT \
+    BETTER_STACK_SOURCEMAP_URL IOS_BETA_VERSION; do
+    if [[ -n "${!name:-}" ]]; then echo "  $name: set"; else echo "  $name: missing"; fi
+done
+
 log "Installing toolchain (node@$NODE_MAJOR, go, python@3.14, pnpm@$PNPM_VERSION)"
 brew install "node@$NODE_MAJOR" go python@3.14
 export PATH="$(brew --prefix "node@$NODE_MAJOR")/bin:$(brew --prefix python@3.14)/libexec/bin:$PATH"
