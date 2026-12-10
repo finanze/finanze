@@ -37,10 +37,10 @@ for name in VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_GOOGLE_WEB_CLIE
     if [[ -n "${!name:-}" ]]; then echo "  $name: set"; else echo "  $name: missing"; fi
 done
 
-# Full is the release workflow: it builds release/X.Y.Z and early/... branches (see the
-# store version below) and never guesses a version. Fail before the long setup.
-if [[ "${CI_WORKFLOW:-}" == "Full" && -z "${CI_TAG:-}" && ! "${CI_BRANCH:-}" =~ ^(release/[0-9]+\.[0-9]+\.[0-9]+|early/.+)$ ]]; then
-    echo "ERROR: Full builds release/X.Y.Z and early/major|minor|patch|X.Y.Z branches, not '${CI_BRANCH:-?}'" >&2
+# Full is the release workflow: it builds release/X.Y.Z and early/major|minor branches
+# (see the store version below) and never guesses a version. Fail before the long setup.
+if [[ "${CI_WORKFLOW:-}" == "Full" && -z "${CI_TAG:-}" && ! "${CI_BRANCH:-}" =~ ^(release/[0-9]+\.[0-9]+\.[0-9]+|early/(major|minor))$ ]]; then
+    echo "ERROR: Full builds release/X.Y.Z and early/major|minor branches, not '${CI_BRANCH:-?}'" >&2
     exit 1
 fi
 
@@ -110,9 +110,10 @@ fi
 # with a two digit suffix glued to the patch, as .bumpversion.toml and AltStore do
 # (0.12.0 -> 0.12.000 full, 0.12.001 store). Apple closes a version once it is
 # approved, so other builds never use the latest release's version:
-# - early/major|minor|patch|X.Y.Z branches: an early build of the coming release, to
-#   get its TestFlight review approved ahead of time (from v0.12.0: early/minor ->
-#   0.13.000, early/major -> 1.0.000, early/patch -> 0.12.100);
+# - early/major|minor branches (made by the "iOS Early Build" GitHub workflow): an
+#   early build of the coming release, to get its TestFlight review approved ahead of
+#   time (from v0.12.0: early/minor -> 0.13.000, early/major -> 1.0.000). A coming
+#   patch release needs none: its version is the one the Next builds already use;
 # - anything else: IOS_BETA_VERSION (x.y.z) if set on the workflow, or the next patch
 #   (0.12.100), where the Next builds live.
 IFS=. read -r MAJOR MINOR PATCH <<< "$BASE_VERSION"
@@ -122,8 +123,10 @@ elif [[ "${CI_BRANCH:-}" == early/* ]]; then
     case "${CI_BRANCH#early/}" in
         major) STORE_BASE="$((MAJOR + 1)).0.0" ;;
         minor) STORE_BASE="$MAJOR.$((MINOR + 1)).0" ;;
-        patch) STORE_BASE="$MAJOR.$MINOR.$((PATCH + 1))" ;;
-        *) STORE_BASE="${CI_BRANCH#early/}" ;;
+        *)
+            echo "ERROR: early builds are early/major or early/minor, not '$CI_BRANCH'" >&2
+            exit 1
+            ;;
     esac
 elif [[ -n "${IOS_BETA_VERSION:-}" ]]; then
     STORE_BASE="$IOS_BETA_VERSION"

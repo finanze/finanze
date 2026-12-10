@@ -16,16 +16,17 @@ build metadata and the store version, and runs `cap sync ios`.
   `00` with scheme `App` (TestFlight, AltStore), `01` with scheme `App (Store)` (App
   Store). Apple closes a version once it is approved, so:
   - `release/0.13.0`: `0.13.000` and `0.13.001`;
-  - `early/major|minor|patch` or `early/X.Y.Z`: an early build of the coming release,
-    to get its TestFlight review approved ahead of time. From `v0.12.0`:
-    `early/minor` is `0.13.000`, `early/major` `1.0.000`, `early/patch` `0.12.100`;
+  - `early/major` or `early/minor` (made by the "iOS Early Build" GitHub workflow): an
+    early build of the coming release, to get its TestFlight review approved ahead of
+    time. From `v0.12.0`: `early/minor` is `0.13.000`, `early/major` `1.0.000`. A patch
+    release needs none: Full Next already builds and reviews that version;
   - anything else: `IOS_BETA_VERSION` if set on the workflow, otherwise the next patch
     of the latest tag (`0.12.100`).
 - **Build number** is assigned by Xcode Cloud (one counter per product, shared by all
   workflows), so it never repeats and never restarts.
 
 ## Workflows
-- **Full** (scheme `App`): starts on every push to `release/*` and by hand on `early/*`;
+- **Full** (scheme `App`): starts on every push to `release/*` and `early/*`;
   any other branch fails at once, so it never uploads a guessed version. Its TestFlight
   post-action sends builds to the external group Buffer, which has no real testers:
   that gets each build through Beta App Review before the release.
