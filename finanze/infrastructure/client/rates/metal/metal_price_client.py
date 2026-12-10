@@ -63,7 +63,13 @@ class MetalPriceClient(MetalPriceProvider):
         clients = self.SYMBOL_MAPPINGS[commodity]
         price = None
         for client in clients:
-            price = await client.get_price(commodity, timeout)
+            try:
+                price = await client.get_price(commodity, timeout)
+            except Exception as e:
+                # An HTTP error or an unexpected body must not stop the fallback
+                self._log.warning(
+                    f"{client.__class__.__name__} raised for {commodity}: {e}"
+                )
             if price is not None:
                 break
             self._log.warning(

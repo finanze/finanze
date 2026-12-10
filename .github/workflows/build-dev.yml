@@ -556,9 +556,11 @@ jobs:
             await doUpdate();
 
 
+  # Builds in parallel with the apps. On develop it only pushes the build's own version tag;
+  # promote-docker moves dev/next onto it once publish-next has recorded this build's migrations
   build-docker:
-    needs: [build-metadata, publish-next]
-    if: ${{ !cancelled() && needs.build-metadata.result == 'success' && (needs.publish-next.result == 'success' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    needs: build-metadata
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
     runs-on: ubuntu-latest
 
@@ -571,6 +573,8 @@ jobs:
       - name: Determine Docker Tag
         id: docker_tag
         shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.build-metadata.outputs.version }}
         run: |
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
             DOCKER_TAG="pr${{ github.event.pull_request.number }}"
@@ -578,10 +582,10 @@ jobs:
             SELENIUM_TAGS="$DOCKER_TAG-selenium"
             NOSELENIUM_TAGS="$DOCKER_TAG,$DOCKER_TAG-no-selenium"
           else
-            DOCKER_TAG="dev"
-            FRONTEND_TAGS="$DOCKER_TAG,next"
-            SELENIUM_TAGS="$DOCKER_TAG-selenium,next-selenium"
-            NOSELENIUM_TAGS="$DOCKER_TAG,$DOCKER_TAG-no-selenium,next,next-no-selenium"
+            DOCKER_TAG="$BUILD_VERSION"
+            FRONTEND_TAGS="$DOCKER_TAG"
+            SELENIUM_TAGS="$DOCKER_TAG-selenium"
+            NOSELENIUM_TAGS="$DOCKER_TAG"
           fi
           echo "docker_tag=$DOCKER_TAG" >> "$GITHUB_OUTPUT"
           echo "frontend_tags=$FRONTEND_TAGS" >> "$GITHUB_OUTPUT"
@@ -854,3 +858,33 @@ jobs:
             });
         env:
           BUILD_METADATA: ${{ needs.build-metadata.outputs.metadata }}
+
+
+  # dev/next must only reach Docker users once the next tag records this build's migrations,
+  # so the images built in parallel are retagged (no rebuild) after publish-next succeeds
+  promote-docker:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+    needs: [build-metadata, build-docker, publish-next]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Point dev and next tags to this build
+        env:
+          BUILD_VERSION: ${{ needs.build-metadata.outputs.version }}
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
+          retag() {
+            local image="$1" source="$2"; shift 2
+            local args=()
+            for tag in "$@"; do args+=(-t "$image:$tag"); done
+            docker buildx imagetools create "${args[@]}" "$image:$source"
+            echo "$image:$source -> $*"
+          }
+          retag finanze/finanze-frontend "$BUILD_VERSION" dev next
+          retag finanze/finanze "$BUILD_VERSION-selenium" dev-selenium next-selenium
+          retag finanze/finanze "$BUILD_VERSION" dev dev-no-selenium next next-no-selenium
+          docker logout

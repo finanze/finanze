@@ -1,0 +1,70 @@
+name: iOS Early Build
+
+# Points early/<bump> at the selected branch. Xcode Cloud's Full workflow starts on
+# pushes to early/*, uploads the coming release's version (from v0.12.0: minor ->
+# 0.13.000, major -> 1.0.000) and sends it to the Buffer group, so its TestFlight
+# review is done before the release. Patch versions need no early build: Full Next
+# already builds them for Public Next.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Coming release'
+        required: true
+        default: 'minor'
+        type: choice
+        options:
+          - minor
+          - major
+
+permissions:
+  contents: write
+
+concurrency: ios-early-build-${{ inputs.bump }}
+
+jobs:
+  early-branch:
+    name: Create early branch
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout the code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Point early branch at this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUMP: ${{ inputs.bump }}
+          REPO: ${{ github.repository }}
+          SOURCE: ${{ github.ref_name }}
+        run: |
+          SHA=$(git rev-parse HEAD)
+          LATEST=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --merged HEAD --sort=-version:refname | head -1)
+          if [ -z "$LATEST" ]; then
+            echo "::error::No release tag is reachable from $SOURCE."
+            exit 1
+          fi
+          IFS=. read -r MAJOR MINOR PATCH <<< "${LATEST#v}"
+          if [ "$BUMP" = "major" ]; then
+            STORE_VERSION="$((MAJOR + 1)).0.000"
+          else
+            STORE_VERSION="$MAJOR.$((MINOR + 1)).000"
+          fi
+          BRANCH="early/$BUMP"
+
+          # Delete and create, so Xcode Cloud gets a push even if the branch already pointed here
+          if gh api "repos/$REPO/git/refs/heads/$BRANCH" > /dev/null 2>&1; then
+            gh api -X DELETE "repos/$REPO/git/refs/heads/$BRANCH"
+          fi
+          gh api -X POST "repos/$REPO/git/refs" -f "ref=refs/heads/$BRANCH" -f "sha=$SHA" > /dev/null
+
+          echo "$BRANCH -> $SOURCE ($SHA), latest release $LATEST, store version $STORE_VERSION"
+          cat >> "$GITHUB_STEP_SUMMARY" <<SUMMARY
+          ## iOS early build
+
+          \`$BRANCH\` now points at \`$SOURCE\` (\`${SHA:0:8}\`). Xcode Cloud's **Full** workflow builds it as
+          \`$STORE_VERSION\` (latest release $LATEST) and sends it to the Buffer group for TestFlight review.
+          SUMMARY
