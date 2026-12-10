@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
 // Configuration
-const SOURCE_ROOT = path.resolve(__dirname, "../../../../finanze/finanze")
+const SOURCE_ROOT = path.resolve(__dirname, "../../../finanze")
 const CUSTOM_PYTHON_ROOT = path.resolve(__dirname, "../src/python")
 const DIST_PYODIDE_ROOT = path.resolve(__dirname, "../dist-pyodide")
 const WHEELS_ROOT = path.resolve(DIST_PYODIDE_ROOT, "wheels")
@@ -861,6 +861,9 @@ function generateWheelsManifestPy(destPythonDir, wheelsDir) {
   )
 }
 
+if (!fs.existsSync(path.join(SOURCE_ROOT, "application"))) {
+  throw new Error(`Python backend not found at ${SOURCE_ROOT}`)
+}
 console.log(`Bundling Python modules from ${SOURCE_ROOT} to ${DEST_ROOT}...`)
 
 copyRecursive(SOURCE_ROOT, path.join(DEST_ROOT, "finanze"), DEST_ROOT)

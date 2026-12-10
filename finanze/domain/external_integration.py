@@ -37,6 +37,7 @@ class ExternalIntegrationId(str, Enum):
     GITHUB_COPILOT = "GITHUB_COPILOT"
     CLAUDE_AGENT = "CLAUDE_AGENT"
     CHATGPT = "CHATGPT"
+    ANTHROPIC = "ANTHROPIC"
 
 
 class AIProviderFamily(str, Enum):
@@ -51,6 +52,7 @@ class AIProviderFamily(str, Enum):
 AI_PROVIDER_FAMILIES = {
     ExternalIntegrationId.OPENAI: AIProviderFamily.OPENAI,
     ExternalIntegrationId.CHATGPT: AIProviderFamily.OPENAI,
+    ExternalIntegrationId.ANTHROPIC: AIProviderFamily.ANTHROPIC,
     ExternalIntegrationId.CLAUDE_AGENT: AIProviderFamily.ANTHROPIC,
     ExternalIntegrationId.OPENROUTER: AIProviderFamily.OPENROUTER,
     ExternalIntegrationId.GITHUB_COPILOT: AIProviderFamily.GITHUB_COPILOT,
@@ -227,10 +229,15 @@ EXTERNAL_INTEGRATION_PAYLOAD_SCHEMAS = {
         "cli_path": "Claude Code path",
     },
     ExternalIntegrationId.CHATGPT: {},
+    ExternalIntegrationId.ANTHROPIC: {
+        "api_key": "API Key",
+        "workspace_id": "Workspace ID",
+    },
 }
 
 EXTERNAL_INTEGRATION_OPTIONAL_FIELDS: dict[ExternalIntegrationId, set[str]] = {
     ExternalIntegrationId.OPENAI_COMPATIBLE: {"api_key"},
     ExternalIntegrationId.LOCAL_MODELS: {"server_url", "api_key"},
     ExternalIntegrationId.CLAUDE_AGENT: {"cli_path"},
+    ExternalIntegrationId.ANTHROPIC: {"workspace_id"},
 }

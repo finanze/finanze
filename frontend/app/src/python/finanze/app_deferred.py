@@ -243,6 +243,7 @@ class DeferredComponents:
             ExternalIntegrationId.OPENAI: True,
             ExternalIntegrationId.OPENAI_COMPATIBLE: True,
             ExternalIntegrationId.CHATGPT: True,
+            ExternalIntegrationId.ANTHROPIC: True,
         }
         if INCLUDE_CONNECTIONS:
             external_integrations[ExternalIntegrationId.ENABLE_BANKING] = True

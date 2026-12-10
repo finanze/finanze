@@ -578,6 +578,7 @@
     "RUNTIME_NOT_FOUND": "The program required by {integration} was not found on this computer. Install it or enter the full path to its executable.",
     "RUNTIME_OUTDATED": "The program required by {integration} is too old. Update it and try again.",
     "RUNTIME_NOT_AUTHENTICATED": "The program required by {integration} is not signed in. Sign in to it on this computer and try again.",
+    "WORKSPACE_REQUIRED": "This {integration} API key works in several workspaces. Enter the ID of the workspace to use.",
     "REAUTHENTICATION_REQUIRED": "Your {integration} sign-in expired. Sign in again in Integrations."
   },
   "errorBoundary": {
@@ -1443,6 +1444,37 @@
           ]
         }
       },
+      "ANTHROPIC": {
+        "description": "Connect to the Claude API with an API key to use Claude models on any device. Usage is billed by Anthropic.",
+        "help": "How to get an API key",
+        "hint": {
+          "title": "Get a Claude API key",
+          "parts": [
+            {
+              "type": "text",
+              "value": "Sign in to the Claude Console at "
+            },
+            {
+              "type": "link",
+              "label": "platform.claude.com",
+              "url": "https://platform.claude.com/keys/api-keys"
+            },
+            {
+              "type": "text",
+              "value": ", create an API key and paste it below. Usage is billed by Anthropic and is not included in Claude plans such as Pro or Max: to use your plan, connect Claude CLI instead. Fill in the workspace ID only if your key is scoped to the organization instead of a single workspace; you can find it in "
+            },
+            {
+              "type": "link",
+              "label": "Workspaces",
+              "url": "https://platform.claude.com/settings/workspaces"
+            },
+            {
+              "type": "text",
+              "value": "."
+            }
+          ]
+        }
+      },
       "OPENAI_COMPATIBLE": {
         "name": "Custom AI",
         "description": "Connect to an OpenAI-compatible API, such as Ollama, LM Studio, vLLM or llama.cpp, running locally or on a server you host.",
@@ -1525,6 +1557,7 @@
     },
     "aiProviderMethods": {
       "OPENAI": "API key",
+      "ANTHROPIC": "API key",
       "CHATGPT": "ChatGPT plan",
       "CLAUDE_AGENT": "Claude CLI",
       "OPENROUTER": "API key",

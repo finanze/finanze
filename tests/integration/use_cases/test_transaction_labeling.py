@@ -77,6 +77,7 @@ from infrastructure.client.ai.github_copilot.github_copilot_client import (
     CATALOG_TTL_SECONDS,
     GitHubCopilotClient,
 )
+from infrastructure.client.ai.anthropic.anthropic_client import AnthropicClient
 from infrastructure.client.ai.openai.openai_client import OpenAIClient
 from infrastructure.client.http.http_response import HttpResponse
 from infrastructure.labeling.ai_labeling_presets import LABELING_PRESETS
@@ -1006,6 +1007,162 @@ async def test_relabel_reports_openai_quota_error_details(env):
     assert result.external.external_error == "ExternalLabelingUnavailable"
     assert result.external.external_error_details == "Insufficient OpenAI quota"
     assert result.external.external_error_code == "INSUFFICIENT_FUNDS"
+    assert await env.labels_of(tx.id) == []
+
+
+ANTHROPIC_MODEL = {
+    "type": "model",
+    "id": "claude-haiku-5-5",
+    "display_name": "Claude Haiku 5.5",
+    "lifecycle": "active",
+    "max_input_tokens": 1_000_000,
+    "max_tokens": 128_000,
+    "capabilities": {
+        "effort": {"supported": True, "low": {"supported": True}},
+        "structured_outputs": {"supported": True},
+    },
+}
+
+
+def _anthropic_stream(text: str) -> HttpResponse:
+    events = [
+        {"type": "message_start", "message": {"usage": {"input_tokens": 30}}},
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "text", "text": ""},
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "text_delta", "text": text},
+        },
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn"},
+            "usage": {"output_tokens": 12},
+        },
+        {"type": "message_stop"},
+    ]
+    body = "".join(f"data: {json.dumps(event)}\n\n" for event in events)
+    return HttpResponse(httpx.Response(200, text=body))
+
+
+def _anthropic_labeler(env, client: AnthropicClient) -> TransactionLabelerAdapter:
+    env.config_port.load_sections = AsyncMock(
+        return_value=_settings(
+            ExternalLabelingConfig(
+                enabled=True,
+                providers=[
+                    AIProviderEntry(provider="ANTHROPIC", model="claude-haiku-5-5")
+                ],
+            )
+        )
+    )
+    return TransactionLabelerAdapter(
+        transaction_port=env.tx_repo,
+        transaction_label_port=env.tx_label_repo,
+        labeling_rule_port=env.rule_repo,
+        label_port=env.label_repo,
+        config_port=env.config_port,
+        external_integration_port=env.integration_port,
+        providers={
+            ExternalIntegrationId.ANTHROPIC: AILabelingProvider(
+                client, LABELING_PRESETS[ExternalIntegrationId.ANTHROPIC]
+            )
+        },
+        transaction_handler_port=env.handler,
+    )
+
+
+@pytest.mark.asyncio
+async def test_migration_seeds_anthropic_integration(env):
+    row = env.connection.execute(
+        "SELECT name, type, status FROM external_integrations WHERE id = 'ANTHROPIC'"
+    ).fetchone()
+    assert (row["name"], row["type"], row["status"]) == (
+        "Anthropic",
+        "AI_PROVIDER",
+        "OFF",
+    )
+
+
+@pytest.mark.asyncio
+async def test_classify_external_with_anthropic_provider(env):
+    restaurants = await env.label_id("restaurants")
+
+    async def request(method, url, **kwargs):
+        if method == "GET":
+            return HttpResponse(httpx.Response(200, json=ANTHROPIC_MODEL))
+        movements = json.loads(kwargs["json"]["messages"][0]["content"])
+        results = [
+            {"id": movement_id, "category": "restaurants", "confidence": 0.9}
+            for movement_id in movements
+        ]
+        return _anthropic_stream(json.dumps({"results": results}))
+
+    client = AnthropicClient()
+    client._session = AsyncMock()
+    client._session.request.side_effect = request
+    labeler = _anthropic_labeler(env, client)
+    tx = env.account_tx("Burger place", "15")
+    await env.save(tx)
+
+    result = await labeler.classify_external(
+        AccountTxSelection(ids=[tx.id]), LabelingTrigger.MANUAL
+    )
+
+    assert result.external_labeled == 1
+    stored = await env.labels_of(tx.id)
+    assert stored[0].label_id == restaurants
+    assert stored[0].origin == LabelOrigin.EXTERNAL
+    assert stored[0].confidence == Dezimal("0.9")
+    assert stored[0].provider == "ANTHROPIC:claude-haiku-5-5"
+
+    call = client._session.request.call_args_list[-1]
+    assert call.args == ("POST", "https://api.anthropic.com/v1/messages")
+    assert call.kwargs["headers"]["x-api-key"] == "k"
+    body = call.kwargs["json"]
+    assert body["model"] == "claude-haiku-5-5"
+    assert body["stream"] is True
+    assert body["output_config"]["format"]["type"] == "json_schema"
+    assert "effort" not in body["output_config"]
+    assert "temperature" not in body
+
+
+@pytest.mark.asyncio
+async def test_relabel_reports_anthropic_billing_error(env):
+    client = AnthropicClient()
+    client._session = AsyncMock()
+    client._session.request.side_effect = [
+        HttpResponse(httpx.Response(200, json=ANTHROPIC_MODEL)),
+        HttpResponse(
+            httpx.Response(
+                400,
+                json={
+                    "type": "error",
+                    "error": {
+                        "type": "invalid_request_error",
+                        "message": "Your credit balance is too low to access the Anthropic API.",
+                    },
+                },
+            )
+        ),
+    ]
+    labeler = _anthropic_labeler(env, client)
+    tx = env.account_tx("Burger place", "15")
+    await env.save(tx)
+
+    result = await RelabelTransactionsImpl(
+        env.tx_repo, env.tx_label_repo, labeler, env.handler
+    ).execute(RelabelRequest(include_external=True))
+
+    assert result.external.external_error_code == "INSUFFICIENT_FUNDS"
+    assert (
+        result.external.external_error_details
+        == "Anthropic credits or spend limit reached"
+    )
+    assert client._session.request.call_count == 2
     assert await env.labels_of(tx.id) == []
 
 

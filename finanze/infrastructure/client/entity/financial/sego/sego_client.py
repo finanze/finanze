@@ -102,17 +102,17 @@ class SegoAPIClient:
                 self._log.debug("Resuming session")
                 return EntityLoginResult(LoginResultCode.RESUMED)
 
+        if not code and login_options.avoid_new_login:
+            return EntityLoginResult(LoginResultCode.NOT_LOGGED)
+
         request = {
-            "plataforma": "web-sego",
+            "codigoTFA": code or None,
+            "isCodigoEnviado": bool(code),
+            "isCodigoVerificado": False,
+            "waitingTime": None,
             "email": username,
             "password": password,
-            "tipoTfaCodigo": "login",
         }
-
-        if code:
-            request["codigoSMS"] = code
-        elif login_options.avoid_new_login:
-            return EntityLoginResult(LoginResultCode.NOT_LOGGED)
 
         response = await self._post_request(
             "/core/v1/Login/Inversor", body=request, raw=True
