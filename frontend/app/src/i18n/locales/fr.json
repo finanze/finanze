@@ -578,6 +578,7 @@
     "RUNTIME_NOT_FOUND": "Le programme nécessaire à {integration} est introuvable sur cet ordinateur. Installez-le ou saisissez le chemin complet de son exécutable.",
     "RUNTIME_OUTDATED": "Le programme nécessaire à {integration} est trop ancien. Mettez-le à jour et réessayez.",
     "RUNTIME_NOT_AUTHENTICATED": "Le programme nécessaire à {integration} n'est pas connecté. Connectez-vous à celui-ci sur cet ordinateur et réessayez.",
+    "WORKSPACE_REQUIRED": "Cette clé API {integration} fonctionne dans plusieurs espaces de travail. Saisissez l'ID de l'espace de travail à utiliser.",
     "REAUTHENTICATION_REQUIRED": "Votre connexion à {integration} a expiré. Reconnectez-vous dans Intégrations."
   },
   "errorBoundary": {
@@ -1428,6 +1429,37 @@
           ]
         }
       },
+      "ANTHROPIC": {
+        "description": "Connectez-vous à l'API Claude avec une clé API pour utiliser les modèles Claude sur n'importe quel appareil. L'utilisation est facturée par Anthropic.",
+        "help": "Comment obtenir une clé API",
+        "hint": {
+          "title": "Obtenir une clé API Claude",
+          "parts": [
+            {
+              "type": "text",
+              "value": "Connectez-vous à la Claude Console sur "
+            },
+            {
+              "type": "link",
+              "label": "platform.claude.com",
+              "url": "https://platform.claude.com/keys/api-keys"
+            },
+            {
+              "type": "text",
+              "value": ", créez une clé API et collez-la ci-dessous. L'utilisation est facturée par Anthropic et n'est pas incluse dans les abonnements Claude comme Pro ou Max : pour utiliser votre abonnement, connectez plutôt Claude CLI. Renseignez l'ID de l'espace de travail uniquement si votre clé est rattachée à l'organisation plutôt qu'à un seul espace de travail ; vous le trouverez dans "
+            },
+            {
+              "type": "link",
+              "label": "Workspaces",
+              "url": "https://platform.claude.com/settings/workspaces"
+            },
+            {
+              "type": "text",
+              "value": "."
+            }
+          ]
+        }
+      },
       "OPENAI_COMPATIBLE": {
         "name": "IA personnalisée",
         "description": "Connectez-vous à une API compatible OpenAI, telle qu'Ollama, LM Studio, vLLM ou llama.cpp, exécutée localement ou sur un serveur que vous hébergez.",
@@ -1504,6 +1536,7 @@
     },
     "aiProviderMethods": {
       "OPENAI": "Clé API",
+      "ANTHROPIC": "Clé API",
       "CHATGPT": "Abonnement ChatGPT",
       "CLAUDE_AGENT": "Claude CLI",
       "OPENROUTER": "Clé API",
@@ -1882,10 +1915,12 @@
     "sameMoneyIn": "Même somme dans {benchmark}",
     "whatIf": "Même somme dans {benchmark} : {whatIf} contre vos {value}",
     "since": "depuis le {date}",
+    "until": "jusqu'au {date}",
     "loading": "Chargement de {benchmark}",
     "error": "Impossible de charger les données de {benchmark}",
     "unavailable": "Les données de {benchmark} ne sont pas disponibles pour le moment. Vérifiez votre connexion et réessayez.",
     "noOverlap": "Aucune donnée de {benchmark} pour cette période",
+    "unobserved": "Vos investissements n'ont pas été mis à jour depuis le {date} ; mettez-les à jour pour comparer cette période",
     "retry": "Réessayer",
     "staleShort": "Données au {date}",
     "info": {
@@ -1895,6 +1930,8 @@
       "lag": "Les données de marché peuvent avoir un jour de retard.",
       "method": "Votre rendement est pondéré dans le temps : les apports et les retraits ne le faussent pas. La valeur « même somme » rejoue vos apports et vos retraits dans l'indice de référence.",
       "start": "La comparaison commence le {date}, premier jour avec des données pour les deux.",
+      "end": "La comparaison s'arrête le {date}, dernier jour avec des données pour {benchmark} ; les jours suivants seront comparés dès leur publication.",
+      "endData": "La comparaison s'arrête le {date} : la plupart de vos investissements n'ont pas été mis à jour depuis, et après ce jour seule leur dernière valeur serait répétée. Mettez à jour vos entités pour la prolonger.",
       "stale": "L'indice de référence n'a pas pu être actualisé ; il affiche les données au {date}."
     }
   },

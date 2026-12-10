@@ -55,8 +55,18 @@ export interface BenchmarkComparisonRow extends PortfolioReturnRow {
   whatIfValue: number
 }
 
+// The comparison stops at whichever ends first: the benchmark's last close
+// or the last day most of the portfolio was actually observed.
+export type ComparisonEndReason = "BENCHMARK" | "PORTFOLIO_DATA"
+
+export interface ComparisonEnd {
+  date: string
+  reason: ComparisonEndReason
+}
+
 export interface BenchmarkComparison {
   startDate: string
+  endReason: ComparisonEndReason
   rows: BenchmarkComparisonRow[]
   summary: {
     portfolioReturn: number

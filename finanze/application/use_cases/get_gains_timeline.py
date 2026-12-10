@@ -131,6 +131,9 @@ _NativeContributions = dict[_AssetIdentity, dict[tuple[str, date], Dezimal]]
 # Only blacklist a fetch's empty tail once providers have had time to publish it.
 _TAIL_SETTLE_DAYS = 7
 
+# Share of the value whose latest snapshot must be on or after observed_until.
+_OBSERVED_COVERAGE = Dezimal("0.9")
+
 # How long an unreconciled inflow is still considered money in flight.
 _INFLOW_SETTLE_DAYS = 7
 # slow legs can still land this long after the trade
@@ -273,6 +276,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     unvalued_in_ids,
                     unvalued_out_ids,
                 )
+            timeline.observed_until = self._observed_until(
+                snapshots, query, converter, min(query.to_date or yesterday, yesterday)
+            )
             if (
                 converter.current_rate_fallbacks
                 and GainsWarning.FX_AT_CURRENT_RATES not in timeline.warnings
@@ -296,6 +302,57 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 basis=GainsBasis.BOOK_BASIS,
             )
         return GainsTimeline(currency=query.base_currency)
+
+    def _observed_until(
+        self,
+        snapshots: list[AssetSnapshot],
+        query: GainsTimelineQuery,
+        rates: CurrencyConverter,
+        upper: date,
+    ) -> Optional[date]:
+        # values after a holder's last snapshot are carried forward, so the
+        # series is only backed by data up to the day most of it was observed
+        latest: dict[str, AssetSnapshot] = {}
+        for snapshot in snapshots:
+            if snapshot.moment.date() > upper:
+                continue
+            existing = latest.get(snapshot.holder)
+            if existing is None or existing.moment <= snapshot.moment:
+                latest[snapshot.holder] = snapshot
+        observed: list[tuple[date, Dezimal]] = []
+        for holder, snapshot in latest.items():
+            if (
+                snapshot.holder_deleted_at is not None
+                and snapshot.holder_deleted_at <= upper
+            ):
+                continue
+            value = Dezimal(0)
+            for valuation in snapshot.valuations:
+                if valuation.market_value <= 0 or not self._matches(
+                    valuation.product_type,
+                    valuation.asset_key,
+                    query.assets,
+                    valuation.portfolio_name,
+                    valuation.equity_type,
+                    valuation.wallet_id,
+                ):
+                    continue
+                converted = rates.convert(
+                    valuation.market_value, valuation.currency, query.base_currency
+                )
+                if converted is not None:
+                    value += converted
+            if value > 0:
+                observed.append((snapshot.moment.date(), value))
+        if not observed:
+            return None
+        total = sum((value for _, value in observed), Dezimal(0))
+        covered = Dezimal(0)
+        for day, value in sorted(observed, key=lambda item: item[0], reverse=True):
+            covered += value
+            if covered >= total * _OBSERVED_COVERAGE:
+                return day
+        return None
 
     async def _resolve_entity_ids(self, query: GainsTimelineQuery) -> list[str]:
         disabled = {
@@ -4493,6 +4550,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 opening_value=timeline.opening_value,
                 warnings=timeline.warnings,
                 not_applicable_reasons=timeline.not_applicable_reasons,
+                observed_until=timeline.observed_until,
             )
 
         total_base = points[0].metrics.index
@@ -4526,6 +4584,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             opening_value=timeline.opening_value,
             warnings=timeline.warnings,
             not_applicable_reasons=timeline.not_applicable_reasons,
+            observed_until=timeline.observed_until,
         )
 
     @staticmethod

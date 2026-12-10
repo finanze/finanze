@@ -63,6 +63,8 @@ import {
   buildBenchmarkComparison,
   buildPortfolioReturns,
   getDelayedStartDate,
+  getEarlyEnd,
+  getUnobservedSince,
   hasIndexValues,
   isBenchmarkCurrency,
 } from "@/utils/benchmarkComparison"
@@ -547,6 +549,7 @@ export default function NetWorthTimelineCard({
             returnsTimeline.points,
             benchmarkState.data.points,
             returnsWindow,
+            returnsTimeline.observed_until,
           )
         : null,
     [portfolioReturns, returnsTimeline, benchmarkState.data, returnsWindow],
@@ -1130,6 +1133,12 @@ export default function NetWorthTimelineCard({
           delayedStartDate={getDelayedStartDate(
             comparison,
             portfolioReturns.startDate,
+          )}
+          earlyEnd={getEarlyEnd(comparison, portfolioReturns.summary.endDate)}
+          unobservedSince={getUnobservedSince(
+            returnsTimeline?.points,
+            returnsWindow,
+            returnsTimeline?.observed_until,
           )}
           fxWarning={returnsTimeline?.warnings?.includes("FX_AT_CURRENT_RATES")}
           showWhatIf

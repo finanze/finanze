@@ -59,6 +59,8 @@ import {
   buildBenchmarkComparison,
   buildPortfolioReturns,
   getDelayedStartDate,
+  getEarlyEnd,
+  getUnobservedSince,
   hasIndexValues,
   isBenchmarkCurrency,
 } from "@/utils/benchmarkComparison"
@@ -465,7 +467,12 @@ function EvolutionChart({
   const comparison = useMemo(
     () =>
       isComparing && benchmark.data
-        ? buildBenchmarkComparison(timeline?.points, benchmark.data.points)
+        ? buildBenchmarkComparison(
+            timeline?.points,
+            benchmark.data.points,
+            undefined,
+            timeline?.observed_until,
+          )
         : null,
     [isComparing, timeline, benchmark.data],
   )
@@ -573,6 +580,12 @@ function EvolutionChart({
           delayedStartDate={getDelayedStartDate(
             comparison,
             portfolioReturns?.startDate,
+          )}
+          earlyEnd={getEarlyEnd(comparison, portfolioReturns?.summary.endDate)}
+          unobservedSince={getUnobservedSince(
+            timeline?.points,
+            undefined,
+            timeline?.observed_until,
           )}
           fxWarning={timeline?.warnings?.includes("FX_AT_CURRENT_RATES")}
           compact

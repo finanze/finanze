@@ -578,6 +578,7 @@
     "RUNTIME_NOT_FOUND": "Das von {integration} benötigte Programm wurde auf diesem Computer nicht gefunden. Installiere es oder gib den vollständigen Pfad zur ausführbaren Datei an.",
     "RUNTIME_OUTDATED": "Das von {integration} benötigte Programm ist zu alt. Aktualisiere es und versuche es erneut.",
     "RUNTIME_NOT_AUTHENTICATED": "Das von {integration} benötigte Programm ist nicht angemeldet. Melde dich auf diesem Computer dort an und versuche es erneut.",
+    "WORKSPACE_REQUIRED": "Dieser API-Schlüssel für {integration} gilt für mehrere Workspaces. Gib die ID des Workspace ein, der verwendet werden soll.",
     "REAUTHENTICATION_REQUIRED": "Deine Anmeldung bei {integration} ist abgelaufen. Melde dich unter Integrationen erneut an."
   },
   "errorBoundary": {
@@ -1443,6 +1444,37 @@
           ]
         }
       },
+      "ANTHROPIC": {
+        "description": "Verbinde dich mit der Claude-API über einen API-Schlüssel, um Claude-Modelle auf jedem Gerät zu nutzen. Die Nutzung wird von Anthropic abgerechnet.",
+        "help": "So erhältst du einen API-Schlüssel",
+        "hint": {
+          "title": "Claude-API-Schlüssel erhalten",
+          "parts": [
+            {
+              "type": "text",
+              "value": "Melde dich in der Claude Console an unter "
+            },
+            {
+              "type": "link",
+              "label": "platform.claude.com",
+              "url": "https://platform.claude.com/keys/api-keys"
+            },
+            {
+              "type": "text",
+              "value": ", erstelle einen API-Schlüssel und füge ihn unten ein. Die Nutzung wird von Anthropic abgerechnet und ist nicht in Claude-Tarifen wie Pro oder Max enthalten: Um deinen Tarif zu nutzen, verbinde stattdessen Claude CLI. Gib die Workspace-ID nur an, wenn dein Schlüssel der Organisation statt einem einzelnen Workspace zugeordnet ist; du findest sie unter "
+            },
+            {
+              "type": "link",
+              "label": "Workspaces",
+              "url": "https://platform.claude.com/settings/workspaces"
+            },
+            {
+              "type": "text",
+              "value": "."
+            }
+          ]
+        }
+      },
       "OPENAI_COMPATIBLE": {
         "name": "Eigene KI",
         "description": "Verbinde dich mit einer OpenAI-kompatiblen API wie Ollama, LM Studio, vLLM oder llama.cpp, die lokal oder auf einem von dir betriebenen Server läuft.",
@@ -1525,6 +1557,7 @@
     },
     "aiProviderMethods": {
       "OPENAI": "API-Schlüssel",
+      "ANTHROPIC": "API-Schlüssel",
       "CHATGPT": "ChatGPT-Tarif",
       "CLAUDE_AGENT": "Claude CLI",
       "OPENROUTER": "API-Schlüssel",
@@ -1903,10 +1936,12 @@
     "sameMoneyIn": "Gleiches Geld in {benchmark}",
     "whatIf": "Gleiches Geld in {benchmark}: {whatIf} statt deiner {value}",
     "since": "ab {date}",
+    "until": "bis {date}",
     "loading": "{benchmark} wird geladen",
     "error": "{benchmark}-Daten konnten nicht geladen werden",
     "unavailable": "{benchmark}-Daten sind gerade nicht verfügbar. Prüfe deine Verbindung und versuche es erneut.",
     "noOverlap": "Keine {benchmark}-Daten für diesen Zeitraum",
+    "unobserved": "Deine Anlagen wurden seit dem {date} nicht aktualisiert; aktualisiere sie, um diesen Zeitraum zu vergleichen",
     "retry": "Erneut versuchen",
     "staleShort": "Daten vom {date}",
     "info": {
@@ -1916,6 +1951,8 @@
       "lag": "Marktdaten können einen Tag verzögert sein.",
       "method": "Deine Rendite ist zeitgewichtet, daher verzerren Einzahlungen und Entnahmen sie nicht. Der Wert mit „gleichem Geld“ bildet deine Einzahlungen und Entnahmen in der Benchmark nach.",
       "start": "Der Vergleich beginnt am {date}, dem ersten Tag mit Daten für beide.",
+      "end": "Der Vergleich endet am {date}, dem letzten Tag mit Daten für {benchmark}; spätere Tage werden verglichen, sobald sie veröffentlicht sind.",
+      "endData": "Der Vergleich endet am {date}: Der Großteil deiner Anlagen wurde seitdem nicht aktualisiert, danach würde nur ihr letzter Wert wiederholt. Aktualisiere deine Konten, um ihn zu verlängern.",
       "stale": "Die Benchmark konnte nicht aktualisiert werden und zeigt daher Daten vom {date}."
     }
   },

@@ -256,6 +256,9 @@ from infrastructure.repository.db.versions.v0.v12.v0120_3_labeling_rule_multi_co
 from infrastructure.repository.db.versions.v0.v12.v0120_4_ai_settings import (
     V01204AISettings,
 )
+from infrastructure.repository.db.versions.v0.v13.v0130_0_anthropic_integration import (
+    V01300AnthropicIntegration,
+)
 from infrastructure.repository.db.versions.v0.v13.v0130_1_investment_goals import (
     V01301InvestmentGoals,
 )
@@ -356,6 +359,7 @@ versions = [
     V01202ChatGPTIntegration(),
     V01203LabelingRuleMultiConditions(),
     V01204AISettings(),
+    V01300AnthropicIntegration(),
     V01301InvestmentGoals(),
 ]
 

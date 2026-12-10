@@ -6,6 +6,8 @@ import {
   buildBenchmarkComparison,
   buildPortfolioReturns,
   getDelayedStartDate,
+  getEarlyEnd,
+  getUnobservedSince,
   hasIndexValues,
   isBenchmarkCurrency,
 } from "@/utils/benchmarkComparison"
@@ -212,6 +214,53 @@ describe("buildBenchmarkComparison", () => {
     expect(comparison?.summary.portfolioReturn).toBeCloseTo(0.1, 10)
   })
 
+  it("ends at the benchmark's last close instead of reusing it", () => {
+    const comparison = buildBenchmarkComparison(
+      [
+        point("2026-12-02", 100, 1000, 1000),
+        point("2026-12-03", 101, 1010, 1000),
+        point("2026-12-04", 99, 990, 1000),
+      ],
+      [bench("2026-12-02", 50), bench("2026-12-03", 51)],
+    )
+
+    expect(comparison?.rows.map(row => row.date)).toEqual([
+      "2026-12-02",
+      "2026-12-03",
+    ])
+    expect(comparison?.summary).toEqual(
+      expect.objectContaining({
+        endDate: "2026-12-03",
+        portfolioReturn: expect.closeTo(0.01, 10),
+        benchmarkReturn: expect.closeTo(0.02, 10),
+        portfolioValue: 1010,
+        whatIfValue: expect.closeTo(1020, 10),
+      }),
+    )
+  })
+
+  it("keeps forward-filling gaps before the benchmark's last close", () => {
+    const comparison = buildBenchmarkComparison(
+      [
+        point("2026-12-04", 100, 1000, 1000),
+        point("2026-12-05", 100, 1000, 1000),
+        point("2026-12-07", 102, 1020, 1000),
+      ],
+      [
+        bench("2026-12-04", 50),
+        bench("2026-12-07", 52),
+        bench("2026-12-08", 0),
+      ],
+    )
+
+    expect(comparison?.rows.map(row => row.date)).toEqual([
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-07",
+    ])
+    expect(comparison?.rows[1].benchmarkPct).toBe(0)
+  })
+
   it("returns null when there is nothing to compare", () => {
     const points = [point("2026-01-05", 100, 1000, 1000)]
     const benchmark = [bench("2026-01-05", 10)]
@@ -232,6 +281,73 @@ describe("buildBenchmarkComparison", () => {
     ).toBeNull()
     expect(
       buildBenchmarkComparison(points, benchmark, { from: "2026-02-01" }),
+    ).toBeNull()
+  })
+})
+
+describe("buildBenchmarkComparison with observed portfolio data", () => {
+  const points = [
+    point("2026-11-30", 100, 1000, 1000),
+    point("2026-12-01", 102, 1020, 1000),
+    point("2026-12-02", 104, 1040, 1000),
+    point("2026-12-03", 104, 1040, 1000),
+    point("2026-12-04", 104, 1040, 1000),
+  ]
+  const benchmark = [
+    bench("2026-11-30", 10),
+    bench("2026-12-01", 10.1),
+    bench("2026-12-02", 10.2),
+    bench("2026-12-03", 10.5),
+    bench("2026-12-04", 11),
+  ]
+
+  it("ends at the last observed day instead of comparing carried-forward values", () => {
+    const comparison = buildBenchmarkComparison(
+      points,
+      benchmark,
+      undefined,
+      "2026-12-02",
+    )
+
+    expect(comparison?.endReason).toBe("PORTFOLIO_DATA")
+    expect(comparison?.rows.map(row => row.date)).toEqual([
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-02",
+    ])
+    expect(comparison?.summary.endDate).toBe("2026-12-02")
+    expect(comparison?.summary.portfolioReturn).toBeCloseTo(0.04, 10)
+    expect(comparison?.summary.benchmarkReturn).toBeCloseTo(0.02, 10)
+  })
+
+  it("keeps the benchmark's last close when the portfolio was observed later", () => {
+    const comparison = buildBenchmarkComparison(
+      points,
+      benchmark.slice(0, 4),
+      undefined,
+      "2026-12-04",
+    )
+
+    expect(comparison?.endReason).toBe("BENCHMARK")
+    expect(comparison?.summary.endDate).toBe("2026-12-03")
+  })
+
+  it("does not compare a window that starts on or after the last observed day", () => {
+    expect(
+      buildBenchmarkComparison(
+        points,
+        benchmark,
+        { from: "2026-12-02" },
+        "2026-12-02",
+      ),
+    ).toBeNull()
+    expect(
+      buildBenchmarkComparison(
+        points,
+        benchmark,
+        { from: "2026-12-03" },
+        "2026-12-02",
+      ),
     ).toBeNull()
   })
 })
@@ -279,6 +395,60 @@ describe("helpers", () => {
     expect(getDelayedStartDate(comparison, "2026-01-05")).toBeNull()
     expect(getDelayedStartDate(null, "2026-01-05")).toBeNull()
     expect(getDelayedStartDate(comparison, null)).toBeNull()
+  })
+
+  it("only reports an early end when the portfolio goes further", () => {
+    const comparison = buildBenchmarkComparison(
+      [
+        point("2026-12-03", 100, 1000, 1000),
+        point("2026-12-04", 99, 990, 1000),
+      ],
+      [bench("2026-12-03", 10)],
+    )
+
+    expect(getEarlyEnd(comparison, "2026-12-04")).toEqual({
+      date: "2026-12-03",
+      reason: "BENCHMARK",
+    })
+    expect(getEarlyEnd(comparison, "2026-12-03")).toBeNull()
+    expect(getEarlyEnd(null, "2026-12-04")).toBeNull()
+    expect(getEarlyEnd(comparison, null)).toBeNull()
+  })
+
+  it("reports an early end caused by unsynced portfolio data", () => {
+    const comparison = buildBenchmarkComparison(
+      [
+        point("2026-12-01", 100, 1000, 1000),
+        point("2026-12-02", 101, 1010, 1000),
+        point("2026-12-03", 101, 1010, 1000),
+      ],
+      [bench("2026-12-01", 10), bench("2026-12-03", 11)],
+      undefined,
+      "2026-12-02",
+    )
+
+    expect(getEarlyEnd(comparison, "2026-12-03")).toEqual({
+      date: "2026-12-02",
+      reason: "PORTFOLIO_DATA",
+    })
+  })
+
+  it("only reports an unobserved window when it holds no comparable days", () => {
+    const points = [
+      point("2026-12-01", 100, 1000, 1000),
+      point("2026-12-02", 101, 1010, 1000),
+      point("2026-12-03", 101, 1010, 1000),
+    ]
+
+    expect(
+      getUnobservedSince(points, { from: "2026-12-02" }, "2026-12-02"),
+    ).toBe("2026-12-02")
+    expect(
+      getUnobservedSince(points, { from: "2026-12-03" }, "2026-12-02"),
+    ).toBe("2026-12-02")
+    expect(getUnobservedSince(points, undefined, "2026-12-02")).toBeNull()
+    expect(getUnobservedSince(points, undefined, "2026-12-03")).toBeNull()
+    expect(getUnobservedSince(points, undefined, null)).toBeNull()
   })
 
   it("detects index values and supported currencies", () => {

@@ -67,6 +67,7 @@ export interface GainsTimeline {
   opening_value: number | null
   warnings: GainsWarning[]
   not_applicable_reasons: GainsNotApplicableReason[]
+  observed_until?: string | null
   points: GainsTimelinePoint[]
 }
 

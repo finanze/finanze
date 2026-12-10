@@ -427,6 +427,9 @@ class MobileBackgroundApp:
                 if result.opening_value is not None
                 else None
             ),
+            "observed_until": (
+                result.observed_until.isoformat() if result.observed_until else None
+            ),
             "warnings": [warning.value for warning in result.warnings],
             "not_applicable_reasons": [
                 reason.value for reason in result.not_applicable_reasons

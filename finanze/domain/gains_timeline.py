@@ -225,3 +225,4 @@ class GainsTimeline:
     opening_value: Optional[Dezimal] = None
     warnings: list[GainsWarning] = field(default_factory=list)
     not_applicable_reasons: list[GainsNotApplicableReason] = field(default_factory=list)
+    observed_until: Optional[date] = None

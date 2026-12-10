@@ -22,6 +22,7 @@ import type {
   BenchmarkComparison,
   BenchmarkHistory,
   BenchmarkId,
+  ComparisonEnd,
 } from "@/types/benchmark"
 
 export function renderTemplate(
@@ -145,6 +146,7 @@ function BenchmarkInfo({
   history,
   currency,
   delayedStartDate,
+  earlyEnd,
   fxWarning,
   contentClassName,
 }: {
@@ -152,6 +154,7 @@ function BenchmarkInfo({
   history: BenchmarkHistory
   currency: string
   delayedStartDate: string | null
+  earlyEnd: ComparisonEnd | null
   fxWarning: boolean
   contentClassName?: string
 }) {
@@ -196,6 +199,21 @@ function BenchmarkInfo({
                 )}
               </li>
             )}
+            {earlyEnd?.reason === "BENCHMARK" && (
+              <li>
+                {t.benchmarks.info.end
+                  .replace("{date}", formatDate(earlyEnd.date, locale))
+                  .replace("{benchmark}", name)}
+              </li>
+            )}
+            {earlyEnd?.reason === "PORTFOLIO_DATA" && (
+              <li className="text-amber-600 dark:text-amber-400">
+                {t.benchmarks.info.endData.replace(
+                  "{date}",
+                  formatDate(earlyEnd.date, locale),
+                )}
+              </li>
+            )}
             {asOf && (
               <li className="text-amber-600 dark:text-amber-400">
                 {t.benchmarks.info.stale.replace(
@@ -223,6 +241,8 @@ interface BenchmarkSummaryProps {
   portfolioReturn: number | null
   currency: string
   delayedStartDate: string | null
+  earlyEnd?: ComparisonEnd | null
+  unobservedSince?: string | null
   compact?: boolean
   showWhatIf?: boolean
   fxWarning?: boolean
@@ -238,6 +258,8 @@ export function BenchmarkSummary({
   portfolioReturn,
   currency,
   delayedStartDate,
+  earlyEnd = null,
+  unobservedSince = null,
   compact = false,
   showWhatIf = false,
   fxWarning = false,
@@ -320,7 +342,19 @@ export function BenchmarkSummary({
           </Button>
         </span>
       )}
-      {benchmarkId && !comparison && history && (
+      {benchmarkId && !comparison && history && unobservedSince && (
+        <span
+          className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400"
+          data-testid="benchmark-unobserved"
+        >
+          <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
+          {t.benchmarks.unobserved.replace(
+            "{date}",
+            formatDate(unobservedSince, locale),
+          )}
+        </span>
+      )}
+      {benchmarkId && !comparison && history && !unobservedSince && (
         <span
           className="text-muted-foreground"
           data-testid="benchmark-no-overlap"
@@ -333,6 +367,34 @@ export function BenchmarkSummary({
           {t.benchmarks.since.replace(
             "{date}",
             formatDate(delayedStartDate, locale),
+          )}
+        </span>
+      )}
+      {benchmarkId && comparison && earlyEnd && (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1",
+            earlyEnd.reason === "PORTFOLIO_DATA"
+              ? "text-amber-600 dark:text-amber-400"
+              : "text-muted-foreground",
+          )}
+          title={
+            earlyEnd.reason === "PORTFOLIO_DATA"
+              ? t.benchmarks.info.endData.replace(
+                  "{date}",
+                  formatDate(earlyEnd.date, locale),
+                )
+              : undefined
+          }
+          data-testid="benchmark-end"
+          data-reason={earlyEnd.reason}
+        >
+          {earlyEnd.reason === "PORTFOLIO_DATA" && (
+            <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
+          )}
+          {t.benchmarks.until.replace(
+            "{date}",
+            formatDate(earlyEnd.date, locale),
           )}
         </span>
       )}
@@ -355,6 +417,7 @@ export function BenchmarkSummary({
           history={history}
           currency={currency}
           delayedStartDate={delayedStartDate}
+          earlyEnd={comparison ? earlyEnd : null}
           fxWarning={fxWarning}
           contentClassName={contentClassName}
         />

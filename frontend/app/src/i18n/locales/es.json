@@ -576,6 +576,7 @@
     "RUNTIME_NOT_FOUND": "No se ha encontrado en este ordenador el programa que necesita {integration}. Instálalo o indica la ruta completa a su ejecutable.",
     "RUNTIME_OUTDATED": "El programa que necesita {integration} está desactualizado. Actualízalo e inténtalo de nuevo.",
     "RUNTIME_NOT_AUTHENTICATED": "El programa que necesita {integration} no tiene la sesión iniciada. Inicia sesión en él en este ordenador e inténtalo de nuevo.",
+    "WORKSPACE_REQUIRED": "Esta clave API de {integration} sirve para varios espacios de trabajo. Introduce el ID del espacio de trabajo que quieres usar.",
     "REAUTHENTICATION_REQUIRED": "Tu sesión de {integration} ha caducado. Vuelve a iniciar sesión en Integraciones."
   },
   "errorBoundary": {
@@ -1441,6 +1442,37 @@
           ]
         }
       },
+      "ANTHROPIC": {
+        "description": "Conecta con la API de Claude mediante una clave API para usar los modelos de Claude en cualquier dispositivo. Anthropic factura el uso.",
+        "help": "Cómo obtener la clave API",
+        "hint": {
+          "title": "Obtener una clave API de Claude",
+          "parts": [
+            {
+              "type": "text",
+              "value": "Inicia sesión en la Claude Console en "
+            },
+            {
+              "type": "link",
+              "label": "platform.claude.com",
+              "url": "https://platform.claude.com/keys/api-keys"
+            },
+            {
+              "type": "text",
+              "value": ", crea una clave API y pégala aquí. El uso lo factura Anthropic y no se incluye en planes de Claude como Pro o Max: para usar tu plan, conecta la CLI de Claude. Rellena el ID del espacio de trabajo solo si tu clave está asignada a la organización en lugar de a un único espacio de trabajo; lo encontrarás en "
+            },
+            {
+              "type": "link",
+              "label": "Workspaces",
+              "url": "https://platform.claude.com/settings/workspaces"
+            },
+            {
+              "type": "text",
+              "value": "."
+            }
+          ]
+        }
+      },
       "OPENAI_COMPATIBLE": {
         "name": "IA personalizada",
         "description": "Conecta una API compatible con OpenAI, como Ollama, LM Studio, vLLM o llama.cpp, alojada localmente o en tu propio servidor.",
@@ -1523,6 +1555,7 @@
     },
     "aiProviderMethods": {
       "OPENAI": "Clave API",
+      "ANTHROPIC": "Clave API",
       "CHATGPT": "Plan de ChatGPT",
       "CLAUDE_AGENT": "CLI de Claude",
       "OPENROUTER": "Clave API",
@@ -1902,10 +1935,12 @@
     "sameMoneyIn": "Mismo dinero en {benchmark}",
     "whatIf": "Mismo dinero en {benchmark}: {whatIf} frente a tus {value}",
     "since": "desde el {date}",
+    "until": "hasta el {date}",
     "loading": "Cargando {benchmark}",
     "error": "No se pudieron cargar los datos de {benchmark}",
     "unavailable": "Los datos de {benchmark} no están disponibles ahora mismo. Comprueba tu conexión e inténtalo de nuevo.",
     "noOverlap": "No hay datos de {benchmark} para este periodo",
+    "unobserved": "Tus inversiones no se actualizan desde el {date}; actualízalas para comparar este periodo",
     "retry": "Reintentar",
     "staleShort": "Datos a {date}",
     "info": {
@@ -1915,6 +1950,8 @@
       "lag": "Los datos de mercado pueden llevar un día de retraso.",
       "method": "Tu rentabilidad está ponderada por tiempo, así que las aportaciones y retiradas no la distorsionan. El valor con el «mismo dinero» replica tus aportaciones y retiradas en el índice de referencia.",
       "start": "La comparación empieza el {date}, el primer día con datos de ambos.",
+      "end": "La comparación termina el {date}, el último día con datos de {benchmark}; los días posteriores se compararán cuando se publiquen.",
+      "endData": "La comparación termina el {date}: la mayor parte de tus inversiones no se ha actualizado desde entonces, y a partir de ahí solo se repetiría su último valor. Actualiza tus entidades para ampliarla.",
       "stale": "No se pudo actualizar el índice de referencia, así que muestra datos a {date}."
     }
   },
