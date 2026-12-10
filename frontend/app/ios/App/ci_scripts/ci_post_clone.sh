@@ -22,6 +22,11 @@ export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_H
 
 NODE_MAJOR="$(tr -d 'v\n ' < "$APP_DIR/.nvmrc")"
 PNPM_VERSION="$(sed -n 's/.*"packageManager": "pnpm@\([^"]*\)".*/\1/p' "$APP_DIR/package.json")"
+# Same Go minor as go.mod and the GitHub builds: the TLS client is what the banks see, so a newer
+# Homebrew `go` must not change it behind our back. `go` itself once go.mod is on the latest minor.
+GO_MINOR="$(sed -n 's/^go \([0-9]*\.[0-9]*\).*/\1/p' "$APP_DIR/native/tlsclient/go.mod")"
+GO_FORMULA="go@$GO_MINOR"
+brew info --formula "$GO_FORMULA" > /dev/null 2>&1 || GO_FORMULA=go
 
 # Which workflow variables reached this build (names only, never values).
 log "Workflow environment"
@@ -32,9 +37,11 @@ for name in VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_GOOGLE_WEB_CLIE
     if [[ -n "${!name:-}" ]]; then echo "  $name: set"; else echo "  $name: missing"; fi
 done
 
-log "Installing toolchain (node@$NODE_MAJOR, go, python@3.14, pnpm@$PNPM_VERSION)"
-brew install "node@$NODE_MAJOR" go python@3.14
-export PATH="$(brew --prefix "node@$NODE_MAJOR")/bin:$(brew --prefix python@3.14)/libexec/bin:$PATH"
+log "Installing toolchain (node@$NODE_MAJOR, $GO_FORMULA, python@3.14, pnpm@$PNPM_VERSION)"
+brew install "node@$NODE_MAJOR" "$GO_FORMULA" python@3.14
+export PATH="$(brew --prefix "node@$NODE_MAJOR")/bin:$(brew --prefix "$GO_FORMULA")/bin:$(brew --prefix python@3.14)/libexec/bin:$PATH"
+export GOTOOLCHAIN=local
+go version
 npm install -g --prefix "$HOME/.npm-global" "pnpm@$PNPM_VERSION"
 export PATH="$HOME/.npm-global/bin:$PATH"
 

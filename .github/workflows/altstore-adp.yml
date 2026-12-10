@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       adp_id:
-        description: 'ADP ID: the alternative distribution package id of the notarized X.Y.Z00 version'
+        description: 'ADP ID: the alternative distribution package id of the notarized full version'
         required: true
         type: string
 
@@ -89,9 +89,9 @@ jobs:
             exit 1
           fi
 
-          # X.Y.Z00 is release X.Y.Z. X.Y.Z01 is the App Store variant, which AltStore must not publish
-          if [[ ! "$ALTSTORE_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)00$ ]]; then
-            echo "::error::Version '$ALTSTORE_VERSION' is not a full build (X.Y.Z00)."
+          # Store versions are the release version with a two digit suffix glued to the patch (0.12.0 -> 0.12.000)
+          if [[ ! "$ALTSTORE_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)([0-9]{2})$ ]]; then
+            echo "::error::Version '$ALTSTORE_VERSION' is not a release version with its two digit suffix (X.Y.ZNN)."
             exit 1
           fi
           VERSION="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((10#${BASH_REMATCH[3]}))"
