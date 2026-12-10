@@ -4,28 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       adp_id:
-        description: 'ADP ID from AltStore'
+        description: 'ADP ID: the alternative distribution package id of the notarized X.Y.Z00 version'
         required: true
         type: string
-      version:
-        description: 'Version number (e.g. 0.8.1). Leave empty for latest release.'
-        required: false
-        type: string
-      build_version:
-        description: 'Build version number'
-        required: false
-        type: string
-        default: '1'
-      min_os_version:
-        description: 'Minimum iOS version'
-        required: false
-        type: string
-        default: '15.0'
-      version_patch_suffix:
-        description: 'Suffix appended to the patch number for the AltStore version (e.g. 01 → 0.8.1 becomes 0.8.101). Defaults to 01.'
-        required: false
-        type: string
-        default: '01'
 
 permissions:
   contents: write
@@ -36,64 +17,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Resolve version and validate
-        id: version
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STATIC_TOKEN: ${{ secrets.STATIC_REPO_TOKEN }}
-        run: |
-          INPUT_VERSION="${{ inputs.version }}"
-          if [ -z "$INPUT_VERSION" ]; then
-            echo "No version provided, fetching latest release..."
-            LATEST_TAG=$(gh release view --repo "${{ github.repository }}" --json tagName -q '.tagName')
-            if [ -z "$LATEST_TAG" ]; then
-              echo "::error::No releases found in the repository."
-              exit 1
-            fi
-            VERSION="${LATEST_TAG#v}"
-            echo "Resolved latest release: $LATEST_TAG (version $VERSION)"
-          else
-            VERSION="$INPUT_VERSION"
-            VERSION_TAG="v$VERSION"
-            echo "Checking for release: $VERSION_TAG"
-            if ! gh release view "$VERSION_TAG" --repo "${{ github.repository }}" > /dev/null 2>&1; then
-              echo "::error::Release $VERSION_TAG does not exist. Create the release first."
-              exit 1
-            fi
-            echo "Release $VERSION_TAG found."
-          fi
-
-          VERSION_TAG="v$VERSION"
-          if gh release view "$VERSION_TAG" --repo "${{ github.repository }}" --json assets -q '.assets[].name' | grep -qx 'altstore-manifest.json'; then
-            echo "::error::Release $VERSION_TAG already has an ADP (altstore-manifest.json). Uploading a second ADP to the same tag would break the https://adp.finanze.me/$VERSION_TAG/ URLs of the already published version. Create a new release tag instead."
-            exit 1
-          fi
-
-          STATIC_REPO="finanze/static"
-          SOURCE_URL="https://x-access-token:${STATIC_TOKEN}@raw.githubusercontent.com/${STATIC_REPO}/main/store/altstore/source.json"
-          SOURCE=$(curl -sf "$SOURCE_URL")
-          if [ -z "$SOURCE" ]; then
-            echo "::error::Failed to fetch source.json from $STATIC_REPO"
-            exit 1
-          fi
-
-          SUFFIX="${{ inputs.version_patch_suffix }}"
-          ALTSTORE_VERSION="${VERSION}${SUFFIX}"
-
-          EXISTING=$(echo "$SOURCE" | jq --arg v "$ALTSTORE_VERSION" '.apps[0].versions[] | select(.version == $v)')
-          if [ -n "$EXISTING" ]; then
-            echo "::error::Version $ALTSTORE_VERSION already exists in AltStore source.json"
-            exit 1
-          fi
-          echo "Version $ALTSTORE_VERSION not yet in source.json, proceeding."
-
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "altstore_version=$ALTSTORE_VERSION" >> "$GITHUB_OUTPUT"
-
       - name: Fetch ADP status
         id: adp
+        env:
+          ADP_ID: ${{ inputs.adp_id }}
         run: |
-          ADP_ID="${{ inputs.adp_id }}"
           echo "Fetching ADP: $ADP_ID"
 
           RESPONSE=$(curl -sf "https://api.altstore.io/adps/$ADP_ID")
@@ -133,15 +61,82 @@ jobs:
           echo "ADP contents:"
           ls -la adp_contents/
 
-      - name: Inspect ADP and generate versions JSON
-        id: json
+      # The manifest is signed by Apple and describes the notarized build, so nothing is typed by hand
+      - name: Read version from the ADP and validate
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STATIC_TOKEN: ${{ secrets.STATIC_REPO_TOKEN }}
         run: |
-          cd adp_contents
-
-          if [ ! -f manifest.json ]; then
+          MANIFEST="adp_contents/manifest.json"
+          if [ ! -f "$MANIFEST" ]; then
             echo "::error::manifest.json not found in ADP."
             exit 1
           fi
+
+          BUNDLE_ID=$(jq -r '.bundleId' "$MANIFEST")
+          ALTSTORE_VERSION=$(jq -r '.shortVersionString' "$MANIFEST")
+          BUILD_VERSION=$(jq -r '.bundleVersion' "$MANIFEST")
+          MIN_OS=$(jq -r '.minimumSystemVersions.ios' "$MANIFEST")
+          echo "ADP: $BUNDLE_ID $ALTSTORE_VERSION ($BUILD_VERSION), iOS $MIN_OS+"
+
+          if [ "$BUNDLE_ID" != "me.finanze" ]; then
+            echo "::error::Unexpected bundle id '$BUNDLE_ID'."
+            exit 1
+          fi
+          if [ "$BUILD_VERSION" = "null" ] || [ "$MIN_OS" = "null" ]; then
+            echo "::error::manifest.json lacks bundleVersion or minimumSystemVersions.ios."
+            exit 1
+          fi
+
+          # X.Y.Z00 is release X.Y.Z. X.Y.Z01 is the App Store variant, which AltStore must not publish
+          if [[ ! "$ALTSTORE_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)00$ ]]; then
+            echo "::error::Version '$ALTSTORE_VERSION' is not a full build (X.Y.Z00)."
+            exit 1
+          fi
+          VERSION="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((10#${BASH_REMATCH[3]}))"
+          VERSION_TAG="v$VERSION"
+
+          if ! gh release view "$VERSION_TAG" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            echo "::error::Release $VERSION_TAG does not exist. Create the release first."
+            exit 1
+          fi
+          if gh release view "$VERSION_TAG" --repo "${{ github.repository }}" --json assets -q '.assets[].name' | grep -qx 'altstore-manifest.json'; then
+            echo "::error::Release $VERSION_TAG already has an ADP (altstore-manifest.json). Uploading a second ADP to the same tag would break the https://adp.finanze.me/$VERSION_TAG/ URLs of the already published version. Create a new release tag instead."
+            exit 1
+          fi
+
+          STATIC_REPO="finanze/static"
+          SOURCE_URL="https://x-access-token:${STATIC_TOKEN}@raw.githubusercontent.com/${STATIC_REPO}/main/store/altstore/source.json"
+          SOURCE=$(curl -sf "$SOURCE_URL")
+          if [ -z "$SOURCE" ]; then
+            echo "::error::Failed to fetch source.json from $STATIC_REPO"
+            exit 1
+          fi
+
+          EXISTING=$(echo "$SOURCE" | jq --arg v "$ALTSTORE_VERSION" '.apps[0].versions[] | select(.version == $v)')
+          if [ -n "$EXISTING" ]; then
+            echo "::error::Version $ALTSTORE_VERSION already exists in AltStore source.json"
+            exit 1
+          fi
+          echo "Version $ALTSTORE_VERSION not yet in source.json, proceeding."
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "altstore_version=$ALTSTORE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+          echo "min_os=$MIN_OS" >> "$GITHUB_OUTPUT"
+
+      - name: Inspect ADP and generate versions JSON
+        id: json
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ALTSTORE_VERSION: ${{ steps.version.outputs.altstore_version }}
+          BUILD_VERSION: ${{ steps.version.outputs.build_version }}
+          MIN_OS: ${{ steps.version.outputs.min_os }}
+          DATE: ${{ steps.adp.outputs.date }}
+        run: |
+          cd adp_contents
+
           if [ ! -f signature ]; then
             echo "::error::signature not found in ADP."
             exit 1
@@ -161,12 +156,6 @@ jobs:
             echo "::error::No .ipa files found in variant/ directory."
             exit 1
           fi
-
-          VERSION="${{ steps.version.outputs.version }}"
-          ALTSTORE_VERSION="${{ steps.version.outputs.altstore_version }}"
-          BUILD_VERSION="${{ inputs.build_version }}"
-          MIN_OS="${{ inputs.min_os_version }}"
-          DATE="${{ steps.adp.outputs.date }}"
 
           VERSIONS_JSON=$(jq -n \
             --arg version "$ALTSTORE_VERSION" \
