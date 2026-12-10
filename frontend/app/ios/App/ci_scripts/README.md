@@ -7,22 +7,34 @@ build metadata and the store version, and runs `cap sync ios`.
 ## Versions
 - **App version** (what Finanze shows, and what its update and backup checks use) comes
   from `.github/scripts/build_metadata.py`, like the desktop builds:
-  - a tag `v0.12.0` is a stable release, checked against `.bumpversion.toml`;
+  - a `release/X.Y.Z` branch (made by "Create Release") or a `vX.Y.Z` tag is a stable
+    release, checked against `.bumpversion.toml`;
   - any other build is a preview: `next-0.12.0-devN-<sha>` (Next channel), or
     `prN-0.12.0-<sha>` for pull requests.
-- **Store version** (`CFBundleShortVersionString`, only for Apple) is the release version
+- **Store version** (`CFBundleShortVersionString`, only for Apple) is a release version
   with a two digit suffix glued to the patch, as in `.bumpversion.toml` and AltStore:
-  - tag `v0.12.0`: `0.12.000` with scheme `App` (TestFlight, AltStore) and `0.12.001`
-    with scheme `App (Store)` (App Store);
-  - previews: the next patch of the latest tag (`0.12.100`), because Apple closes a
-    version once it is approved. Set `IOS_BETA_VERSION` (for example `0.13.0`) on the
-    beta workflow when the next release is a minor or major one.
+  `00` with scheme `App` (TestFlight, AltStore), `01` with scheme `App (Store)` (App
+  Store). Apple closes a version once it is approved, so:
+  - `release/0.13.0`: `0.13.000` and `0.13.001`;
+  - `early/major|minor|patch` or `early/X.Y.Z`: an early build of the coming release,
+    to get its TestFlight review approved ahead of time. From `v0.12.0`:
+    `early/minor` is `0.13.000`, `early/major` `1.0.000`, `early/patch` `0.12.100`;
+  - anything else: `IOS_BETA_VERSION` if set on the workflow, otherwise the next patch
+    of the latest tag (`0.12.100`).
 - **Build number** is assigned by Xcode Cloud (one counter per product, shared by all
-  workflows), so it never repeats.
+  workflows), so it never repeats and never restarts.
 
 ## Workflows
-- Scheme `App (Store)` builds the App Store flavor (`pnpm build:mobile:store`, no bank
-  connections). Any other scheme builds the full flavor.
+- **Full** (scheme `App`): starts on every push to `release/*` and by hand on `early/*`;
+  any other branch fails at once, so it never uploads a guessed version. Its TestFlight
+  post-action sends builds to the external group Buffer, which has no real testers:
+  that gets each build through Beta App Review before the release.
+- **Store** (scheme `App (Store)`, no bank connections): starts on every push to
+  `release/*`. Nothing is submitted automatically.
+- **Full Next**: every push to `develop`, to the Next testers.
+- **On Demand Internal Testing**: by hand on any branch, internal testers only.
+- Releases are not built from the tag anymore: the release branch builds are the ones
+  that get notarized and published when the release PR is merged.
 - Environment variables (mark them as secrets): `VITE_SUPABASE_URL`,
   `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_GOOGLE_WEB_CLIENT_ID`, `VITE_GOOGLE_IOS_CLIENT_ID`,
   `VITE_BS_FRONTEND_DSN`, `VITE_BS_MOBILE_BACKEND_DSN`, `BETTER_STACK_API_TOKEN`,
