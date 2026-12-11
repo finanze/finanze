@@ -6911,3 +6911,39 @@ class TestHoldingRouting:
         )
 
         assert holder == "entity|account"
+
+
+class TestZeroInferredFlows:
+    @pytest.mark.asyncio
+    async def test_unchanged_fixed_income_snapshot_does_not_flag_inferred_flows(self):
+        def deposit_snapshot(day):
+            return AssetSnapshot(
+                holder="bank",
+                moment=datetime(day.year, day.month, day.day, 12),
+                valuations=[
+                    AssetValuation(
+                        product_type=ProductType.DEPOSIT,
+                        asset_key="DEPOSIT:2025-01-01:2025-12-31:1000:EUR",
+                        currency="EUR",
+                        market_value=Dezimal(1000),
+                        cost_basis=Dezimal(1000),
+                        interest_rate=Dezimal("0.02"),
+                        start_date=date(2025, 1, 1),
+                        maturity=date(2025, 12, 31),
+                    )
+                ],
+            )
+
+        use_case, _ = _build(
+            [deposit_snapshot(date(2025, 2, 1)), deposit_snapshot(date(2025, 2, 2))]
+        )
+
+        result = await use_case.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.DEPOSIT)],
+                entities=[uuid4()],
+            )
+        )
+
+        assert result.quality == GainsQuality.COMPLETE
+        assert result.warnings == []

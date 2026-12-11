@@ -1916,7 +1916,7 @@ class TestManualPositionReconciliation:
         assert by_day[date(2025, 1, 1)].net_contributions == Dezimal(4000)
         assert by_day[date(2025, 4, 1)].value == Dezimal(3000)
         assert by_day[date(2025, 4, 1)].net_contributions == Dezimal("2995.07")
-        assert GainsWarning.UNRECONCILED_FLOWS not in result.warnings
+        assert result.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
     async def test_same_day_payouts_follow_amount_and_expected_interest(self, setup):
@@ -2089,7 +2089,7 @@ class TestManualPositionReconciliation:
         assert by_day[date(2025, 2, 1)].net_contributions == Dezimal(600)
         assert by_day[date(2025, 2, 1)].period_return == Dezimal(0)
         assert by_day[date(2025, 2, 10)].value == Dezimal(600)
-        assert GainsWarning.UNRECONCILED_FLOWS not in result.warnings
+        assert result.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
     async def test_sheets_trades_reconcile_with_sheets_positions(self, setup):

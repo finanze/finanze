@@ -1584,7 +1584,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     native_contributions[identity][(query.base_currency, day)] += (
                         inferred
                     )
-                    if inferred_provenance is not None:
+                    if inferred_provenance is not None and inferred != 0:
                         provenance.add(inferred_provenance)
                 unreconciled_flows.pop(identity, None)
 
