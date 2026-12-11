@@ -687,6 +687,10 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         seeded_opening_keys: set[tuple[str, ProductType, str, str, str]] = set()
         pending_market_flows: dict[_AssetIdentity, list[GainsFlow]] = defaultdict(list)
         pending_market_anchors: dict[_AssetIdentity, Optional[Dezimal]] = {}
+        pending_fixed_income_flows: dict[_AssetIdentity, list[GainsFlow]] = defaultdict(
+            list
+        )
+        observed_fixed_income_assets: set[_AssetIdentity] = set()
 
         if bounded:
             for holder, snapshot in seed_snapshots.items():
@@ -707,79 +711,22 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 current[holder] = holder_assets
                 if snapshot.holder_deleted_at is not None:
                     deleted_at[holder] = snapshot.holder_deleted_at
-            snapshot_history: dict[
-                _AssetIdentity, list[tuple[date, AssetValuation]]
-            ] = defaultdict(list)
-            for snapshot in snapshots:
-                snapshot_day = snapshot.moment.date()
-                if snapshot_day >= range_from:
-                    continue
-                for valuation in snapshot.valuations:
-                    identity = self._valuation_identity(snapshot.holder, valuation)
-                    snapshot_history[identity].append((snapshot_day, valuation))
-            for flow in flows:
-                flow_day = flow.moment.date()
-                if (
-                    flow_day >= range_from
-                    or (range_from - flow_day).days > _INFLOW_SETTLE_DAYS
-                    or flow.transaction_type not in {TxType.BUY, TxType.SELL}
-                    or flow.quantity is None
-                    or id(flow) in internal_transfer_flow_ids
-                ):
-                    continue
-                identity = self._flow_identity(flow)
-                if self._identity_key(identity) in replay_identity_by_key:
-                    continue
-                seed = seed_snapshots.get(flow.holder)
-                current_valuation = current.get(flow.holder, {}).get(identity)
-                if (
-                    seed is None
-                    or seed.moment.date() < flow_day
-                    or current_valuation is None
-                ):
-                    continue
-                earlier = [
-                    item
-                    for item in snapshot_history.get(identity, [])
-                    if item[0] < flow_day
-                ]
-                if not earlier:
-                    continue
-                previous_day, previous = max(earlier, key=lambda item: item[0])
-                self._defer_market_flow(
+            observed_fixed_income_assets.update(
+                self._seed_pending_flows(
+                    query,
+                    range_from,
+                    snapshots,
+                    flows,
+                    fixed_income_backfill,
+                    replay_identity_by_key,
+                    internal_transfer_flow_ids,
+                    snapshots_by_day,
                     pending_market_flows,
                     pending_market_anchors,
-                    identity,
-                    flow,
-                    {identity: previous},
-                    previous_day,
+                    pending_fixed_income_flows,
+                    rates,
                 )
-            for identity, pending in list(pending_market_flows.items()):
-                seed_day = seed_snapshots[identity[0]].moment.date()
-                current_valuation = current[identity[0]][identity]
-                anchor = pending_market_anchors.get(identity)
-                if (
-                    anchor is None
-                    or current_valuation.quantity is None
-                    or current_valuation.quantity
-                    * self._split_factor(identity[1], identity[2], seed_day)
-                    == anchor
-                ):
-                    continue
-                released = self._releasable_market_flows(
-                    pending, anchor, current_valuation, seed_day, allow_stale=False
-                )
-                released_ids = {id(flow) for flow in released}
-                pending[:] = [flow for flow in pending if id(flow) not in released_ids]
-                if not pending:
-                    pending_market_flows.pop(identity, None)
-                    pending_market_anchors.pop(identity, None)
-                else:
-                    pending_market_anchors[identity] = anchor + sum(
-                        self._adjusted_quantity(flow, self._signed_flow_quantity(flow))
-                        or Dezimal(0)
-                        for flow in released
-                    )
+            )
             while (
                 flow_index < len(flows) and flows[flow_index].moment.date() < range_from
             ):
@@ -899,10 +846,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         # what the return counts as money in or out, which is not always the cost
         # the contributions record
         return_flows: dict[_AssetIdentity, Dezimal] = defaultdict(lambda: Dezimal(0))
-        pending_fixed_income_flows: dict[_AssetIdentity, list[GainsFlow]] = defaultdict(
-            list
-        )
-        observed_fixed_income_assets: set[_AssetIdentity] = set()
         recognized_fixed_income_interest_days: dict[_AssetIdentity, set[date]] = (
             defaultdict(set)
         )
@@ -2304,8 +2247,12 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         covering_identity: dict[
             tuple[str, ProductType, str, str, str], _AssetIdentity
         ] = {}
+        upper = min(query.to_date or yesterday, yesterday)
+        latest_holder_day: dict[str, date] = {}
         for snapshot in snapshots:
             snapshot_day = snapshot.moment.date()
+            if upper >= snapshot_day > latest_holder_day.get(snapshot.holder, date.min):
+                latest_holder_day[snapshot.holder] = snapshot_day
             for valuation in snapshot.valuations:
                 if not self._matches(
                     valuation.product_type,
@@ -2334,6 +2281,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         identities_by_key: dict[
             tuple[str, ProductType, str, str, str], _AssetIdentity
         ] = {}
+        outflow_keys: set[tuple[str, ProductType, str, str, str]] = set()
         for flow in flows:
             if (
                 flow.product_type not in _REPLAY_PRODUCT_TYPES
@@ -2352,6 +2300,11 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             identity = GetGainsTimelineImpl._flow_identity(flow)
             key = GetGainsTimelineImpl._identity_key(identity)
             flow_day = flow.moment.date()
+            if (
+                flow.transaction_type not in _INFLOW_TYPES
+                and flow_day > latest_pre_range.get(key, date.max)
+            ):
+                outflow_keys.add(key)
             entry = bounds.setdefault(key, [flow_day, flow_day])
             entry[0] = min(entry[0], flow_day)
             entry[1] = max(entry[1], flow_day)
@@ -2397,6 +2350,18 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             ]
             if not eligible:
                 continue
+            if replay_from is not None and (
+                key in outflow_keys
+                or (
+                    min(eligible) < range_from
+                    and latest_holder_day.get(key[0], date.min)
+                    >= max(day for day in eligible if day < range_from)
+                )
+            ):
+                # held before the range: a later snapshot shows its legs, so they
+                # wait for it as in the full series. Only buys a stale snapshot
+                # will never show, or buys inside the range, are replayed on it
+                continue
             first = min(eligible)
             last = max(eligible)
             covering = covering_snapshot_day.get(key)
@@ -2428,6 +2393,172 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     days.add(day)
                     day += timedelta(days=1)
         return windows, days
+
+    def _seed_pending_flows(
+        self,
+        query: GainsTimelineQuery,
+        range_from: date,
+        snapshots: list[AssetSnapshot],
+        flows: list[GainsFlow],
+        fixed_income_backfill: dict[_AssetIdentity, _FixedIncomeBackfill],
+        replay_identity_by_key: dict[
+            tuple[str, ProductType, str, str, str], _AssetIdentity
+        ],
+        internal_transfer_flow_ids: set[int],
+        snapshots_by_day: dict[date, list[AssetSnapshot]],
+        pending_market_flows: dict[_AssetIdentity, list[GainsFlow]],
+        pending_market_anchors: dict[_AssetIdentity, Optional[Dezimal]],
+        pending_fixed_income_flows: dict[_AssetIdentity, list[GainsFlow]],
+        rates,
+    ) -> set[_AssetIdentity]:
+        """Trades and payouts dated before the range that no snapshot before it
+        reflects yet are still waiting when it opens, exactly as the full series
+        would have them: the pre-range snapshots are replayed against them.
+
+        Only legs dated after a holder's first loaded snapshot can be anchored;
+        older ones are taken as already reflected. Returns the fixed income
+        assets those snapshots showed."""
+        pre_range: dict[str, list[AssetSnapshot]] = defaultdict(list)
+        for snapshot in snapshots:
+            if snapshot.moment.date() < range_from:
+                pre_range[snapshot.holder].append(snapshot)
+        first_days = {
+            holder: min(snapshot.moment.date() for snapshot in holder_snapshots)
+            for holder, holder_snapshots in pre_range.items()
+        }
+        legs: list[GainsFlow] = []
+        for flow in flows:
+            flow_day = flow.moment.date()
+            if flow_day >= range_from:
+                break
+            first_day = first_days.get(flow.holder)
+            if (
+                first_day is None
+                or flow_day <= first_day
+                or id(flow) in internal_transfer_flow_ids
+            ):
+                continue
+            if flow.product_type in _FIXED_INCOME_TYPES:
+                legs.append(flow)
+                continue
+            if (
+                flow.transaction_type not in {TxType.BUY, TxType.SELL}
+                or flow.quantity is None
+                or self._identity_key(self._flow_identity(flow))
+                in replay_identity_by_key
+            ):
+                continue
+            legs.append(flow)
+        if not legs:
+            return set()
+
+        events: dict[date, tuple[list[AssetSnapshot], list[GainsFlow]]] = defaultdict(
+            lambda: ([], [])
+        )
+        upcoming: dict[date, list[AssetSnapshot]] = defaultdict(list)
+        for day, day_snapshots in snapshots_by_day.items():
+            upcoming[day].extend(day_snapshots)
+        for holder in {flow.holder for flow in legs}:
+            for snapshot in pre_range[holder]:
+                events[snapshot.moment.date()][0].append(snapshot)
+                upcoming[snapshot.moment.date()].append(snapshot)
+        for flow in legs:
+            events[flow.moment.date()][1].append(flow)
+
+        holdings: dict[str, dict[_AssetIdentity, AssetValuation]] = {}
+        last_days: dict[_AssetIdentity, date] = {}
+        previous_assets: dict[_AssetIdentity, AssetValuation] = {}
+        observed_fixed_income: set[_AssetIdentity] = set()
+        # what the legs booked before the range belongs to the time before it
+        period_flows: dict[_AssetIdentity, Dezimal] = defaultdict(lambda: Dezimal(0))
+        contributions: dict[_AssetIdentity, Dezimal] = defaultdict(lambda: Dezimal(0))
+        native_contributions: _NativeContributions = defaultdict(
+            lambda: defaultdict(lambda: Dezimal(0))
+        )
+        unreconciled: dict[_AssetIdentity, list[GainsFlow]] = defaultdict(list)
+        provenance: set[GainsFlowProvenance] = set()
+        for day in sorted(events):
+            day_snapshots, day_flows = events[day]
+            changed_holders: set[str] = set()
+            observed_today: dict[_AssetIdentity, date] = {}
+            for snapshot in sorted(day_snapshots, key=lambda item: item.moment):
+                holder_assets: dict[_AssetIdentity, AssetValuation] = {}
+                for valuation in snapshot.valuations:
+                    if not self._matches(
+                        valuation.product_type,
+                        valuation.asset_key,
+                        query.assets,
+                        valuation.portfolio_name,
+                        valuation.equity_type,
+                        valuation.wallet_id,
+                    ):
+                        continue
+                    identity = self._valuation_identity(snapshot.holder, valuation)
+                    holder_assets[identity] = valuation
+                    observed_today[identity] = day
+                holdings[snapshot.holder] = holder_assets
+                changed_holders.add(snapshot.holder)
+            current_assets = self._flatten(holdings)
+            self._apply_fixed_income_backfill(
+                current_assets, fixed_income_backfill, day
+            )
+            for flow in day_flows:
+                identity = self._flow_identity(flow)
+                if flow.product_type in _FIXED_INCOME_TYPES:
+                    pending_fixed_income_flows[identity].append(flow)
+                else:
+                    self._defer_market_flow(
+                        pending_market_flows,
+                        pending_market_anchors,
+                        identity,
+                        flow,
+                        previous_assets,
+                        last_days.get(identity, day),
+                    )
+            changed = {
+                identity
+                for identity in (*previous_assets, *current_assets)
+                if identity[0] in changed_holders
+            }
+            self._record_observed_market_flows(
+                pending_market_flows,
+                pending_market_anchors,
+                day,
+                changed,
+                previous_assets,
+                current_assets,
+                period_flows,
+                contributions,
+                native_contributions,
+                unreconciled,
+                query.base_currency,
+                rates,
+                query.accrue_fixed_income,
+                provenance,
+                upcoming_snapshots=upcoming,
+            )
+            observed_fixed_income.update(
+                identity
+                for identity, valuation in current_assets.items()
+                if valuation.product_type in _FIXED_INCOME_TYPES
+            )
+            self._record_ready_fixed_income_flows(
+                pending_fixed_income_flows,
+                current_assets,
+                period_flows,
+                contributions,
+                native_contributions,
+                unreconciled,
+                previous_assets,
+                observed_fixed_income,
+                query.base_currency,
+                rates,
+                query.accrue_fixed_income,
+                provenance,
+            )
+            last_days.update(observed_today)
+            previous_assets = current_assets
+        return observed_fixed_income
 
     def _unexplained_holding_flows(
         self,

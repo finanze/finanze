@@ -1566,6 +1566,61 @@ def _by_day(timeline):
     return {point.date: point.metrics for point in timeline.points}
 
 
+def _settled_manual_factoring(conn, entity_id):
+    """A manual invoice added on 01-20 (started 01-10) and settled on 03-12,
+    removed from the position by the 03-15 save."""
+    added = _virtual_batch(conn, "2025-01-20", [entity_id])
+    conn.execute(
+        "INSERT INTO factoring_positions "
+        "(id, global_position_id, name, currency, amount, interest_rate, start, maturity) "
+        "VALUES (?, ?, 'Invoice 7', 'EUR', '1000', '0.10', ?, '2025-03-10')",
+        (str(uuid4()), added[entity_id], "2025-01-10T00:00:00"),
+    )
+    tx_ids = [
+        _investment_tx(
+            conn,
+            entity_id,
+            "INVESTMENT",
+            "2025-01-10T00:00:00",
+            "1000",
+            product_type="FACTORING",
+            name="Invoice 7",
+        )
+    ]
+    for tx_type, amount, retentions in (
+        ("REPAYMENT", "1000", "0"),
+        ("INTEREST", "16.44", "3.12"),
+    ):
+        tx_ids.append(
+            _investment_tx(
+                conn,
+                entity_id,
+                tx_type,
+                "2025-03-12T00:00:00",
+                amount,
+                product_type="FACTORING",
+                name="Invoice 7",
+                retentions=retentions,
+                ref=f"manual-settlement-{uuid4().hex}",
+            )
+        )
+    historic_id = str(uuid4())
+    conn.execute(
+        "INSERT INTO investment_historic "
+        "(id, entity_id, entity_account_id, source, product_type, name, effective_maturity, "
+        "last_tx_date, currency, returned, repaid, interests, fees, retentions, state) "
+        "VALUES (?, ?, NULL, 'MANUAL', 'FACTORING', 'Invoice 7', ?, ?, 'EUR', "
+        "'1016.44', '1000', '16.44', '0', '3.12', 'COMPLETED')",
+        (historic_id, str(entity_id), "2025-03-12T00:00:00", "2025-03-12T00:00:00"),
+    )
+    for tx_id in tx_ids:
+        conn.execute(
+            "INSERT INTO investment_historic_txs (tx_id, historic_entry_id) VALUES (?, ?)",
+            (tx_id, historic_id),
+        )
+    _virtual_batch(conn, "2025-03-15", [entity_id])
+
+
 class TestManualPositionReconciliation:
     @pytest.mark.asyncio
     async def test_manual_buys_replay_until_the_first_manual_snapshot(self, setup):
@@ -1972,56 +2027,7 @@ class TestManualPositionReconciliation:
     async def test_manual_factoring_reconciles_its_generated_transactions(self, setup):
         repository, conn = setup
         entity_id = uuid4()
-        added = _virtual_batch(conn, "2025-01-20", [entity_id])
-        conn.execute(
-            "INSERT INTO factoring_positions "
-            "(id, global_position_id, name, currency, amount, interest_rate, start, maturity) "
-            "VALUES (?, ?, 'Invoice 7', 'EUR', '1000', '0.10', ?, '2025-03-10')",
-            (str(uuid4()), added[entity_id], "2025-01-10T00:00:00"),
-        )
-        tx_ids = [
-            _investment_tx(
-                conn,
-                entity_id,
-                "INVESTMENT",
-                "2025-01-10T00:00:00",
-                "1000",
-                product_type="FACTORING",
-                name="Invoice 7",
-            )
-        ]
-        for tx_type, amount, retentions in (
-            ("REPAYMENT", "1000", "0"),
-            ("INTEREST", "16.44", "3.12"),
-        ):
-            tx_ids.append(
-                _investment_tx(
-                    conn,
-                    entity_id,
-                    tx_type,
-                    "2025-03-12T00:00:00",
-                    amount,
-                    product_type="FACTORING",
-                    name="Invoice 7",
-                    retentions=retentions,
-                    ref=f"manual-settlement-{uuid4().hex}",
-                )
-            )
-        historic_id = str(uuid4())
-        conn.execute(
-            "INSERT INTO investment_historic "
-            "(id, entity_id, entity_account_id, source, product_type, name, effective_maturity, "
-            "last_tx_date, currency, returned, repaid, interests, fees, retentions, state) "
-            "VALUES (?, ?, NULL, 'MANUAL', 'FACTORING', 'Invoice 7', ?, ?, 'EUR', "
-            "'1016.44', '1000', '16.44', '0', '3.12', 'COMPLETED')",
-            (historic_id, str(entity_id), "2025-03-12T00:00:00", "2025-03-12T00:00:00"),
-        )
-        for tx_id in tx_ids:
-            conn.execute(
-                "INSERT INTO investment_historic_txs (tx_id, historic_entry_id) VALUES (?, ?)",
-                (tx_id, historic_id),
-            )
-        _virtual_batch(conn, "2025-03-15", [entity_id])
+        _settled_manual_factoring(conn, entity_id)
         conn.commit()
 
         result = await _use_case(repository).execute(
@@ -2211,3 +2217,219 @@ class TestManualPositionReconciliation:
             [(date(2025, 3, 1), [Dezimal(100)]), (date(2025, 3, 2), [Dezimal(100)])],
             [(date(2025, 3, 1), [Dezimal(200)]), (date(2025, 3, 2), [])],
         ]
+
+
+async def _full_and_bounded(repository, assets, entity_id, start, history=None):
+    full = await _use_case(repository, history_provider=history).execute(
+        GainsTimelineQuery(assets=assets, entities=[entity_id])
+    )
+    bounded = await _use_case(repository, history_provider=history).execute(
+        GainsTimelineQuery(assets=assets, entities=[entity_id], from_date=start)
+    )
+    return full, bounded
+
+
+def _assert_bounded_slice_of_full(full, bounded, start):
+    """A series started on ``start`` must tell the same story as the full one
+    from that day on: same values, and gains, contributions and index measured
+    from where the full series stood that day."""
+    by_day = _by_day(full)
+    base = by_day[start]
+    assert bounded.points, "the bounded series is empty"
+    assert bounded.points[0].date == start
+    assert bounded.points[-1].date == full.points[-1].date
+    assert bounded.opening_value == base.value
+    for point in bounded.points:
+        reference = by_day[point.date]
+        assert point.metrics.value == reference.value, point.date
+        assert point.metrics.gain == reference.gain - base.gain, point.date
+        assert (
+            point.metrics.net_contributions
+            == reference.net_contributions - base.net_contributions
+        ), point.date
+        expected_index = reference.index / base.index * Dezimal(100)
+        assert abs(point.metrics.index - expected_index) < Dezimal("0.0001"), point.date
+    assert bounded.quality == full.quality
+    assert bounded.warnings == full.warnings
+
+
+class TestBoundedRangeAfterAPendingTrade:
+    """Evolution charts query a bounded range. A trade dated after the last
+    snapshot before the range, and confirmed by a snapshot inside it, has to
+    count exactly as it does in the full series."""
+
+    _STOCKS = [GainsAssetFilter(product_type=ProductType.STOCK_ETF)]
+
+    @staticmethod
+    def _buy_then_partial_sell(conn, entity_id, source):
+        if source == "REAL":
+
+            def snapshot(day):
+                return _insert_position(conn, entity_id, day)
+        else:
+
+            def snapshot(day):
+                return _virtual_batch(conn, day, [entity_id])[entity_id]
+
+        _stock_holding(conn, snapshot("2025-03-01"), "100", "10000", "10000")
+        _investment_tx(
+            conn, entity_id, "BUY", "2025-03-10", "2100", shares="20", source=source
+        )
+        _stock_holding(conn, snapshot("2025-03-15"), "120", "12600", "12100")
+        _investment_tx(
+            conn, entity_id, "SELL", "2025-04-02", "3300", shares="30", source=source
+        )
+        _stock_holding(conn, snapshot("2025-04-05"), "90", "9450", "9075")
+        conn.commit()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("source", ["MANUAL", "REAL"])
+    @pytest.mark.parametrize("start", ["2025-03-12", "2025-04-03", "2025-03-20"])
+    async def test_buy_or_sell_confirmed_inside_the_range(self, setup, source, start):
+        repository, conn = setup
+        entity_id = uuid4()
+        self._buy_then_partial_sell(conn, entity_id, source)
+
+        full, bounded = await _full_and_bounded(
+            repository, self._STOCKS, entity_id, date.fromisoformat(start)
+        )
+
+        assert full.quality == GainsQuality.COMPLETE
+        _assert_bounded_slice_of_full(full, bounded, date.fromisoformat(start))
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("source", ["MANUAL", "REAL"])
+    async def test_trade_weeks_before_the_range(self, setup, source):
+        repository, conn = setup
+        entity_id = uuid4()
+        if source == "REAL":
+
+            def snapshot(day):
+                return _insert_position(conn, entity_id, day)
+        else:
+
+            def snapshot(day):
+                return _virtual_batch(conn, day, [entity_id])[entity_id]
+
+        _stock_holding(conn, snapshot("2025-01-01"), "100", "10000", "10000")
+        _investment_tx(
+            conn, entity_id, "BUY", "2025-02-01", "2100", shares="20", source=source
+        )
+        _stock_holding(conn, snapshot("2025-03-15"), "120", "12600", "12100")
+        conn.commit()
+
+        full, bounded = await _full_and_bounded(
+            repository, self._STOCKS, entity_id, date(2025, 2, 25)
+        )
+
+        assert full.quality == GainsQuality.COMPLETE
+        _assert_bounded_slice_of_full(full, bounded, date(2025, 2, 25))
+        assert bounded.points[-1].metrics.net_contributions == Dezimal(2100)
+
+    @pytest.mark.asyncio
+    async def test_buy_confirmed_inside_the_range_does_not_jump_on_its_first_day(
+        self, setup
+    ):
+        repository, conn = setup
+        entity_id = uuid4()
+        self._buy_then_partial_sell(conn, entity_id, "MANUAL")
+
+        _, bounded = await _full_and_bounded(
+            repository, self._STOCKS, entity_id, date(2025, 3, 12)
+        )
+
+        by_day = _by_day(bounded)
+        assert by_day[date(2025, 3, 12)].value == Dezimal(10000)
+        assert by_day[date(2025, 3, 12)].period_return == Dezimal(0)
+        assert by_day[date(2025, 3, 15)].net_contributions == Dezimal(2100)
+        assert by_day[date(2025, 4, 5)].gain == Dezimal(650)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("source", ["MANUAL", "REAL"])
+    async def test_selling_everything_before_the_range(self, setup, source):
+        repository, conn = setup
+        entity_id = uuid4()
+        if source == "REAL":
+            _stock_holding(
+                conn,
+                _insert_position(conn, entity_id, "2025-03-01"),
+                "100",
+                "10000",
+                "10000",
+            )
+            _insert_position(conn, entity_id, "2025-03-20")
+            _insert_position(conn, entity_id, "2025-04-01")
+        else:
+            opening = _virtual_batch(conn, "2025-03-01", [entity_id])
+            _stock_holding(conn, opening[entity_id], "100", "10000", "10000")
+            removed = _virtual_batch(conn, "2025-03-20", [entity_id])
+            _virtual_batch(conn, "2025-04-01", [entity_id], reuse=removed)
+        _investment_tx(
+            conn, entity_id, "SELL", "2025-03-18", "11000", shares="100", source=source
+        )
+        conn.commit()
+
+        full, bounded = await _full_and_bounded(
+            repository, self._STOCKS, entity_id, date(2025, 3, 19)
+        )
+
+        assert full.quality == GainsQuality.COMPLETE
+        _assert_bounded_slice_of_full(full, bounded, date(2025, 3, 19))
+        assert bounded.points[-1].metrics.gain == Dezimal(1000)
+        assert GainsWarning.ORPHAN_SELLS not in bounded.warnings
+
+    @pytest.mark.asyncio
+    async def test_new_holding_bought_before_the_range(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        _stock_holding(
+            conn,
+            _insert_position(conn, entity_id, "2025-03-01"),
+            "10",
+            "1000",
+            "1000",
+            isin="IE00OTHER001",
+            name="Other ETF",
+        )
+        _investment_tx(
+            conn, entity_id, "BUY", "2025-03-10", "2000", shares="20", source="REAL"
+        )
+        position_id = _insert_position(conn, entity_id, "2025-03-15")
+        _stock_holding(
+            conn,
+            position_id,
+            "10",
+            "1000",
+            "1000",
+            isin="IE00OTHER001",
+            name="Other ETF",
+        )
+        _stock_holding(conn, position_id, "20", "2200", "2000")
+        conn.commit()
+        history = _price_history(
+            {"2025-03-10": "100", "2025-03-12": "104", "2025-03-14": "108"}
+        )
+
+        full, bounded = await _full_and_bounded(
+            repository, self._STOCKS, entity_id, date(2025, 3, 12), history
+        )
+
+        _assert_bounded_slice_of_full(full, bounded, date(2025, 3, 12))
+
+    @pytest.mark.asyncio
+    async def test_fixed_income_paid_out_before_the_range(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        _settled_manual_factoring(conn, entity_id)
+        conn.commit()
+
+        full, bounded = await _full_and_bounded(
+            repository,
+            [GainsAssetFilter(product_type=ProductType.FACTORING)],
+            entity_id,
+            date(2025, 3, 13),
+        )
+
+        assert full.quality == GainsQuality.COMPLETE
+        _assert_bounded_slice_of_full(full, bounded, date(2025, 3, 13))
+        assert bounded.points[-1].metrics.gain == Dezimal("13.32")
