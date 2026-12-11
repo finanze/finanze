@@ -1,6 +1,6 @@
 from collections import defaultdict
-from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from dataclasses import replace
+from datetime import date, datetime
 from typing import Optional
 from uuid import UUID
 
@@ -18,6 +18,7 @@ from domain.gains_timeline import (
     GainsSettlement,
 )
 from domain.global_position import EquityType, ProductType
+from domain.manual_deposit import DepositTerms, match_deposit
 from domain.transactions import TxType
 from infrastructure.repository.db.client import DBClient
 from infrastructure.repository.gains_timeline.queries import GainsTimelineQueries
@@ -61,24 +62,6 @@ def _virtual_holder(source: str, entity_id: Optional[str]) -> str:
     if not entity_id:
         return source
     return f"{source}:{entity_id}"
-
-
-# payouts are booked when they reach the account, often after maturity
-_DEPOSIT_PAYOUT_GRACE_DAYS = 31
-
-
-@dataclass(frozen=True)
-class _DepositTerms:
-    source: str
-    creation: date
-    maturity: date
-    amount: Dezimal
-    interest_rate: Dezimal
-    asset_key: str
-
-    def expected_interest(self) -> Dezimal:
-        days = (self.maturity - self.creation).days
-        return self.amount * self.interest_rate * Dezimal(days) / Dezimal(365)
 
 
 class GainsTimelineSQLRepository(GainsTimelinePort):
@@ -181,7 +164,7 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
 
     async def _load_virtual_flow_deposit_terms(
         self, rows: list
-    ) -> dict[tuple[str, str, str], list[_DepositTerms]]:
+    ) -> dict[tuple[str, str, str], list[DepositTerms]]:
         entity_ids = sorted(
             {row["entity_id"] for row in rows if self._is_virtual_deposit_row(row)}
         )
@@ -195,7 +178,7 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         async with self._db_client.read() as cursor:
             await cursor.execute(sql, tuple(entity_ids))
             term_rows = await cursor.fetchall()
-        terms: dict[tuple[str, str, str], list[_DepositTerms]] = defaultdict(list)
+        terms: dict[tuple[str, str, str], list[DepositTerms]] = defaultdict(list)
         seen: set[tuple[str, str, str, str]] = set()
         for row in term_rows:
             identity = (
@@ -208,76 +191,34 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 continue
             seen.add(identity)
             terms[(row["entity_id"], row["ea_key"], row["currency"])].append(
-                _DepositTerms(
+                DepositTerms(
+                    key=row["asset_key"],
                     source=row["source"],
                     creation=_parse_date(row["creation"]),
                     maturity=date.fromisoformat(row["maturity"][:10]),
                     amount=Dezimal(row["amount"]),
                     interest_rate=Dezimal(row["interest_rate"] or "0"),
-                    asset_key=row["asset_key"],
                 )
             )
         return terms
 
     @classmethod
     def _flow_asset_key(
-        cls, row, deposit_terms: dict[tuple[str, str, str], list[_DepositTerms]]
+        cls, row, deposit_terms: dict[tuple[str, str, str], list[DepositTerms]]
     ) -> Optional[str]:
         if not cls._is_virtual_deposit_row(row):
             return row["asset_key"]
         candidates = deposit_terms.get(
             (row["entity_id"], row["ea_key"], row["currency"]), []
         )
-        matched = cls._match_deposit(
+        matched = match_deposit(
             candidates,
             TxType(row["type"]),
             _parse_datetime(row["date"]).date(),
             Dezimal(row["amount"]),
             row["source"],
         )
-        return matched.asset_key if matched is not None else None
-
-    @staticmethod
-    def _match_deposit(
-        candidates: list[_DepositTerms],
-        tx_type: TxType,
-        day: date,
-        amount: Dezimal,
-        source: str,
-    ) -> Optional[_DepositTerms]:
-        """Picks the deposit a hand-entered or imported leg belongs to.
-
-        Dates are compared as local days. The investment lands on the creation
-        day; payouts anywhere from creation until a grace period after maturity.
-        Amounts, and for interest the contractual yield, tell apart deposits
-        sharing those days; the leg's own source wins over another one's.
-        """
-        if tx_type == TxType.INVESTMENT:
-            eligible = [terms for terms in candidates if terms.creation == day]
-        elif tx_type in (TxType.REPAYMENT, TxType.INTEREST):
-            eligible = [
-                terms
-                for terms in candidates
-                if terms.creation
-                <= day
-                <= terms.maturity + timedelta(days=_DEPOSIT_PAYOUT_GRACE_DAYS)
-            ]
-        else:
-            return None
-        if not eligible:
-            return None
-
-        def rank(terms: _DepositTerms) -> tuple:
-            if tx_type == TxType.INTEREST:
-                expected = terms.expected_interest()
-                fit = abs(amount - expected) / max(expected, Dezimal("0.01"))
-            else:
-                fit = Dezimal(0) if amount == terms.amount else Dezimal(1)
-            matured = day >= terms.maturity
-            distance = abs((day - terms.maturity).days)
-            return terms.source != source, fit, not matured, distance
-
-        return min(eligible, key=rank)
+        return matched.key if matched is not None else None
 
     async def get_split_ratios(
         self, assets: list[GainsAssetFilter]

@@ -89,6 +89,38 @@ class PositionWriteQueries(str, Enum):
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
 
+    CORRECT_MANUAL_DEPOSIT_HISTORY = """
+        UPDATE deposit_positions
+        SET name = ?, amount = ?, currency = ?, expected_interests = ?,
+            interest_rate = ?, creation = ?, maturity = ?
+        WHERE id IN (
+            SELECT d.id
+            FROM deposit_positions d
+                JOIN global_positions gp ON gp.id = d.global_position_id
+            WHERE gp.entity_id = ?
+              AND gp.source = 'MANUAL'
+              AND d.creation = ?
+              AND d.maturity = ?
+              AND d.amount = ?
+              AND d.currency = ?
+        )
+    """
+
+    DELETE_MANUAL_DEPOSIT_HISTORY = """
+        DELETE FROM deposit_positions
+        WHERE id IN (
+            SELECT d.id
+            FROM deposit_positions d
+                JOIN global_positions gp ON gp.id = d.global_position_id
+            WHERE gp.entity_id = ?
+              AND gp.source = 'MANUAL'
+              AND d.creation = ?
+              AND d.maturity = ?
+              AND d.amount = ?
+              AND d.currency = ?
+        )
+    """
+
     INSERT_REAL_ESTATE_CF_POSITION = """
         INSERT INTO real_estate_cf_positions (id, global_position_id, name, amount, pending_amount, currency,
                                               interest_rate, profitability, last_invest_date, start, maturity, type,

@@ -35,6 +35,10 @@ from application.use_cases.get_crypto_wallet_addresses import (
 )
 from application.use_cases.delete_external_entity import DeleteExternalEntityImpl
 from application.use_cases.delete_manual_transaction import DeleteManualTransactionImpl
+from application.use_cases.get_manual_deposit_transactions import (
+    GetManualDepositTransactionsImpl,
+)
+from application.use_cases.settle_manual_deposit import SettleManualDepositImpl
 from application.use_cases.settle_manual_investment import SettleManualInvestmentImpl
 from application.use_cases.partial_amortize_manual_investment import (
     PartialAmortizeManualInvestmentImpl,
@@ -121,6 +125,7 @@ from application.use_cases.update_crypto_wallet import UpdateCryptoWalletConnect
 from application.use_cases.update_manual_transaction import UpdateManualTransactionImpl
 from application.use_cases.manual_account_balance import ManualAccountBalanceUpdater
 from application.use_cases.manual_position_snapshot import ManualPositionSnapshotWriter
+from application.use_cases.manual_deposit_common import ManualDepositLedger
 from application.use_cases.manual_historic_common import ManualHistoricWriter
 from application.use_cases.update_periodic_flow import UpdatePeriodicFlowImpl
 from application.use_cases.update_position import UpdatePositionImpl
@@ -1188,6 +1193,12 @@ class FinanzeServer:
             transaction_port=transaction_repository,
             virtual_import_registry=virtual_import_registry,
         )
+        manual_deposit_ledger = ManualDepositLedger(
+            transaction_port=transaction_repository,
+            virtual_import_registry=virtual_import_registry,
+            position_port=position_repository,
+            networth_timeline_port=networth_timeline_repository,
+        )
         update_position = UpdatePositionImpl(
             entity_port=entity_repository,
             position_port=position_repository,
@@ -1197,6 +1208,7 @@ class FinanzeServer:
             virtual_import_registry=virtual_import_registry,
             snapshot_writer=manual_position_snapshot_writer,
             historic_writer=manual_historic_writer,
+            deposit_ledger=manual_deposit_ledger,
         )
         add_manual_transaction = AddManualTransactionImpl(
             entity_port=entity_repository,
@@ -1222,6 +1234,20 @@ class FinanzeServer:
             transaction_port=transaction_repository,
             virtual_import_registry=virtual_import_registry,
             transaction_handler_port=transaction_handler,
+        )
+        settle_manual_deposit = SettleManualDepositImpl(
+            entity_port=entity_repository,
+            position_port=position_repository,
+            transaction_port=transaction_repository,
+            virtual_import_registry=virtual_import_registry,
+            snapshot_writer=manual_position_snapshot_writer,
+            transaction_handler_port=transaction_handler,
+            deposit_ledger=manual_deposit_ledger,
+        )
+        get_manual_deposit_transactions = GetManualDepositTransactionsImpl(
+            position_port=position_repository,
+            virtual_import_registry=virtual_import_registry,
+            deposit_ledger=manual_deposit_ledger,
         )
         settle_manual_investment = SettleManualInvestmentImpl(
             entity_port=entity_repository,
@@ -1578,6 +1604,8 @@ class FinanzeServer:
             create_goal_uc=create_goal,
             update_goal_uc=update_goal,
             delete_goal_uc=delete_goal,
+            settle_manual_deposit_uc=settle_manual_deposit,
+            get_manual_deposit_transactions_uc=get_manual_deposit_transactions,
         )
 
         self._log.info("Setting up MCP server...")
@@ -1591,6 +1619,7 @@ class FinanzeServer:
             update_contributions=update_contributions,
             get_historic=get_historic,
             settle_manual_investment=settle_manual_investment,
+            settle_manual_deposit=settle_manual_deposit,
             partial_amortize_manual_investment=partial_amortize_manual_investment,
             unsettle_manual_investment=unsettle_manual_investment,
             delete_manual_historic_entry=delete_manual_historic_entry,

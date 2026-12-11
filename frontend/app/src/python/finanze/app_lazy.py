@@ -323,6 +323,16 @@ class LazyComponents:
             ManualPositionSnapshotWriter,
         )
         from application.use_cases.manual_historic_common import ManualHistoricWriter
+        from application.use_cases.manual_deposit_common import ManualDepositLedger
+        from application.use_cases.settle_manual_deposit import (
+            SettleManualDepositImpl,
+        )
+        from application.use_cases.get_manual_deposit_transactions import (
+            GetManualDepositTransactionsImpl,
+        )
+        from infrastructure.repository.networth_timeline.networth_timeline_repository import (
+            NetworthTimelineSQLRepository,
+        )
         from application.use_cases.add_manual_transaction import (
             AddManualTransactionImpl,
         )
@@ -746,6 +756,12 @@ class LazyComponents:
             transaction_port=d.tx_repo,
             virtual_import_registry=d.virtual_repo,
         )
+        manual_deposit_ledger = ManualDepositLedger(
+            d.tx_repo,
+            d.virtual_repo,
+            position_port=d.position_repo,
+            networth_timeline_port=NetworthTimelineSQLRepository(client=db_client),
+        )
         self.up_pos = UpdatePositionImpl(
             d.entity_repo,
             d.position_repo,
@@ -755,6 +771,21 @@ class LazyComponents:
             d.virtual_repo,
             manual_position_snapshot_writer,
             manual_historic_writer,
+            manual_deposit_ledger,
+        )
+        self.settle_manual_deposit = SettleManualDepositImpl(
+            d.entity_repo,
+            d.position_repo,
+            d.tx_repo,
+            d.virtual_repo,
+            manual_position_snapshot_writer,
+            d.tx_handler,
+            manual_deposit_ledger,
+        )
+        self.get_manual_deposit_txs = GetManualDepositTransactionsImpl(
+            d.position_repo,
+            d.virtual_repo,
+            manual_deposit_ledger,
         )
         self.settle_pending = SettlePendingFlowImpl(
             d.pending_repo,

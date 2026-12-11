@@ -6,7 +6,7 @@ from dateutil.tz import tzlocal
 from domain.dezimal import Dezimal
 from domain.entity import Entity, EntityOrigin, EntityType
 from domain.fetch_record import DataSource
-from domain.global_position import ProductType
+from domain.global_position import ManualTransactionChanges, ProductType
 from domain.transactions import (
     MAX_COUNTERPARTY_LENGTH,
     AccountTx,
@@ -392,3 +392,11 @@ def map_add_manual_transaction(body) -> AddManualTransactionRequest:
         )
 
     raise ValueError("Body must be a JSON object or array")
+
+
+def map_manual_transaction_changes(changes: ManualTransactionChanges) -> dict:
+    return {
+        "created": [str(tx_id) for tx_id in changes.created],
+        "updated": [str(tx_id) for tx_id in changes.updated],
+        "deleted": [str(tx_id) for tx_id in changes.deleted],
+    }

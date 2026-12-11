@@ -30,6 +30,10 @@ async def transactions(get_transactions_uc):
         return jsonify({"error": "Invalid label format"}), 400
     unlabeled = request.args.get("unlabeled", "").lower() == "true"
     search = (request.args.get("search") or "").strip()[:100] or None
+    try:
+        ids = [UUID(tx_id) for tx_id in request.args.getlist("id")[:100]]
+    except ValueError:
+        return jsonify({"error": "Invalid id format"}), 400
 
     query = TransactionQueryRequest(
         page=page,
@@ -44,6 +48,7 @@ async def transactions(get_transactions_uc):
         excluded_labels=excluded_labels or None,
         unlabeled=unlabeled,
         search=search,
+        ids=ids or None,
     )
 
     result = await get_transactions_uc.execute(query)

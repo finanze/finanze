@@ -64,6 +64,10 @@ from domain.use_cases.get_money_events import GetMoneyEvents
 from domain.use_cases.partial_amortize_manual_investment import (
     PartialAmortizeManualInvestment,
 )
+from domain.use_cases.get_manual_deposit_transactions import (
+    GetManualDepositTransactions,
+)
+from domain.use_cases.settle_manual_deposit import SettleManualDeposit
 from domain.use_cases.settle_manual_investment import SettleManualInvestment
 from domain.use_cases.unsettle_manual_investment import (
     UnsettleManualInvestment,
@@ -216,6 +220,12 @@ from infrastructure.controller.routes.delete_external_entity import (
 )
 from infrastructure.controller.routes.delete_manual_transaction import (
     delete_manual_transaction,
+)
+from infrastructure.controller.routes.get_manual_deposit_transactions import (
+    get_manual_deposit_transactions,
+)
+from infrastructure.controller.routes.settle_manual_deposit import (
+    settle_manual_deposit,
 )
 from infrastructure.controller.routes.settle_manual_investment import (
     settle_manual_investment,
@@ -459,6 +469,8 @@ async def register_routes(
     create_goal_uc: CreateGoal,
     update_goal_uc: UpdateGoal,
     delete_goal_uc: DeleteGoal,
+    settle_manual_deposit_uc: SettleManualDeposit,
+    get_manual_deposit_transactions_uc: GetManualDepositTransactions,
 ):
     @app.route("/api/v1/login", methods=["POST"])
     async def user_login_route():
@@ -817,6 +829,16 @@ async def register_routes(
     @app.route("/api/v1/data/manual/investments/settle", methods=["POST"])
     async def settle_manual_investment_route():
         return await settle_manual_investment(settle_manual_investment_uc)
+
+    @app.route("/api/v1/data/manual/deposits/settle", methods=["POST"])
+    async def settle_manual_deposit_route():
+        return await settle_manual_deposit(settle_manual_deposit_uc)
+
+    @app.route("/api/v1/data/manual/deposits/<entry_id>/transactions", methods=["GET"])
+    async def get_manual_deposit_transactions_route(entry_id: str):
+        return await get_manual_deposit_transactions(
+            get_manual_deposit_transactions_uc, entry_id
+        )
 
     @app.route("/api/v1/data/manual/investments/amortize", methods=["POST"])
     async def partial_amortize_manual_investment_route():

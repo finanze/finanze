@@ -274,6 +274,7 @@ class TransactionQueryRequest:
     excluded_labels: Optional[list[UUID]] = None
     unlabeled: bool = False
     search: Optional[str] = None
+    ids: Optional[list[UUID]] = None
     sort_by: TransactionSortBy = TransactionSortBy.DATE
     sort_order: TransactionSortOrder = TransactionSortOrder.DESC
 

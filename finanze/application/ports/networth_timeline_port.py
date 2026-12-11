@@ -32,6 +32,11 @@ class NetworthTimelinePort(metaclass=abc.ABCMeta):
         raise NotImplementedError
 
     @abc.abstractmethod
+    async def invalidate(self):
+        """Forgets the computed points so the next read recomputes them."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
     async def get_position_snapshots(
         self, excluded_entity_ids: list[str]
     ) -> list[PositionSnapshot]:

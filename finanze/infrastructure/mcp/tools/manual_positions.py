@@ -30,6 +30,9 @@ from pydantic import BaseModel, Field
 from infrastructure.controller.mappers.manual_position_mapper import (
     map_manual_products,
 )
+from infrastructure.controller.mappers.transaction_mapper import (
+    map_manual_transaction_changes,
+)
 from infrastructure.mcp.registry import ToolRegistry
 from infrastructure.mcp.use_cases import McpUseCases
 
@@ -355,7 +358,11 @@ _DATETIME_FIELDS = {
     ProductType.REAL_ESTATE_CF: "start",
 }
 _UPPERCASE_FIELDS = ("currency", "investment_currency", "symbol", "ticker", "isin")
-_INVESTMENT_TYPES = {ProductType.FACTORING, ProductType.REAL_ESTATE_CF}
+_INVESTMENT_TYPES = {
+    ProductType.DEPOSIT,
+    ProductType.FACTORING,
+    ProductType.REAL_ESTATE_CF,
+}
 _QUANTITY_FIELDS = {
     ProductType.FUND: "shares",
     ProductType.STOCK_ETF: "shares",
@@ -536,7 +543,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         create_investment_tx: Annotated[
             bool,
             Field(
-                description="When creating a FACTORING or REAL_ESTATE_CF entry, also register its investment transaction."
+                description="When creating a DEPOSIT, FACTORING or REAL_ESTATE_CF entry, also register its investment transaction on its start date."
             ),
         ] = True,
     ):
@@ -580,12 +587,13 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             and entry_id is None
             and product_type in _INVESTMENT_TYPES,
         )
-        saved_entity_id = await ucs.update_position.execute(request)
+        result = await ucs.update_position.execute(request)
 
         new_entry_id = _entries(request.products, product_type)[index].id
         return {
             "updated" if entry_id else "created": str(new_entry_id),
-            "entity_id": str(saved_entity_id),
+            "entity_id": str(result.entity_id),
+            "transactions": map_manual_transaction_changes(result.transactions),
         }
 
     @registry.write(
@@ -598,6 +606,12 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         entity_id: Annotated[UUID, Field(description="Entity of the entry.")],
         product_type: ManualProductType,
         entry_id: EntryId,
+        added_by_mistake: Annotated[
+            bool,
+            Field(
+                description="For a DEPOSIT that never existed: also remove it from the history and delete its transactions. Use settle_manual_deposit instead for one that matured or was cancelled."
+            ),
+        ] = True,
     ):
         """Delete a manually tracked position entry. Deleting an account unlinks its cards and fund portfolios, deleting a fund portfolio unlinks its funds. Entry IDs change after every save."""
         main_type = ProductType(product_type)
@@ -614,11 +628,24 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             if _unlink(linked_type, linked, str(entry_id)):
                 raw[linked_type.value] = _container(linked_type, linked)
 
-        await ucs.update_position.execute(
+        result = await ucs.update_position.execute(
             UpdatePositionRequest(
                 products=map_manual_products(raw),
                 entity_id=entity_id,
                 create_investment_txs=False,
+                discard_transactions_of=(
+                    [entry_id]
+                    if added_by_mistake and main_type == ProductType.DEPOSIT
+                    else []
+                ),
+                entries_added_by_mistake=(
+                    [entry_id]
+                    if added_by_mistake and main_type == ProductType.DEPOSIT
+                    else []
+                ),
             )
         )
-        return {"deleted": str(entry_id)}
+        return {
+            "deleted": str(entry_id),
+            "transactions": map_manual_transaction_changes(result.transactions),
+        }

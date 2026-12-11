@@ -6,6 +6,7 @@ import pytest
 import pytest_asyncio
 from dateutil.tz import tzlocal
 
+from application.use_cases.manual_deposit_common import ManualDepositLedger
 from application.use_cases.manual_historic_common import ManualHistoricWriter
 from application.use_cases.manual_position_snapshot import (
     ManualPositionSnapshotWriter,
@@ -75,6 +76,7 @@ class _Stack:
             historic_writer=ManualHistoricWriter(
                 HistoricSQLRepository(client=db_client)
             ),
+            deposit_ledger=ManualDepositLedger(AsyncMock(), virtual_repo),
         )
 
 

@@ -47,11 +47,13 @@ from domain.global_position import (
     Loans,
     LoanType,
     ManualEntryData,
+    ManualTransactionChanges,
     ProductType,
     RealEstateCFDetail,
     RealEstateCFInvestments,
     StockDetail,
     StockInvestments,
+    UpdatePositionResult,
 )
 from domain.historic import (
     DeleteManualHistoricEntryRequest,
@@ -59,6 +61,7 @@ from domain.historic import (
     PartialAmortizeManualInvestmentRequest,
     SettleManualInvestmentRequest,
 )
+from domain.manual_deposit import SettleManualDepositRequest
 from domain.transactions import (
     TransactionQueryRequest,
     TransactionsResult,
@@ -305,7 +308,10 @@ def manual(mcp_env):
 
     async def update(request):
         regenerate_snapshot_ids(SimpleNamespace(products=request.products))
-        return request.entity_id or new_entity_id
+        return UpdatePositionResult(
+            entity_id=request.entity_id or new_entity_id,
+            transactions=ManualTransactionChanges.empty(),
+        )
 
     mcp_env.ucs.update_position.execute.side_effect = update
     return SimpleNamespace(
@@ -775,6 +781,47 @@ class TestManualPositionTools:
         assert result == {"deleted": str(checking.id)}
 
     @pytest.mark.asyncio
+    async def test_create_deposit_records_its_investment(self, tools, manual):
+        await tools.ok(
+            "save_manual_position",
+            entity_id=str(manual.entity_id),
+            position={
+                "product_type": "DEPOSIT",
+                "name": "One year",
+                "amount": "3000",
+                "currency": "EUR",
+                "interest_rate": "0.025",
+                "creation": "2025-02-01",
+                "maturity": "2026-02-01",
+            },
+        )
+
+        assert manual.request().create_investment_txs is True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "arguments, discarded",
+        [({}, True), ({"added_by_mistake": False}, False)],
+    )
+    async def test_delete_deposit_takes_its_transactions_by_default(
+        self, tools, manual, arguments, discarded
+    ):
+        deposit = manual.products[ProductType.DEPOSIT].entries[0]
+
+        await tools.ok(
+            "delete_manual_position",
+            entity_id=str(manual.entity_id),
+            product_type="DEPOSIT",
+            entry_id=str(deposit.id),
+            **arguments,
+        )
+
+        request = manual.request()
+        assert request.products[ProductType.DEPOSIT].entries == []
+        assert request.discard_transactions_of == ([deposit.id] if discarded else [])
+        assert request.entries_added_by_mistake == ([deposit.id] if discarded else [])
+
+    @pytest.mark.asyncio
     async def test_delete_portfolio_unlinks_funds(self, tools, manual):
         portfolio = manual.products[ProductType.FUND_PORTFOLIO].entries[0]
 
@@ -1047,6 +1094,35 @@ class TestHistoricTools:
             )
         )
         assert result == {"settled": str(entry_id)}
+
+    @pytest.mark.asyncio
+    async def test_settle_deposit_maps_request(self, tools, mcp_env):
+        entity_id, entry_id, created = uuid4(), uuid4(), uuid4()
+        mcp_env.ucs.settle_manual_deposit.execute.return_value = (
+            ManualTransactionChanges(created=[created], updated=[], deleted=[])
+        )
+
+        result = await tools.ok(
+            "settle_manual_deposit",
+            entity_id=str(entity_id),
+            entry_id=str(entry_id),
+            payout_date="2025-04-03",
+            interests="24.66",
+            retentions="4.68",
+        )
+
+        mcp_env.ucs.settle_manual_deposit.execute.assert_awaited_once_with(
+            SettleManualDepositRequest(
+                entity_id=entity_id,
+                entry_id=entry_id,
+                payout_date=date(2025, 4, 3),
+                interests=Dezimal("24.66"),
+                retentions=Dezimal("4.68"),
+                create_investment_tx=True,
+            )
+        )
+        assert result["settled"] == str(entry_id)
+        assert result["transactions"]["created"] == [str(created)]
 
     @pytest.mark.asyncio
     async def test_amortize_maps_request(self, tools, mcp_env):

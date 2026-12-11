@@ -514,6 +514,20 @@ def setup_lazy_routes(router: "Router", lazy: "LazyComponents") -> None:
         ),
         (
             "POST",
+            "/api/v1/data/manual/deposits/settle",
+            "settle_manual_deposit",
+            "settle_manual_deposit",
+            lz.settle_manual_deposit,
+        ),
+        (
+            "GET",
+            "/api/v1/data/manual/deposits/<entry_id>/transactions",
+            "get_manual_deposit_transactions",
+            "get_manual_deposit_transactions",
+            lz.get_manual_deposit_txs,
+        ),
+        (
+            "POST",
             "/api/v1/data/manual/investments/amortize",
             "partial_amortize_manual_investment",
             "partial_amortize_manual_investment",

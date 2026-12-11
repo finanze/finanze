@@ -667,6 +667,9 @@ class TransactionSQLRepository(TransactionPort):
                 "EXISTS (SELECT 1 FROM investment_historic_txs ht WHERE ht.tx_id = tx.id AND ht.historic_entry_id = ?)"
             )
             params.append(str(query.historic_entry_id))
+        if query.ids:
+            conditions.append(f"tx.id IN ({sql_placeholders(query.ids)})")
+            params.extend([str(tx_id) for tx_id in query.ids])
         if query.labels:
             conditions.append(
                 f"EXISTS (SELECT 1 FROM account_transaction_labels l WHERE l.tx_id = tx.id AND l.label_id IN ({sql_placeholders(query.labels)}))"

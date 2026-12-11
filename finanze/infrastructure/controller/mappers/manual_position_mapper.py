@@ -297,7 +297,6 @@ def _map_deposits(entries: list[dict]) -> Deposits:
                 name=e["name"],
                 amount=_dez(e["amount"]),
                 currency=e["currency"],
-                expected_interests=Dezimal(0),
                 interest_rate=_dez(e["interest_rate"], 6),
                 creation=_dt(e["creation"]),
                 maturity=_date(e["maturity"]),

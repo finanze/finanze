@@ -86,7 +86,7 @@ class ManualHistoricWriter:
         entity: Entity,
         position: GlobalPosition,
         create_investment_txs: bool = True,
-    ):
+    ) -> list[BaseInvestmentTx]:
         current_keys: set[str] = set()
         created_txs: list = []
         for product_type in MANUAL_HISTORIC_PRODUCT_TYPES:
@@ -113,6 +113,7 @@ class ManualHistoricWriter:
                 manual_remaining.account + manual_remaining.investment
             )
             await self._tx_helper.refresh(entity.id, has_transactions=has_transactions)
+        return created_txs
 
     async def _reconcile_orphans(self, entity: Entity, current_keys: set[str]):
         existing_rows = await self._historic_port.get_manual_by_entity(entity.id)

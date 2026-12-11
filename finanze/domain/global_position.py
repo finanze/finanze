@@ -374,12 +374,10 @@ class Deposit(BaseData):
 
     def __post_init__(self):
         if self.expected_interests is None and self.amount is not None:
-            prof = annualized_profitability(
-                interest_rate=self.interest_rate,
-                start_dt=self.creation,
-                maturity=self.maturity,
+            days = max((self.maturity - self.creation.date()).days, 0)
+            self.expected_interests = round(
+                self.amount * self.interest_rate * Dezimal(days) / Dezimal(365), 2
             )
-            self.expected_interests = round(self.amount * prof, 2)
 
 
 @dataclass
@@ -684,6 +682,32 @@ class UpdatePositionRequest:
     new_entity_icon_url: Optional[str] = None
     net_crypto_entity_details: Optional[CryptoEntityDetails] = None
     create_investment_txs: bool = True
+    # entries removed by this save whose transactions go with them
+    discard_transactions_of: list[UUID] = field(default_factory=list)
+    # removed entries that never existed, so they leave the history too
+    entries_added_by_mistake: list[UUID] = field(default_factory=list)
+
+
+@dataclass
+class ManualTransactionChanges:
+    created: list[UUID]
+    updated: list[UUID]
+    deleted: list[UUID]
+
+    @classmethod
+    def empty(cls) -> "ManualTransactionChanges":
+        return cls(created=[], updated=[], deleted=[])
+
+    def extend(self, other: "ManualTransactionChanges") -> None:
+        self.created.extend(other.created)
+        self.updated.extend(other.updated)
+        self.deleted.extend(other.deleted)
+
+
+@dataclass
+class UpdatePositionResult:
+    entity_id: UUID
+    transactions: ManualTransactionChanges
 
 
 @dataclass

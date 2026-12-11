@@ -105,6 +105,10 @@ class NetworthTimelineSQLRepository(NetworthTimelinePort):
                 ),
             )
 
+    async def invalidate(self):
+        async with self._db_client.tx(skip_last_update=True) as cursor:
+            await cursor.execute(NetworthTimelineQueries.DELETE_STATE.value)
+
     async def get_position_snapshots(
         self, excluded_entity_ids: list[str]
     ) -> list[PositionSnapshot]:
