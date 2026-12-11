@@ -13,9 +13,11 @@ from domain.manual_holdings import (
     PurchaseWindow,
     check_history_purchases,
     check_new_holding_purchases,
+    check_reconciles,
     check_trade_day,
     holding_asset_key,
     purchase_windows,
+    unconfirmed_trades,
 )
 from domain.manual_lots import LotTrade, split_factor_from
 from domain.transactions import TxType
@@ -80,21 +82,22 @@ class TestHistory:
             date(2025, 1, 1),
             date(2025, 3, 1),
         ]
-        assert held.trades_after(TODAY) == date(2025, 3, 1)
-        assert held.trades_after(date(2025, 3, 1)) == date(2025, 1, 1)
+        assert held.trades_after(TODAY) == date(2025, 1, 1)
+        assert history(("2025-06-01", "10")).trades_after(TODAY) is None
 
 
 class TestTradeDay:
     held = history(("2025-01-01", "10"), ("2025-03-01", "12"), ("2025-05-01", "12"))
 
-    def test_after_the_last_change_is_fine(self):
-        check_trade_day(self.held, TxType.BUY, date(2025, 3, 2), TODAY)
+    def test_any_day_after_the_first_save_is_fine(self):
+        check_trade_day(self.held, TxType.BUY, date(2025, 1, 2), TODAY)
+        check_trade_day(self.held, TxType.BUY, date(2025, 3, 1), TODAY)
         check_trade_day(self.held, TxType.SELL, TODAY, TODAY)
 
-    def test_on_or_before_the_last_change_is_rejected(self):
+    def test_on_or_before_the_first_save_is_rejected(self):
         assert reason(
-            lambda: check_trade_day(self.held, TxType.BUY, date(2025, 3, 1), TODAY)
-        ) == (InvalidManualTradeReason.BEFORE_LAST_CHANGE, date(2025, 3, 1))
+            lambda: check_trade_day(self.held, TxType.BUY, date(2025, 1, 1), TODAY)
+        ) == (InvalidManualTradeReason.BEFORE_FIRST_RECORD, date(2025, 1, 1))
 
     def test_never_in_the_future(self):
         assert (
@@ -110,7 +113,71 @@ class TestTradeDay:
         check_trade_day(today_only, TxType.BUY, date(2025, 1, 1), TODAY)
         assert reason(
             lambda: check_trade_day(today_only, TxType.SELL, date(2025, 5, 31), TODAY)
-        ) == (InvalidManualTradeReason.BEFORE_FIRST_RECORD, TODAY)
+        ) == (InvalidManualTradeReason.SALE_BEFORE_FIRST_RECORD, TODAY)
+
+
+def trade(kind, day, shares, cash="0"):
+    return LotTrade(kind, date.fromisoformat(day), D(shares), D(cash))
+
+
+class TestReconciles:
+    held = history(("2025-03-01", "100"), ("2025-03-20", "120"))
+
+    def test_a_trade_remembered_later_waits_for_the_save_showing_it(self):
+        trades = [
+            trade(TxType.BUY, "2025-03-19", "20", "1100"),
+            trade(TxType.BUY, "2025-03-14", "10", "500"),
+        ]
+
+        check_reconciles(self.held, trades, today=TODAY, held_now=D(130))
+
+    def test_a_trade_no_save_shows_is_refused(self):
+        trades = [
+            trade(TxType.BUY, "2025-03-19", "20", "1100"),
+            trade(TxType.BUY, "2025-03-25", "10", "500"),
+        ]
+
+        assert unconfirmed_trades(self.held, trades) == [trades[1]]
+        assert reason(lambda: check_reconciles(self.held, trades)) == (
+            InvalidManualTradeReason.UNCONFIRMED,
+            date(2025, 3, 25),
+        )
+
+    def test_a_trade_moved_where_the_saves_show_no_move_is_refused(self):
+        steady = history(("2025-03-01", "100"), ("2025-04-01", "100"))
+
+        assert reason(
+            lambda: check_reconciles(
+                steady, [trade(TxType.BUY, "2025-03-10", "10", "500")]
+            )
+        ) == (InvalidManualTradeReason.UNCONFIRMED, date(2025, 3, 10))
+
+    def test_purchases_before_the_first_save_cannot_exceed_what_it_showed(self):
+        assert reason(
+            lambda: check_reconciles(
+                self.held, [trade(TxType.BUY, "2025-02-01", "110", "5000")]
+            )
+        ) == (InvalidManualTradeReason.EXCEEDS_HISTORY, date(2025, 3, 1))
+
+    def test_a_round_trip_no_save_shows_settles_by_itself(self):
+        check_reconciles(
+            self.held,
+            [
+                trade(TxType.BUY, "2025-03-19", "20", "1100"),
+                trade(TxType.BUY, "2025-03-25", "5", "250"),
+                trade(TxType.SELL, "2025-03-26", "5", "260"),
+            ],
+        )
+
+    def test_counts_splits_in_todays_units(self):
+        split = split_factor_from({date(2025, 3, 10): D(2)})
+        before_split = history(("2025-03-01", "50"), ("2025-03-20", "120"))
+
+        check_reconciles(
+            before_split,
+            [trade(TxType.BUY, "2025-03-15", "20", "1000")],
+            split,
+        )
 
 
 class TestNewHoldingPurchases:

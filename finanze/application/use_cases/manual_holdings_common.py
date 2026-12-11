@@ -39,6 +39,7 @@ from domain.manual_holdings import (
     InvalidManualTrade,
     InvalidManualTradeReason,
     check_new_holding_purchases,
+    check_reconciles,
     check_trade_day,
     holding_asset_key,
 )
@@ -489,6 +490,24 @@ class ManualHoldingLedger:
             entity.id, product_type, entry_asset_key(product_type, previous)
         )
         check_trade_day(history, kind, change.date, current_day)
+        key = entry_asset_key(product_type, previous)
+        transactions = await self.transactions(entity.id, product_type, key)
+        check_reconciles(
+            history,
+            [trade for tx in transactions if (trade := trade_of(tx))]
+            + [
+                LotTrade(
+                    kind,
+                    change.date,
+                    abs(difference),
+                    abs(difference) * change.price,
+                    change.fees,
+                )
+            ],
+            await self.split_factor(product_type, key, transactions),
+            current_day,
+            held_now=entry.shares,
+        )
         return [
             self.trade_tx(
                 entity,

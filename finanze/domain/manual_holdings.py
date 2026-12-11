@@ -19,6 +19,7 @@ from domain.dezimal import Dezimal
 from domain.global_position import ManualTransactionChanges, ProductType
 from domain.manual_entry_options import ManualPurchase
 from domain.manual_lots import LotTrade, SplitFactor, no_splits
+from domain.trade_matching import QUANTITY_MATCH_TOLERANCE, PendingLeg, match_legs
 from domain.transactions import TxType
 
 HOLDING_PRODUCT_TYPES = (ProductType.STOCK_ETF, ProductType.FUND)
@@ -80,12 +81,12 @@ class HoldingHistory:
         return changes
 
     def trades_after(self, today: dt.date) -> Optional[dt.date]:
-        """Trades changing the holding now have to be dated after its last
-        change before today: a trade waits through saves that do not show it,
-        but one dated earlier would be taken for that change. Today's save is
-        replaced by the one recording the trade."""
-        changes = self.changes(before=today)
-        return changes[-1].day if changes else None
+        """Trades changing the holding now have to be dated after its first
+        save: one dated earlier would be replayed into what that save showed.
+        A holding first saved today has its save replaced by the one recording
+        the trade, so it takes any earlier purchase."""
+        first = self.first_recorded
+        return first if first is not None and first < today else None
 
     @classmethod
     def from_records(cls, records: Iterable[HoldingRecord]) -> "HoldingHistory":
@@ -125,10 +126,12 @@ class PurchaseWindow:
 class InvalidManualTradeReason(str, Enum):
     NOT_POSITIVE = "NOT_POSITIVE"
     IN_FUTURE = "IN_FUTURE"
-    # trades changing an existing holding are dated after its last change
-    BEFORE_LAST_CHANGE = "BEFORE_LAST_CHANGE"
-    # a sale cannot predate the first save of the holding
+    # trades changing an existing holding are dated after its first save
     BEFORE_FIRST_RECORD = "BEFORE_FIRST_RECORD"
+    # a sale cannot predate the first save of the holding
+    SALE_BEFORE_FIRST_RECORD = "SALE_BEFORE_FIRST_RECORD"
+    # no save of the holding would ever show the trade, so it would wait forever
+    UNCONFIRMED = "UNCONFIRMED"
     # the asset was held by this entity before, purchases go after that
     BEFORE_EARLIER_HOLDING = "BEFORE_EARLIER_HOLDING"
     MORE_THAN_HELD = "MORE_THAN_HELD"
@@ -157,18 +160,124 @@ class InvalidManualTrade(Exception):
 def check_trade_day(
     history: HoldingHistory, kind: TxType, day: dt.date, today: dt.date
 ) -> None:
-    """A buy or sale that changes an existing holding now has to be dated so
-    the save recording it is the first to show it."""
+    """A buy or sale that changes an existing holding now can be dated on any
+    day after the holding was first saved; saves in between that do not show
+    it leave it waiting until the one recording it does."""
     if day > today:
         raise InvalidManualTrade(InvalidManualTradeReason.IN_FUTURE, today)
     after = history.trades_after(today)
     if after is not None:
         if day <= after:
-            raise InvalidManualTrade(InvalidManualTradeReason.BEFORE_LAST_CHANGE, after)
+            raise InvalidManualTrade(
+                InvalidManualTradeReason.BEFORE_FIRST_RECORD, after
+            )
         return
     first = history.first_recorded
     if kind == TxType.SELL and first is not None and day < first:
-        raise InvalidManualTrade(InvalidManualTradeReason.BEFORE_FIRST_RECORD, first)
+        raise InvalidManualTrade(
+            InvalidManualTradeReason.SALE_BEFORE_FIRST_RECORD, first
+        )
+
+
+def _held(record: HoldingRecord, split_factor: SplitFactor) -> Dezimal:
+    return record.shares * split_factor(record.day)
+
+
+def unconfirmed_trades(
+    history: HoldingHistory,
+    trades: Iterable[LotTrade],
+    split_factor: SplitFactor = no_splits,
+    today: Optional[dt.date] = None,
+    held_now: Optional[Dezimal] = None,
+) -> list[LotTrade]:
+    """Trades no save of the holding would ever book, replaying them against
+    its saves the way the gains timeline does: those up to the first save
+    explain what it showed, later ones wait for a save whose move they add up
+    to. With ``held_now``, today's save shows that many shares."""
+    records = list(history.records)
+    if held_now is not None and today is not None:
+        records = [record for record in records if record.day < today]
+        records.append(HoldingRecord(today, held_now))
+    trades = sorted(trades, key=lambda trade: trade.day)
+    if not records:
+        return trades
+    first = records[0]
+    later = [trade for trade in trades if trade.day > first.day]
+    pending: list[LotTrade] = []
+    anchor = _held(first, split_factor)
+    previous = anchor
+    position = 0
+    for record in records[1:]:
+        while position < len(later) and later[position].day <= record.day:
+            if not pending:
+                anchor = previous
+            pending.append(later[position])
+            position += 1
+        held = _held(record, split_factor)
+        if pending and held != previous:
+            legs = [
+                PendingLeg(
+                    quantity=_signed(trade, split_factor),
+                    day=trade.day,
+                    kind=trade.kind,
+                    cash=trade.cash if trade.kind == TxType.BUY else -trade.cash,
+                )
+                for trade in pending
+            ]
+            remaining = held - anchor
+            total = sum((leg.quantity for leg in legs), ZERO)
+            if abs(total - remaining) <= QUANTITY_MATCH_TOLERANCE * (abs(total) + 1):
+                chosen = set(range(len(legs)))
+            else:
+                chosen, _ = match_legs(legs, remaining)
+            anchor += sum((legs[index].quantity for index in chosen), ZERO)
+            pending = [
+                trade for index, trade in enumerate(pending) if index not in chosen
+            ]
+        previous = held
+    left = pending + later[position:]
+    # a buy and a sale cancelling out settle without moving the holding
+    if left and abs(sum((_signed(trade, split_factor) for trade in left), ZERO)) <= (
+        QUANTITY_MATCH_TOLERANCE
+    ):
+        return []
+    return left
+
+
+def check_reconciles(
+    history: HoldingHistory,
+    trades: list[LotTrade],
+    split_factor: SplitFactor = no_splits,
+    today: Optional[dt.date] = None,
+    held_now: Optional[Dezimal] = None,
+) -> None:
+    """Refuses trades that would leave the gains timeline counting shares
+    twice or waiting forever for a save that never shows them."""
+    records = history.records
+    if held_now is not None and today is not None:
+        records = [record for record in records if record.day < today] + [
+            HoldingRecord(today, held_now)
+        ]
+    if records:
+        first = records[0]
+        opening = sum(
+            (
+                _signed(trade, split_factor)
+                for trade in trades
+                if trade.day <= first.day
+                and (history.absent_since is None or trade.day > history.absent_since)
+            ),
+            ZERO,
+        )
+        if opening > _held(first, split_factor) + QUANTITY_MATCH_TOLERANCE:
+            raise InvalidManualTrade(
+                InvalidManualTradeReason.EXCEEDS_HISTORY,
+                first.day,
+                limit=_held(first, split_factor),
+            )
+    left = unconfirmed_trades(history, trades, split_factor, today, held_now)
+    if left:
+        raise InvalidManualTrade(InvalidManualTradeReason.UNCONFIRMED, left[0].day)
 
 
 def check_new_holding_purchases(

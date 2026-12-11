@@ -160,7 +160,7 @@ describe("TradeHoldingDialog", () => {
     api.tradeManualPosition.mockRejectedValue({
       data: {
         code: "INVALID_TRADE",
-        reason: "BEFORE_LAST_CHANGE",
+        reason: "BEFORE_FIRST_RECORD",
         date: "2025-03-01",
         limit: null,
       },
@@ -170,7 +170,7 @@ describe("TradeHoldingDialog", () => {
     type("trade-shares", "10")
 
     expect(await screen.findByTestId("trade-error")).toHaveTextContent(
-      "Trades have to be dated after Mar 1, 2025, the last time this position changed.",
+      "Trades that change this position have to be dated after Mar 1, 2025, when it was first saved.",
     )
     expect(screen.getByTestId("trade-confirm")).toBeDisabled()
   })

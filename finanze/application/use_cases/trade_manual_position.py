@@ -8,8 +8,10 @@ from domain.manual_holdings import (
     InvalidManualTradeReason,
     ManualTradeResult,
     TradeManualPositionRequest,
+    check_reconciles,
     check_trade_day,
 )
+from domain.manual_lots import LotTrade
 from domain.transactions import TxType
 from domain.use_cases.trade_manual_position import TradeManualPosition
 from domain.use_cases.update_position import UpdatePosition
@@ -48,6 +50,22 @@ class TradeManualPositionImpl(TradeManualPosition, AtomicUCMixin):
             request.shares,
             request.price,
             request.fees,
+        )
+        check_reconciles(
+            state.history,
+            state.trades
+            + [
+                LotTrade(
+                    request.kind,
+                    request.date,
+                    request.shares,
+                    request.shares * request.price,
+                    request.fees,
+                )
+            ],
+            state.split_factor,
+            today(),
+            held_now=result.shares,
         )
         if request.preview:
             return result

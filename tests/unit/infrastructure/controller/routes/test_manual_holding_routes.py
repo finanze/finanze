@@ -88,7 +88,7 @@ class TestTradeRoute:
     async def test_explains_why_a_trade_is_refused(self):
         use_case = AsyncMock()
         use_case.execute.side_effect = InvalidManualTrade(
-            InvalidManualTradeReason.BEFORE_LAST_CHANGE, date(2025, 3, 1)
+            InvalidManualTradeReason.BEFORE_FIRST_RECORD, date(2025, 3, 1)
         )
 
         async with _app().test_request_context("/", method="POST", json=_trade_body()):
@@ -97,7 +97,7 @@ class TestTradeRoute:
         assert status == 400
         assert await response.get_json() == {
             "code": "INVALID_TRADE",
-            "reason": "BEFORE_LAST_CHANGE",
+            "reason": "BEFORE_FIRST_RECORD",
             "date": "2025-03-01",
             "limit": None,
         }

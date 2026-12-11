@@ -1028,7 +1028,7 @@ class TestManualHoldingTools:
     @pytest.mark.asyncio
     async def test_a_refused_trade_says_why(self, tools, mcp_env):
         mcp_env.ucs.trade_manual_position.execute.side_effect = InvalidManualTrade(
-            InvalidManualTradeReason.BEFORE_LAST_CHANGE, date(2025, 3, 1)
+            InvalidManualTradeReason.BEFORE_FIRST_RECORD, date(2025, 3, 1)
         )
 
         message = await tools.error(

@@ -86,7 +86,11 @@ import {
   type ManualTransactionSubmitResult,
 } from "@/components/transactions/ManualTransactionDialog"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
-import { findManualHolding } from "@/components/manual/holdings/holdingUtils"
+import {
+  findManualHolding,
+  invalidTradeMessage,
+  invalidTradeOf,
+} from "@/components/manual/holdings/holdingUtils"
 import { TransactionsCalendarView } from "@/components/transactions/TransactionsCalendarView"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
@@ -934,7 +938,21 @@ export default function TransactionsPage() {
       }
     } catch (error) {
       console.error("Error saving manual transaction:", error)
-      showToast(t.transactions.form.submitError, "error")
+      const invalid = invalidTradeOf(error)
+      showToast(
+        invalid
+          ? invalidTradeMessage(
+              invalid,
+              t.management.manualPositions.holdings.errors as Record<
+                string,
+                string
+              >,
+              locale,
+              value => value.toLocaleString(locale),
+            )
+          : t.transactions.form.submitError,
+        "error",
+      )
     } finally {
       setIsSubmittingTransaction(false)
     }

@@ -36,8 +36,9 @@ HoldingType = Literal["STOCK_ETF", "FUND"]
 _REASONS = {
     "NOT_POSITIVE": "Shares must be positive and price and fees not negative.",
     "IN_FUTURE": "The date cannot be in the future.",
-    "BEFORE_LAST_CHANGE": "Trades changing the holding now must be dated after {date}, when its share count last changed. Use complete_manual_history for older purchases.",
-    "BEFORE_FIRST_RECORD": "A sale cannot be dated before {date}, when the holding was first saved.",
+    "BEFORE_FIRST_RECORD": "Trades changing the holding must be dated after {date}, when it was first saved. Use complete_manual_history for older purchases.",
+    "SALE_BEFORE_FIRST_RECORD": "A sale cannot be dated before {date}, when the holding was first saved.",
+    "UNCONFIRMED": "No saved position shows the trade of {date}, so the gains would never count it. Let it change the holding (trade_manual_position, or update_position on), or date it where the share count changed.",
     "BEFORE_EARLIER_HOLDING": "The entity held this asset until {date}; purchases must be dated after that.",
     "MORE_THAN_HELD": "Cannot sell more than the {limit} shares held.",
     "PURCHASES_EXCEED_SHARES": "The purchases add up to more than the {limit} shares held.",

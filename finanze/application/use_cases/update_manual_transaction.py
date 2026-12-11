@@ -10,6 +10,7 @@ from application.ports.virtual_import_registry import VirtualImportRegistry
 from application.use_cases.manual_holding_changes import revalued, save_holding
 from application.use_cases.manual_holdings_common import (
     ManualHoldingLedger,
+    today,
     trade_of,
     tx_asset_key,
 )
@@ -36,6 +37,7 @@ from domain.transactions import (
     TxType,
     UpdateManualTransactionRequest,
 )
+from domain.manual_holdings import check_reconciles
 from domain.use_cases.update_manual_transaction import UpdateManualTransaction
 from domain.use_cases.update_position import UpdatePosition
 
@@ -155,9 +157,22 @@ class UpdateManualTransactionImpl(UpdateManualTransaction):
             and before.shares * state.split_factor(before.day)
             == edited.shares * state.split_factor(edited.day)
         )
-        if not same_shares and not adjust_position:
+        moves_holding = not same_shares and bool(adjust_position)
+        figures = (
+            revalued(holding, state, trades, keep_shares=same_shares)
+            if same_shares or moves_holding
+            else None
+        )
+        # an edited date or count must still be something a save shows
+        check_reconciles(
+            state.history,
+            trades,
+            state.split_factor,
+            today(),
+            held_now=figures.shares if moves_holding else None,
+        )
+        if figures is None:
             return
-        figures = revalued(holding, state, trades, keep_shares=same_shares)
         entry = holding.entry
         if (
             figures.shares == entry.shares

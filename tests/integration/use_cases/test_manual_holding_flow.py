@@ -576,7 +576,7 @@ class TestBuyingAndSelling:
         assert result.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
-    async def test_a_trade_before_the_last_change_is_refused(self, env):
+    async def test_a_trade_dated_on_the_first_save_is_refused(self, env):
         entity_id = await _holding(env)
         env.at("2025-03-10")
         entry = await env.entry(entity_id)
@@ -585,7 +585,7 @@ class TestBuyingAndSelling:
             await env.trade.execute(
                 _trade(entity_id, entry, TxType.BUY, "2025-03-01", "10", "50")
             )
-        assert error.value.reason == InvalidManualTradeReason.BEFORE_LAST_CHANGE
+        assert error.value.reason == InvalidManualTradeReason.BEFORE_FIRST_RECORD
         assert error.value.day == date(2025, 3, 1)
 
     @pytest.mark.asyncio
@@ -609,6 +609,51 @@ class TestBuyingAndSelling:
             == by_day[bounded.points[-1].date].gain - by_day[date(2025, 3, 15)].gain
         )
         _reconciled(bounded)
+
+
+class TestRememberedTrades:
+    @pytest.mark.asyncio
+    async def test_an_older_purchase_recorded_after_a_later_one(self, env):
+        entity_id = await _holding(env)
+        env.at("2025-03-20")
+        entry = await env.entry(entity_id)
+        await env.trade.execute(
+            _trade(entity_id, entry, TxType.BUY, "2025-03-19", "20", "55")
+        )
+        env.at("2025-03-21")
+        entry = await env.entry(entity_id)
+
+        stored = await env.trade.execute(
+            _trade(entity_id, entry, TxType.BUY, "2025-03-14", "10", "52")
+        )
+
+        assert stored.shares == D(130)
+        result = await env.timeline(entity_id)
+        by_day = _by_day(result)
+        assert by_day[date(2025, 3, 20)].net_contributions == D(6100)
+        assert by_day[date(2025, 3, 21)].net_contributions == D(6620)
+        assert result.quality == GainsQuality.COMPLETE
+        bounded = await env.timeline(entity_id, from_date=date(2025, 3, 15))
+        assert bounded.quality == GainsQuality.COMPLETE
+        assert (
+            bounded.points[-1].metrics.net_contributions
+            == by_day[bounded.points[-1].date].net_contributions
+            - by_day[date(2025, 3, 15)].net_contributions
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_trade_on_the_first_save_says_where_older_ones_go(self, env):
+        entity_id = await _holding(env)
+        env.at("2025-03-21")
+        entry = await env.entry(entity_id)
+
+        with pytest.raises(InvalidManualTrade) as error:
+            await env.trade.execute(
+                _trade(entity_id, entry, TxType.BUY, "2025-02-20", "10", "52")
+            )
+
+        assert error.value.reason == InvalidManualTradeReason.BEFORE_FIRST_RECORD
+        assert error.value.day == date(2025, 3, 1)
 
 
 class TestEditingTheShareCount:
@@ -954,6 +999,72 @@ class TestTransactionsPage:
         assert holding.shares == D(80)
         assert holding.initial_investment == D(3600)
         _reconciled(await env.timeline(entity_id))
+
+    @pytest.mark.asyncio
+    async def test_a_date_no_save_shows_is_refused(self, env):
+        entity_id, tx = await self._with_purchase(env)
+        env.at("2025-03-10")
+
+        with pytest.raises(InvalidManualTrade) as error:
+            await env.update_tx.execute(
+                UpdateManualTransactionRequest(
+                    tx=self._edited(tx, date="2025-03-05T00:00:00")
+                )
+            )
+
+        assert error.value.reason == InvalidManualTradeReason.UNCONFIRMED
+        assert (await env.transactions.get_by_id(tx.id)).date.date() == date(
+            2025, 2, 10
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_date_still_before_the_first_save_is_fine(self, env):
+        entity_id, tx = await self._with_purchase(env)
+        env.at("2025-03-10")
+
+        await env.update_tx.execute(
+            UpdateManualTransactionRequest(
+                tx=self._edited(tx, date="2025-01-20T00:00:00")
+            )
+        )
+
+        stored = await env.transactions.get_by_id(tx.id)
+        assert stored.date.astimezone(tzlocal()).date() == date(2025, 1, 20)
+        assert (await env.entry(entity_id)).initial_investment == D(6000)
+
+    @pytest.mark.asyncio
+    async def test_a_trade_added_without_the_position_has_to_fit_its_saves(self, env):
+        entity_id, _ = await self._with_purchase(env)
+        env.at("2025-03-10")
+        entry = await env.entry(entity_id)
+
+        with pytest.raises(InvalidManualTrade) as error:
+            await env.add_tx.execute(
+                AddManualTransactionRequest(
+                    txs=[
+                        map_manual_transaction(
+                            {
+                                "entity_id": str(entity_id),
+                                "ref": "manual-late",
+                                "name": entry.name,
+                                "amount": "550",
+                                "currency": "EUR",
+                                "type": "BUY",
+                                "date": "2025-03-05T00:00:00",
+                                "product_type": "STOCK_ETF",
+                                "shares": "10",
+                                "price": "55",
+                                "fees": "0",
+                                "isin": ISIN,
+                            }
+                        )
+                    ],
+                    update_position=False,
+                )
+            )
+
+        assert error.value.reason == InvalidManualTradeReason.UNCONFIRMED
+        assert len(await env.manual_txs(entity_id)) == 1
 
     @pytest.mark.asyncio
     async def test_rows_list_their_transactions(self, env):

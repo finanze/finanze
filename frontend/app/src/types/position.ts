@@ -663,8 +663,9 @@ export interface ManualHoldingTransactions {
 export type InvalidTradeReason =
   | "NOT_POSITIVE"
   | "IN_FUTURE"
-  | "BEFORE_LAST_CHANGE"
   | "BEFORE_FIRST_RECORD"
+  | "SALE_BEFORE_FIRST_RECORD"
+  | "UNCONFIRMED"
   | "BEFORE_EARLIER_HOLDING"
   | "MORE_THAN_HELD"
   | "PURCHASES_EXCEED_SHARES"

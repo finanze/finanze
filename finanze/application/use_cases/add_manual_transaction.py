@@ -15,6 +15,7 @@ from application.use_cases.manual_holdings_common import (
     ManualHoldingLedger,
     local_day,
     today,
+    trade_of,
     tx_asset_key,
 )
 from application.use_cases.manual_transaction_common import (
@@ -36,7 +37,7 @@ from domain.transactions import (
     TxType,
     account_balance_delta,
 )
-from domain.manual_holdings import check_trade_day
+from domain.manual_holdings import check_reconciles, check_trade_day
 from domain.use_cases.add_manual_transaction import AddManualTransaction
 from domain.use_cases.update_position import UpdatePosition
 
@@ -122,8 +123,10 @@ class AddManualTransactionImpl(AddManualTransaction):
             )
 
         async with self._transaction_handler_port.start():
-            if request.update_position and len(investment_txs) == 1:
-                await self._apply_to_holding(investment_txs[0])
+            if len(investment_txs) == 1:
+                await self._apply_to_holding(
+                    investment_txs[0], bool(request.update_position)
+                )
             if account_txs:
                 await self._transaction_port.save(Transactions(account=account_txs))
                 for tx in account_txs:
@@ -164,9 +167,10 @@ class AddManualTransactionImpl(AddManualTransaction):
 
         return resolved[0].id
 
-    async def _apply_to_holding(self, tx: BaseInvestmentTx):
+    async def _apply_to_holding(self, tx: BaseInvestmentTx, update_position: bool):
         """A buy or sale of a stock or fund the entity keeps by hand changes
-        the holding as the buy and sell actions do."""
+        the holding as the buy and sell actions do. Without changing it, the
+        trade has to fit what its saves already show."""
         if (
             self._holding_ledger is None
             or self._update_position is None
@@ -182,9 +186,20 @@ class AddManualTransactionImpl(AddManualTransaction):
             return
         state = await self._holding_ledger.holding_state(holding)
         day = local_day(tx.date)
+        trades = state.trades + [trade_of(tx)]
+        if not update_position:
+            check_reconciles(state.history, trades, state.split_factor, today())
+            return
         check_trade_day(state.history, tx.type, day, today())
         outcome = trade_outcome(
             holding, state, tx.type, day, tx.shares, tx.price, tx.fees or 0
+        )
+        check_reconciles(
+            state.history,
+            trades,
+            state.split_factor,
+            today(),
+            held_now=outcome.shares,
         )
         await save_holding(
             self._update_position,
