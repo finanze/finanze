@@ -159,7 +159,13 @@ vi.mock("@/components/ui/Sensitive", () => ({
   Sensitive: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
 
-vi.mock("@/services/api", () => ({ saveManualPositions: vi.fn() }))
+vi.mock("@/services/api", () => ({
+  saveManualPositions: vi.fn(),
+  getManualHoldingTransactions: vi.fn().mockResolvedValue({ holdings: [] }),
+}))
+vi.mock("@/hooks/useModalBackHandler", () => ({
+  useModalBackHandler: () => {},
+}))
 
 const makeManualState = (asset: ManualPositionAsset): ManualState => ({
   asset,

@@ -35,6 +35,7 @@ import {
   FundType,
   type FundDetail,
   type FundPortfolio,
+  type ManualTransactionChanges,
   type PartialProductPositions,
   type UpdatePositionRequest,
 } from "@/types/position"
@@ -80,6 +81,9 @@ import {
   useManualPositions,
 } from "@/components/manual/ManualPositionsManager"
 import { ManualPositionActions } from "@/components/manual/ManualPositionActions"
+import { HoldingRowActions } from "@/components/manual/holdings/HoldingRowActions"
+import { useManualHoldingActions } from "@/components/manual/holdings/useManualHoldingActions"
+import { useTransactionChangesToast } from "@/components/manual/useTransactionChangesToast"
 import type { ManualPositionDraft } from "@/components/manual/manualPositionTypes"
 import {
   mergeManualDisplayItems,
@@ -132,6 +136,8 @@ type AggregatedManualSave = {
   isNewEntity: boolean
   newEntityName: string | null
   linkedPortfolioIds: Set<string>
+  discardTransactionsOf: string[]
+  entriesAddedByMistake: string[]
 }
 
 interface ReadOnlyFundPortfolioItem {
@@ -169,6 +175,7 @@ function FundsInvestmentPageContent({
     translate: manualTranslate,
     isDraftDirty: manualIsDraftDirty,
   } = manual
+  const holdings = useManualHoldingActions(ProductType.FUND, manual)
 
   const [selectedEntities, setSelectedEntities] = useState<string[]>([])
   const [selectedPortfolios, setSelectedPortfolios] = useState<string[]>([])
@@ -1474,31 +1481,61 @@ function FundsInvestmentPageContent({
                               </div>
                               {showActions && (
                                 <div
-                                  className="flex items-center justify-end gap-0.5 pt-2 border-t border-border/30"
+                                  className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/30"
                                   data-no-expand
                                 >
-                                  <ManualPositionActions
-                                    onEdit={() => {
-                                      if (manualDraft?.originalId) {
-                                        editByOriginalId(manualDraft.originalId)
-                                      } else if (manualDraft) {
-                                        editByLocalId(manualDraft.localId)
-                                      } else if (item.originalId) {
-                                        editByOriginalId(item.originalId)
+                                  {manualDraft?.originalId && !isDirty ? (
+                                    <HoldingRowActions
+                                      transactionIds={holdings.transactionsOf(
+                                        manualDraft.originalId,
+                                      )}
+                                      blocked={holdings.blocked}
+                                      onBuy={() =>
+                                        holdings.openTrade(manualDraft, "BUY")
                                       }
-                                    }}
-                                    onDelete={() => {
-                                      if (manualDraft?.originalId) {
-                                        deleteByOriginalId(
-                                          manualDraft.originalId,
-                                        )
-                                      } else if (manualDraft) {
-                                        deleteByLocalId(manualDraft.localId)
-                                      } else if (item.originalId) {
-                                        deleteByOriginalId(item.originalId)
+                                      onSell={() =>
+                                        holdings.openTrade(manualDraft, "SELL")
                                       }
-                                    }}
-                                  />
+                                      onCompleteHistory={() =>
+                                        holdings.openHistory(manualDraft)
+                                      }
+                                    />
+                                  ) : (
+                                    <span />
+                                  )}
+                                  <div className="flex items-center gap-0.5">
+                                    <ManualPositionActions
+                                      onEdit={() => {
+                                        if (manualDraft?.originalId) {
+                                          editByOriginalId(
+                                            manualDraft.originalId,
+                                          )
+                                        } else if (manualDraft) {
+                                          editByLocalId(manualDraft.localId)
+                                        } else if (item.originalId) {
+                                          editByOriginalId(item.originalId)
+                                        }
+                                      }}
+                                      onDelete={() => {
+                                        if (
+                                          manualDraft?.originalId &&
+                                          !isDirty &&
+                                          holdings.openDelete(manualDraft)
+                                        ) {
+                                          return
+                                        }
+                                        if (manualDraft?.originalId) {
+                                          deleteByOriginalId(
+                                            manualDraft.originalId,
+                                          )
+                                        } else if (manualDraft) {
+                                          deleteByLocalId(manualDraft.localId)
+                                        } else if (item.originalId) {
+                                          deleteByOriginalId(item.originalId)
+                                        }
+                                      }}
+                                    />
+                                  </div>
                                 </div>
                               )}
                             </div>
@@ -1513,6 +1550,7 @@ function FundsInvestmentPageContent({
           </div>
         )}
       </motion.div>
+      {holdings.dialogs}
     </motion.div>
   )
 }
@@ -1554,6 +1592,7 @@ function useFundsCombinedActions(
 ) {
   const { refreshEntity, refreshData } = useFinancialData()
   const { showToast, fetchEntities } = useAppContext()
+  const showTransactionChangesToast = useTransactionChangesToast()
   const combinedIsEditMode =
     fundsContext.isEditMode || portfolioContext.isEditMode
   const combinedIsQuickMode =
@@ -1604,6 +1643,8 @@ function useFundsCombinedActions(
         isNewEntity: false,
         newEntityName: null,
         linkedPortfolioIds: new Set<string>(),
+        discardTransactionsOf: [],
+        entriesAddedByMistake: [],
       }
       aggregated.set(entityId, created)
       return created
@@ -1652,6 +1693,8 @@ function useFundsCombinedActions(
         newEntityName: group.newEntityName,
         entries: group.entries as any,
       })
+      record.discardTransactionsOf.push(...(group.discardTransactionsOf ?? []))
+      record.entriesAddedByMistake.push(...(group.entriesAddedByMistake ?? []))
 
       group.entries.forEach(({ draft, payload }) => {
         const draftPortfolioId =
@@ -1722,12 +1765,21 @@ function useFundsCombinedActions(
     portfolioContext.setSavingState(true)
 
     try {
-      const requestPromises: Promise<void>[] = []
+      const requestPromises: Promise<ManualTransactionChanges | null>[] = []
       let missingNewEntityName = false
       let createdNewEntity = false
 
       aggregated.forEach(
-        ({ products, isNewEntity, newEntityName }, entityId) => {
+        (
+          {
+            products,
+            isNewEntity,
+            newEntityName,
+            discardTransactionsOf,
+            entriesAddedByMistake,
+          },
+          entityId,
+        ) => {
           const treatAsNewEntity =
             isNewEntity ||
             (typeof entityId === "string" && entityId.startsWith("new-"))
@@ -1745,6 +1797,12 @@ function useFundsCombinedActions(
           const requestPayload: UpdatePositionRequest = {
             products,
           }
+          if (discardTransactionsOf.length > 0) {
+            requestPayload.discard_transactions_of = discardTransactionsOf
+          }
+          if (entriesAddedByMistake.length > 0) {
+            requestPayload.entries_added_by_mistake = entriesAddedByMistake
+          }
 
           if (treatAsNewEntity) {
             const trimmedName = newEntityName?.trim()
@@ -1759,10 +1817,11 @@ function useFundsCombinedActions(
           }
 
           requestPromises.push(
-            saveManualPositions(requestPayload).then(() => {
+            saveManualPositions(requestPayload).then(async response => {
               if (requestPayload.entity_id) {
-                return refreshEntity(requestPayload.entity_id)
+                await refreshEntity(requestPayload.entity_id)
               }
+              return response?.transactions ?? null
             }),
           )
         },
@@ -1782,7 +1841,18 @@ function useFundsCombinedActions(
         return
       }
 
-      await Promise.all(requestPromises)
+      const responses = await Promise.all(requestPromises)
+      const transactionChanges: ManualTransactionChanges = {
+        created: [],
+        updated: [],
+        deleted: [],
+      }
+      responses.forEach(changes => {
+        if (!changes) return
+        transactionChanges.created.push(...changes.created)
+        transactionChanges.updated.push(...changes.updated)
+        transactionChanges.deleted.push(...changes.deleted)
+      })
 
       if (createdNewEntity) {
         await fetchEntities()
@@ -1791,9 +1861,9 @@ function useFundsCombinedActions(
 
       fundsContext.handleExternalSaveSuccess()
       portfolioContext.handleExternalSaveSuccess()
-      showToast(
+      showTransactionChangesToast(
         fundsContext.translate("management.manualPositions.toasts.saveSuccess"),
-        "success",
+        transactionChanges,
       )
     } catch (error) {
       console.error("Error saving manual funds and portfolios", error)
@@ -1814,6 +1884,7 @@ function useFundsCombinedActions(
     fetchEntities,
     refreshData,
     showToast,
+    showTransactionChangesToast,
   ])
 
   return {

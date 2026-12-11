@@ -7,6 +7,14 @@ import {
   type ChangeEvent,
 } from "react"
 import { createPortal } from "react-dom"
+import {
+  HoldingFormTransactions,
+  holdingFormDefaults,
+  holdingFormFromDraft,
+  holdingTxOptions,
+  validateHoldingTransactions,
+  type HoldingTransactionFields,
+} from "./holdings/HoldingFormTransactions"
 import { Label } from "@/components/ui/Label"
 import { Input } from "@/components/ui/Input"
 import { DecimalInput } from "@/components/ui/DecimalInput"
@@ -1004,7 +1012,8 @@ function LoanCalculationHelper(
   )
 }
 
-export interface FundFormState extends ManualPositionFormBase {
+export interface FundFormState
+  extends ManualPositionFormBase, HoldingTransactionFields {
   name: string
   isin: string
   shares: string
@@ -1030,7 +1039,8 @@ export interface FundFormState extends ManualPositionFormBase {
   _initial_tracker_key: string
 }
 
-export interface StockFormState extends ManualPositionFormBase {
+export interface StockFormState
+  extends ManualPositionFormBase, HoldingTransactionFields {
   name: string
   ticker: string
   isin: string
@@ -4633,6 +4643,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         _tracker_candidate: "",
         _tracker_status: "auto",
         _initial_tracker_key: "",
+        ...holdingFormDefaults(),
       }
       return form
     },
@@ -4681,6 +4692,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         _tracker_candidate: draft.manual_data?.tracker_key ?? "",
         _tracker_status: draft.manual_data?.tracker_key ? "on" : "off",
         _initial_tracker_key: draft.manual_data?.tracker_key ?? "",
+        ...holdingFormFromDraft(draft),
       }
       return form
     },
@@ -4780,6 +4792,18 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         tracker_key: wantsTracking ? trackerCandidate : null,
       }
 
+      const txOptions = holdingTxOptions(form, entry)
+      if (txOptions) {
+        ;(entry as any)._tx_options = txOptions
+      }
+      if (form._original_entry_id) {
+        ;(entry as any)._original_shares = parseNumberInput(
+          form._original_shares,
+        )
+        ;(entry as any)._original_market_value = parseNumberInput(
+          form._original_market_value,
+        )
+      }
       if (!entry.id) {
         delete (entry as any).id
       }
@@ -4809,6 +4833,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       const market = form.market_value.trim()
       if (market && parseNumberInput(market) === null)
         errors.market_value = numberFieldError(t)
+      Object.assign(errors, validateHoldingTransactions(form, t))
       return errors
     },
     renderFormFields: (props: ManualFormFieldRenderProps<FundFormState>) => {
@@ -5045,6 +5070,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
               step: "0.0001",
               inputMode: "decimal",
               onValueChange: (value, helpers) => {
+                if (helpers.form._purchase_lots) {
+                  helpers.updateField("_lots_drive_totals", "0")
+                }
                 const trackerStatus = helpers.form._tracker_status ?? "auto"
                 const isTrackingActive =
                   trackerStatus === "on" || trackerStatus === "auto"
@@ -5098,6 +5126,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
                 onStringChange={value => {
                   props.updateField("initial_investment", value)
                   props.updateField("_last_investment_field", "initial" as any)
+                  if (props.form._purchase_lots) {
+                    props.updateField("_lots_drive_totals", "0")
+                  }
                   props.clearError("initial_investment")
                   props.clearError("average_buy_price")
                 }}
@@ -5127,6 +5158,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
                 onStringChange={value => {
                   props.updateField("average_buy_price", value)
                   props.updateField("_last_investment_field", "average" as any)
+                  if (props.form._purchase_lots) {
+                    props.updateField("_lots_drive_totals", "0")
+                  }
                   props.clearError("average_buy_price")
                   props.clearError("initial_investment")
                 }}
@@ -5199,6 +5233,15 @@ const manualPositionConfigs: ManualPositionConfigMap = {
               </div>
             )
           })()}
+          <div className="md:col-span-2">
+            <HoldingFormTransactions
+              form={props.form}
+              updateField={props.updateField}
+              errors={props.errors}
+              productType={ProductType.FUND}
+              trackingActive={isTrackingActive}
+            />
+          </div>
           {renderBadgeSelector(
             "asset_type",
             props.t("management.manualPositions.funds.fields.assetType"),
@@ -5344,6 +5387,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       manual_data: {
         tracker_key: draft.manual_data?.tracker_key ?? null,
       },
+      ...((draft as any)._tx_options
+        ? { tx_options: (draft as any)._tx_options }
+        : {}),
     }),
   },
   stocks: {
@@ -5394,6 +5440,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       _tracker_candidate: "",
       _tracker_status: "auto",
       _initial_tracker_key: "",
+      ...holdingFormDefaults(),
     }),
     draftToForm: draft => ({
       entity_id: draft.isNewEntity ? "" : draft.entityId,
@@ -5431,6 +5478,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       _tracker_candidate: draft.manual_data?.tracker_key ?? "",
       _tracker_status: draft.manual_data?.tracker_key ? "on" : "off",
       _initial_tracker_key: draft.manual_data?.tracker_key ?? "",
+      ...holdingFormFromDraft(draft),
     }),
     buildEntryFromForm: (form, { previous }) => {
       const shares = parseNumberInput(form.shares)
@@ -5486,6 +5534,18 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       entry.manual_data = {
         tracker_key: wantsTracking ? trackerCandidate : null,
       }
+      const txOptions = holdingTxOptions(form, entry)
+      if (txOptions) {
+        ;(entry as any)._tx_options = txOptions
+      }
+      if (form._original_entry_id) {
+        ;(entry as any)._original_shares = parseNumberInput(
+          form._original_shares,
+        )
+        ;(entry as any)._original_market_value = parseNumberInput(
+          form._original_market_value,
+        )
+      }
       if (!entry.id) {
         delete (entry as any).id
       }
@@ -5518,6 +5578,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       const market = form.market_value.trim()
       if (market && parseNumberInput(market) === null)
         errors.market_value = numberFieldError(t)
+      Object.assign(errors, validateHoldingTransactions(form, t))
       return errors
     },
     renderFormFields: (props: ManualFormFieldRenderProps<StockFormState>) => {
@@ -5753,6 +5814,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
               step: "0.0001",
               inputMode: "decimal",
               onValueChange: (value, helpers) => {
+                if (helpers.form._purchase_lots) {
+                  helpers.updateField("_lots_drive_totals", "0")
+                }
                 const trackerStatus = helpers.form._tracker_status ?? "auto"
                 const isTrackingActive =
                   trackerStatus === "on" || trackerStatus === "auto"
@@ -5806,6 +5870,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
                 onStringChange={value => {
                   props.updateField("initial_investment", value)
                   props.updateField("_last_investment_field", "initial" as any)
+                  if (props.form._purchase_lots) {
+                    props.updateField("_lots_drive_totals", "0")
+                  }
                   props.clearError("initial_investment")
                   props.clearError("average_buy_price")
                 }}
@@ -5835,6 +5902,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
                 onStringChange={value => {
                   props.updateField("average_buy_price", value)
                   props.updateField("_last_investment_field", "average" as any)
+                  if (props.form._purchase_lots) {
+                    props.updateField("_lots_drive_totals", "0")
+                  }
                   props.clearError("average_buy_price")
                   props.clearError("initial_investment")
                 }}
@@ -5907,6 +5977,15 @@ const manualPositionConfigs: ManualPositionConfigMap = {
               </div>
             )
           })()}
+          <div className="md:col-span-2">
+            <HoldingFormTransactions
+              form={props.form}
+              updateField={props.updateField}
+              errors={props.errors}
+              productType={ProductType.STOCK_ETF}
+              trackingActive={isTrackingActive}
+            />
+          </div>
         </div>
       )
     },
@@ -5956,6 +6035,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       manual_data: {
         tracker_key: draft.manual_data?.tracker_key ?? null,
       },
+      ...((draft as any)._tx_options
+        ? { tx_options: (draft as any)._tx_options }
+        : {}),
     }),
   },
   deposits: {

@@ -1,0 +1,220 @@
+import { Trash2 } from "lucide-react"
+
+import { useI18n } from "@/i18n"
+import { DatePicker } from "@/components/ui/DatePicker"
+import { DecimalInput } from "@/components/ui/DecimalInput"
+import { Label } from "@/components/ui/Label"
+import { getCurrencySymbol } from "@/lib/utils"
+import type { ManualPurchasePayload } from "@/types/position"
+import {
+  formatNumberInput,
+  generateLocalId,
+  parseNumberInput,
+} from "@/utils/manualData"
+import { roundTo } from "./holdingUtils"
+
+/** A purchase being typed: plain strings, like the rest of the form. */
+export interface LotDraft {
+  key: string
+  date: string
+  shares: string
+  price: string
+  fees: string
+}
+
+export const emptyLot = (overrides: Partial<LotDraft> = {}): LotDraft => ({
+  key: generateLocalId(),
+  date: "",
+  shares: "",
+  price: "",
+  fees: "",
+  ...overrides,
+})
+
+const isBlank = (lot: LotDraft) =>
+  !lot.date && !lot.shares.trim() && !lot.price.trim() && !lot.fees.trim()
+
+/** The purchases the lots describe, or null while any of them is incomplete.
+ * Untouched rows are ignored. */
+export function lotsToPurchases(
+  lots: LotDraft[],
+): ManualPurchasePayload[] | null {
+  const purchases: ManualPurchasePayload[] = []
+  for (const lot of lots) {
+    if (isBlank(lot)) continue
+    const shares = parseNumberInput(lot.shares)
+    const price = parseNumberInput(lot.price)
+    const fees = parseNumberInput(lot.fees) ?? 0
+    if (
+      !lot.date ||
+      shares == null ||
+      shares <= 0 ||
+      price == null ||
+      price < 0
+    )
+      return null
+    if (fees < 0) return null
+    purchases.push({
+      date: lot.date,
+      shares,
+      price,
+      ...(fees > 0 ? { fees } : {}),
+    })
+  }
+  return purchases
+}
+
+export interface PurchaseTotals {
+  shares: number
+  invested: number
+  average: number | null
+}
+
+export function purchaseTotals(
+  purchases: ManualPurchasePayload[],
+): PurchaseTotals {
+  const shares = purchases.reduce((sum, p) => sum + p.shares, 0)
+  const invested = purchases.reduce(
+    (sum, p) => sum + p.shares * p.price + (p.fees ?? 0),
+    0,
+  )
+  return {
+    shares: roundTo(shares, 6),
+    invested: roundTo(invested, 4),
+    average: shares > 0 ? roundTo(invested / shares, 6) : null,
+  }
+}
+
+interface PurchaseLotsEditorProps {
+  lots: LotDraft[]
+  onChange: (lots: LotDraft[]) => void
+  currency: string
+  idPrefix: string
+  // a message under a lot, by its key
+  lotErrors?: Record<string, string>
+}
+
+export function PurchaseLotsEditor({
+  lots,
+  onChange,
+  currency,
+  idPrefix,
+  lotErrors,
+}: PurchaseLotsEditorProps) {
+  const { t } = useI18n()
+  const pt = t.management.manualPositions.holdings.purchases
+  const symbol = currency ? getCurrencySymbol(currency) : undefined
+
+  const update = (key: string, changes: Partial<LotDraft>) =>
+    onChange(lots.map(lot => (lot.key === key ? { ...lot, ...changes } : lot)))
+
+  return (
+    <div className="space-y-3" data-testid={`${idPrefix}-lots`}>
+      {lots.map((lot, index) => {
+        const shares = parseNumberInput(lot.shares)
+        const price = parseNumberInput(lot.price)
+        const amount =
+          shares != null && price != null ? roundTo(shares * price, 2) : null
+        const id = `${idPrefix}-lot-${index}`
+        return (
+          <div
+            key={lot.key}
+            className="space-y-2 rounded-md border border-border/70 p-3"
+            data-testid={id}
+          >
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.3fr_1fr_1fr_1fr_auto] md:items-end">
+              <div className="col-span-2 space-y-1 md:col-span-1">
+                <Label htmlFor={`${id}-date`} className="text-xs">
+                  {t.management.manualPositions.holdings.purchases.date}
+                </Label>
+                <DatePicker
+                  id={`${id}-date`}
+                  value={lot.date}
+                  onChange={value => update(lot.key, { date: value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor={`${id}-shares`} className="text-xs">
+                  {pt.shares}
+                </Label>
+                <DecimalInput
+                  id={`${id}-shares`}
+                  data-testid={`${id}-shares`}
+                  value={lot.shares}
+                  onStringChange={value => update(lot.key, { shares: value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor={`${id}-price`} className="text-xs">
+                  {pt.price}
+                </Label>
+                <DecimalInput
+                  id={`${id}-price`}
+                  data-testid={`${id}-price`}
+                  value={lot.price}
+                  prefix={symbol}
+                  onStringChange={value => update(lot.key, { price: value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor={`${id}-amount`} className="text-xs">
+                  {pt.amount}
+                </Label>
+                <DecimalInput
+                  id={`${id}-amount`}
+                  data-testid={`${id}-amount`}
+                  value={amount}
+                  prefix={symbol}
+                  onValueChange={value => {
+                    if (value == null || price == null || price <= 0) return
+                    update(lot.key, {
+                      shares: formatNumberInput(roundTo(value / price, 6), {
+                        maximumFractionDigits: 6,
+                      }),
+                    })
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onChange(lots.filter(item => item.key !== lot.key))
+                }
+                className="col-span-2 inline-flex h-9 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground hover:bg-red-500/10 hover:text-red-600 md:col-span-1 md:w-9"
+                aria-label={pt.remove}
+                title={pt.remove}
+                data-testid={`${id}-remove`}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span className="md:hidden">{pt.remove}</span>
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <Label
+                htmlFor={`${id}-fees`}
+                className="shrink-0 text-xs text-muted-foreground"
+              >
+                {pt.fees}
+              </Label>
+              <div className="w-32">
+                <DecimalInput
+                  id={`${id}-fees`}
+                  data-testid={`${id}-fees`}
+                  className="h-8 text-xs"
+                  value={lot.fees}
+                  prefix={symbol}
+                  onStringChange={value => update(lot.key, { fees: value })}
+                />
+              </div>
+            </div>
+            {lotErrors?.[lot.key] && (
+              <p className="text-xs text-red-600 dark:text-red-400">
+                {lotErrors[lot.key]}
+              </p>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}

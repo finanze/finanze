@@ -554,6 +554,130 @@ export interface SettleManualDepositResponse {
   transactions: ManualTransactionChanges
 }
 
+/** A purchase explaining shares of a stock or fund kept by hand. */
+export interface ManualPurchasePayload {
+  date: string
+  shares: number
+  price: number
+  fees?: number
+}
+
+export type ShareChangeKind = "TRADE" | "CORRECTION"
+
+export interface ShareChangePayload {
+  kind: ShareChangeKind
+  date?: string
+  price?: number
+  fees?: number
+}
+
+/** Per entry choices sent with a manual position save. */
+export interface ManualEntryTxOptions {
+  create_transactions?: boolean
+  purchases?: ManualPurchasePayload[]
+  share_change?: ShareChangePayload
+}
+
+export type HoldingProductType = ProductType.STOCK_ETF | ProductType.FUND
+export type HoldingTradeKind = "BUY" | "SELL"
+
+export interface TradeManualPositionRequest {
+  entity_id: string
+  product_type: HoldingProductType
+  entry_id: string
+  kind: HoldingTradeKind
+  date: string
+  shares: number
+  price: number
+  fees?: number
+  preview?: boolean
+}
+
+export interface TradeManualPositionResponse {
+  kind: HoldingTradeKind
+  shares: number
+  initial_investment: number
+  average_buy_price: number | null
+  market_value: number
+  closes_position: boolean
+  realized_gain: number | null
+  cost_sold: number | null
+  proceeds: number | null
+  entry_id: string | null
+  transactions: ManualTransactionChanges
+}
+
+export interface HoldingLot {
+  date: string | null
+  shares: number
+  cost: number
+  tx_id: string | null
+}
+
+export interface HoldingSale {
+  date: string
+  shares: number
+  proceeds: number
+  cost: number
+  tx_id: string | null
+}
+
+export interface PurchaseWindow {
+  after: string | null
+  until: string
+  shares: number
+}
+
+export interface ManualHoldingLots {
+  shares: number
+  cost: number
+  explained_shares: number
+  unexplained_shares: number
+  unexplained_unit_cost: number
+  unexplained_cost_estimated: boolean
+  excess_shares: number
+  cost_mismatch: boolean
+  lots: HoldingLot[]
+  sales: HoldingSale[]
+  transaction_ids: string[]
+  first_recorded: string | null
+  trades_after: string | null
+  purchase_windows: PurchaseWindow[]
+}
+
+export interface CompleteManualHistoryRequest {
+  entity_id: string
+  product_type: HoldingProductType
+  entry_id: string
+  purchases: ManualPurchasePayload[]
+  update_cost?: boolean
+}
+
+export interface ManualHoldingTransactions {
+  entity_id: string
+  entry_id: string
+  product_type: HoldingProductType
+  transaction_ids: string[]
+}
+
+export type InvalidTradeReason =
+  | "NOT_POSITIVE"
+  | "IN_FUTURE"
+  | "BEFORE_LAST_CHANGE"
+  | "BEFORE_FIRST_RECORD"
+  | "BEFORE_EARLIER_HOLDING"
+  | "MORE_THAN_HELD"
+  | "PURCHASES_EXCEED_SHARES"
+  | "OUTSIDE_HISTORY"
+  | "EXCEEDS_HISTORY"
+  | "NOT_HELD"
+
+export interface InvalidTrade {
+  reason: InvalidTradeReason
+  date: string | null
+  limit: string | null
+}
+
 export interface ManualDepositTransaction {
   id: string
   type: string

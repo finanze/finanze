@@ -89,6 +89,13 @@ import {
   ManualDepositTransaction,
   SettleManualDepositRequest,
   SettleManualDepositResponse,
+  TradeManualPositionRequest,
+  TradeManualPositionResponse,
+  ManualHoldingLots,
+  CompleteManualHistoryRequest,
+  ManualHoldingTransactions,
+  HoldingProductType,
+  ManualTransactionChanges,
   UpdatePositionRequest,
   UpdatePositionResponse,
 } from "../types/position"
@@ -801,6 +808,41 @@ export async function getManualDepositTransactions(
   )
 }
 
+export async function tradeManualPosition(
+  request: TradeManualPositionRequest,
+): Promise<TradeManualPositionResponse> {
+  return (await getApiClient()).post("/data/manual/holdings/trade", request)
+}
+
+export async function getManualHoldingLots(
+  entityId: string,
+  productType: HoldingProductType,
+  entryId: string,
+): Promise<ManualHoldingLots> {
+  const params = new URLSearchParams({
+    entity_id: entityId,
+    product_type: productType,
+  })
+  return (await getApiClient()).get(
+    `/data/manual/holdings/${entryId}/lots?${params.toString()}`,
+  )
+}
+
+export async function completeManualHistory(
+  request: CompleteManualHistoryRequest,
+): Promise<{ transactions: ManualTransactionChanges }> {
+  return (await getApiClient()).post("/data/manual/holdings/history", request)
+}
+
+export async function getManualHoldingTransactions(
+  productType: HoldingProductType,
+): Promise<{ holdings: ManualHoldingTransactions[] }> {
+  const params = new URLSearchParams({ product_type: productType })
+  return (await getApiClient()).get(
+    `/data/manual/holdings/transactions?${params.toString()}`,
+  )
+}
+
 export async function updateQuotesManualPositions(): Promise<UpdateTrackedResult> {
   if (isBackgroundUpdateAvailable()) {
     return backgroundUpdateQuotes<UpdateTrackedResult>()
@@ -832,8 +874,17 @@ export async function updateManualTransaction(
   return (await getApiClient()).put(`/data/manual/transactions/${id}`, request)
 }
 
-export async function deleteManualTransaction(id: string): Promise<void> {
-  return (await getApiClient()).delete(`/data/manual/transactions/${id}`)
+export async function deleteManualTransaction(
+  id: string,
+  options?: { adjustPosition?: boolean },
+): Promise<void> {
+  const query =
+    options?.adjustPosition === undefined
+      ? ""
+      : `?adjust_position=${options.adjustPosition ? "true" : "false"}`
+  return (await getApiClient()).delete(
+    `/data/manual/transactions/${id}${query}`,
+  )
 }
 
 export async function getForecast(

@@ -63,6 +63,8 @@ import {
   useManualPositions,
 } from "@/components/manual/ManualPositionsManager"
 import { ManualPositionActions } from "@/components/manual/ManualPositionActions"
+import { HoldingRowActions } from "@/components/manual/holdings/HoldingRowActions"
+import { useManualHoldingActions } from "@/components/manual/holdings/useManualHoldingActions"
 import type { Entity } from "@/types"
 import type { GainsTimelineQuery } from "@/types/gainsTimeline"
 import type { ManualPositionDraft } from "@/components/manual/manualPositionTypes"
@@ -350,6 +352,7 @@ function StocksViewContent({
 
   const stockDrafts = drafts as StockDraft[]
 
+  const holdings = useManualHoldingActions(ProductType.STOCK_ETF)
   const itemRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [sortBy, setSortBy] = useState<
@@ -1359,31 +1362,61 @@ function StocksViewContent({
                               </div>
                               {showActions && (
                                 <div
-                                  className="flex items-center justify-end gap-0.5 pt-2 border-t border-border/30"
+                                  className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/30"
                                   data-no-expand
                                 >
-                                  <ManualPositionActions
-                                    onEdit={() => {
-                                      if (manualDraft?.originalId) {
-                                        editByOriginalId(manualDraft.originalId)
-                                      } else if (manualDraft) {
-                                        editByLocalId(manualDraft.localId)
-                                      } else if (item.originalId) {
-                                        editByOriginalId(item.originalId)
+                                  {manualDraft?.originalId && !isDirty ? (
+                                    <HoldingRowActions
+                                      transactionIds={holdings.transactionsOf(
+                                        manualDraft.originalId,
+                                      )}
+                                      blocked={holdings.blocked}
+                                      onBuy={() =>
+                                        holdings.openTrade(manualDraft, "BUY")
                                       }
-                                    }}
-                                    onDelete={() => {
-                                      if (manualDraft?.originalId) {
-                                        deleteByOriginalId(
-                                          manualDraft.originalId,
-                                        )
-                                      } else if (manualDraft) {
-                                        deleteByLocalId(manualDraft.localId)
-                                      } else if (item.originalId) {
-                                        deleteByOriginalId(item.originalId)
+                                      onSell={() =>
+                                        holdings.openTrade(manualDraft, "SELL")
                                       }
-                                    }}
-                                  />
+                                      onCompleteHistory={() =>
+                                        holdings.openHistory(manualDraft)
+                                      }
+                                    />
+                                  ) : (
+                                    <span />
+                                  )}
+                                  <div className="flex items-center gap-0.5">
+                                    <ManualPositionActions
+                                      onEdit={() => {
+                                        if (manualDraft?.originalId) {
+                                          editByOriginalId(
+                                            manualDraft.originalId,
+                                          )
+                                        } else if (manualDraft) {
+                                          editByLocalId(manualDraft.localId)
+                                        } else if (item.originalId) {
+                                          editByOriginalId(item.originalId)
+                                        }
+                                      }}
+                                      onDelete={() => {
+                                        if (
+                                          manualDraft?.originalId &&
+                                          !isDirty &&
+                                          holdings.openDelete(manualDraft)
+                                        ) {
+                                          return
+                                        }
+                                        if (manualDraft?.originalId) {
+                                          deleteByOriginalId(
+                                            manualDraft.originalId,
+                                          )
+                                        } else if (manualDraft) {
+                                          deleteByLocalId(manualDraft.localId)
+                                        } else if (item.originalId) {
+                                          deleteByOriginalId(item.originalId)
+                                        }
+                                      }}
+                                    />
+                                  </div>
                                 </div>
                               )}
                             </div>
@@ -1398,6 +1431,7 @@ function StocksViewContent({
           </div>
         )}
       </motion.div>
+      {holdings.dialogs}
     </motion.div>
   )
 }

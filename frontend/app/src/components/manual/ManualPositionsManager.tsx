@@ -1754,6 +1754,8 @@ export function ManualPositionsManager({
   }, [])
 
   const handleExternalSaveSuccess = useCallback(() => {
+    discardTransactionsRef.current.clear()
+    addedByMistakeRef.current.clear()
     setIsEditMode(false)
     setHasLocalChanges(false)
   }, [])

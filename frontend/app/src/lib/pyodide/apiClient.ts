@@ -283,6 +283,7 @@ export class PyodideApiClient implements ApiClient {
         error.status = response.status
         error.code = data?.code
         error.details = data?.details
+        error.data = data
         throw error
       }
 
