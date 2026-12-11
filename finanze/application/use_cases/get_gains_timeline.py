@@ -56,6 +56,7 @@ from domain.gains_timeline import (
 )
 from domain.global_position import EquityType, ProductType
 from domain.instrument import InstrumentDataRequest, InstrumentType
+from domain.trade_matching import PendingLeg, match_legs
 from domain.transactions import TxType
 from domain.use_cases.get_gains_timeline import GetGainsTimeline
 
@@ -224,6 +225,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         self._lock = asyncio.Lock()
         self._cache: dict[str, _CacheEntry] = {}
         self._splits_by_key: dict[_InstrumentKey, dict[date, Dezimal]] = {}
+        # holders kept by hand in the calculation under way
+        self._reconstructed_holders: frozenset[str] = frozenset()
         self._log = logging.getLogger(__name__)
 
     async def execute(self, query: GainsTimelineQuery) -> GainsTimeline:
@@ -603,6 +606,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             for snapshot in snapshots
             if snapshot.source in _RECONSTRUCTED_HOLDING_SOURCES
         }
+        self._reconstructed_holders = frozenset(reconstructed_holders)
         fixed_income_backfill = self._fixed_income_backfill(
             snapshots, flows, reconstructed_holders, query
         )
@@ -3980,37 +3984,24 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             ):
                 selected.add(index)
                 remaining -= signed[index] or Dezimal(0)
-        # settlement does not follow trade order, so the largest legs are matched
-        # against the observed move first
-        for index in sorted(
-            (index for index in range(len(flows)) if index not in selected),
-            key=lambda index: abs(signed[index]),
-            reverse=True,
-        ):
-            quantity = signed[index]
-            tolerance = _QUANTITY_MATCH_TOLERANCE * abs(quantity)
-            if flows[index].transaction_type in {TxType.BUY, TxType.SELL} and any(
-                other_index != index
-                and other_index not in selected
-                and other_flow.transaction_type == flows[index].transaction_type
-                and signed[other_index] is not None
-                and abs(signed[other_index] - quantity) <= tolerance
-                and self._transaction_cash(other_flow)
-                != self._transaction_cash(flows[index])
-                and abs(remaining) + tolerance
-                < abs(quantity) + abs(signed[other_index])
-                for other_index, other_flow in enumerate(flows)
-            ):
-                continue
-            # a leg may only be booked once the snapshot has moved far enough,
-            # and in the same direction, to account for it
-            if quantity >= 0:
-                if quantity > remaining + tolerance:
-                    continue
-            elif quantity < remaining - tolerance:
-                continue
-            remaining -= quantity
-            selected.add(index)
+        # the waiting legs that add up to the move, or the largest that fit it
+        candidates = [index for index in range(len(flows)) if index not in selected]
+        chosen, remaining = match_legs(
+            [
+                PendingLeg(
+                    quantity=signed[index],
+                    day=flows[index].moment.date(),
+                    kind=flows[index].transaction_type,
+                    cash=self._transaction_cash(flows[index]),
+                )
+                for index in candidates
+            ],
+            remaining,
+            # hand-kept trades are often recorded late, so the legs adding up to
+            # the move are the ones it shows; reported ones keep the quick choice
+            exact=bool(flows) and flows[0].holder in self._reconstructed_holders,
+        )
+        selected.update(candidates[position] for position in chosen)
         return selected, remaining
 
     @staticmethod

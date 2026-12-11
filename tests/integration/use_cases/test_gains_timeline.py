@@ -1761,6 +1761,55 @@ class TestManualPositionReconciliation:
         assert result.warnings == []
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "older_shares, older_cash, first_booked",
+        [
+            ("10", "500", "6100"),
+            # equal trades: the save showing one takes the older first
+            ("20", "1000", "6000"),
+        ],
+    )
+    async def test_a_trade_remembered_later_is_booked_by_the_save_showing_it(
+        self, setup, older_shares, older_cash, first_booked
+    ):
+        repository, conn = setup
+        entity_id = uuid4()
+        opening = _virtual_batch(conn, "2025-03-01", [entity_id])
+        _stock_holding(conn, opening[entity_id], "100", "5000", "5000")
+        # bought on 03-19 and saved the next day
+        _investment_tx(conn, entity_id, "BUY", "2025-03-19", "1100", shares="20")
+        bought = _virtual_batch(conn, "2025-03-20", [entity_id])
+        _stock_holding(conn, bought[entity_id], "120", "6200", "6100")
+        # a purchase of 03-14 remembered and saved on 03-21
+        _investment_tx(
+            conn, entity_id, "BUY", "2025-03-14", older_cash, shares=older_shares
+        )
+        held = str(120 + int(older_shares))
+        remembered = _virtual_batch(conn, "2025-03-21", [entity_id])
+        _stock_holding(
+            conn,
+            remembered[entity_id],
+            held,
+            str(int(held) * 50),
+            str(6100 + int(older_cash)),
+        )
+        conn.commit()
+
+        result = await _use_case(repository).execute(_stock_query([entity_id]))
+
+        by_day = _by_day(result)
+        assert by_day[date(2025, 3, 20)].net_contributions == Dezimal(first_booked)
+        assert by_day[date(2025, 3, 21)].net_contributions == Dezimal(6100) + Dezimal(
+            older_cash
+        )
+        assert result.quality == GainsQuality.COMPLETE
+        assert result.warnings == []
+        full, bounded = await _full_and_bounded(
+            repository, _stock_query([entity_id]).assets, entity_id, date(2025, 3, 16)
+        )
+        _assert_bounded_slice_of_full(full, bounded, date(2025, 3, 16))
+
+    @pytest.mark.asyncio
     async def test_selling_everything_closes_the_removed_manual_holding(self, setup):
         repository, conn = setup
         entity_id = uuid4()
