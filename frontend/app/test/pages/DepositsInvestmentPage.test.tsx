@@ -139,6 +139,11 @@ const position = (entity: Entity, source: DataSource, entries: Deposit[]) => ({
 const card = (name: string) =>
   screen.getByRole("heading", { name }).closest(".border-l-4") as HTMLElement
 
+const header = (name: string) =>
+  screen
+    .getByRole("heading", { name })
+    .closest('[role="button"]') as HTMLElement
+
 const expand = (name: string) => {
   const header = screen
     .getByRole("heading", { name })
@@ -219,6 +224,22 @@ describe("DepositsInvestmentPage manual deposits", () => {
       "manual-bank",
       "matured-1",
     )
+    expect(header("Matured deposit")).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it("does not expand the card when a press on Settle ends off the button", () => {
+    renderPage()
+
+    const settleButton = within(card("Matured deposit")).getByTestId(
+      "deposit-settle-matured",
+    )
+    fireEvent.pointerDown(settleButton)
+    // the card moved under the pointer, so the click lands on the header
+    fireEvent.click(header("Matured deposit"))
+
+    expect(header("Matured deposit")).toHaveAttribute("aria-expanded", "false")
+    fireEvent.click(header("Matured deposit"))
+    expect(header("Matured deposit")).toHaveAttribute("aria-expanded", "true")
   })
 
   it("keeps the settle action quiet before maturity", () => {

@@ -121,10 +121,38 @@ test.describe('Manual deposits - transactions and settlement', () => {
         await expect(card.getByTestId('deposit-matured-badge')).toHaveText(
             'Matured',
         )
+        const desktop = page.viewportSize()
+        await page.setViewportSize({ width: 360, height: 640 })
+        const header = card.locator('[role="button"][aria-expanded]').first()
+        await expect(header).toHaveAttribute('aria-expanded', 'false')
         await card.getByTestId('deposit-settle-matured').click()
 
         const settle = page.getByTestId('settle-deposit-dialog')
         await expect(settle.getByText('Settle deposit')).toBeVisible()
+        // the first press settles; it never expands the card behind
+        await expect(header).toHaveAttribute('aria-expanded', 'false')
+
+        // on a small phone the footer stays reachable and nothing is cut off
+        const confirm = settle.getByTestId('settle-deposit-confirm')
+        await expect(confirm).toBeInViewport({ ratio: 1 })
+        const net = settle.getByTestId('settle-deposit-net')
+        await net.scrollIntoViewIfNeeded()
+        await expect(net).toBeInViewport({ ratio: 1 })
+        await expect(confirm).toBeInViewport({ ratio: 1 })
+        const chipTops = await Promise.all(
+            ['19', '26', '33'].map(async preset => {
+                const box = await settle
+                    .getByTestId(`settle-deposit-retention-${preset}`)
+                    .boundingBox()
+                return box?.y
+            }),
+        )
+        expect(new Set(chipTops).size).toBe(1)
+        const backdrop = await page
+            .getByTestId('manual-dialog-backdrop')
+            .boundingBox()
+        expect(backdrop?.y).toBe(0)
+        if (desktop) await page.setViewportSize(desktop)
         await expect(settle.getByTestId('settle-deposit-interest')).toHaveValue(
             '22.19',
         )

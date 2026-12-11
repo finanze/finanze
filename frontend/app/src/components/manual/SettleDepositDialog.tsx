@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react"
-import { motion, AnimatePresence } from "framer-motion"
 import { X } from "lucide-react"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
@@ -16,7 +15,6 @@ import { Label } from "@/components/ui/Label"
 import { DatePicker } from "@/components/ui/DatePicker"
 import { Switch } from "@/components/ui/Switch"
 import { Sensitive } from "@/components/ui/Sensitive"
-import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { formatCurrency, formatDate } from "@/lib/formatters"
 import { getCurrencySymbol, cn } from "@/lib/utils"
 import {
@@ -31,6 +29,12 @@ import {
   localDay,
   toLocalDay,
 } from "./depositDates"
+import {
+  DIALOG_BODY_CLASS,
+  DIALOG_CARD_CLASS,
+  DIALOG_FOOTER_CLASS,
+  ManualDialog,
+} from "./ManualDialog"
 
 export const RETENTION_PRESETS = [19, 26, 33]
 
@@ -59,33 +63,17 @@ export function SettleDepositDialog({
   onClose,
   onSettled,
 }: SettleDepositDialogProps) {
-  useModalBackHandler(target !== null, onClose)
-
   return (
-    <AnimatePresence>
+    <ManualDialog open={target !== null} onClose={onClose}>
       {target && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/50 flex items-center justify-center pt-10 px-4 pb-4 z-[18000]"
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            className="w-full max-w-lg"
-          >
-            <SettleDepositForm
-              key={target.entryId}
-              target={target}
-              onClose={onClose}
-              onSettled={onSettled}
-            />
-          </motion.div>
-        </motion.div>
+        <SettleDepositForm
+          key={target.entryId}
+          target={target}
+          onClose={onClose}
+          onSettled={onSettled}
+        />
       )}
-    </AnimatePresence>
+    </ManualDialog>
   )
 }
 
@@ -195,11 +183,8 @@ function SettleDepositForm({
   }
 
   return (
-    <Card
-      className="max-h-[calc(100vh-5rem)] flex flex-col"
-      data-testid="settle-deposit-dialog"
-    >
-      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+    <Card className={DIALOG_CARD_CLASS} data-testid="settle-deposit-dialog">
+      <CardHeader className="flex shrink-0 flex-row items-start justify-between gap-4 space-y-0">
         <div className="space-y-1 min-w-0">
           <CardTitle className="text-xl">{st.title}</CardTitle>
           <p className="text-sm text-muted-foreground truncate">
@@ -216,7 +201,7 @@ function SettleDepositForm({
           <X className="h-4 w-4" />
         </Button>
       </CardHeader>
-      <CardContent className="space-y-5 flex-1 overflow-y-auto">
+      <CardContent className={cn("space-y-5", DIALOG_BODY_CLASS)}>
         <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md bg-muted/50 px-3 py-2 text-sm">
           <span>
             <span className="text-muted-foreground">{st.principal} </span>
@@ -290,25 +275,25 @@ function SettleDepositForm({
 
         <div className="space-y-2">
           <Label htmlFor="settle-deposit-retention">{st.retentions}</Label>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="w-36">
-              <DecimalInput
-                id="settle-deposit-retention"
-                data-testid="settle-deposit-retention"
-                value={resolvedRetentions}
-                onValueChange={value => {
-                  setRetentionPreset(null)
-                  setRetentions(value ?? 0)
-                }}
-                prefix={symbol}
-              />
-            </div>
+          <DecimalInput
+            id="settle-deposit-retention"
+            data-testid="settle-deposit-retention"
+            value={resolvedRetentions}
+            onValueChange={value => {
+              setRetentionPreset(null)
+              setRetentions(value ?? 0)
+            }}
+            prefix={symbol}
+          />
+          <div className="grid grid-cols-3 gap-2">
             {RETENTION_PRESETS.map(preset => (
               <Button
                 key={preset}
                 type="button"
                 size="sm"
                 variant={retentionPreset === preset ? "default" : "outline"}
+                aria-pressed={retentionPreset === preset}
+                data-testid={`settle-deposit-retention-${preset}`}
                 onClick={() =>
                   setRetentionPreset(current =>
                     current === preset ? null : preset,
@@ -379,7 +364,7 @@ function SettleDepositForm({
           </div>
         )}
       </CardContent>
-      <CardFooter className="flex justify-end gap-2">
+      <CardFooter className={DIALOG_FOOTER_CLASS}>
         <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
           {t.common.cancel}
         </Button>

@@ -54,6 +54,7 @@ import {
   DeleteDepositDialog,
   type DeleteDepositTarget,
 } from "@/components/manual/DeleteDepositDialog"
+import { holdPointer, startedOnAction } from "@/components/manual/ManualDialog"
 import { useTransactionChangesToast } from "@/components/manual/useTransactionChangesToast"
 import {
   isMatured,
@@ -314,6 +315,7 @@ function DepositsViewContent({
     [defaultCurrency, selectedEntities],
   )
 
+  const pressedOnAction = useRef(false)
   const toggleCardExpanded = useCallback((key: string) => {
     setExpandedCards(prev => ({ ...prev, [key]: !prev[key] }))
   }, [])
@@ -791,9 +793,15 @@ function DepositsViewContent({
                       role="button"
                       tabIndex={0}
                       aria-expanded={isExpanded}
+                      onPointerDown={e => {
+                        pressedOnAction.current = startedOnAction(e)
+                      }}
                       onClick={e => {
                         const target = e.target as HTMLElement
-                        if (target.closest("[data-no-expand]")) return
+                        const fromAction = pressedOnAction.current
+                        pressedOnAction.current = false
+                        if (fromAction || target.closest("[data-no-expand]"))
+                          return
                         if (isExpanded && target.closest("[data-source-badge]"))
                           return
                         toggleCardExpanded(item.key)
@@ -897,6 +905,7 @@ function DepositsViewContent({
                                       .settleUnavailable
                                   : undefined
                               }
+                              onPointerDown={holdPointer}
                               onClick={() =>
                                 setSettleTarget(
                                   toSettleTarget(position, settleEntryId),

@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react"
-import { motion, AnimatePresence } from "framer-motion"
 import { CircleCheckBig, Trash2, Undo2, X } from "lucide-react"
 import { useI18n } from "@/i18n"
 import {
@@ -12,9 +11,14 @@ import {
 import { Button } from "@/components/ui/Button"
 import { Label } from "@/components/ui/Label"
 import { Switch } from "@/components/ui/Switch"
-import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { cn } from "@/lib/utils"
 import { getManualDepositTransactions } from "@/services/api"
+import {
+  DIALOG_BODY_CLASS,
+  DIALOG_CARD_CLASS,
+  DIALOG_FOOTER_CLASS,
+  ManualDialog,
+} from "./ManualDialog"
 
 export interface DeleteDepositTarget {
   entityId: string
@@ -36,34 +40,18 @@ export function DeleteDepositDialog({
   onSettle,
   onDelete,
 }: DeleteDepositDialogProps) {
-  useModalBackHandler(target !== null, onClose)
-
   return (
-    <AnimatePresence>
+    <ManualDialog open={target !== null} onClose={onClose} size="md">
       {target && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/50 flex items-center justify-center pt-10 px-4 pb-4 z-[18000]"
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            className="w-full max-w-md"
-          >
-            <DeleteDepositChoices
-              key={target.entryId}
-              target={target}
-              onClose={onClose}
-              onSettle={onSettle}
-              onDelete={onDelete}
-            />
-          </motion.div>
-        </motion.div>
+        <DeleteDepositChoices
+          key={target.entryId}
+          target={target}
+          onClose={onClose}
+          onSettle={onSettle}
+          onDelete={onDelete}
+        />
       )}
-    </AnimatePresence>
+    </ManualDialog>
   )
 }
 
@@ -103,8 +91,8 @@ function DeleteDepositChoices({
     "flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-accent/50 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
 
   return (
-    <Card data-testid="delete-deposit-dialog">
-      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+    <Card className={DIALOG_CARD_CLASS} data-testid="delete-deposit-dialog">
+      <CardHeader className="flex shrink-0 flex-row items-start justify-between gap-4 space-y-0">
         <div className="space-y-1 min-w-0">
           <CardTitle className="text-xl">{dt.title}</CardTitle>
           <p className="text-sm text-muted-foreground truncate">
@@ -120,7 +108,7 @@ function DeleteDepositChoices({
           <X className="h-4 w-4" />
         </Button>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className={cn("space-y-3", DIALOG_BODY_CLASS)}>
         <button
           type="button"
           className={optionClass}
@@ -182,7 +170,7 @@ function DeleteDepositChoices({
         )}
       </CardContent>
       {mistake && (
-        <CardFooter className="flex justify-end gap-2">
+        <CardFooter className={DIALOG_FOOTER_CLASS}>
           <Button variant="outline" onClick={onClose}>
             {t.common.cancel}
           </Button>
