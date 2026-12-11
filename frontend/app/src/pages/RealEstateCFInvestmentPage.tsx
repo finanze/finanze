@@ -1216,7 +1216,7 @@ function RealEstateViewContent({
                         { value: "asset", label: t.investments.byAsset },
                       ],
                     }}
-                    badgesAction={
+                    headerAction={
                       <CategoryGoalButton
                         filtered={selectedEntities.length > 0}
                         productType={ProductType.REAL_ESTATE_CF}

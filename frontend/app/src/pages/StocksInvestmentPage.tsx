@@ -804,7 +804,7 @@ function StocksViewContent({
                         { value: "asset", label: t.investments.byAsset },
                       ],
                     }}
-                    badgesAction={
+                    headerAction={
                       <CategoryGoalButton
                         filtered={
                           selectedEntities.length > 0 ||

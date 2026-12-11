@@ -91,6 +91,10 @@ vi.mock("@/context/GoalsContext", () => ({
   }),
 }))
 
+vi.mock("@/context/DataDisplayModeContext", () => ({
+  useDataDisplayMode: () => ({ mode: "NONE" }),
+}))
+
 vi.mock("@/components/manual/ManualPositionsManager", async () => {
   const { createContext, useContext } = await import("react")
   const AssetContext = createContext<ManualPositionAsset>("bankAccounts")

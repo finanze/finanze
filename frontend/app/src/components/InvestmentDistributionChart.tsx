@@ -91,26 +91,9 @@ interface InvestmentDistributionChartProps {
   centerContent?: DonutCenterConfig
   toggleConfig?: DonutToggleConfig
   badges?: DonutBadge[]
-  badgesAction?: React.ReactNode
   orbitBubbles?: OrbitBubbleItem[]
   orbitBubblesCollapsedHidden?: boolean
   chartHeightClassName?: string
-}
-
-function renderBadge(badge: DonutBadge, index: number) {
-  return (
-    <span
-      key={index}
-      className="inline-flex items-center gap-1.5 rounded-full bg-muted/80 backdrop-blur-sm border border-border/50 px-2.5 py-1 text-xs font-medium text-muted-foreground shadow-sm"
-    >
-      {badge.icon}
-      {badge.sensitive ? (
-        <Sensitive className="text-muted-foreground">{badge.value}</Sensitive>
-      ) : (
-        badge.value
-      )}
-    </span>
-  )
 }
 
 const RADIAN = Math.PI / 180
@@ -218,7 +201,6 @@ export const InvestmentDistributionChart: React.FC<
   centerContent,
   toggleConfig,
   badges,
-  badgesAction,
   orbitBubbles,
   orbitBubblesCollapsedHidden,
   chartHeightClassName,
@@ -572,20 +554,23 @@ export const InvestmentDistributionChart: React.FC<
               />
             )}
           </div>
-          {((badges && badges.length > 0) || badgesAction) && (
-            <div className="flex flex-wrap justify-center gap-2 pointer-events-none z-10 -mt-3 pb-1">
-              {badges?.slice(0, badgesAction ? -1 : undefined).map(renderBadge)}
-              {badgesAction && (
-                // The action wraps together with the last pill so it never sits alone on a line
-                <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                  {badges &&
-                    badges.length > 0 &&
-                    renderBadge(badges[badges.length - 1], badges.length - 1)}
-                  <span className="pointer-events-auto inline-flex">
-                    {badgesAction}
-                  </span>
+          {badges && badges.length > 0 && (
+            <div className="flex justify-center gap-2 pointer-events-none z-10 -mt-3 pb-1">
+              {badges.map((badge, i) => (
+                <span
+                  key={i}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-muted/80 backdrop-blur-sm border border-border/50 px-2.5 py-1 text-xs font-medium text-muted-foreground shadow-sm"
+                >
+                  {badge.icon}
+                  {badge.sensitive ? (
+                    <Sensitive className="text-muted-foreground">
+                      {badge.value}
+                    </Sensitive>
+                  ) : (
+                    badge.value
+                  )}
                 </span>
-              )}
+              ))}
             </div>
           )}
         </div>

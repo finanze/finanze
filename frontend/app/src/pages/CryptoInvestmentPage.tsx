@@ -3223,7 +3223,7 @@ function CryptoInvestmentContent({
                     onViewChange: () => {},
                     options: [{ value: "asset", label: t.investments.byAsset }],
                   }}
-                  badgesAction={
+                  headerAction={
                     <CategoryGoalButton
                       filtered={
                         selectedEntities.length > 0 ||

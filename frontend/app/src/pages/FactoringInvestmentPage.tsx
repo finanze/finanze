@@ -1069,7 +1069,7 @@ function FactoringViewContent({
                         { value: "asset", label: t.investments.byAsset },
                       ],
                     }}
-                    badgesAction={
+                    headerAction={
                       <CategoryGoalButton
                         filtered={selectedEntities.length > 0}
                         productType={ProductType.FACTORING}

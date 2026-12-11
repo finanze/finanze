@@ -3,15 +3,20 @@ import { Target, Trash2 } from "lucide-react"
 
 import { Sensitive } from "@/components/ui/Sensitive"
 import { useAppContext } from "@/context/AppContext"
+import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
 import { useGoals } from "@/context/GoalsContext"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
+import { DataDisplayMode } from "@/types"
 import type { ProductType } from "@/types/position"
 import type { GoalProgress } from "@/utils/goalProgress"
 import { GoalBar } from "./GoalBar"
 import { GoalPopover } from "./GoalPopover"
 import { goalPercent } from "./goalText"
 import { useArmedConfirm } from "./useArmedConfirm"
+
+const RING_RADIUS = 7
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
 interface GoalButtonProps {
   productType: ProductType
@@ -94,6 +99,45 @@ function AssetGoalRow({ progress }: { progress: GoalProgress }) {
   )
 }
 
+function GoalRing({ ratio, reached }: { ratio: number; reached: boolean }) {
+  const filled = Math.min(Math.max(ratio, 0), 1)
+  const offset = RING_CIRCUMFERENCE * (1 - filled)
+
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      className="h-[18px] w-[18px] shrink-0 -rotate-90"
+      aria-hidden
+      data-testid="goal-ring"
+    >
+      <circle
+        cx="9"
+        cy="9"
+        r={RING_RADIUS}
+        fill="none"
+        strokeWidth="2.5"
+        className="stroke-muted-foreground/20"
+      />
+      {filled > 0 && (
+        <circle
+          cx="9"
+          cy="9"
+          r={RING_RADIUS}
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={RING_CIRCUMFERENCE}
+          strokeDashoffset={offset}
+          className={cn(
+            "transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none",
+            reached ? "stroke-emerald-500" : "stroke-foreground/75",
+          )}
+        />
+      )}
+    </svg>
+  )
+}
+
 const GoalButton = forwardRef<
   HTMLButtonElement,
   ComponentPropsWithoutRef<"button"> & {
@@ -103,19 +147,27 @@ const GoalButton = forwardRef<
   }
 >(({ progress, active, className, testId, ...props }, ref) => {
   const { t } = useI18n()
+  const { mode } = useDataDisplayMode()
   const percent = progress ? goalPercent(progress) : null
   const label = active ? t.goals.goals : t.goals.setGoal
   // A goal whose progress can't be computed still reads as set
   const value = percent ?? (progress ? "–" : null)
+  const ring =
+    progress?.ratio != null && mode !== DataDisplayMode.PRIVATE ? (
+      <GoalRing ratio={progress.ratio} reached={progress.reached} />
+    ) : null
 
   return (
     <button
       ref={ref}
       type="button"
       className={cn(
-        "relative inline-flex h-[26px] min-w-[26px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-border/50 bg-muted/80 text-xs font-medium tabular-nums shadow-sm backdrop-blur-sm transition-colors after:absolute after:-inset-2 after:content-[''] hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground",
-        value ? "px-2.5" : "px-0",
-        active && !value ? "text-foreground" : "text-muted-foreground",
+        "relative inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-medium tabular-nums transition-colors after:absolute after:-inset-1.5 after:content-[''] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent",
+        value
+          ? "border border-border/70 bg-background/60 pl-1.5 pr-2.5 text-foreground"
+          : active
+            ? "text-foreground"
+            : "text-muted-foreground hover:text-foreground",
         className,
       )}
       title={label}
@@ -125,12 +177,14 @@ const GoalButton = forwardRef<
       data-no-expand
       {...props}
     >
-      <Target
-        className={cn(
-          "h-3 w-3 shrink-0",
-          progress?.reached && "text-emerald-500",
-        )}
-      />
+      {ring ?? (
+        <Target
+          className={cn(
+            "h-4 w-4 shrink-0",
+            progress?.reached && "text-emerald-500",
+          )}
+        />
+      )}
       {value && <Sensitive className="text-current">{value}</Sensitive>}
     </button>
   )
@@ -183,6 +237,7 @@ export function CategoryGoalButton({
     <GoalPopover
       productType={productType}
       label={label}
+      align="end"
       note={filtered && progress ? t.goals.filtersIgnored : undefined}
       footer={
         assetGoals.length > 0 && (

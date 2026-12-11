@@ -932,7 +932,7 @@ function FundsInvestmentPageContent({
                           : []),
                       ],
                     }}
-                    badgesAction={
+                    headerAction={
                       <CategoryGoalButton
                         filtered={
                           selectedEntities.length > 0 ||

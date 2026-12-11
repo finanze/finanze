@@ -710,7 +710,7 @@ export default function CommoditiesInvestmentPage() {
                     onViewChange: () => {},
                     options: [{ value: "asset", label: t.investments.byAsset }],
                   }}
-                  badgesAction={
+                  headerAction={
                     <CategoryGoalButton
                       productType={ProductType.COMMODITY}
                       label={t.commodityManagement.title}

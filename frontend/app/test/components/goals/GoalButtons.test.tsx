@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   progress: undefined as unknown,
   assetProgress: [] as unknown[],
   removeGoal: vi.fn(),
+  displayMode: "NONE",
 }))
 
 vi.mock("@/i18n", () => ({
@@ -47,7 +48,7 @@ vi.mock("@/context/GoalsContext", () => ({
 }))
 
 vi.mock("@/context/DataDisplayModeContext", () => ({
-  useDataDisplayMode: () => ({ mode: "NONE" }),
+  useDataDisplayMode: () => ({ mode: state.displayMode }),
 }))
 
 vi.mock("@/hooks/useModalBackHandler", () => ({
@@ -110,6 +111,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   state.progress = undefined
   state.assetProgress = []
+  state.displayMode = "NONE"
 })
 
 describe("goalPercent", () => {
@@ -146,6 +148,17 @@ describe("CategoryGoalButton", () => {
     const button = screen.getByTestId("category-goal-button")
     expect(button).toHaveAttribute("data-active", "true")
     expect(button).toHaveTextContent("62%")
+  })
+
+  it("draws a progress ring except in private mode", () => {
+    state.progress = progress()
+    renderCategory()
+    expect(screen.getByTestId("goal-ring")).toBeInTheDocument()
+
+    cleanup()
+    state.displayMode = "PRIVATE"
+    renderCategory()
+    expect(screen.queryByTestId("goal-ring")).toBeNull()
   })
 
   it("marks a goal whose progress is unknown as set", () => {
