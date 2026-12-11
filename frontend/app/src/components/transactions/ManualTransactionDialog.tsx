@@ -296,6 +296,8 @@ interface FieldConfig {
   labelKey: string
   type: FieldType
   required?: boolean
+  // not required once this other field has a value
+  requiredUnless?: string
   numericType?: "positive" | "nonNegative"
   step?: string
 }
@@ -576,18 +578,21 @@ const getFieldConfigs = (
         { name: "iban", labelKey: t.transactions.iban, type: "text" },
       ]
     case ProductType.STOCK_ETF:
+      // a stock is told apart by its ticker or its ISIN, one is enough
       return [
         {
           name: "ticker",
           labelKey: t.transactions.ticker,
           type: "text",
           required: !isSplit,
+          requiredUnless: "isin",
         },
         {
           name: "isin",
           labelKey: t.transactions.isin,
           type: "text",
           required: !isSplit,
+          requiredUnless: "ticker",
         },
         {
           name: "shares",
@@ -2267,7 +2272,10 @@ export function ManualTransactionDialog({
     fields.forEach(field => {
       const value = extra[field.name] ?? ""
       const errorKey = `${prefix}.${field.name}`
-      if (field.required && !value.trim()) {
+      const covered =
+        field.requiredUnless !== undefined &&
+        Boolean((extra[field.requiredUnless] ?? "").trim())
+      if (field.required && !covered && !value.trim()) {
         newErrors[errorKey] = t.transactions.form.errors.required
         return
       }
