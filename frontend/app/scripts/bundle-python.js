@@ -401,6 +401,8 @@ const LAZY_PATTERNS = [
   "finanze/application/ports/instrument_price_history_port.py",
   "finanze/infrastructure/repository/gains_timeline/",
   "finanze/infrastructure/repository/instrument_history/",
+  // Price history fetched once and cached for every reader
+  "finanze/application/use_cases/instrument_history_common.py",
 ]
 
 // Background worker (worker 2) module set. This list is ADDITIVE/independent of
@@ -479,6 +481,7 @@ const BACKGROUND_PATTERNS = [
   "finanze/application/use_cases/update_tracked_loans.py",
   "finanze/application/use_cases/get_networth_timeline.py",
   "finanze/application/use_cases/get_gains_timeline.py",
+  "finanze/application/use_cases/instrument_history_common.py",
   "finanze/application/use_cases/manual_position_snapshot.py",
   "finanze/application/use_cases/position_snapshot_ids.py",
   "finanze/infrastructure/repository/db/",

@@ -19,6 +19,10 @@ from application.ports.historic_exchange_rate_provider import (
 from application.ports.historic_metal_price_provider import HistoricMetalPriceProvider
 from application.ports.instrument_history_provider import InstrumentHistoryProvider
 from application.ports.instrument_price_history_port import InstrumentPriceHistoryPort
+from application.use_cases.instrument_history_common import (
+    InstrumentHistoryLoader,
+    days_between,
+)
 from dateutil.tz import tzlocal
 from domain.commodity import (
     COMMODITY_HISTORIC_CUTOFF,
@@ -26,7 +30,6 @@ from domain.commodity import (
     to_troy_ounces,
 )
 from domain.dezimal import Dezimal
-from domain.exception.exceptions import InstrumentProviderUnavailable
 from domain.exchange_rate import (
     CurrencyConverter,
     HistoricExchangeRates,
@@ -134,9 +137,6 @@ class _CacheEntry:
 # denominated in and the day whose rate converted them
 _NativeContributions = dict[_AssetIdentity, dict[tuple[str, date], Dezimal]]
 
-# Only blacklist a fetch's empty tail once providers have had time to publish it.
-_TAIL_SETTLE_DAYS = 7
-
 # Share of the value whose latest snapshot must be on or after observed_until.
 _OBSERVED_COVERAGE = Dezimal("0.9")
 
@@ -222,6 +222,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         self._metal_price_provider = historic_metal_price_provider
         self._instrument_history_provider = instrument_history_provider
         self._instrument_price_history = instrument_price_history
+        self._history = InstrumentHistoryLoader(
+            instrument_history_provider, instrument_price_history
+        )
         self._lock = asyncio.Lock()
         self._cache: dict[str, _CacheEntry] = {}
         self._splits_by_key: dict[_InstrumentKey, dict[date, Dezimal]] = {}
@@ -629,7 +632,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             days.update(self._fixed_income_days(snapshots, query.assets, yesterday))
         days.update(settlement.moment.date() for settlement in settlements)
         for backfill in fixed_income_backfill.values():
-            days.update(self._days_between(backfill.start, backfill.end))
+            days.update(days_between(backfill.start, backfill.end))
         replay_windows, replay_flow_days = self._replay_windows(
             flows, snapshots, query, yesterday, range_from
         )
@@ -3073,7 +3076,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             )
             snapshot_requests.setdefault(
                 identity[2],
-                self._history_request(
+                InstrumentHistoryLoader.request_for(
                     identity[2],
                     instrument_type,
                     name=flow.name if flow is not None else None,
@@ -3134,7 +3137,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 )
                 snapshot_requests.setdefault(
                     asset_key,
-                    self._history_request(
+                    InstrumentHistoryLoader.request_for(
                         asset_key, instrument_type, currency=valuation.currency
                     ),
                 )
@@ -3199,7 +3202,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             else:
                 continue
             if instrument_key not in requests:
-                requests[instrument_key] = self._history_request(
+                requests[instrument_key] = InstrumentHistoryLoader.request_for(
                     asset_key,
                     instrument_type,
                     names_by_key.get(instrument_key),
@@ -3234,133 +3237,16 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         history_points: dict[_InstrumentKey, list] = {}
         for instrument_key, request in requests.items():
             product_type, asset_key = instrument_key
-            key = f"{product_type.value}:{asset_key}"
             window_start, window_end = windows_by_key[instrument_key]
-            if self._instrument_price_history is None:
-                stored = []
-                covered = None
-                no_result = False
-            else:
-                stored = await self._instrument_price_history.get_history(
-                    key, window_start, window_end
-                )
-                covered = await self._instrument_price_history.get_covered_range(key)
-                no_result = await self._instrument_price_history.is_no_result(key)
-            if no_result and not stored:
-                continue
-            preferred_symbol = None
-            preferred_source = None
-            if self._instrument_price_history is not None:
-                resolved = await self._instrument_price_history.get_resolved_symbol(key)
-                if resolved:
-                    preferred_symbol, preferred_source = resolved
-
-            gaps: list[tuple[date, date]] = []
-            if covered is None:
-                gaps.append((window_start, window_end))
-            else:
-                covered_start, covered_end = covered
-                if covered_start > window_start:
-                    gaps.append((window_start, covered_start - timedelta(days=1)))
-                if covered_end < window_end:
-                    gaps.append((covered_end + timedelta(days=1), window_end))
-
-            merged = list(stored)
-            provider_failed = False
-            for gap_start, gap_end in gaps:
-                if gap_start > gap_end:
-                    continue
-                if not self._has_weekday(gap_start, gap_end):
-                    continue
-                if self._instrument_price_history is not None:
-                    known_empty = (
-                        await self._instrument_price_history.get_empty_gap_days(
-                            key, gap_start, gap_end
-                        )
-                    )
-                else:
-                    known_empty = set()
-                fetch_start = gap_start
-                while fetch_start in known_empty and fetch_start <= gap_end:
-                    fetch_start += timedelta(days=1)
-                fetch_end = gap_end
-                while fetch_end in known_empty and fetch_end >= fetch_start:
-                    fetch_end -= timedelta(days=1)
-                if fetch_start > fetch_end:
-                    continue
-                if not self._has_weekday(fetch_start, fetch_end):
-                    if self._instrument_price_history is not None:
-                        await self._instrument_price_history.mark_empty_gap_days(
-                            key,
-                            [
-                                day
-                                for day in self._days_between(fetch_start, fetch_end)
-                                if day not in known_empty
-                            ],
-                        )
-                    continue
-                try:
-                    (
-                        fetched,
-                        symbol,
-                        source,
-                    ) = await self._instrument_history_provider.get_history(
-                        request,
-                        fetch_start,
-                        fetch_end + timedelta(days=1),
-                        preferred_symbol,
-                        preferred_source,
-                    )
-                except InstrumentProviderUnavailable:
-                    # a throttled provider says nothing about the instrument
-                    provider_failed = True
-                    continue
-                if not fetched:
-                    if self._instrument_price_history is not None:
-                        empty_days = [
-                            day
-                            for day in self._days_between(fetch_start, fetch_end)
-                            if day not in known_empty
-                        ]
-                        await self._instrument_price_history.mark_empty_gap_days(
-                            key, empty_days
-                        )
-                    continue
-                if self._instrument_price_history is not None:
-                    await self._instrument_price_history.upsert(
-                        key, fetched, source=source or "unknown"
-                    )
-                    if symbol:
-                        await self._instrument_price_history.save_resolved_symbol(
-                            key, symbol, source=source or "unknown"
-                        )
-                        preferred_symbol = symbol
-                        preferred_source = source
-                    last_point = max(point.date for point in fetched)
-                    settled_before = yesterday - timedelta(days=_TAIL_SETTLE_DAYS)
-                    if last_point < fetch_end and fetch_end <= settled_before:
-                        await self._instrument_price_history.mark_empty_gap_days(
-                            key,
-                            [
-                                day
-                                for day in self._days_between(
-                                    last_point + timedelta(days=1), fetch_end
-                                )
-                                if day not in known_empty
-                            ],
-                        )
-                merged.extend(fetched)
-            if merged:
-                history_points[instrument_key] = sorted(
-                    {point.date: point for point in merged}.values(),
-                    key=lambda point: point.date,
-                )
-            elif (
-                not stored
-                and not provider_failed
-                and self._instrument_price_history is not None
-            ):
-                await self._instrument_price_history.mark_no_result(key)
+            points = await self._history.history(
+                InstrumentHistoryLoader.price_key(product_type, asset_key),
+                request,
+                window_start,
+                window_end,
+                yesterday,
+            )
+            if points:
+                history_points[instrument_key] = points
         if history_points:
             remaining_requests = {
                 key[1]: request
@@ -3411,100 +3297,13 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 quantity -= adjusted_quantity
         return has_quantified and quantity <= 0
 
-    @staticmethod
-    def _has_weekday(from_date: date, to_date: date) -> bool:
-        span = (to_date - from_date).days + 1
-        if span > 7:
-            return True
-        day = from_date
-        while day <= to_date:
-            if day.weekday() < 5:
-                return True
-            day += timedelta(days=1)
-        return False
-
-    @staticmethod
-    def _days_between(from_date: date, to_date: date) -> list[date]:
-        days = []
-        day = from_date
-        while day <= to_date:
-            days.append(day)
-            day += timedelta(days=1)
-        return days
-
     async def _load_splits(
         self,
         requests: dict[str, InstrumentDataRequest],
         windows_by_key: dict[str, tuple[date, date]],
     ) -> dict[str, dict[date, Dezimal]]:
-        get_splits = getattr(self._instrument_history_provider, "get_splits", None)
-        result: dict[str, dict[date, Dezimal]] = {}
         today = datetime.now(tzlocal()).date()
-        checked_until = today - timedelta(days=1)
-        storage = self._instrument_price_history
-        for key, request in requests.items():
-            if request.type == InstrumentType.MUTUAL_FUND:
-                continue
-            window_start, window_end = windows_by_key[key]
-            price_key = f"{ProductType.STOCK_ETF.value}:{key}"
-            if get_splits is None:
-                if storage is not None:
-                    cached = await storage.get_splits(key)
-                    if cached:
-                        result[key] = {split.date: split.ratio for split in cached}
-                continue
-            if storage is not None:
-                # new splits are caught by the weekly expiry, not by requiring today
-                if await storage.is_splits_checked(
-                    key, window_start, min(window_end, checked_until)
-                ):
-                    cached = await storage.get_splits(key)
-                    if cached:
-                        result[key] = {split.date: split.ratio for split in cached}
-                    continue
-            preferred_symbol = None
-            preferred_source = None
-            if storage is not None:
-                resolved = await storage.get_resolved_symbol(price_key)
-                if resolved:
-                    preferred_symbol, preferred_source = resolved
-            splits = await get_splits(
-                request, window_start, today, preferred_symbol, preferred_source
-            )
-            if splits is None:
-                if storage is not None:
-                    cached = await storage.get_splits(key)
-                    if cached:
-                        result[key] = {split.date: split.ratio for split in cached}
-                continue
-            if storage is not None:
-                if splits:
-                    await storage.save_splits(key, splits)
-                await storage.mark_splits_checked(key, window_start, checked_until)
-            if splits:
-                result[key] = {split.date: split.ratio for split in splits}
-        return result
-
-    @staticmethod
-    def _history_request(
-        asset_key: str,
-        instrument_type: InstrumentType,
-        name: Optional[str] = None,
-        currency: Optional[str] = None,
-    ) -> InstrumentDataRequest:
-        looks_like_isin = (
-            len(asset_key) == 12
-            and asset_key[:2].isalpha()
-            and asset_key[:2].isupper()
-            and asset_key[2:].isalnum()
-        )
-        if looks_like_isin:
-            return InstrumentDataRequest(
-                type=instrument_type, isin=asset_key, name=name, currency=currency
-            )
-        return InstrumentDataRequest(
-            type=instrument_type, ticker=asset_key, name=name, currency=currency
-        )
+        return await self._history.splits(requests, windows_by_key, today)
 
     @staticmethod
     def _route_to_holdings(

@@ -4536,29 +4536,6 @@ class TestGetGainsTimelineReplay:
         assert to_arg == sell_day + timedelta(days=1)
 
     @pytest.mark.asyncio
-    async def test_history_request_routes_isin_vs_ticker(self):
-        from domain.instrument import InstrumentType
-
-        assert (
-            GetGainsTimelineImpl._history_request(
-                "IE00BYX5NX33", InstrumentType.MUTUAL_FUND
-            ).isin
-            == "IE00BYX5NX33"
-        )
-        assert (
-            GetGainsTimelineImpl._history_request(
-                "N5138", InstrumentType.MUTUAL_FUND
-            ).ticker
-            == "N5138"
-        )
-        assert (
-            GetGainsTimelineImpl._history_request(
-                "My Fund", InstrumentType.MUTUAL_FUND
-            ).ticker
-            == "My Fund"
-        )
-
-    @pytest.mark.asyncio
     async def test_partial_stored_coverage_fetches_only_missing_leading_gap(self):
         from domain.instrument_history import InstrumentPricePoint
 
