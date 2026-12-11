@@ -236,6 +236,7 @@ function DatePicker({
             "z-[18000] w-auto overflow-hidden p-4",
             contentClassName,
           )}
+          data-no-expand
           onTouchStart={handleSwipeStart}
           onTouchMove={handleSwipeMove}
           onTouchEnd={handleSwipeEnd}

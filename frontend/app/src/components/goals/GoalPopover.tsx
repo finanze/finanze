@@ -44,7 +44,7 @@ export function GoalPopover({
 }: GoalPopoverProps) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
-  const narrow = open && matches(NARROW_QUERY)
+  const narrow = matches(NARROW_QUERY)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -54,26 +54,21 @@ export function GoalPopover({
         collisionPadding={narrow ? NARROW_COLLISION_PADDING : 12}
         className="z-[18050] max-h-[var(--radix-popover-content-available-height)] w-[calc(100vw-24px)] overflow-y-auto sm:w-72"
         data-no-expand
-        onClick={event => event.stopPropagation()}
         onOpenAutoFocus={event => {
           // Focusing the amount on touch screens pops the keyboard over the popover
           if (matches("(pointer: coarse)")) event.preventDefault()
         }}
       >
-        {open && (
-          <>
-            <BackButtonClose onClose={close} />
-            <GoalEditor
-              productType={productType}
-              assetKey={assetKey}
-              assetName={assetName}
-              label={label}
-              note={note}
-              onDone={close}
-            />
-            {footer}
-          </>
-        )}
+        {open && <BackButtonClose onClose={close} />}
+        <GoalEditor
+          productType={productType}
+          assetKey={assetKey}
+          assetName={assetName}
+          label={label}
+          note={note}
+          onDone={close}
+        />
+        {footer}
       </PopoverContent>
     </Popover>
   )

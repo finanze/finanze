@@ -212,6 +212,21 @@ describe("CategoryGoalButton", () => {
     expect(pickerLayer).toBeGreaterThan(popoverLayer)
   })
 
+  it("lets clicks inside the editor reach the document", async () => {
+    // Nested pickers close on a document click when used with touch
+    state.progress = progress()
+    renderCategory()
+    fireEvent.click(screen.getByTestId("category-goal-button"))
+    const editor = await screen.findByTestId("goal-editor")
+
+    const documentClick = vi.fn()
+    document.addEventListener("click", documentClick)
+    fireEvent.click(editor)
+    document.removeEventListener("click", documentClick)
+
+    expect(documentClick).toHaveBeenCalledTimes(1)
+  })
+
   it("deletes an asset goal only after confirming", async () => {
     state.progress = progress()
     state.assetProgress = [

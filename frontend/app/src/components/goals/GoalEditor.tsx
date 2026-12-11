@@ -17,6 +17,7 @@ import { ApiErrorException } from "@/utils/apiErrors"
 import {
   CONTRIBUTED_GOAL_PRODUCT_TYPES,
   suggestGoalAmounts,
+  type GoalProgress,
 } from "@/utils/goalProgress"
 import { Sensitive } from "@/components/ui/Sensitive"
 import { GoalSummary } from "./GoalSummary"
@@ -50,7 +51,19 @@ export function GoalEditor({
   const deletion = useArmedConfirm()
   const { getProgress, getCategoryValue, getAssetValue, saveGoal, removeGoal } =
     useGoals()
-  const progress = getProgress(productType, assetKey)
+  const liveProgress = getProgress(productType, assetKey)
+  // Keeps the closing popover unchanged while its exit animation runs
+  const [closingProgress, setClosingProgress] = useState<
+    GoalProgress | null | undefined
+  >(undefined)
+  const progress =
+    closingProgress === undefined
+      ? liveProgress
+      : (closingProgress ?? undefined)
+  const finish = () => {
+    setClosingProgress(liveProgress ?? null)
+    onDone()
+  }
   const goal = progress?.goal
   const currency = goal?.currency ?? settings.general.defaultCurrency
   const allowsContributed = CONTRIBUTED_GOAL_PRODUCT_TYPES.has(productType)
@@ -121,7 +134,7 @@ export function GoalEditor({
     setError(null)
     try {
       await saveGoal(request, goal?.id)
-      onDone()
+      finish()
     } catch (cause) {
       setError(errorFor(cause, t.goals.errors.generic))
       setBusy(false)
@@ -134,7 +147,7 @@ export function GoalEditor({
     setError(null)
     try {
       await removeGoal(goal.id)
-      onDone()
+      finish()
     } catch (cause) {
       setError(errorFor(cause, t.goals.errors.delete))
       setBusy(false)
