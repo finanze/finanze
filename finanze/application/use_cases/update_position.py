@@ -1,7 +1,7 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Callable, Set
+from typing import Any, Callable, Optional, Set
 from uuid import uuid4
 
 from dateutil.tz import tzlocal
@@ -15,6 +15,7 @@ from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
 from application.use_cases.manual_deposit_common import ManualDepositLedger
 from application.use_cases.manual_historic_common import ManualHistoricWriter
+from application.use_cases.manual_holdings_common import ManualHoldingLedger
 from application.use_cases.manual_position_snapshot import (
     ManualPositionSnapshotWriter,
 )
@@ -55,6 +56,7 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         snapshot_writer: ManualPositionSnapshotWriter,
         historic_writer: ManualHistoricWriter,
         deposit_ledger: ManualDepositLedger,
+        holding_ledger: Optional[ManualHoldingLedger] = None,
     ):
         AtomicUCMixin.__init__(self, transaction_handler_port)
         self._entity_port = entity_port
@@ -65,6 +67,7 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         self._snapshot_writer = snapshot_writer
         self._historic_writer = historic_writer
         self._deposit_ledger = deposit_ledger
+        self._holding_ledger = holding_ledger
 
         self._log = logging.getLogger(__name__)
 
@@ -514,6 +517,13 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
             else ([], [])
         )
         creates_transactions = self._transaction_choice(request)
+        holding_changes = (
+            await self._holding_ledger.prepare(
+                entity, prior_position, request, creates_transactions
+            )
+            if self._holding_ledger is not None
+            else None
+        )
         await self._snapshot_writer.write(entity, base_position)
         changes = ManualTransactionChanges.empty()
         created = await self._historic_writer.sync_position(
@@ -530,6 +540,8 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
                 added_by_mistake=set(request.entries_added_by_mistake),
             )
         )
+        if holding_changes is not None:
+            changes.extend(await self._holding_ledger.apply(entity, holding_changes))
         return UpdatePositionResult(entity_id=entity.id, transactions=changes)
 
     @staticmethod

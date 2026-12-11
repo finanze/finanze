@@ -1794,6 +1794,21 @@ class PositionSQLRepository(PositionPort):
                 ),
             )
 
+    async def delete_manual_holding_history(
+        self, entity_id: UUID, product_type: ProductType, asset_key: str
+    ):
+        query = (
+            PositionWriteQueries.DELETE_MANUAL_STOCK_HISTORY
+            if product_type == ProductType.STOCK_ETF
+            else PositionWriteQueries.DELETE_MANUAL_FUND_HISTORY
+        )
+        async with self._db_client.tx() as cursor:
+            await cursor.execute(query, (str(entity_id), asset_key))
+            await cursor.execute(
+                PositionWriteQueries.DELETE_ORPHAN_MANUAL_POSITION_DATA,
+                (product_type.value, str(entity_id)),
+            )
+
     async def fund_portfolio_exists(self, entry_id: UUID) -> bool:
         async with self._db_client.read() as cursor:
             await cursor.execute(

@@ -310,9 +310,13 @@ class AddManualTransactionRequest:
     historic_entry_id: Optional[UUID] = None
     external_labeling: Optional[bool] = None
     balance_account_id: Optional[UUID] = None
+    # a buy or sale of a hand-kept stock or fund also changes the holding
+    update_position: Optional[bool] = None
 
 
 @dataclass
 class UpdateManualTransactionRequest:
     tx: BaseTx
     external_labeling: Optional[bool] = None
+    # a new share count of a buy or sale also changes its hand-kept holding
+    adjust_position: Optional[bool] = None

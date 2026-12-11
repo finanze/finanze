@@ -10,6 +10,7 @@ from domain.exception.exceptions import (
     EntityNotFound,
 )
 from domain.global_position import UpdatePositionRequest, CryptoEntityDetails
+from domain.manual_holdings import InvalidManualTrade
 from domain.use_cases.update_position import UpdatePosition
 from infrastructure.controller.mappers.manual_position_mapper import (
     map_manual_entry_options,
@@ -17,6 +18,9 @@ from infrastructure.controller.mappers.manual_position_mapper import (
 )
 from infrastructure.controller.mappers.transaction_mapper import (
     map_manual_transaction_changes,
+)
+from infrastructure.controller.routes.manual_holding_errors import (
+    invalid_manual_trade_response,
 )
 
 
@@ -76,6 +80,8 @@ async def update_position(update_position_uc: UpdatePosition):
         return jsonify({"code": "CONFLICT", "message": str(e)}), 409
     except EntityNotFound:
         return jsonify({"code": "NOT_FOUND", "message": "Entity not found"}), 404
+    except InvalidManualTrade as e:
+        return invalid_manual_trade_response(e)
     except (RelatedAccountNotFound, RelatedFundPortfolioNotFound) as e:
         return (
             jsonify({"code": "INVALID_REQUEST", "message": str(e)}),

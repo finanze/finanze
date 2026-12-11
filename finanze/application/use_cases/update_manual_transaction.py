@@ -1,3 +1,5 @@
+from typing import Optional
+
 from application.ports.entity_port import EntityPort
 from application.ports.label_port import LabelPort
 from application.ports.transaction_handler_port import TransactionHandlerPort
@@ -5,6 +7,12 @@ from application.ports.transaction_label_port import TransactionLabelPort
 from application.ports.transaction_labeler import TransactionLabeler
 from application.ports.transaction_port import TransactionPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
+from application.use_cases.manual_holding_changes import revalued, save_holding
+from application.use_cases.manual_holdings_common import (
+    ManualHoldingLedger,
+    trade_of,
+    tx_asset_key,
+)
 from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
 )
@@ -21,11 +29,15 @@ from domain.transactions import (
     AccountTxSelection,
     BaseInvestmentTx,
     BaseTx,
+    FundTx,
+    StockTx,
     Transactions,
     TxClassification,
+    TxType,
     UpdateManualTransactionRequest,
 )
 from domain.use_cases.update_manual_transaction import UpdateManualTransaction
+from domain.use_cases.update_position import UpdatePosition
 
 
 class UpdateManualTransactionImpl(UpdateManualTransaction):
@@ -38,7 +50,11 @@ class UpdateManualTransactionImpl(UpdateManualTransaction):
         label_port: LabelPort,
         transaction_label_port: TransactionLabelPort,
         transaction_labeler: TransactionLabeler,
+        holding_ledger: Optional[ManualHoldingLedger] = None,
+        update_position: Optional[UpdatePosition] = None,
     ):
+        self._holding_ledger = holding_ledger
+        self._update_position = update_position
         self._entity_port = entity_port
         self._transaction_port = transaction_port
         self._transaction_handler_port = transaction_handler_port
@@ -80,6 +96,7 @@ class UpdateManualTransactionImpl(UpdateManualTransaction):
             raise ValueError("ACCOUNT product_type requires AccountTx data structure")
 
         async with self._transaction_handler_port.start():
+            await self._follow_holding(existing, tx, request.adjust_position)
             await self._transaction_port.delete_by_id(tx.id)
 
             if is_account:
@@ -103,6 +120,58 @@ class UpdateManualTransactionImpl(UpdateManualTransaction):
                 if request.external_labeling
                 else LabelingTrigger.AUTO,
             )
+
+    async def _follow_holding(
+        self, existing: BaseTx, tx: BaseTx, adjust_position: Optional[bool]
+    ):
+        """Keeps a hand-kept stock or fund coherent with an edited buy or
+        sale: price, fees and date move its cost; a new share count moves its
+        shares too when asked to."""
+        if (
+            self._holding_ledger is None
+            or self._update_position is None
+            or not isinstance(existing, (StockTx, FundTx))
+            or not isinstance(tx, (StockTx, FundTx))
+            or existing.type not in (TxType.BUY, TxType.SELL)
+            or tx.type not in (TxType.BUY, TxType.SELL)
+            or tx_asset_key(existing) != tx_asset_key(tx)
+        ):
+            return
+        holding = await self._holding_ledger.match(
+            existing.entity.id, existing.product_type, tx_asset_key(existing)
+        )
+        if holding is None:
+            return
+        state = await self._holding_ledger.holding_state(holding)
+        edited = trade_of(tx)
+        trades = [trade for trade in state.trades if trade.tx_id != existing.id] + (
+            [edited] if edited is not None else []
+        )
+        before = trade_of(existing)
+        same_shares = (
+            before is not None
+            and edited is not None
+            and before.kind == edited.kind
+            and before.shares * state.split_factor(before.day)
+            == edited.shares * state.split_factor(edited.day)
+        )
+        if not same_shares and not adjust_position:
+            return
+        figures = revalued(holding, state, trades, keep_shares=same_shares)
+        entry = holding.entry
+        if (
+            figures.shares == entry.shares
+            and figures.cost == entry.initial_investment
+            and figures.market_value == entry.market_value
+        ):
+            return
+        await save_holding(
+            self._update_position,
+            holding,
+            figures.shares,
+            figures.cost,
+            figures.market_value,
+        )
 
     async def _restore_classification(self, tx: AccountTx, existing: BaseTx):
         if tx.labels is not None:

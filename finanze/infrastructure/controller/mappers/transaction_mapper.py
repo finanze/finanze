@@ -344,7 +344,17 @@ def map_update_manual_transaction(
     return UpdateManualTransactionRequest(
         tx=map_manual_transaction(body, tx_id=tx_id),
         external_labeling=_external_labeling_from_item(body),
+        adjust_position=_optional_bool(body, "adjust_position"),
     )
+
+
+def _optional_bool(item, key: str) -> Optional[bool]:
+    if not isinstance(item, dict) or item.get(key) is None:
+        return None
+    value = item[key]
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes")
+    return bool(value)
 
 
 def map_add_manual_transaction(body) -> AddManualTransactionRequest:
@@ -381,6 +391,15 @@ def map_add_manual_transaction(body) -> AddManualTransactionRequest:
             historic_entry_id=historic_entry_id,
             external_labeling=external_labeling,
             balance_account_id=balance_account_id,
+            update_position=next(
+                (
+                    _optional_bool(item, "update_position")
+                    for item in body
+                    if isinstance(item, dict)
+                    and item.get("update_position") is not None
+                ),
+                None,
+            ),
         )
 
     if isinstance(body, dict):
@@ -389,6 +408,7 @@ def map_add_manual_transaction(body) -> AddManualTransactionRequest:
             historic_entry_id=_historic_entry_id_from_item(body),
             external_labeling=_external_labeling_from_item(body),
             balance_account_id=_balance_account_id_from_item(body),
+            update_position=_optional_bool(body, "update_position"),
         )
 
     raise ValueError("Body must be a JSON object or array")

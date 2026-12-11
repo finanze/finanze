@@ -12,6 +12,7 @@ from domain.global_position import (
     GlobalPosition,
     Loan,
     PositionQueryRequest,
+    ProductType,
     StockDetail,
 )
 
@@ -124,6 +125,14 @@ class PositionPort(metaclass=abc.ABCMeta):
     async def delete_manual_deposit_history(self, entity_id: UUID, deposit: Deposit):
         """Removes the deposit with these terms from every hand-entered snapshot
         of the entity."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    async def delete_manual_holding_history(
+        self, entity_id: UUID, product_type: ProductType, asset_key: str
+    ):
+        """Removes the stock or fund with this asset key from every
+        hand-entered snapshot of the entity."""
         raise NotImplementedError
 
     @abc.abstractmethod

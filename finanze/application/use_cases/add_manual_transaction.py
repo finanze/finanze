@@ -1,3 +1,4 @@
+from typing import Optional
 from uuid import UUID, uuid4
 
 from application.ports.entity_port import EntityPort
@@ -9,6 +10,13 @@ from application.ports.transaction_labeler import TransactionLabeler
 from application.ports.transaction_port import TransactionPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
 from application.use_cases.manual_account_balance import ManualAccountBalanceUpdater
+from application.use_cases.manual_holding_changes import save_holding, trade_outcome
+from application.use_cases.manual_holdings_common import (
+    ManualHoldingLedger,
+    local_day,
+    today,
+    tx_asset_key,
+)
 from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
 )
@@ -22,10 +30,15 @@ from domain.transactions import (
     AddManualTransactionRequest,
     BaseInvestmentTx,
     BaseTx,
+    FundTx,
+    StockTx,
     Transactions,
+    TxType,
     account_balance_delta,
 )
+from domain.manual_holdings import check_trade_day
 from domain.use_cases.add_manual_transaction import AddManualTransaction
+from domain.use_cases.update_position import UpdatePosition
 
 
 class AddManualTransactionImpl(AddManualTransaction):
@@ -40,7 +53,11 @@ class AddManualTransactionImpl(AddManualTransaction):
         transaction_label_port: TransactionLabelPort,
         transaction_labeler: TransactionLabeler,
         balance_updater: ManualAccountBalanceUpdater,
+        holding_ledger: Optional[ManualHoldingLedger] = None,
+        update_position: Optional[UpdatePosition] = None,
     ):
+        self._holding_ledger = holding_ledger
+        self._update_position = update_position
         self._entity_port = entity_port
         self._transaction_port = transaction_port
         self._transaction_handler_port = transaction_handler_port
@@ -105,6 +122,8 @@ class AddManualTransactionImpl(AddManualTransaction):
             )
 
         async with self._transaction_handler_port.start():
+            if request.update_position and len(investment_txs) == 1:
+                await self._apply_to_holding(investment_txs[0])
             if account_txs:
                 await self._transaction_port.save(Transactions(account=account_txs))
                 for tx in account_txs:
@@ -144,6 +163,36 @@ class AddManualTransactionImpl(AddManualTransaction):
             )
 
         return resolved[0].id
+
+    async def _apply_to_holding(self, tx: BaseInvestmentTx):
+        """A buy or sale of a stock or fund the entity keeps by hand changes
+        the holding as the buy and sell actions do."""
+        if (
+            self._holding_ledger is None
+            or self._update_position is None
+            or not isinstance(tx, (StockTx, FundTx))
+            or tx.type not in (TxType.BUY, TxType.SELL)
+            or not tx.shares
+        ):
+            return
+        holding = await self._holding_ledger.match(
+            tx.entity.id, tx.product_type, tx_asset_key(tx)
+        )
+        if holding is None:
+            return
+        state = await self._holding_ledger.holding_state(holding)
+        day = local_day(tx.date)
+        check_trade_day(state.history, tx.type, day, today())
+        outcome = trade_outcome(
+            holding, state, tx.type, day, tx.shares, tx.price, tx.fees or 0
+        )
+        await save_holding(
+            self._update_position,
+            holding,
+            outcome.shares,
+            outcome.initial_investment,
+            outcome.market_value,
+        )
 
     async def _validate_labels(self, account_txs: list[AccountTx]):
         requested = {

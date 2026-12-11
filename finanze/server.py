@@ -126,6 +126,13 @@ from application.use_cases.update_manual_transaction import UpdateManualTransact
 from application.use_cases.manual_account_balance import ManualAccountBalanceUpdater
 from application.use_cases.manual_position_snapshot import ManualPositionSnapshotWriter
 from application.use_cases.manual_deposit_common import ManualDepositLedger
+from application.use_cases.manual_holdings_common import ManualHoldingLedger
+from application.use_cases.trade_manual_position import TradeManualPositionImpl
+from application.use_cases.get_manual_holding_lots import GetManualHoldingLotsImpl
+from application.use_cases.complete_manual_history import CompleteManualHistoryImpl
+from application.use_cases.get_manual_holding_transactions import (
+    GetManualHoldingTransactionsImpl,
+)
 from application.use_cases.manual_historic_common import ManualHistoricWriter
 from application.use_cases.update_periodic_flow import UpdatePeriodicFlowImpl
 from application.use_cases.update_position import UpdatePositionImpl
@@ -1199,6 +1206,14 @@ class FinanzeServer:
             position_port=position_repository,
             networth_timeline_port=networth_timeline_repository,
         )
+        manual_holding_ledger = ManualHoldingLedger(
+            transaction_port=transaction_repository,
+            gains_timeline_port=gains_timeline_repository,
+            virtual_import_registry=virtual_import_registry,
+            position_port=position_repository,
+            instrument_price_history=instrument_price_history_repository,
+            networth_timeline_port=networth_timeline_repository,
+        )
         update_position = UpdatePositionImpl(
             entity_port=entity_repository,
             position_port=position_repository,
@@ -1209,6 +1224,25 @@ class FinanzeServer:
             snapshot_writer=manual_position_snapshot_writer,
             historic_writer=manual_historic_writer,
             deposit_ledger=manual_deposit_ledger,
+            holding_ledger=manual_holding_ledger,
+        )
+        trade_manual_position = TradeManualPositionImpl(
+            holding_ledger=manual_holding_ledger,
+            update_position=update_position,
+            transaction_handler_port=transaction_handler,
+        )
+        get_manual_holding_lots = GetManualHoldingLotsImpl(
+            holding_ledger=manual_holding_ledger
+        )
+        complete_manual_history = CompleteManualHistoryImpl(
+            holding_ledger=manual_holding_ledger,
+            update_position=update_position,
+            transaction_handler_port=transaction_handler,
+        )
+        get_manual_holding_transactions = GetManualHoldingTransactionsImpl(
+            transaction_port=transaction_repository,
+            virtual_import_registry=virtual_import_registry,
+            position_port=position_repository,
         )
         add_manual_transaction = AddManualTransactionImpl(
             entity_port=entity_repository,
@@ -1220,6 +1254,8 @@ class FinanzeServer:
             transaction_label_port=transaction_label_repository,
             transaction_labeler=transaction_labeler,
             balance_updater=manual_account_balance_updater,
+            holding_ledger=manual_holding_ledger,
+            update_position=update_position,
         )
         update_manual_transaction = UpdateManualTransactionImpl(
             entity_port=entity_repository,
@@ -1229,11 +1265,15 @@ class FinanzeServer:
             label_port=label_repository,
             transaction_label_port=transaction_label_repository,
             transaction_labeler=transaction_labeler,
+            holding_ledger=manual_holding_ledger,
+            update_position=update_position,
         )
         delete_manual_transaction = DeleteManualTransactionImpl(
             transaction_port=transaction_repository,
             virtual_import_registry=virtual_import_registry,
             transaction_handler_port=transaction_handler,
+            holding_ledger=manual_holding_ledger,
+            update_position=update_position,
         )
         settle_manual_deposit = SettleManualDepositImpl(
             entity_port=entity_repository,
@@ -1606,6 +1646,10 @@ class FinanzeServer:
             delete_goal_uc=delete_goal,
             settle_manual_deposit_uc=settle_manual_deposit,
             get_manual_deposit_transactions_uc=get_manual_deposit_transactions,
+            trade_manual_position_uc=trade_manual_position,
+            get_manual_holding_lots_uc=get_manual_holding_lots,
+            complete_manual_history_uc=complete_manual_history,
+            get_manual_holding_transactions_uc=get_manual_holding_transactions,
         )
 
         self._log.info("Setting up MCP server...")

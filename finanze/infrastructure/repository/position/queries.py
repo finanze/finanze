@@ -121,6 +121,40 @@ class PositionWriteQueries(str, Enum):
         )
     """
 
+    DELETE_MANUAL_STOCK_HISTORY = """
+        DELETE FROM stock_positions
+        WHERE id IN (
+            SELECT s.id
+            FROM stock_positions s
+                JOIN global_positions gp ON gp.id = s.global_position_id
+            WHERE gp.entity_id = ?
+              AND gp.source = 'MANUAL'
+              AND COALESCE(NULLIF(s.isin, ''), NULLIF(s.ticker, ''), s.name) = ?
+        )
+    """
+
+    DELETE_MANUAL_FUND_HISTORY = """
+        DELETE FROM fund_positions
+        WHERE id IN (
+            SELECT f.id
+            FROM fund_positions f
+                JOIN global_positions gp ON gp.id = f.global_position_id
+            WHERE gp.entity_id = ?
+              AND gp.source = 'MANUAL'
+              AND COALESCE(NULLIF(f.isin, ''), f.name) = ?
+        )
+    """
+
+    DELETE_ORPHAN_MANUAL_POSITION_DATA = """
+        DELETE FROM manual_position_data
+        WHERE product_type = ?
+          AND global_position_id IN (
+              SELECT id FROM global_positions WHERE entity_id = ? AND source = 'MANUAL'
+          )
+          AND entry_id NOT IN (SELECT id FROM stock_positions)
+          AND entry_id NOT IN (SELECT id FROM fund_positions)
+    """
+
     INSERT_REAL_ESTATE_CF_POSITION = """
         INSERT INTO real_estate_cf_positions (id, global_position_id, name, amount, pending_amount, currency,
                                               interest_rate, profitability, last_invest_date, start, maturity, type,

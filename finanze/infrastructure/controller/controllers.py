@@ -68,6 +68,12 @@ from domain.use_cases.get_manual_deposit_transactions import (
     GetManualDepositTransactions,
 )
 from domain.use_cases.settle_manual_deposit import SettleManualDeposit
+from domain.use_cases.trade_manual_position import TradeManualPosition
+from domain.use_cases.get_manual_holding_lots import GetManualHoldingLots
+from domain.use_cases.complete_manual_history import CompleteManualHistory
+from domain.use_cases.get_manual_holding_transactions import (
+    GetManualHoldingTransactions,
+)
 from domain.use_cases.settle_manual_investment import SettleManualInvestment
 from domain.use_cases.unsettle_manual_investment import (
     UnsettleManualInvestment,
@@ -226,6 +232,12 @@ from infrastructure.controller.routes.get_manual_deposit_transactions import (
 )
 from infrastructure.controller.routes.settle_manual_deposit import (
     settle_manual_deposit,
+)
+from infrastructure.controller.routes.manual_holdings import (
+    complete_manual_history,
+    get_manual_holding_lots,
+    get_manual_holding_transactions,
+    trade_manual_position,
 )
 from infrastructure.controller.routes.settle_manual_investment import (
     settle_manual_investment,
@@ -471,6 +483,10 @@ async def register_routes(
     delete_goal_uc: DeleteGoal,
     settle_manual_deposit_uc: SettleManualDeposit,
     get_manual_deposit_transactions_uc: GetManualDepositTransactions,
+    trade_manual_position_uc: TradeManualPosition,
+    get_manual_holding_lots_uc: GetManualHoldingLots,
+    complete_manual_history_uc: CompleteManualHistory,
+    get_manual_holding_transactions_uc: GetManualHoldingTransactions,
 ):
     @app.route("/api/v1/login", methods=["POST"])
     async def user_login_route():
@@ -839,6 +855,22 @@ async def register_routes(
         return await get_manual_deposit_transactions(
             get_manual_deposit_transactions_uc, entry_id
         )
+
+    @app.route("/api/v1/data/manual/holdings/trade", methods=["POST"])
+    async def trade_manual_position_route():
+        return await trade_manual_position(trade_manual_position_uc)
+
+    @app.route("/api/v1/data/manual/holdings/<entry_id>/lots", methods=["GET"])
+    async def get_manual_holding_lots_route(entry_id: str):
+        return await get_manual_holding_lots(get_manual_holding_lots_uc, entry_id)
+
+    @app.route("/api/v1/data/manual/holdings/history", methods=["POST"])
+    async def complete_manual_history_route():
+        return await complete_manual_history(complete_manual_history_uc)
+
+    @app.route("/api/v1/data/manual/holdings/transactions", methods=["GET"])
+    async def get_manual_holding_transactions_route():
+        return await get_manual_holding_transactions(get_manual_holding_transactions_uc)
 
     @app.route("/api/v1/data/manual/investments/amortize", methods=["POST"])
     async def partial_amortize_manual_investment_route():

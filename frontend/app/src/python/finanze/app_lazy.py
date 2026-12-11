@@ -324,6 +324,25 @@ class LazyComponents:
         )
         from application.use_cases.manual_historic_common import ManualHistoricWriter
         from application.use_cases.manual_deposit_common import ManualDepositLedger
+        from application.use_cases.manual_holdings_common import ManualHoldingLedger
+        from application.use_cases.trade_manual_position import (
+            TradeManualPositionImpl,
+        )
+        from application.use_cases.get_manual_holding_lots import (
+            GetManualHoldingLotsImpl,
+        )
+        from application.use_cases.complete_manual_history import (
+            CompleteManualHistoryImpl,
+        )
+        from application.use_cases.get_manual_holding_transactions import (
+            GetManualHoldingTransactionsImpl,
+        )
+        from infrastructure.repository.gains_timeline.gains_timeline_repository import (
+            GainsTimelineSQLRepository,
+        )
+        from infrastructure.repository.instrument_history.instrument_price_history_repository import (
+            InstrumentPriceHistorySQLRepository,
+        )
         from application.use_cases.settle_manual_deposit import (
             SettleManualDepositImpl,
         )
@@ -756,11 +775,22 @@ class LazyComponents:
             transaction_port=d.tx_repo,
             virtual_import_registry=d.virtual_repo,
         )
+        networth_timeline_repo = NetworthTimelineSQLRepository(client=db_client)
         manual_deposit_ledger = ManualDepositLedger(
             d.tx_repo,
             d.virtual_repo,
             position_port=d.position_repo,
-            networth_timeline_port=NetworthTimelineSQLRepository(client=db_client),
+            networth_timeline_port=networth_timeline_repo,
+        )
+        manual_holding_ledger = ManualHoldingLedger(
+            d.tx_repo,
+            GainsTimelineSQLRepository(client=db_client),
+            d.virtual_repo,
+            d.position_repo,
+            instrument_price_history=InstrumentPriceHistorySQLRepository(
+                client=db_client
+            ),
+            networth_timeline_port=networth_timeline_repo,
         )
         self.up_pos = UpdatePositionImpl(
             d.entity_repo,
@@ -772,6 +802,17 @@ class LazyComponents:
             manual_position_snapshot_writer,
             manual_historic_writer,
             manual_deposit_ledger,
+            manual_holding_ledger,
+        )
+        self.trade_manual_position = TradeManualPositionImpl(
+            manual_holding_ledger, self.up_pos, d.tx_handler
+        )
+        self.get_manual_holding_lots = GetManualHoldingLotsImpl(manual_holding_ledger)
+        self.complete_manual_history = CompleteManualHistoryImpl(
+            manual_holding_ledger, self.up_pos, d.tx_handler
+        )
+        self.get_manual_holding_txs = GetManualHoldingTransactionsImpl(
+            d.tx_repo, d.virtual_repo, d.position_repo
         )
         self.settle_manual_deposit = SettleManualDepositImpl(
             d.entity_repo,
@@ -802,6 +843,8 @@ class LazyComponents:
             tx_label_repo,
             transaction_labeler,
             manual_account_balance_updater,
+            manual_holding_ledger,
+            self.up_pos,
         )
         self.up_manual_tx = UpdateManualTransactionImpl(
             d.entity_repo,
@@ -811,9 +854,15 @@ class LazyComponents:
             label_repo,
             tx_label_repo,
             transaction_labeler,
+            manual_holding_ledger,
+            self.up_pos,
         )
         self.del_manual_tx = DeleteManualTransactionImpl(
-            d.tx_repo, d.virtual_repo, d.tx_handler
+            d.tx_repo,
+            d.virtual_repo,
+            d.tx_handler,
+            manual_holding_ledger,
+            self.up_pos,
         )
         self.settle_manual_inv = SettleManualInvestmentImpl(
             d.entity_repo,
