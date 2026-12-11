@@ -223,7 +223,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         const input = stock()
         await saveForm(await openAddStock(page, input))
         await expect(
-            page.getByText('Manual positions saved successfully.'),
+            page.getByText(/Manual positions saved successfully/),
         ).toBeVisible({ timeout: 10_000 })
 
         let card = await expand(page, input.name)
@@ -327,7 +327,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         const input = stock()
         await saveForm(await openAddStock(page, input))
         await expect(
-            page.getByText('Manual positions saved successfully.'),
+            page.getByText(/Manual positions saved successfully/),
         ).toBeVisible({ timeout: 10_000 })
 
         const card = await expand(page, input.name)

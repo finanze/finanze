@@ -166,7 +166,7 @@ async function saveDraftAndPersist(page: Page) {
     await saveBtn.click()
 
     await expect(
-        page.getByText('Manual positions saved successfully.'),
+        page.getByText(/Manual positions saved successfully/),
     ).toBeVisible({ timeout: 10_000 })
 }
 
@@ -177,7 +177,7 @@ async function saveManualChanges(page: Page) {
     await expect(saveBtn).toBeEnabled({ timeout: 3_000 })
     await saveBtn.click()
     await expect(
-        page.getByText('Manual positions saved successfully.'),
+        page.getByText(/Manual positions saved successfully/),
     ).toBeVisible({ timeout: 10_000 })
 }
 
@@ -211,7 +211,7 @@ async function deleteManualPosition(page: Page, positionName: string) {
     await expect(saveBtn).toBeEnabled({ timeout: 3_000 })
     await saveBtn.click()
     await expect(
-        page.getByText('Manual positions saved successfully.'),
+        page.getByText(/Manual positions saved successfully/),
     ).toBeVisible({ timeout: 10_000 })
 }
 
@@ -444,7 +444,7 @@ test.describe('Manual Positions - QUICK mode', () => {
             .getByRole('button', { name: 'Save' })
             .click()
         await expect(
-            page.getByText('Manual positions saved successfully.'),
+            page.getByText(/Manual positions saved successfully/),
         ).toBeVisible({ timeout: 10_000 })
         await expect(
             page.getByText('You have unsaved changes'),
@@ -501,7 +501,7 @@ test.describe('Manual Positions - QUICK mode', () => {
             .getByRole('button', { name: 'Save' })
             .click()
         await expect(
-            page.getByText('Manual positions saved successfully.'),
+            page.getByText(/Manual positions saved successfully/),
         ).toBeVisible({ timeout: 10_000 })
         await expect(
             page.getByText('You have unsaved changes'),
@@ -514,7 +514,7 @@ test.describe('Manual Positions - QUICK mode', () => {
             .click()
         await deleteDepositAsMistake(page, depositName)
         await expect(
-            page.getByText('Manual positions saved successfully.'),
+            page.getByText(/Manual positions saved successfully/),
         ).toBeVisible({ timeout: 10_000 })
         await expect(page.getByText(depositName)).not.toBeVisible({
             timeout: 5_000,
