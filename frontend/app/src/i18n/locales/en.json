@@ -2571,6 +2571,11 @@
       "more": "more",
       "listView": "List",
       "calendarView": "Calendar"
+    },
+    "idFilter": {
+      "title": "Selected transactions",
+      "description": "Showing only the transactions you just recorded or updated.",
+      "clear": "Show all"
     }
   },
   "labels": {
@@ -4023,6 +4028,50 @@
           "interestRate": "Interest rate",
           "creation": "Start date",
           "maturity": "Maturity"
+        },
+        "createInvestmentTxsInfo": "When enabled, the deposit amount is recorded as an investment transaction on its start date, so its returns count from the day you invested.",
+        "matured": "Matured",
+        "maturesToday": "Matures today",
+        "settleUnavailable": "Save or discard your pending changes to settle it.",
+        "settle": {
+          "title": "Settle deposit",
+          "principal": "Principal",
+          "rate": "Rate",
+          "maturity": "Maturity",
+          "payoutDate": "Payout date",
+          "payoutLateSingle": "Paid out 1 day after maturity.",
+          "payoutLatePlural": "Paid out {days} days after maturity.",
+          "payoutEarly": "Before maturity: early cancellation.",
+          "interests": "Gross interest",
+          "interestsHint": "Contractual for {days} days: {amount}",
+          "interestsReset": "Use this amount",
+          "retentions": "Withholding tax",
+          "retentionsHint": "{percent} of the interest",
+          "net": "You receive",
+          "netBreakdown": "{principal} principal + {interest} net interest",
+          "createInvestmentTx": "Also record the initial investment ({date})",
+          "createInvestmentTxHint": "This deposit has no investment transaction. Without it, its returns start on the day you added it.",
+          "confirm": "Settle",
+          "success": "Deposit settled",
+          "error": "The deposit could not be settled",
+          "validation": {
+            "payoutRequired": "Enter the payout date.",
+            "payoutBeforeCreation": "The payout date cannot be before the deposit started.",
+            "payoutInFuture": "The payout date cannot be later than today.",
+            "retentionsAboveInterest": "The withholding cannot exceed the interest."
+          }
+        },
+        "delete": {
+          "title": "What happened to this deposit?",
+          "matured": "It matured or I cancelled it",
+          "maturedDescription": "Settle it: the principal repayment and the interest received are recorded.",
+          "saveChangesFirst": "Save or discard your pending changes to settle it.",
+          "mistake": "I added it by mistake",
+          "mistakeDescription": "It is removed from your positions and their history.",
+          "deleteTransactionsSingle": "Also delete its transaction",
+          "deleteTransactionsPlural": "Also delete its {count} transactions",
+          "keepTransactionsWarning": "They will stay in Transactions with no deposit.",
+          "confirm": "Delete deposit"
         }
       },
       "factoring": {
@@ -4080,7 +4129,20 @@
       },
       "toasts": {
         "saveSuccess": "Manual positions saved successfully.",
-        "saveError": "We couldn't save manual positions. Try again."
+        "saveError": "We couldn't save manual positions. Try again.",
+        "transactionsCreated": {
+          "single": "1 transaction recorded",
+          "plural": "{count} transactions recorded"
+        },
+        "transactionsUpdated": {
+          "single": "1 transaction updated",
+          "plural": "{count} transactions updated"
+        },
+        "transactionsDeleted": {
+          "single": "1 transaction deleted",
+          "plural": "{count} transactions deleted"
+        },
+        "viewTransactions": "View transactions"
       }
     }
   },

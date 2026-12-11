@@ -2566,6 +2566,11 @@
       "more": "altro",
       "listView": "Elenco",
       "calendarView": "Calendario"
+    },
+    "idFilter": {
+      "title": "Transazioni selezionate",
+      "description": "Vengono mostrate solo le transazioni che hai appena registrato o aggiornato.",
+      "clear": "Mostra tutte"
     }
   },
   "labels": {
@@ -4016,6 +4021,50 @@
           "interestRate": "Tasso di interesse",
           "creation": "Data di inizio",
           "maturity": "Scadenza"
+        },
+        "createInvestmentTxsInfo": "Se attivato, l'importo del deposito viene registrato come transazione di investimento alla sua data di inizio, così il rendimento conta dal giorno in cui hai investito.",
+        "matured": "Scaduto",
+        "maturesToday": "Scade oggi",
+        "settleUnavailable": "Salva o scarta le modifiche in sospeso per poterlo liquidare.",
+        "settle": {
+          "title": "Liquida deposito",
+          "principal": "Capitale",
+          "rate": "Tasso",
+          "maturity": "Scadenza",
+          "payoutDate": "Data di accredito",
+          "payoutLateSingle": "Accreditato 1 giorno dopo la scadenza.",
+          "payoutLatePlural": "Accreditato {days} giorni dopo la scadenza.",
+          "payoutEarly": "Prima della scadenza: estinzione anticipata.",
+          "interests": "Interessi lordi",
+          "interestsHint": "Da contratto per {days} giorni: {amount}",
+          "interestsReset": "Usa questo importo",
+          "retentions": "Ritenuta",
+          "retentionsHint": "{percent} degli interessi",
+          "net": "Riceverai",
+          "netBreakdown": "{principal} di capitale + {interest} di interessi netti",
+          "createInvestmentTx": "Registra anche l'investimento iniziale ({date})",
+          "createInvestmentTxHint": "Questo deposito non ha una transazione di investimento. Senza di essa, il rendimento parte dal giorno in cui l'hai aggiunto.",
+          "confirm": "Liquida",
+          "success": "Deposito liquidato",
+          "error": "Impossibile liquidare il deposito",
+          "validation": {
+            "payoutRequired": "Indica la data di accredito.",
+            "payoutBeforeCreation": "La data di accredito non può essere precedente all'inizio del deposito.",
+            "payoutInFuture": "La data di accredito non può essere successiva a oggi.",
+            "retentionsAboveInterest": "La ritenuta non può superare gli interessi."
+          }
+        },
+        "delete": {
+          "title": "Cosa è successo a questo deposito?",
+          "matured": "È scaduto o l'ho estinto",
+          "maturedDescription": "Liquidalo: vengono registrati il rimborso del capitale e gli interessi incassati.",
+          "saveChangesFirst": "Salva o scarta le modifiche in sospeso per poterlo liquidare.",
+          "mistake": "L'ho aggiunto per errore",
+          "mistakeDescription": "Viene rimosso dalle tue posizioni e dal loro storico.",
+          "deleteTransactionsSingle": "Elimina anche la sua transazione",
+          "deleteTransactionsPlural": "Elimina anche le sue {count} transazioni",
+          "keepTransactionsWarning": "Resteranno in Transazioni senza alcun deposito associato.",
+          "confirm": "Elimina deposito"
         }
       },
       "factoring": {
@@ -4073,7 +4122,20 @@
       },
       "toasts": {
         "saveSuccess": "Posizioni manuali salvate con successo.",
-        "saveError": "Non siamo riusciti a salvare le posizioni manuali. Riprova."
+        "saveError": "Non siamo riusciti a salvare le posizioni manuali. Riprova.",
+        "transactionsCreated": {
+          "single": "1 transazione registrata",
+          "plural": "{count} transazioni registrate"
+        },
+        "transactionsUpdated": {
+          "single": "1 transazione aggiornata",
+          "plural": "{count} transazioni aggiornate"
+        },
+        "transactionsDeleted": {
+          "single": "1 transazione eliminata",
+          "plural": "{count} transazioni eliminate"
+        },
+        "viewTransactions": "Vedi transazioni"
       }
     }
   },

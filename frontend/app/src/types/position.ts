@@ -526,4 +526,41 @@ export interface UpdatePositionRequest {
   } | null
   products: PartialProductPositions
   create_investment_txs?: boolean
+  discard_transactions_of?: string[]
+  entries_added_by_mistake?: string[]
+}
+
+export interface ManualTransactionChanges {
+  created: string[]
+  updated: string[]
+  deleted: string[]
+}
+
+export interface UpdatePositionResponse {
+  entity_id: string
+  transactions: ManualTransactionChanges
+}
+
+export interface SettleManualDepositRequest {
+  entity_id: string
+  entry_id: string
+  payout_date: string
+  interests: number
+  retentions: number
+  create_investment_tx: boolean
+}
+
+export interface SettleManualDepositResponse {
+  transactions: ManualTransactionChanges
+}
+
+export interface ManualDepositTransaction {
+  id: string
+  type: string
+  date: string
+  amount: number
+  net_amount: number | null
+  retentions: number
+  currency: string
+  name: string
 }

@@ -2547,6 +2547,11 @@
       "more": "mais",
       "listView": "Lista",
       "calendarView": "Calendário"
+    },
+    "idFilter": {
+      "title": "Transações selecionadas",
+      "description": "Só são apresentadas as transações que acabou de registar ou atualizar.",
+      "clear": "Ver todas"
     }
   },
   "labels": {
@@ -3950,6 +3955,50 @@
           "interestRate": "Taxa de juro",
           "creation": "Data de início",
           "maturity": "Vencimento"
+        },
+        "createInvestmentTxsInfo": "Quando ativado, o montante do depósito é registado como uma transação de investimento na respetiva data de início, para que a rentabilidade conte a partir do dia em que investiu.",
+        "matured": "Vencido",
+        "maturesToday": "Vence hoje",
+        "settleUnavailable": "Guarde ou descarte as alterações pendentes para o poder liquidar.",
+        "settle": {
+          "title": "Liquidar depósito",
+          "principal": "Capital",
+          "rate": "Taxa",
+          "maturity": "Vencimento",
+          "payoutDate": "Data de pagamento",
+          "payoutLateSingle": "Pago 1 dia após o vencimento.",
+          "payoutLatePlural": "Pago {days} dias após o vencimento.",
+          "payoutEarly": "Antes do vencimento: mobilização antecipada.",
+          "interests": "Juros brutos",
+          "interestsHint": "Segundo o contrato, para {days} dias: {amount}",
+          "interestsReset": "Usar este montante",
+          "retentions": "Retenção na fonte",
+          "retentionsHint": "{percent} dos juros",
+          "net": "Vai receber",
+          "netBreakdown": "{principal} de capital + {interest} de juros líquidos",
+          "createInvestmentTx": "Registar também o investimento inicial ({date})",
+          "createInvestmentTxHint": "Este depósito não tem transação de investimento. Sem ela, a rentabilidade começa no dia em que o adicionou.",
+          "confirm": "Liquidar",
+          "success": "Depósito liquidado",
+          "error": "Não foi possível liquidar o depósito",
+          "validation": {
+            "payoutRequired": "Indique a data de pagamento.",
+            "payoutBeforeCreation": "A data de pagamento não pode ser anterior ao início do depósito.",
+            "payoutInFuture": "A data de pagamento não pode ser posterior a hoje.",
+            "retentionsAboveInterest": "A retenção não pode ser superior aos juros."
+          }
+        },
+        "delete": {
+          "title": "O que aconteceu a este depósito?",
+          "matured": "Venceu ou mobilizei-o",
+          "maturedDescription": "Liquide-o: são registados o reembolso do capital e os juros recebidos.",
+          "saveChangesFirst": "Guarde ou descarte as alterações pendentes para o poder liquidar.",
+          "mistake": "Adicionei-o por engano",
+          "mistakeDescription": "É removido das suas posições e do respetivo histórico.",
+          "deleteTransactionsSingle": "Eliminar também a respetiva transação",
+          "deleteTransactionsPlural": "Eliminar também as respetivas {count} transações",
+          "keepTransactionsWarning": "Ficarão em Transações sem nenhum depósito associado.",
+          "confirm": "Eliminar depósito"
         }
       },
       "factoring": {
@@ -4007,7 +4056,20 @@
       },
       "toasts": {
         "saveSuccess": "Posições manuais guardadas com sucesso.",
-        "saveError": "Não foi possível guardar as posições manuais. Tente novamente."
+        "saveError": "Não foi possível guardar as posições manuais. Tente novamente.",
+        "transactionsCreated": {
+          "single": "1 transação registada",
+          "plural": "{count} transações registadas"
+        },
+        "transactionsUpdated": {
+          "single": "1 transação atualizada",
+          "plural": "{count} transações atualizadas"
+        },
+        "transactionsDeleted": {
+          "single": "1 transação eliminada",
+          "plural": "{count} transações eliminadas"
+        },
+        "viewTransactions": "Ver transações"
       }
     }
   },

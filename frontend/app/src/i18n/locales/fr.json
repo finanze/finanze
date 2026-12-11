@@ -2550,6 +2550,11 @@
       "more": "de plus",
       "listView": "Liste",
       "calendarView": "Calendrier"
+    },
+    "idFilter": {
+      "title": "Transactions sélectionnées",
+      "description": "Seules les transactions que vous venez d'enregistrer ou de mettre à jour sont affichées.",
+      "clear": "Tout afficher"
     }
   },
   "labels": {
@@ -3947,6 +3952,50 @@
           "interestRate": "Taux d'intérêt",
           "creation": "Date de début",
           "maturity": "Échéance"
+        },
+        "createInvestmentTxsInfo": "Lorsque cette option est activée, le montant du dépôt est enregistré comme une transaction d'investissement à sa date de début, afin que son rendement compte depuis le jour où vous avez investi.",
+        "matured": "Échu",
+        "maturesToday": "Arrive à échéance aujourd'hui",
+        "settleUnavailable": "Enregistrez ou abandonnez vos modifications en attente pour pouvoir le liquider.",
+        "settle": {
+          "title": "Liquider le dépôt",
+          "principal": "Capital",
+          "rate": "Taux",
+          "maturity": "Échéance",
+          "payoutDate": "Date de versement",
+          "payoutLateSingle": "Versé 1 jour après l'échéance.",
+          "payoutLatePlural": "Versé {days} jours après l'échéance.",
+          "payoutEarly": "Avant l'échéance : résiliation anticipée.",
+          "interests": "Intérêts bruts",
+          "interestsHint": "Selon le contrat pour {days} jours : {amount}",
+          "interestsReset": "Utiliser ce montant",
+          "retentions": "Prélèvement à la source",
+          "retentionsHint": "{percent} des intérêts",
+          "net": "Vous recevez",
+          "netBreakdown": "{principal} de capital + {interest} d'intérêts nets",
+          "createInvestmentTx": "Enregistrer aussi l'investissement initial ({date})",
+          "createInvestmentTxHint": "Ce dépôt n'a pas de transaction d'investissement. Sans elle, son rendement commence le jour où vous l'avez ajouté.",
+          "confirm": "Liquider",
+          "success": "Dépôt liquidé",
+          "error": "Impossible de liquider le dépôt",
+          "validation": {
+            "payoutRequired": "Indiquez la date de versement.",
+            "payoutBeforeCreation": "La date de versement ne peut pas être antérieure au début du dépôt.",
+            "payoutInFuture": "La date de versement ne peut pas être postérieure à aujourd'hui.",
+            "retentionsAboveInterest": "Le prélèvement ne peut pas dépasser les intérêts."
+          }
+        },
+        "delete": {
+          "title": "Que s'est-il passé avec ce dépôt ?",
+          "matured": "Il est arrivé à échéance ou je l'ai résilié",
+          "maturedDescription": "Liquidez-le : le remboursement du capital et les intérêts perçus sont enregistrés.",
+          "saveChangesFirst": "Enregistrez ou abandonnez vos modifications en attente pour pouvoir le liquider.",
+          "mistake": "Je l'ai ajouté par erreur",
+          "mistakeDescription": "Il est retiré de vos positions et de leur historique.",
+          "deleteTransactionsSingle": "Supprimer aussi sa transaction",
+          "deleteTransactionsPlural": "Supprimer aussi ses {count} transactions",
+          "keepTransactionsWarning": "Elles resteront dans Transactions sans dépôt associé.",
+          "confirm": "Supprimer le dépôt"
         }
       },
       "factoring": {
@@ -4004,7 +4053,20 @@
       },
       "toasts": {
         "saveSuccess": "Positions manuelles enregistrées avec succès.",
-        "saveError": "Impossible d'enregistrer les positions manuelles. Veuillez réessayer."
+        "saveError": "Impossible d'enregistrer les positions manuelles. Veuillez réessayer.",
+        "transactionsCreated": {
+          "single": "1 transaction enregistrée",
+          "plural": "{count} transactions enregistrées"
+        },
+        "transactionsUpdated": {
+          "single": "1 transaction mise à jour",
+          "plural": "{count} transactions mises à jour"
+        },
+        "transactionsDeleted": {
+          "single": "1 transaction supprimée",
+          "plural": "{count} transactions supprimées"
+        },
+        "viewTransactions": "Voir les transactions"
       }
     }
   },

@@ -304,4 +304,5 @@ export interface TransactionQueryRequest {
   excluded_labels?: string[]
   unlabeled?: boolean
   search?: string
+  ids?: string[]
 }

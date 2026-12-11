@@ -2571,6 +2571,11 @@
       "more": "weitere",
       "listView": "Liste",
       "calendarView": "Kalender"
+    },
+    "idFilter": {
+      "title": "Ausgewählte Transaktionen",
+      "description": "Es werden nur die Transaktionen angezeigt, die du gerade erfasst oder aktualisiert hast.",
+      "clear": "Alle anzeigen"
     }
   },
   "labels": {
@@ -4023,6 +4028,50 @@
           "interestRate": "Zinssatz",
           "creation": "Startdatum",
           "maturity": "Fälligkeit"
+        },
+        "createInvestmentTxsInfo": "Wenn aktiviert, wird der Betrag der Einlage als Investitionstransaktion zu ihrem Startdatum erfasst, damit die Rendite ab dem Tag der Anlage zählt.",
+        "matured": "Fällig",
+        "maturesToday": "Heute fällig",
+        "settleUnavailable": "Speichere oder verwirf deine ausstehenden Änderungen, um sie abzurechnen.",
+        "settle": {
+          "title": "Einlage abrechnen",
+          "principal": "Kapital",
+          "rate": "Zinssatz",
+          "maturity": "Fälligkeit",
+          "payoutDate": "Auszahlungsdatum",
+          "payoutLateSingle": "1 Tag nach Fälligkeit ausgezahlt.",
+          "payoutLatePlural": "{days} Tage nach Fälligkeit ausgezahlt.",
+          "payoutEarly": "Vor Fälligkeit: vorzeitige Kündigung.",
+          "interests": "Bruttozinsen",
+          "interestsHint": "Laut Vertrag für {days} Tage: {amount}",
+          "interestsReset": "Diesen Betrag verwenden",
+          "retentions": "Quellensteuer",
+          "retentionsHint": "{percent} der Zinsen",
+          "net": "Du erhältst",
+          "netBreakdown": "{principal} Kapital + {interest} Nettozinsen",
+          "createInvestmentTx": "Auch die Anfangsinvestition erfassen ({date})",
+          "createInvestmentTxHint": "Diese Einlage hat keine Investitionstransaktion. Ohne sie beginnt die Rendite an dem Tag, an dem du sie hinzugefügt hast.",
+          "confirm": "Abrechnen",
+          "success": "Einlage abgerechnet",
+          "error": "Die Einlage konnte nicht abgerechnet werden",
+          "validation": {
+            "payoutRequired": "Gib das Auszahlungsdatum an.",
+            "payoutBeforeCreation": "Das Auszahlungsdatum darf nicht vor dem Beginn der Einlage liegen.",
+            "payoutInFuture": "Das Auszahlungsdatum darf nicht nach heute liegen.",
+            "retentionsAboveInterest": "Die Quellensteuer darf die Zinsen nicht übersteigen."
+          }
+        },
+        "delete": {
+          "title": "Was ist mit dieser Einlage passiert?",
+          "matured": "Sie ist fällig oder ich habe sie gekündigt",
+          "maturedDescription": "Rechne sie ab: Die Rückzahlung des Kapitals und die erhaltenen Zinsen werden erfasst.",
+          "saveChangesFirst": "Speichere oder verwirf deine ausstehenden Änderungen, um sie abzurechnen.",
+          "mistake": "Ich habe sie versehentlich hinzugefügt",
+          "mistakeDescription": "Sie wird aus deinen Positionen und ihrem Verlauf entfernt.",
+          "deleteTransactionsSingle": "Auch ihre Transaktion löschen",
+          "deleteTransactionsPlural": "Auch ihre {count} Transaktionen löschen",
+          "keepTransactionsWarning": "Sie bleiben ohne zugehörige Einlage unter Transaktionen.",
+          "confirm": "Einlage löschen"
         }
       },
       "factoring": {
@@ -4080,7 +4129,20 @@
       },
       "toasts": {
         "saveSuccess": "Manuelle Positionen erfolgreich gespeichert.",
-        "saveError": "Die manuellen Positionen konnten nicht gespeichert werden. Versuche es erneut."
+        "saveError": "Die manuellen Positionen konnten nicht gespeichert werden. Versuche es erneut.",
+        "transactionsCreated": {
+          "single": "1 Transaktion erfasst",
+          "plural": "{count} Transaktionen erfasst"
+        },
+        "transactionsUpdated": {
+          "single": "1 Transaktion aktualisiert",
+          "plural": "{count} Transaktionen aktualisiert"
+        },
+        "transactionsDeleted": {
+          "single": "1 Transaktion gelöscht",
+          "plural": "{count} Transaktionen gelöscht"
+        },
+        "viewTransactions": "Transaktionen ansehen"
       }
     }
   },

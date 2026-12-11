@@ -145,6 +145,7 @@ interface TransactionFilters {
   excluded_labels: string[]
   unlabeled: boolean
   search: string
+  ids: string[]
 }
 
 type TransactionItem = TransactionsResult["transactions"][number]
@@ -341,8 +342,11 @@ export default function TransactionsPage() {
       excluded_labels: params.getAll("exclude_label"),
       unlabeled: params.get("unlabeled") === "true",
       search: params.get("search") ?? "",
+      ids: params.getAll("id"),
     }
   })
+  const idsSignature = filters.ids.join(",")
+  const previousIdsSignatureRef = useRef(idsSignature)
 
   const { refreshLabels } = useLabels()
   const [labelsTx, setLabelsTx] = useState<LabelableTx | null>(null)
@@ -564,6 +568,26 @@ export default function TransactionsPage() {
     }
   }, [filters.historic_entry_id])
 
+  useEffect(() => {
+    if (previousIdsSignatureRef.current === idsSignature) return
+    previousIdsSignatureRef.current = idsSignature
+    fetchTransactions(1, true)
+  }, [idsSignature])
+
+  const clearIdFilter = useCallback(() => {
+    setFilters(prev => (prev.ids.length === 0 ? prev : { ...prev, ids: [] }))
+    const params = new URLSearchParams(location.search)
+    params.delete("id")
+    const searchString = params.toString()
+    navigateRouter(
+      {
+        pathname: location.pathname,
+        search: searchString ? `?${searchString}` : "",
+      },
+      { replace: true, state: location.state },
+    )
+  }, [location.pathname, location.search, location.state, navigateRouter])
+
   const handleFilterChange = (key: keyof TransactionFilters, value: any) => {
     setFilters(prev => ({
       ...prev,
@@ -630,6 +654,7 @@ export default function TransactionsPage() {
 
   const handleClearFilters = () => {
     clearHistoricFilter()
+    clearIdFilter()
     setFilters({
       scope: "all",
       entities: [],
@@ -642,6 +667,7 @@ export default function TransactionsPage() {
       excluded_labels: [],
       unlabeled: false,
       search: "",
+      ids: [],
     })
     if (viewMode === "calendar") {
       fetchCalendarTransactions(calendarMonth, calendarYear, true)
@@ -2106,6 +2132,28 @@ export default function TransactionsPage() {
               onClick={clearHistoricFilter}
             >
               {t.transactions.historicFilter.clear}
+            </Button>
+          </div>
+        )}
+
+        {filters.ids.length > 0 && (
+          <div
+            className="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 p-4 text-blue-700 dark:border-blue-500/40 dark:bg-blue-900/20 dark:text-blue-200 sm:flex-row sm:items-center sm:justify-between"
+            data-testid="transactions-id-filter"
+          >
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">
+                {t.transactions.idFilter.title}
+              </p>
+              <p className="text-xs">{t.transactions.idFilter.description}</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start sm:self-auto"
+              onClick={clearIdFilter}
+            >
+              {t.transactions.idFilter.clear}
             </Button>
           </div>
         )}

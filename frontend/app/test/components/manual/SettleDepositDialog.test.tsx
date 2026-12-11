@@ -1,0 +1,179 @@
+import type { ReactNode } from "react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import en from "@/i18n/locales/en.json"
+import { SettleDepositDialog } from "@/components/manual/SettleDepositDialog"
+import { localDay } from "@/components/manual/depositDates"
+
+const api = vi.hoisted(() => ({
+  getManualDepositTransactions: vi.fn(),
+  settleManualDeposit: vi.fn(),
+}))
+const showToast = vi.hoisted(() => vi.fn())
+
+vi.mock("@/services/api", () => api)
+vi.mock("@/i18n", () => ({ useI18n: () => ({ t: en, locale: "en-US" }) }))
+vi.mock("@/hooks/useModalBackHandler", () => ({
+  useModalBackHandler: () => {},
+}))
+vi.mock("@/context/AppContext", () => ({
+  useAppContext: () => ({ showToast }),
+}))
+vi.mock("@/components/ui/Sensitive", () => ({
+  Sensitive: ({ children }: { children: ReactNode }) => <>{children}</>,
+}))
+
+const target = {
+  entityId: "entity-1",
+  entryId: "deposit-1",
+  name: "One year deposit",
+  entityName: "My bank",
+  amount: 5000,
+  currency: "EUR",
+  interestRate: 0.02,
+  creation: "2025-01-01T00:00:00",
+  maturity: "2025-04-01",
+}
+
+const renderDialog = (overrides = {}) => {
+  const onClose = vi.fn()
+  const onSettled = vi.fn()
+  render(
+    <SettleDepositDialog
+      target={{ ...target, ...overrides }}
+      onClose={onClose}
+      onSettled={onSettled}
+    />,
+  )
+  return { onClose, onSettled }
+}
+
+const settle = en.management.manualPositions.deposits.settle
+
+describe("SettleDepositDialog", () => {
+  beforeEach(() => {
+    api.getManualDepositTransactions.mockResolvedValue({ transactions: [] })
+    api.settleManualDeposit.mockResolvedValue({
+      transactions: {
+        created: ["tx-1", "tx-2", "tx-3"],
+        updated: [],
+        deleted: [],
+      },
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+  })
+
+  it("prefills the contractual interest of a matured deposit and settles it", async () => {
+    const { onClose, onSettled } = renderDialog()
+
+    expect(screen.getByTestId("settle-deposit-interest")).toHaveValue("24.66")
+    expect(screen.getByTestId("settle-deposit-net")).toHaveTextContent(
+      "€5,024.66",
+    )
+    await screen.findByTestId("settle-deposit-create-investment")
+
+    fireEvent.click(screen.getByRole("button", { name: "19%" }))
+    expect(screen.getByTestId("settle-deposit-retention")).toHaveValue("4.69")
+    expect(screen.getByTestId("settle-deposit-net")).toHaveTextContent(
+      "€5,019.97",
+    )
+
+    fireEvent.click(screen.getByTestId("settle-deposit-confirm"))
+
+    await waitFor(() => expect(onSettled).toHaveBeenCalled())
+    expect(api.settleManualDeposit).toHaveBeenCalledWith({
+      entity_id: "entity-1",
+      entry_id: "deposit-1",
+      payout_date: "2025-04-01",
+      interests: 24.66,
+      retentions: 4.69,
+      create_investment_tx: true,
+    })
+    expect(onSettled).toHaveBeenCalledWith({
+      created: ["tx-1", "tx-2", "tx-3"],
+      updated: [],
+      deleted: [],
+    })
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it("does not offer the investment when the deposit already has it", async () => {
+    api.getManualDepositTransactions.mockResolvedValue({
+      transactions: [{ id: "tx-0", type: "INVESTMENT" }],
+    })
+    renderDialog()
+
+    await waitFor(() =>
+      expect(api.getManualDepositTransactions).toHaveBeenCalled(),
+    )
+    expect(
+      screen.queryByTestId("settle-deposit-create-investment"),
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId("settle-deposit-confirm"))
+
+    await waitFor(() => expect(api.settleManualDeposit).toHaveBeenCalled())
+    expect(api.settleManualDeposit.mock.calls[0][0].create_investment_tx).toBe(
+      false,
+    )
+  })
+
+  it("defaults to today and flags an early cancellation before maturity", () => {
+    const later = new Date()
+    later.setDate(later.getDate() + 30)
+    renderDialog({ maturity: localDay(later), creation: "2020-01-01T00:00:00" })
+
+    expect(screen.getByText(settle.payoutEarly)).toBeInTheDocument()
+  })
+
+  it("lets a manual interest be reset to the contractual one", () => {
+    renderDialog()
+    const interest = screen.getByTestId("settle-deposit-interest")
+
+    fireEvent.focus(interest)
+    fireEvent.change(interest, { target: { value: "20" } })
+    fireEvent.blur(interest)
+    expect(screen.getByTestId("settle-deposit-net")).toHaveTextContent(
+      "€5,020.00",
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: settle.interestsReset }))
+    expect(screen.getByTestId("settle-deposit-interest")).toHaveValue("24.66")
+  })
+
+  it("blocks a withholding above the interest", () => {
+    renderDialog()
+    const retention = screen.getByTestId("settle-deposit-retention")
+
+    fireEvent.focus(retention)
+    fireEvent.change(retention, { target: { value: "30" } })
+    fireEvent.blur(retention)
+
+    expect(
+      screen.getByText(settle.validation.retentionsAboveInterest),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId("settle-deposit-confirm")).toBeDisabled()
+  })
+
+  it("reports a failed settlement", async () => {
+    api.settleManualDeposit.mockRejectedValue(new Error("boom"))
+    const { onSettled } = renderDialog()
+
+    fireEvent.click(screen.getByTestId("settle-deposit-confirm"))
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(settle.error, "error"),
+    )
+    expect(onSettled).not.toHaveBeenCalled()
+  })
+})

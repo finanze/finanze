@@ -183,6 +183,7 @@ const makeManualState = (asset: ManualPositionAsset): ManualState => ({
   editByLocalId: vi.fn(),
   deleteByOriginalId: vi.fn(),
   deleteByLocalId: vi.fn(),
+  removeByOriginalId: vi.fn(),
   enterEditMode: vi.fn(),
   requestSave: vi.fn().mockResolvedValue(undefined),
   requestCancel: vi.fn(),

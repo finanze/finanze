@@ -86,7 +86,11 @@ import {
   EntitiesPosition,
   PositionQueryRequest,
   ProductType,
+  ManualDepositTransaction,
+  SettleManualDepositRequest,
+  SettleManualDepositResponse,
   UpdatePositionRequest,
+  UpdatePositionResponse,
 } from "../types/position"
 import type {
   Historic,
@@ -468,6 +472,7 @@ export async function getTransactions(
     if (queryParams.search?.trim()) {
       params.append("search", queryParams.search.trim())
     }
+    queryParams.ids?.forEach(id => params.append("id", id))
   }
 
   const queryString = params.toString() ? `?${params.toString()}` : ""
@@ -776,8 +781,24 @@ export async function getEuriborRates(): Promise<EuriborHistory> {
 
 export async function saveManualPositions(
   request: UpdatePositionRequest,
-): Promise<void> {
+): Promise<UpdatePositionResponse> {
   return (await getApiClient()).post("/data/manual/positions", request)
+}
+
+export async function settleManualDeposit(
+  request: SettleManualDepositRequest,
+): Promise<SettleManualDepositResponse> {
+  return (await getApiClient()).post("/data/manual/deposits/settle", request)
+}
+
+export async function getManualDepositTransactions(
+  entityId: string,
+  entryId: string,
+): Promise<{ transactions: ManualDepositTransaction[] }> {
+  const params = new URLSearchParams({ entity_id: entityId })
+  return (await getApiClient()).get(
+    `/data/manual/deposits/${entryId}/transactions?${params.toString()}`,
+  )
 }
 
 export async function updateQuotesManualPositions(): Promise<UpdateTrackedResult> {

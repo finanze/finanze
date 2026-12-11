@@ -89,6 +89,7 @@ import {
   type Card as CardDetail,
   type FundPortfolio,
   type FundDetail,
+  type ManualTransactionChanges,
   type UpdatePositionRequest,
 } from "@/types/position"
 import {
@@ -99,6 +100,7 @@ import {
   useManualDrafts,
   useManualDeletedOriginalIds,
 } from "./manualDraftRegistry"
+import { useTransactionChangesToast } from "./useTransactionChangesToast"
 
 const serialize = (value: unknown) =>
   JSON.stringify(value, (_key, val) => {
@@ -140,6 +142,10 @@ interface ManualPositionsContextValue {
   editByLocalId: (localId: string) => void
   deleteByOriginalId: (originalId: string) => void
   deleteByLocalId: (localId: string) => void
+  removeByOriginalId: (
+    originalId: string,
+    options?: { discardTransactions?: boolean; addedByMistake?: boolean },
+  ) => void
   enterEditMode: () => void
   requestSave: () => Promise<void>
   requestCancel: () => void
@@ -189,6 +195,7 @@ export function ManualPositionsManager({
   const { t, locale } = useI18n()
   const { entities, settings, exchangeRates, showToast, fetchEntities } =
     useAppContext()
+  const showTransactionChangesToast = useTransactionChangesToast()
   const { positionsData, refreshEntity, refreshData } = useFinancialData()
   const fundPortfolioDrafts = useManualDrafts<FundPortfolio>("fundPortfolios")
   const fundDrafts = useManualDrafts<FundDetail>("funds")
@@ -541,6 +548,8 @@ export function ManualPositionsManager({
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [showDiscardFormConfirm, setShowDiscardFormConfirm] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
+  const discardTransactionsRef = useRef<Set<string>>(new Set())
+  const addedByMistakeRef = useRef<Set<string>>(new Set())
   const [quickSaveRequest, setQuickSaveRequest] = useState(0)
   const quickSavePendingRef = useRef(false)
 
@@ -1001,7 +1010,11 @@ export function ManualPositionsManager({
       newEntityName: isNewEntity ? newEntityName : null,
     }
 
-    if (asset === "factoring" || asset === "realEstateCf") {
+    if (
+      asset === "factoring" ||
+      asset === "realEstateCf" ||
+      asset === "deposits"
+    ) {
       ;(draft as any)._createInvestmentTxs = createInvestmentTxs
     }
 
@@ -1280,38 +1293,42 @@ export function ManualPositionsManager({
     [resolvePortfolioIdentifiers],
   )
 
+  const removeDraft = useCallback(
+    (localId: string) => {
+      const targetDraft = drafts.find(item => item.localId === localId)
+      if (!targetDraft) return
+      if (asset === "fundPortfolios") {
+        unlinkFundsForPortfolio(targetDraft)
+      }
+      if (asset === "bankAccounts") {
+        unlinkCardsForAccount(targetDraft)
+        unlinkPortfoliosForAccount(targetDraft)
+      }
+      setDrafts(prev => prev.filter(item => item.localId !== localId))
+      if (isQuickMode) {
+        queueQuickSave()
+      } else {
+        setIsEditMode(true)
+        setHasLocalChanges(true)
+      }
+    },
+    [
+      asset,
+      drafts,
+      isQuickMode,
+      queueQuickSave,
+      unlinkPortfoliosForAccount,
+      unlinkCardsForAccount,
+      unlinkFundsForPortfolio,
+    ],
+  )
+
   const handleDeleteDraft = useCallback(() => {
-    if (!deleteTarget) return
-    const targetDraft = drafts.find(item => item.localId === deleteTarget)
-    if (!targetDraft) {
-      setDeleteTarget(null)
-      return
-    }
-    if (asset === "fundPortfolios") {
-      unlinkFundsForPortfolio(targetDraft)
-    }
-    if (asset === "bankAccounts") {
-      unlinkCardsForAccount(targetDraft)
-      unlinkPortfoliosForAccount(targetDraft)
-    }
-    setDrafts(prev => prev.filter(item => item.localId !== deleteTarget))
-    if (isQuickMode) {
-      queueQuickSave()
-    } else {
-      setIsEditMode(true)
-      setHasLocalChanges(true)
+    if (deleteTarget) {
+      removeDraft(deleteTarget)
     }
     setDeleteTarget(null)
-  }, [
-    asset,
-    deleteTarget,
-    drafts,
-    isQuickMode,
-    queueQuickSave,
-    unlinkPortfoliosForAccount,
-    unlinkCardsForAccount,
-    unlinkFundsForPortfolio,
-  ])
+  }, [deleteTarget, removeDraft])
 
   const handleCancelEdit = useCallback(() => {
     if (isQuickMode && (quickSavePendingRef.current || isSaving)) {
@@ -1324,6 +1341,8 @@ export function ManualPositionsManager({
     closeForm()
     setIsEditMode(false)
     setDrafts(initialDrafts)
+    discardTransactionsRef.current.clear()
+    addedByMistakeRef.current.clear()
   }, [closeForm, hasLocalChanges, initialDrafts, isQuickMode, isSaving])
 
   useModalBackHandler(showCancelConfirm, () => setShowCancelConfirm(false))
@@ -1425,6 +1444,21 @@ export function ManualPositionsManager({
           }
         }
 
+        const removedOriginalIds = initialDrafts
+          .filter(
+            draft =>
+              draft.entityId === entityId &&
+              draft.originalId &&
+              !drafts.some(current => current.originalId === draft.originalId),
+          )
+          .map(draft => draft.originalId as string)
+        const discardTransactionsOf = removedOriginalIds.filter(id =>
+          discardTransactionsRef.current.has(id),
+        )
+        const entriesAddedByMistake = removedOriginalIds.filter(id =>
+          addedByMistakeRef.current.has(id),
+        )
+
         result.set(entityId, {
           productType: config.productType,
           entries,
@@ -1432,6 +1466,8 @@ export function ManualPositionsManager({
           newEntityName: resolvedNewEntityName,
           newEntityIconUrl,
           netCryptoEntityDetails,
+          discardTransactionsOf,
+          entriesAddedByMistake,
         })
       })
 
@@ -1440,10 +1476,11 @@ export function ManualPositionsManager({
 
   const saveManualUpdates = useCallback(
     async (payload: UpdatePositionRequest) => {
-      await saveManualPositions(payload)
+      const response = await saveManualPositions(payload)
       if (payload.entity_id) {
         await refreshEntity(payload.entity_id)
       }
+      return response?.transactions ?? null
     },
     [refreshEntity],
   )
@@ -1474,7 +1511,7 @@ export function ManualPositionsManager({
           return
         }
 
-        const requestPromises: Promise<void>[] = []
+        const requestPromises: Promise<ManualTransactionChanges | null>[] = []
         let createdNewEntity = false
         let missingNewEntityName = false
 
@@ -1487,6 +1524,8 @@ export function ManualPositionsManager({
               newEntityName,
               newEntityIconUrl,
               netCryptoEntityDetails,
+              discardTransactionsOf,
+              entriesAddedByMistake,
             },
             entityId,
           ) => {
@@ -1539,9 +1578,17 @@ export function ManualPositionsManager({
               },
             }
 
+            if (discardTransactionsOf?.length) {
+              requestPayload.discard_transactions_of = discardTransactionsOf
+            }
+            if (entriesAddedByMistake?.length) {
+              requestPayload.entries_added_by_mistake = entriesAddedByMistake
+            }
+
             if (
               productType === ProductType.FACTORING ||
-              productType === ProductType.REAL_ESTATE_CF
+              productType === ProductType.REAL_ESTATE_CF ||
+              productType === ProductType.DEPOSIT
             ) {
               const newInvestmentDrafts = entries.filter(
                 ({ draft }) => !draft.originalId,
@@ -1604,17 +1651,30 @@ export function ManualPositionsManager({
           return
         }
 
-        if (requestPromises.length > 0) {
-          await Promise.all(requestPromises)
+        const transactionChanges: ManualTransactionChanges = {
+          created: [],
+          updated: [],
+          deleted: [],
         }
+        if (requestPromises.length > 0) {
+          const responses = await Promise.all(requestPromises)
+          responses.forEach(changes => {
+            if (!changes) return
+            transactionChanges.created.push(...changes.created)
+            transactionChanges.updated.push(...changes.updated)
+            transactionChanges.deleted.push(...changes.deleted)
+          })
+        }
+        discardTransactionsRef.current.clear()
+        addedByMistakeRef.current.clear()
 
         if (createdNewEntity) {
           await fetchEntities()
           await refreshData()
         }
-        showToast(
+        showTransactionChangesToast(
           translate("management.manualPositions.toasts.saveSuccess"),
-          "success",
+          transactionChanges,
         )
         if (closeFormOnSuccess) {
           closeForm()
@@ -1644,6 +1704,7 @@ export function ManualPositionsManager({
       fetchEntities,
       refreshData,
       showToast,
+      showTransactionChangesToast,
       translate,
       closeForm,
       initialDrafts,
@@ -1683,6 +1744,8 @@ export function ManualPositionsManager({
         })),
         isNewEntity: value.isNewEntity,
         newEntityName: value.newEntityName ?? null,
+        discardTransactionsOf: value.discardTransactionsOf,
+        entriesAddedByMistake: value.entriesAddedByMistake,
       })
     })
 
@@ -1853,6 +1916,24 @@ export function ManualPositionsManager({
     setDeleteTarget(localId)
   }, [])
 
+  const removeByOriginalId = useCallback(
+    (
+      originalId: string,
+      options?: { discardTransactions?: boolean; addedByMistake?: boolean },
+    ) => {
+      const draft = getDraftByOriginalId(originalId)
+      if (!draft) return
+      const remember = (set: Set<string>, value?: boolean) => {
+        if (value) set.add(originalId)
+        else set.delete(originalId)
+      }
+      remember(discardTransactionsRef.current, options?.discardTransactions)
+      remember(addedByMistakeRef.current, options?.addedByMistake)
+      removeDraft(draft.localId)
+    },
+    [getDraftByOriginalId, removeDraft],
+  )
+
   const enterEditMode = useCallback(() => {
     setIsEditMode(true)
   }, [])
@@ -1907,6 +1988,7 @@ export function ManualPositionsManager({
       editByLocalId,
       deleteByOriginalId,
       deleteByLocalId,
+      removeByOriginalId,
       enterEditMode,
       requestSave,
       requestCancel,
@@ -1941,6 +2023,7 @@ export function ManualPositionsManager({
       editByLocalId,
       deleteByOriginalId,
       deleteByLocalId,
+      removeByOriginalId,
       enterEditMode,
       requestSave,
       requestCancel,
@@ -2144,7 +2227,14 @@ export function ManualPositionsManager({
 
                   const hasCreateInvestmentToggle =
                     formMode === "create" &&
-                    (asset === "factoring" || asset === "realEstateCf")
+                    (asset === "factoring" ||
+                      asset === "realEstateCf" ||
+                      asset === "deposits")
+                  const createInvestmentTxsInfo = translate(
+                    asset === "deposits"
+                      ? "management.manualPositions.deposits.createInvestmentTxsInfo"
+                      : "management.manualPositions.shared.createInvestmentTxsInfo",
+                  )
 
                   return (
                     <CardFooter
@@ -2257,6 +2347,7 @@ export function ManualPositionsManager({
                             <button
                               type="button"
                               role="switch"
+                              data-testid="create-investment-txs-toggle"
                               aria-checked={createInvestmentTxs}
                               aria-pressed={createInvestmentTxs}
                               onClick={() =>
@@ -2301,9 +2392,7 @@ export function ManualPositionsManager({
                               <PopoverTrigger asChild>
                                 <button
                                   type="button"
-                                  aria-label={translate(
-                                    "management.manualPositions.shared.createInvestmentTxsInfo",
-                                  )}
+                                  aria-label={createInvestmentTxsInfo}
                                   className="inline-flex cursor-help items-center text-gray-400 hover:text-gray-500"
                                 >
                                   <Info className="h-3.5 w-3.5" />
@@ -2313,9 +2402,7 @@ export function ManualPositionsManager({
                                 className="w-72 text-xs"
                                 side="top"
                               >
-                                {translate(
-                                  "management.manualPositions.shared.createInvestmentTxsInfo",
-                                )}
+                                {createInvestmentTxsInfo}
                               </PopoverContent>
                             </Popover>
                           </>
