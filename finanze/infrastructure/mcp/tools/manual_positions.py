@@ -10,7 +10,12 @@ from domain.crypto import CryptoCurrencyType
 from domain.dezimal import Dezimal
 from domain.external_integration import ExternalIntegrationId
 from domain.fetch_record import DataSource
-from domain.manual_entry_options import ManualEntryOptions
+from domain.manual_entry_options import (
+    ManualEntryOptions,
+    ManualShareChange,
+    ShareChangeKind,
+)
+from domain.manual_holdings import InvalidManualTrade
 from domain.global_position import (
     AccountType,
     AssetType,
@@ -35,6 +40,7 @@ from infrastructure.controller.mappers.transaction_mapper import (
     map_manual_transaction_changes,
 )
 from infrastructure.mcp.registry import ToolRegistry
+from infrastructure.mcp.tools.manual_holdings import PurchaseInput, trade_error
 from infrastructure.mcp.use_cases import McpUseCases
 
 Amount = Annotated[Optional[Decimal], Field(default=None, ge=0)]
@@ -494,6 +500,44 @@ def _unlink(product_type: ProductType, entries: list[dict], target_id: str) -> b
     return unlinked
 
 
+_MISTAKE_TYPES = {ProductType.DEPOSIT, ProductType.STOCK_ETF, ProductType.FUND}
+
+
+def _entry_options(
+    product_type: ProductType,
+    *,
+    creating: bool,
+    create_investment_tx: bool,
+    purchases,
+    share_change,
+    trade_date,
+    trade_price,
+    trade_fees,
+) -> ManualEntryOptions:
+    holding = product_type in (ProductType.STOCK_ETF, ProductType.FUND)
+    if creating and not holding:
+        return ManualEntryOptions(
+            create_transactions=create_investment_tx
+            and product_type in _INVESTMENT_TYPES
+        )
+    if creating:
+        return ManualEntryOptions(
+            purchases=[purchase.to_domain() for purchase in purchases or []]
+        )
+    if holding and share_change == ShareChangeKind.TRADE.value:
+        if trade_date is None or trade_price is None:
+            raise ToolError("A TRADE share change needs trade_date and trade_price.")
+        return ManualEntryOptions(
+            share_change=ManualShareChange(
+                kind=ShareChangeKind.TRADE,
+                date=trade_date,
+                price=Dezimal(trade_price),
+                fees=Dezimal(trade_fees),
+            )
+        )
+    return ManualEntryOptions(create_transactions=False)
+
+
 def register(registry: ToolRegistry, ucs: McpUseCases):
     async def load_products(
         entity_id: UUID, product_types: list[ProductType]
@@ -547,6 +591,26 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 description="When creating a DEPOSIT, FACTORING or REAL_ESTATE_CF entry, also register its investment transaction on its start date."
             ),
         ] = True,
+        purchases: Annotated[
+            Optional[list[PurchaseInput]],
+            Field(
+                description="When creating a STOCK_ETF or FUND entry: purchases explaining its shares (up to all of them), recorded as BUY transactions. Without them nothing is recorded and its return counts from today."
+            ),
+        ] = None,
+        share_change: Annotated[
+            Optional[Literal["TRADE", "CORRECTION"]],
+            Field(
+                description="When changing the shares of a STOCK_ETF or FUND entry: TRADE records the difference as a BUY or SELL at trade_price on trade_date; CORRECTION (the default) records nothing. Prefer trade_manual_position, which also works out the invested amount."
+            ),
+        ] = None,
+        trade_date: Annotated[
+            Optional[date], Field(description="Day of the TRADE share change.")
+        ] = None,
+        trade_price: Annotated[
+            Optional[Decimal],
+            Field(description="Price per share of the TRADE share change.", ge=0),
+        ] = None,
+        trade_fees: Annotated[Decimal, Field(ge=0)] = Decimal(0),
     ):
         """Create a manually tracked position entry (account, card, fund, stock, deposit, loan, crypto...), or update one by entry_id. Provide either entity_id or new_entity_name. On update only the provided fields change. Entry IDs change after every save."""
         if (entity_id is None) == (new_entity_name is None):
@@ -587,15 +651,23 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             entry_options={
                 product_type: [None] * index
                 + [
-                    ManualEntryOptions(
-                        create_transactions=create_investment_tx
-                        and entry_id is None
-                        and product_type in _INVESTMENT_TYPES
+                    _entry_options(
+                        product_type,
+                        creating=entry_id is None,
+                        create_investment_tx=create_investment_tx,
+                        purchases=purchases,
+                        share_change=share_change,
+                        trade_date=trade_date,
+                        trade_price=trade_price,
+                        trade_fees=trade_fees,
                     )
                 ]
             },
         )
-        result = await ucs.update_position.execute(request)
+        try:
+            result = await ucs.update_position.execute(request)
+        except InvalidManualTrade as error:
+            raise trade_error(error) from error
 
         new_entry_id = _entries(request.products, product_type)[index].id
         return {
@@ -617,7 +689,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         added_by_mistake: Annotated[
             bool,
             Field(
-                description="For a DEPOSIT that never existed: also remove it from the history and delete its transactions. Use settle_manual_deposit instead for one that matured or was cancelled."
+                description="For a DEPOSIT, STOCK_ETF or FUND that never existed: also remove it from the history and delete its transactions. Use settle_manual_deposit for a deposit that matured, and trade_manual_position with SELL for every share of a holding that was sold."
             ),
         ] = True,
     ):
@@ -643,12 +715,12 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 create_investment_txs=False,
                 discard_transactions_of=(
                     [entry_id]
-                    if added_by_mistake and main_type == ProductType.DEPOSIT
+                    if added_by_mistake and main_type in _MISTAKE_TYPES
                     else []
                 ),
                 entries_added_by_mistake=(
                     [entry_id]
-                    if added_by_mistake and main_type == ProductType.DEPOSIT
+                    if added_by_mistake and main_type in _MISTAKE_TYPES
                     else []
                 ),
             )

@@ -18,7 +18,9 @@ from infrastructure.controller.mappers.transaction_mapper import (
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
+from domain.manual_holdings import InvalidManualTrade
 from infrastructure.mcp.registry import ToolRegistry
+from infrastructure.mcp.tools.manual_holdings import trade_error
 from infrastructure.mcp.serialization import to_jsonable
 from infrastructure.mcp.tools.common import (
     EntityIds,
@@ -192,12 +194,23 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         transactions: Annotated[
             list[ManualTransactionInput], Field(min_length=1, max_length=100)
         ],
+        update_position: Annotated[
+            bool,
+            Field(
+                description="When adding a single BUY or SELL of a stock or fund the entity tracks manually, also change that holding (shares, invested amount, market value). Ignored otherwise."
+            ),
+        ] = True,
     ):
         """Add one or more manual account or investment transactions. Required fields depend on product_type; see each field description."""
         bodies = [_to_body(tx) for tx in transactions]
         for body in bodies:
             body.setdefault("ref", str(uuid4()))
-        await ucs.add_manual_transaction.execute(map_add_manual_transaction(bodies))
+        request = map_add_manual_transaction(bodies)
+        request.update_position = update_position
+        try:
+            await ucs.add_manual_transaction.execute(request)
+        except InvalidManualTrade as error:
+            raise trade_error(error) from error
         return {"created": len(bodies)}
 
     @registry.write(
@@ -209,13 +222,22 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             ManualTransactionInput,
             Field(description="Complete transaction data, replaces the existing one."),
         ],
+        adjust_position: Annotated[
+            bool,
+            Field(
+                description="For a BUY or SELL of a manually tracked stock or fund whose share count changes, also change the holding's shares. Price, fee and date changes always update its invested amount."
+            ),
+        ] = True,
     ):
         """Replace a manual transaction. Only source MANUAL transactions can be updated with this tool; transactions fetched from connected entities (REAL) or imported from Google Sheets (SHEETS) cannot be updated here."""
         if not transaction.ref:
             raise ToolError("ref is required, use the one from search_transactions.")
-        await ucs.update_manual_transaction.execute(
-            map_update_manual_transaction(_to_body(transaction), tx_id)
-        )
+        request = map_update_manual_transaction(_to_body(transaction), tx_id)
+        request.adjust_position = adjust_position
+        try:
+            await ucs.update_manual_transaction.execute(request)
+        except InvalidManualTrade as error:
+            raise trade_error(error) from error
         return {"updated": str(tx_id)}
 
     @registry.write(
@@ -226,9 +248,18 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
     )
     async def delete_manual_transaction(
         tx_id: Annotated[UUID, Field(description="Transaction ID.")],
+        adjust_position: Annotated[
+            bool,
+            Field(
+                description="For a BUY or SELL of a manually tracked stock or fund, also take its shares off (or back onto) the holding."
+            ),
+        ] = True,
     ):
         """Delete a manual transaction. Only source MANUAL transactions can be deleted with this tool; transactions fetched from connected entities (REAL) or imported from Google Sheets (SHEETS) cannot be deleted here."""
-        await ucs.delete_manual_transaction.execute(tx_id)
+        try:
+            await ucs.delete_manual_transaction.execute(tx_id, adjust_position)
+        except InvalidManualTrade as error:
+            raise trade_error(error) from error
         return {"deleted": str(tx_id)}
 
     @registry.write(
