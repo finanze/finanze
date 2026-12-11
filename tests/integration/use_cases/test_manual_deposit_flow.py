@@ -36,6 +36,7 @@ from domain.manual_deposit import (
 from domain.networth_timeline import NetworthTimelineState
 from domain.transactions import TxType
 from infrastructure.controller.mappers.manual_position_mapper import (
+    map_manual_entry_options,
     map_manual_products,
 )
 from infrastructure.repository.db.client import DBClient
@@ -299,6 +300,35 @@ class TestManualDepositFlow:
         assert await _manual_deposit_txs(env, entity_id) == []
         assert result.points == []
         assert result.quality == GainsQuality.COMPLETE
+
+    @pytest.mark.asyncio
+    async def test_each_new_deposit_keeps_its_own_transaction_choice(self, env):
+        env.at(datetime(2025, 3, 1, 12, tzinfo=tzlocal()))
+        payload = _deposit_payload(5000)
+        recorded, declined = (
+            dict(payload["DEPOSIT"]["entries"][0]),
+            dict(payload["DEPOSIT"]["entries"][0]),
+        )
+        declined.update(
+            name="Already recorded elsewhere",
+            amount=3000,
+            tx_options={"create_transactions": False},
+        )
+        recorded["tx_options"] = {"create_transactions": True}
+        raw = {"DEPOSIT": {"entries": [recorded, declined]}}
+
+        created = await env.update.execute(
+            UpdatePositionRequest(
+                products=map_manual_products(raw),
+                new_entity_name="My bank",
+                entry_options=map_manual_entry_options(raw),
+            )
+        )
+
+        assert len(created.transactions.created) == 1
+        assert await _manual_deposit_txs(env, created.entity_id) == [
+            (TxType.INVESTMENT, Dezimal(5000), date(2025, 1, 1)),
+        ]
 
     @pytest.mark.asyncio
     async def test_toggle_off_creates_no_transaction(self, env):

@@ -23,6 +23,7 @@ from domain.entity import Entity
 from domain.exception.exceptions import MissingFieldsError
 from domain.external_integration import ExternalIntegrationId
 from domain.fetch_record import DataSource
+from domain.manual_entry_options import ManualEntryOptions
 from domain.profitability import annualized_profitability
 
 
@@ -686,6 +687,16 @@ class UpdatePositionRequest:
     discard_transactions_of: list[UUID] = field(default_factory=list)
     # removed entries that never existed, so they leave the history too
     entries_added_by_mistake: list[UUID] = field(default_factory=list)
+    # per entry choices, aligned by position with the entries of each product
+    entry_options: dict[ProductType, list[Optional[ManualEntryOptions]]] = field(
+        default_factory=dict
+    )
+
+    def options_for(
+        self, product_type: ProductType, index: int
+    ) -> Optional[ManualEntryOptions]:
+        options = self.entry_options.get(product_type) or []
+        return options[index] if index < len(options) else None
 
 
 @dataclass

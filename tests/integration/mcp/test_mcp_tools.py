@@ -606,7 +606,10 @@ class TestManualPositionTools:
             assert getattr(saved[0], attr) == value, attr
         assert list(request.products) == [ptype]
         assert request.entity_id == manual.entity_id
-        assert request.create_investment_txs is False
+        assert not any(
+            options and options.create_transactions
+            for options in request.entry_options.get(ptype, [])
+        )
         assert result == {
             "updated": str(saved[0].id),
             "entity_id": str(manual.entity_id),
@@ -696,7 +699,7 @@ class TestManualPositionTools:
         assert created.amount == Dezimal("500")
         assert created.start == datetime(2025, 2, 1, tzinfo=tzlocal())
         assert created.start.tzinfo is not None
-        assert request.create_investment_txs is True
+        assert request.options_for(ProductType.FACTORING, 1).create_transactions
         assert result["created"] == str(created.id)
 
     @pytest.mark.asyncio
@@ -723,7 +726,7 @@ class TestManualPositionTools:
         mcp_env.ucs.get_position.execute.assert_not_awaited()
         assert request.entity_id is None
         assert request.new_entity_name == "Broker"
-        assert request.create_investment_txs is False
+        assert not request.options_for(ProductType.STOCK_ETF, 0).create_transactions
         assert stock.initial_investment == Dezimal("600")
         assert stock.ticker == "MSFT"
         assert stock.isin == "US5949181045"
@@ -796,7 +799,10 @@ class TestManualPositionTools:
             },
         )
 
-        assert manual.request().create_investment_txs is True
+        request = manual.request()
+        assert request.options_for(
+            ProductType.DEPOSIT, len(request.products[ProductType.DEPOSIT].entries) - 1
+        ).create_transactions
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

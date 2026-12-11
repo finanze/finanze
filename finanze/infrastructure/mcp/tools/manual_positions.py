@@ -10,6 +10,7 @@ from domain.crypto import CryptoCurrencyType
 from domain.dezimal import Dezimal
 from domain.external_integration import ExternalIntegrationId
 from domain.fetch_record import DataSource
+from domain.manual_entry_options import ManualEntryOptions
 from domain.global_position import (
     AccountType,
     AssetType,
@@ -583,9 +584,16 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             ),
             entity_id=entity_id,
             new_entity_name=new_entity_name,
-            create_investment_txs=create_investment_tx
-            and entry_id is None
-            and product_type in _INVESTMENT_TYPES,
+            entry_options={
+                product_type: [None] * index
+                + [
+                    ManualEntryOptions(
+                        create_transactions=create_investment_tx
+                        and entry_id is None
+                        and product_type in _INVESTMENT_TYPES
+                    )
+                ]
+            },
         )
         result = await ucs.update_position.execute(request)
 

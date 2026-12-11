@@ -11,7 +11,10 @@ from domain.exception.exceptions import (
 )
 from domain.global_position import UpdatePositionRequest, CryptoEntityDetails
 from domain.use_cases.update_position import UpdatePosition
-from infrastructure.controller.mappers.manual_position_mapper import map_manual_products
+from infrastructure.controller.mappers.manual_position_mapper import (
+    map_manual_entry_options,
+    map_manual_products,
+)
 from infrastructure.controller.mappers.transaction_mapper import (
     map_manual_transaction_changes,
 )
@@ -27,6 +30,7 @@ async def update_position(update_position_uc: UpdatePosition):
     try:
         raw_products = body.get("products", {})
         products = map_manual_products(raw_products)
+        entry_options = map_manual_entry_options(raw_products)
         entity_id = None
         entity_id_raw = body.get("entity_id")
         if entity_id_raw:
@@ -64,6 +68,7 @@ async def update_position(update_position_uc: UpdatePosition):
         create_investment_txs=bool(body.get("create_investment_txs", True)),
         discard_transactions_of=discard_transactions_of,
         entries_added_by_mistake=entries_added_by_mistake,
+        entry_options=entry_options,
     )
     try:
         result = await update_position_uc.execute(req)

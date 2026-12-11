@@ -1,7 +1,7 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Set
+from typing import Any, Callable, Set
 from uuid import uuid4
 
 from dateutil.tz import tzlocal
@@ -513,10 +513,11 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
             if ProductType.DEPOSIT in request.products
             else ([], [])
         )
+        creates_transactions = self._transaction_choice(request)
         await self._snapshot_writer.write(entity, base_position)
         changes = ManualTransactionChanges.empty()
         created = await self._historic_writer.sync_position(
-            entity, base_position, create_investment_txs=request.create_investment_txs
+            entity, base_position, create_investment_txs=creates_transactions
         )
         changes.created.extend(tx.id for tx in created)
         changes.extend(
@@ -524,9 +525,26 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
                 entity,
                 deposit_edits,
                 removed_deposits,
-                create_investment_txs=request.create_investment_txs,
+                create_investment_txs=creates_transactions,
                 discard_transactions_of=set(request.discard_transactions_of),
                 added_by_mistake=set(request.entries_added_by_mistake),
             )
         )
         return UpdatePositionResult(entity_id=entity.id, transactions=changes)
+
+    @staticmethod
+    def _transaction_choice(request: UpdatePositionRequest) -> Callable[[Any], bool]:
+        """Whether each saved entry records the transactions it implies: the
+        request wide flag, narrowed by the choice sent with each entry."""
+        declined: set[int] = set()
+        for product_type, container in request.products.items():
+            entries = getattr(container, "entries", None) or []
+            for index, entry in enumerate(entries):
+                options = request.options_for(product_type, index)
+                if options is not None and not options.create_transactions:
+                    declined.add(id(entry))
+
+        def creates_transactions(entry) -> bool:
+            return request.create_investment_txs and id(entry) not in declined
+
+        return creates_transactions

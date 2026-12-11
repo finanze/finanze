@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Any, Callable, Optional, Union
 from uuid import uuid4
 
 from dateutil.tz import tzlocal
@@ -85,7 +85,7 @@ class ManualHistoricWriter:
         self,
         entity: Entity,
         position: GlobalPosition,
-        create_investment_txs: bool = True,
+        create_investment_txs: Union[bool, Callable[[Any], bool]] = True,
     ) -> list[BaseInvestmentTx]:
         current_keys: set[str] = set()
         created_txs: list = []
@@ -100,7 +100,9 @@ class ManualHistoricWriter:
                     entry,
                     product_type,
                     created_txs=created_txs,
-                    create_investment_txs=create_investment_txs,
+                    create_investment_txs=create_investment_txs(entry)
+                    if callable(create_investment_txs)
+                    else create_investment_txs,
                 )
 
         await self._reconcile_orphans(entity, current_keys)

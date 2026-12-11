@@ -734,6 +734,7 @@ export function ManualPositionsManager({
       setFormMode(mode)
       if (mode === "edit" && draft) {
         const form = config.draftToForm(draft)
+        setCreateInvestmentTxs((draft as any)._createInvestmentTxs !== false)
         setFormState(form)
         setActiveDraft(draft)
         setFormErrors({})
@@ -1011,9 +1012,10 @@ export function ManualPositionsManager({
     }
 
     if (
-      asset === "factoring" ||
-      asset === "realEstateCf" ||
-      asset === "deposits"
+      !draft.originalId &&
+      (asset === "factoring" ||
+        asset === "realEstateCf" ||
+        asset === "deposits")
     ) {
       ;(draft as any)._createInvestmentTxs = createInvestmentTxs
     }
@@ -1529,6 +1531,10 @@ export function ManualPositionsManager({
             },
             entityId,
           ) => {
+            const recordsInvestment =
+              productType === ProductType.FACTORING ||
+              productType === ProductType.REAL_ESTATE_CF ||
+              productType === ProductType.DEPOSIT
             const payloadEntries = entries.map(({ payload, draft }) => {
               const entry = { ...payload }
               if (!draft.originalId) {
@@ -1536,6 +1542,14 @@ export function ManualPositionsManager({
                   typeof entry.id === "string" && entry.id.trim() !== ""
                     ? entry.id
                     : null
+                if (recordsInvestment) {
+                  // each new entry keeps the choice made when it was added
+                  entry.tx_options = {
+                    ...entry.tx_options,
+                    create_transactions:
+                      (draft as any)._createInvestmentTxs !== false,
+                  }
+                }
                 return { ...entry, id: nextId }
               }
               return entry
@@ -1583,23 +1597,6 @@ export function ManualPositionsManager({
             }
             if (entriesAddedByMistake?.length) {
               requestPayload.entries_added_by_mistake = entriesAddedByMistake
-            }
-
-            if (
-              productType === ProductType.FACTORING ||
-              productType === ProductType.REAL_ESTATE_CF ||
-              productType === ProductType.DEPOSIT
-            ) {
-              const newInvestmentDrafts = entries.filter(
-                ({ draft }) => !draft.originalId,
-              )
-              requestPayload.create_investment_txs =
-                newInvestmentDrafts.length === 0
-                  ? true
-                  : newInvestmentDrafts.every(
-                      ({ draft }) =>
-                        (draft as any)._createInvestmentTxs !== false,
-                    )
             }
 
             if (treatAsNewEntity) {
@@ -2226,7 +2223,7 @@ export function ManualPositionsManager({
                   }
 
                   const hasCreateInvestmentToggle =
-                    formMode === "create" &&
+                    (formMode === "create" || !activeDraft?.originalId) &&
                     (asset === "factoring" ||
                       asset === "realEstateCf" ||
                       asset === "deposits")

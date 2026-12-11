@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from typing import Optional
+from typing import Callable, Optional, Union
 from uuid import UUID, uuid4
 
 from dateutil.tz import tzlocal
@@ -207,7 +207,7 @@ class ManualDepositLedger:
         entity: Entity,
         edits: list[_DepositEdit],
         removed: list[Deposit],
-        create_investment_txs: bool,
+        create_investment_txs: Union[bool, Callable[[Deposit], bool]],
         discard_transactions_of: set[UUID],
         added_by_mistake: Optional[set[UUID]] = None,
     ) -> ManualTransactionChanges:
@@ -252,16 +252,21 @@ class ManualDepositLedger:
             await self._transaction_port.save(Transactions(investment=[updated]))
             changes.updated.append(updated.id)
 
-        if create_investment_txs:
-            created = [
-                self._investment_tx(entity, edit.current)
-                for edit in edits
-                if edit.previous is None
-                and self.investment_of(edit.current, transactions, claimed) is None
-            ]
-            if created:
-                await self._transaction_port.save(Transactions(investment=created))
-                changes.created.extend(tx.id for tx in created)
+        creates = (
+            create_investment_txs
+            if callable(create_investment_txs)
+            else lambda _: bool(create_investment_txs)
+        )
+        created = [
+            self._investment_tx(entity, edit.current)
+            for edit in edits
+            if edit.previous is None
+            and creates(edit.current)
+            and self.investment_of(edit.current, transactions, claimed) is None
+        ]
+        if created:
+            await self._transaction_port.save(Transactions(investment=created))
+            changes.created.extend(tx.id for tx in created)
 
         await self._correct_history(entity, edits, removed, added_by_mistake or set())
         if changes.created or changes.updated or changes.deleted:
