@@ -309,4 +309,6 @@ export interface TransactionQueryRequest {
   unlabeled?: boolean
   search?: string
   ids?: string[]
+  // "<product type>:<asset key>" of a stock or fund kept by hand
+  holding?: string
 }

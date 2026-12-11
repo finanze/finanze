@@ -260,6 +260,15 @@ class TransactionSortOrder(str, Enum):
 
 
 @dataclass
+class HoldingTransactionsFilter:
+    """The hand-entered transactions of one stock or fund, by the key the
+    gains timeline follows it by (ISIN, then ticker for stocks, then name)."""
+
+    product_type: ProductType
+    asset_key: str
+
+
+@dataclass
 class TransactionQueryRequest:
     page: int = 1
     limit: int = 10
@@ -275,6 +284,7 @@ class TransactionQueryRequest:
     unlabeled: bool = False
     search: Optional[str] = None
     ids: Optional[list[UUID]] = None
+    holding: Optional[HoldingTransactionsFilter] = None
     sort_by: TransactionSortBy = TransactionSortBy.DATE
     sort_order: TransactionSortOrder = TransactionSortOrder.DESC
 

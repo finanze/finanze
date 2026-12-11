@@ -13,12 +13,15 @@ import { CompleteHistoryDialog } from "./CompleteHistoryDialog"
 import { DeleteHoldingDialog } from "./DeleteHoldingDialog"
 import { TradeHoldingDialog, type HoldingTarget } from "./TradeHoldingDialog"
 import { useManualHoldingTransactions } from "./useManualHoldingTransactions"
+import { holdingAssetKey } from "./holdingUtils"
 
 export interface HoldingDraftLike {
   originalId?: string
   entityId: string
   entityName: string
   name: string
+  isin?: string | null
+  ticker?: string | null
   currency: string
   shares: number
   market_value?: number | null
@@ -130,6 +133,20 @@ export function useManualHoldingActions(
     blocked,
     transactionsOf: (entryId?: string) =>
       entryId ? (byEntry[entryId] ?? []) : undefined,
+    // the transactions page filtered to this holding, complete and shareable
+    transactionsLinkOf: (draft: HoldingDraftLike) => {
+      const params = new URLSearchParams({
+        entity: draft.entityId,
+        holding: `${productType}:${holdingAssetKey(
+          productType,
+          draft.isin,
+          draft.ticker,
+          draft.name,
+        )}`,
+        holding_name: draft.name,
+      })
+      return `/transactions?${params.toString()}`
+    },
     openTrade: (draft: HoldingDraftLike, kind: HoldingTradeKind) => {
       const target = targetOf(draft)
       if (target) setTrade({ target, kind })

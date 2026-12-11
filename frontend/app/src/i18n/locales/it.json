@@ -2571,6 +2571,11 @@
       "title": "Transazioni selezionate",
       "description": "Vengono mostrate solo le transazioni che hai appena registrato o aggiornato.",
       "clear": "Mostra tutte"
+    },
+    "holdingFilter": {
+      "title": "Transazioni di {name}",
+      "description": "Solo le transazioni registrate a mano per questa posizione.",
+      "clear": "Mostra tutte"
     }
   },
   "labels": {

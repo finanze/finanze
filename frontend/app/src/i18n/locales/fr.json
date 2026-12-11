@@ -2555,6 +2555,11 @@
       "title": "Transactions sélectionnées",
       "description": "Seules les transactions que vous venez d'enregistrer ou de mettre à jour sont affichées.",
       "clear": "Tout afficher"
+    },
+    "holdingFilter": {
+      "title": "Transactions de {name}",
+      "description": "Uniquement les transactions saisies à la main pour cette position.",
+      "clear": "Tout afficher"
     }
   },
   "labels": {

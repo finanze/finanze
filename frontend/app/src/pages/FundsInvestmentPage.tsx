@@ -1489,6 +1489,9 @@ function FundsInvestmentPageContent({
                                       transactionIds={holdings.transactionsOf(
                                         manualDraft.originalId,
                                       )}
+                                      transactionsLink={holdings.transactionsLinkOf(
+                                        manualDraft,
+                                      )}
                                       blocked={holdings.blocked}
                                       onBuy={() =>
                                         holdings.openTrade(manualDraft, "BUY")

@@ -2576,6 +2576,11 @@
       "title": "Selected transactions",
       "description": "Showing only the transactions you just recorded or updated.",
       "clear": "Show all"
+    },
+    "holdingFilter": {
+      "title": "Transactions of {name}",
+      "description": "Only the transactions recorded by hand for this position.",
+      "clear": "Show all"
     }
   },
   "labels": {

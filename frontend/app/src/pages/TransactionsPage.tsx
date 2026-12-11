@@ -152,19 +152,27 @@ interface TransactionFilters {
   unlabeled: boolean
   search: string
   ids: string[]
+  holding: string
+  holding_name: string
 }
 
 type TransactionItem = TransactionsResult["transactions"][number]
 
-const toQueryFilters = ({ scope, ...filters }: TransactionFilters) => ({
-  ...filters,
-  product_types:
-    scope === "account"
-      ? [ProductType.ACCOUNT]
-      : scope === "investment" && filters.product_types.length === 0
-        ? INVESTMENT_PRODUCT_TYPES
-        : filters.product_types,
-})
+const toQueryFilters = ({ scope, ...filters }: TransactionFilters) => {
+  // the holding's name only labels the filter
+  const query: Partial<TransactionFilters> = { ...filters }
+  delete query.holding_name
+  return {
+    ...query,
+    holding: filters.holding || undefined,
+    product_types:
+      scope === "account"
+        ? [ProductType.ACCOUNT]
+        : scope === "investment" && filters.product_types.length === 0
+          ? INVESTMENT_PRODUCT_TYPES
+          : filters.product_types,
+  }
+}
 
 const TX_ACTION_CLASS =
   "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -349,9 +357,11 @@ export default function TransactionsPage() {
       unlabeled: params.get("unlabeled") === "true",
       search: params.get("search") ?? "",
       ids: params.getAll("id"),
+      holding: params.get("holding") ?? "",
+      holding_name: params.get("holding_name") ?? "",
     }
   })
-  const idsSignature = filters.ids.join(",")
+  const idsSignature = `${filters.ids.join(",")}|${filters.holding}`
   const previousIdsSignatureRef = useRef(idsSignature)
 
   const { refreshLabels } = useLabels()
@@ -599,9 +609,24 @@ export default function TransactionsPage() {
   }, [idsSignature])
 
   const clearIdFilter = useCallback(() => {
-    setFilters(prev => (prev.ids.length === 0 ? prev : { ...prev, ids: [] }))
     const params = new URLSearchParams(location.search)
+    // the holding link also picked its entity; showing all drops both
+    const fromHolding = params.has("holding")
+    setFilters(prev =>
+      prev.ids.length === 0 && !prev.holding
+        ? prev
+        : {
+            ...prev,
+            ids: [],
+            holding: "",
+            holding_name: "",
+            entities: fromHolding ? [] : prev.entities,
+          },
+    )
     params.delete("id")
+    params.delete("holding")
+    params.delete("holding_name")
+    if (fromHolding) params.delete("entity")
     const searchString = params.toString()
     navigateRouter(
       {
@@ -692,6 +717,8 @@ export default function TransactionsPage() {
       unlabeled: false,
       search: "",
       ids: [],
+      holding: "",
+      holding_name: "",
     })
     if (viewMode === "calendar") {
       fetchCalendarTransactions(calendarMonth, calendarYear, true)
@@ -2188,6 +2215,34 @@ export default function TransactionsPage() {
               onClick={clearHistoricFilter}
             >
               {t.transactions.historicFilter.clear}
+            </Button>
+          </div>
+        )}
+
+        {filters.holding && (
+          <div
+            className="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 p-4 text-blue-700 dark:border-blue-500/40 dark:bg-blue-900/20 dark:text-blue-200 sm:flex-row sm:items-center sm:justify-between"
+            data-testid="transactions-holding-filter"
+          >
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">
+                {t.transactions.holdingFilter.title.replace(
+                  "{name}",
+                  filters.holding_name ||
+                    filters.holding.slice(filters.holding.indexOf(":") + 1),
+                )}
+              </p>
+              <p className="text-xs">
+                {t.transactions.holdingFilter.description}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start sm:self-auto"
+              onClick={clearIdFilter}
+            >
+              {t.transactions.holdingFilter.clear}
             </Button>
           </div>
         )}

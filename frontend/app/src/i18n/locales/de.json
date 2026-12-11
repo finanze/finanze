@@ -2576,6 +2576,11 @@
       "title": "Ausgewählte Transaktionen",
       "description": "Es werden nur die Transaktionen angezeigt, die du gerade erfasst oder aktualisiert hast.",
       "clear": "Alle anzeigen"
+    },
+    "holdingFilter": {
+      "title": "Transaktionen von {name}",
+      "description": "Nur die manuell erfassten Transaktionen dieser Position.",
+      "clear": "Alle anzeigen"
     }
   },
   "labels": {

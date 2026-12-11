@@ -670,6 +670,16 @@ class TransactionSQLRepository(TransactionPort):
         if query.ids:
             conditions.append(f"tx.id IN ({sql_placeholders(query.ids)})")
             params.extend([str(tx_id) for tx_id in query.ids])
+        if query.holding:
+            asset_key = (
+                "COALESCE(NULLIF(tx.isin, ''), NULLIF(tx.ticker, ''), tx.name)"
+                if query.holding.product_type == ProductType.STOCK_ETF
+                else "COALESCE(NULLIF(tx.isin, ''), tx.name)"
+            )
+            conditions.append(
+                f"tx.source = 'MANUAL' AND tx.product_type = ? AND {asset_key} = ?"
+            )
+            params.extend([query.holding.product_type.value, query.holding.asset_key])
         if query.labels:
             conditions.append(
                 f"EXISTS (SELECT 1 FROM account_transaction_labels l WHERE l.tx_id = tx.id AND l.label_id IN ({sql_placeholders(query.labels)}))"

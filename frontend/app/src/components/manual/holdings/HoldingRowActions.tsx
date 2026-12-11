@@ -3,13 +3,11 @@ import { useNavigate } from "react-router-dom"
 
 import { useI18n } from "@/i18n"
 import { Button } from "@/components/ui/Button"
-import { transactionsLink } from "../useTransactionChangesToast"
-
-// the transactions page filters by at most this many ids
-const LINKED_TRANSACTIONS = 100
 
 interface HoldingRowActionsProps {
   transactionIds: string[] | undefined
+  // the transactions page filtered to this holding
+  transactionsLink: string
   // trades need the saved holding, so pending edits block them
   blocked: boolean
   onBuy: () => void
@@ -19,6 +17,7 @@ interface HoldingRowActionsProps {
 
 export function HoldingRowActions({
   transactionIds,
+  transactionsLink,
   blocked,
   onBuy,
   onSell,
@@ -77,11 +76,7 @@ export function HoldingRowActions({
         <button
           type="button"
           className="inline-flex items-center gap-1 text-xs text-primary hover:underline disabled:cursor-default disabled:text-muted-foreground disabled:no-underline"
-          onClick={() =>
-            navigate(
-              transactionsLink(transactionIds.slice(0, LINKED_TRANSACTIONS)),
-            )
-          }
+          onClick={() => navigate(transactionsLink)}
           disabled={count === 0}
           data-testid="holding-transactions"
         >

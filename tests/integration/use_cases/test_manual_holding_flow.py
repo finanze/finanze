@@ -59,6 +59,8 @@ from domain.manual_holdings import (
 )
 from domain.transactions import (
     AddManualTransactionRequest,
+    HoldingTransactionsFilter,
+    TransactionQueryRequest,
     TxType,
     UpdateManualTransactionRequest,
 )
@@ -1101,6 +1103,42 @@ class TestTransactionsPage:
 
         assert error.value.reason == InvalidManualTradeReason.UNCONFIRMED
         assert len(await env.manual_txs(entity_id)) == 1
+
+    @pytest.mark.asyncio
+    async def test_the_transactions_page_lists_a_holdings_transactions(self, env):
+        entity_id, tx = await self._with_purchase(env)
+        env.at("2025-03-10")
+        await env.save(
+            {
+                "STOCK_ETF": [
+                    _stock(
+                        "120",
+                        "6000",
+                        "6000",
+                        entry_id=(await env.entry(entity_id)).id,
+                    ),
+                    _stock(
+                        "5",
+                        "500",
+                        "500",
+                        name="Other",
+                        isin="IE00OTHER001",
+                        tx_options={"purchases": [_purchase("2025-03-10", 5, 100)]},
+                    ),
+                ]
+            },
+            entity_id=entity_id,
+        )
+
+        listed = await env.transactions.get_by_filters(
+            TransactionQueryRequest(
+                limit=50,
+                entities=[entity_id],
+                holding=HoldingTransactionsFilter(ProductType.STOCK_ETF, ISIN),
+            )
+        )
+
+        assert [item.id for item in listed] == [tx.id]
 
     @pytest.mark.asyncio
     async def test_rows_list_their_transactions(self, env):

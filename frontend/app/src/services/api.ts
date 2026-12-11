@@ -480,6 +480,7 @@ export async function getTransactions(
       params.append("search", queryParams.search.trim())
     }
     queryParams.ids?.forEach(id => params.append("id", id))
+    if (queryParams.holding) params.append("holding", queryParams.holding)
   }
 
   const queryString = params.toString() ? `?${params.toString()}` : ""

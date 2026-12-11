@@ -144,11 +144,11 @@ test.describe('Manual stocks - transactions from their changes', () => {
             { timeout: 10_000 },
         )
         await card.getByTestId('holding-transactions').click()
-        await expect(page.getByTestId('transactions-id-filter')).toBeVisible({
-            timeout: 10_000,
-        })
+        const filter = page.getByTestId('transactions-holding-filter')
+        await expect(filter).toBeVisible({ timeout: 10_000 })
+        await expect(filter).toContainText(`Transactions of ${input.name}`)
         await expect(
-            page.getByText(input.name).filter({ visible: true }),
+            page.getByTestId('expand-tx').filter({ visible: true }),
         ).toHaveCount(1)
     })
 
@@ -377,12 +377,13 @@ test.describe('Manual stocks - transactions from their changes', () => {
             { timeout: 10_000 },
         )
         await card.getByTestId('holding-transactions').click()
-        await expect(page.getByTestId('transactions-id-filter')).toBeVisible({
-            timeout: 10_000,
-        })
+        await expect(
+            page.getByTestId('transactions-holding-filter'),
+        ).toBeVisible({ timeout: 10_000 })
 
-        const row = page.getByText(input.name).filter({ visible: true }).first()
-        await row.locator('../..').getByTestId('expand-tx').click()
+        const expandRow = page.getByTestId('expand-tx').filter({ visible: true })
+        await expect(expandRow).toHaveCount(1)
+        await expandRow.click()
         await page.getByRole('button', { name: 'Edit', exact: true }).click()
         await expect(page.getByText('Edit transaction')).toBeVisible()
         await page.locator('#transaction-shares').fill('100')
@@ -399,7 +400,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
             page.getByText('Manual transaction updated successfully'),
         ).toBeVisible({ timeout: 10_000 })
 
-        await row.locator('../..').getByTestId('expand-tx').click()
+        await expandRow.click()
         await page.getByRole('button', { name: 'Delete', exact: true }).click()
         const holding = page.getByTestId('delete-tx-holding')
         await expect(holding).toContainText(

@@ -276,3 +276,39 @@ class TestSavesAndDeletes:
 
         assert status == 204
         use_case.execute.assert_awaited_once_with(tx_id, expected)
+
+
+class TestTransactionsHoldingFilter:
+    @pytest.mark.asyncio
+    async def test_filters_by_entity_and_asset(self):
+        from domain.transactions import HoldingTransactionsFilter, TransactionsResult
+        from infrastructure.controller.routes.transactions import transactions
+
+        entity_id = uuid4()
+        use_case = AsyncMock()
+        use_case.execute.return_value = TransactionsResult(transactions=[])
+
+        async with _app().test_request_context(
+            f"/?entity={entity_id}&holding=STOCK_ETF:IE00B4L5Y983:X"
+        ):
+            _, status = await transactions(use_case)
+
+        assert status == 200
+        query = use_case.execute.await_args.args[0]
+        assert query.entities == [entity_id]
+        assert query.holding == HoldingTransactionsFilter(
+            ProductType.STOCK_ETF, "IE00B4L5Y983:X"
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("holding", ["DEPOSIT:abc", "STOCK_ETF:", "nope"])
+    async def test_rejects_what_is_not_a_holding(self, holding):
+        from infrastructure.controller.routes.transactions import transactions
+
+        use_case = AsyncMock()
+
+        async with _app().test_request_context(f"/?holding={holding}"):
+            _, status = await transactions(use_case)
+
+        assert status == 400
+        use_case.execute.assert_not_awaited()
