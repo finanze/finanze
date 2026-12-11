@@ -1605,6 +1605,29 @@ class TestManualPositionReconciliation:
         assert GainsWarning.INFERRED_FLOWS not in result.warnings
 
     @pytest.mark.asyncio
+    async def test_unexplained_shares_enter_at_market_value_without_a_jump(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        _investment_tx(conn, entity_id, "BUY", "2025-01-10", "8000", shares="80")
+        first = _virtual_batch(conn, "2025-03-01", [entity_id])
+        _stock_holding(conn, first[entity_id], "120", "14400", "12400")
+        conn.commit()
+        history = _price_history({"2025-01-10": "100", "2025-02-28": "120"})
+
+        result = await _use_case(repository, history_provider=history).execute(
+            _stock_query([entity_id])
+        )
+
+        by_day = _by_day(result)
+        assert by_day[date(2025, 2, 28)].value == Dezimal(9600)
+        assert by_day[date(2025, 2, 28)].net_contributions == Dezimal(8000)
+        assert by_day[date(2025, 3, 1)].value == Dezimal(14400)
+        assert by_day[date(2025, 3, 1)].period_return == Dezimal(0)
+        assert by_day[date(2025, 3, 1)].index == by_day[date(2025, 2, 28)].index
+        assert by_day[date(2025, 3, 1)].net_contributions == Dezimal(12400)
+        assert by_day[date(2025, 3, 1)].gain == Dezimal(2000)
+
+    @pytest.mark.asyncio
     async def test_later_trades_explain_the_manual_quantity_changes(self, setup):
         repository, conn = setup
         entity_id = uuid4()
@@ -1659,6 +1682,51 @@ class TestManualPositionReconciliation:
         assert result.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
+    async def test_manual_holding_without_transactions_opens_at_market_value(
+        self, setup
+    ):
+        repository, conn = setup
+        entity_id = uuid4()
+        first = _virtual_batch(conn, "2025-03-01", [entity_id])
+        _stock_holding(conn, first[entity_id], "100", "15000", "10000")
+        second = _virtual_batch(conn, "2025-03-02", [entity_id])
+        _stock_holding(conn, second[entity_id], "100", "15150", "10000")
+        conn.commit()
+
+        result = await _use_case(repository).execute(_stock_query([entity_id]))
+
+        by_day = _by_day(result)
+        assert by_day[date(2025, 3, 1)].value == Dezimal(15000)
+        assert by_day[date(2025, 3, 1)].period_return == Dezimal(0)
+        assert by_day[date(2025, 3, 1)].net_contributions == Dezimal(10000)
+        assert by_day[date(2025, 3, 1)].gain == Dezimal(5000)
+        assert by_day[date(2025, 3, 2)].period_return == Dezimal("0.01")
+        assert by_day[date(2025, 3, 2)].index == Dezimal(101)
+        assert result.quality == GainsQuality.COMPLETE
+
+    @pytest.mark.asyncio
+    async def test_reported_holding_without_transactions_still_opens_at_cost(
+        self, setup
+    ):
+        repository, conn = setup
+        entity_id = uuid4()
+        for day, market_value in (("2025-03-01", "15000"), ("2025-03-02", "15150")):
+            _stock_holding(
+                conn,
+                _insert_position(conn, entity_id, day),
+                "100",
+                market_value,
+                "10000",
+            )
+        conn.commit()
+
+        result = await _use_case(repository).execute(_stock_query([entity_id]))
+
+        by_day = _by_day(result)
+        assert by_day[date(2025, 3, 1)].period_return == Dezimal("0.5")
+        assert by_day[date(2025, 3, 1)].net_contributions == Dezimal(10000)
+
+    @pytest.mark.asyncio
     async def test_manual_buy_at_connected_entity_reconciles_with_reported_holding(
         self, setup
     ):
@@ -1695,6 +1763,44 @@ class TestManualPositionReconciliation:
         assert by_day[date(2025, 3, 1)].value == Dezimal(1700)
         assert by_day[date(2025, 3, 1)].net_contributions == Dezimal(1500)
         assert result.points[-1].date == date(2025, 3, 1)
+
+    @pytest.mark.asyncio
+    async def test_same_asset_held_manually_in_two_entities(self, setup):
+        repository, conn = setup
+        first_entity = uuid4()
+        second_entity = uuid4()
+        _investment_tx(conn, first_entity, "BUY", "2025-02-01", "1000", shares="10")
+        opening = _virtual_batch(conn, "2025-03-01", [first_entity, second_entity])
+        _stock_holding(conn, opening[first_entity], "10", "1200", "1000")
+        _stock_holding(conn, opening[second_entity], "5", "600", "500")
+        later = _virtual_batch(conn, "2025-03-02", [first_entity, second_entity])
+        _stock_holding(conn, later[first_entity], "10", "1210", "1000")
+        _stock_holding(conn, later[second_entity], "5", "605", "500")
+        conn.commit()
+        history = _price_history({"2025-02-01": "100", "2025-02-28": "120"})
+
+        snapshots = await repository.get_asset_snapshots(
+            [GainsAssetFilter(product_type=ProductType.STOCK_ETF)],
+            [str(first_entity), str(second_entity)],
+        )
+        result = await _use_case(repository, history_provider=history).execute(
+            _stock_query([first_entity, second_entity])
+        )
+
+        opening_snapshots = [
+            snapshot
+            for snapshot in snapshots
+            if snapshot.moment.date() == date(2025, 3, 1)
+        ]
+        assert len(opening_snapshots) == 2
+        assert len({snapshot.holder for snapshot in opening_snapshots}) == 2
+        by_day = _by_day(result)
+        assert by_day[date(2025, 2, 28)].value == Dezimal(1200)
+        assert by_day[date(2025, 3, 1)].value == Dezimal(1800)
+        assert by_day[date(2025, 3, 1)].net_contributions == Dezimal(1500)
+        assert by_day[date(2025, 3, 1)].period_return == Dezimal(0)
+        assert by_day[date(2025, 3, 2)].value == Dezimal(1815)
+        assert by_day[date(2025, 3, 2)].gain == Dezimal(315)
 
     @pytest.mark.asyncio
     async def test_manual_deposit_reconciles_investment_and_late_payout(self, setup):
