@@ -38,6 +38,32 @@ import {
 
 export const RETENTION_PRESETS = [19, 26, 33]
 
+const RETENTION_PREFERENCE_KEY = "manualDeposits.retentionPercent"
+
+/** The withholding percentage applied on the last settlement, if any. */
+export function readRetentionPreference(): number | null {
+  try {
+    const stored = localStorage.getItem(RETENTION_PREFERENCE_KEY)
+    if (stored == null) return null
+    const value = Number(stored)
+    return RETENTION_PRESETS.includes(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
+function writeRetentionPreference(value: number | null) {
+  try {
+    if (value == null) {
+      localStorage.removeItem(RETENTION_PREFERENCE_KEY)
+    } else {
+      localStorage.setItem(RETENTION_PREFERENCE_KEY, String(value))
+    }
+  } catch {
+    // a preference that cannot be kept is simply not remembered
+  }
+}
+
 export interface SettleDepositTarget {
   entityId: string
   entryId: string
@@ -98,7 +124,9 @@ function SettleDepositForm({
   const [payoutDate, setPayoutDate] = useState(() => defaultPayoutDay(maturity))
   const [interestInput, setInterestInput] = useState<number | null>(null)
   const [retentions, setRetentions] = useState<number | null>(0)
-  const [retentionPreset, setRetentionPreset] = useState<number | null>(null)
+  const [retentionPreset, setRetentionPreset] = useState<number | null>(
+    readRetentionPreference,
+  )
   const [hasInvestmentTx, setHasInvestmentTx] = useState<boolean | null>(null)
   const [createInvestmentTx, setCreateInvestmentTx] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -172,6 +200,11 @@ function SettleDepositForm({
         retentions: resolvedRetentions,
         create_investment_tx: hasInvestmentTx === false && createInvestmentTx,
       })
+      if (retentionPreset != null) {
+        writeRetentionPreference(retentionPreset)
+      } else if (resolvedRetentions === 0) {
+        writeRetentionPreference(null)
+      }
       onSettled(transactions)
       onClose()
     } catch (error) {

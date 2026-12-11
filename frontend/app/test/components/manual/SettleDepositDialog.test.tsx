@@ -59,6 +59,7 @@ const settle = en.management.manualPositions.deposits.settle
 
 describe("SettleDepositDialog", () => {
   beforeEach(() => {
+    localStorage.clear()
     api.getManualDepositTransactions.mockResolvedValue({ transactions: [] })
     api.settleManualDeposit.mockResolvedValue({
       transactions: {
@@ -106,6 +107,47 @@ describe("SettleDepositDialog", () => {
       deleted: [],
     })
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it("preselects the withholding applied on the last settlement", async () => {
+    const first = renderDialog()
+    fireEvent.click(screen.getByTestId("settle-deposit-retention-26"))
+    fireEvent.click(screen.getByTestId("settle-deposit-confirm"))
+    await waitFor(() => expect(first.onSettled).toHaveBeenCalled())
+    cleanup()
+
+    renderDialog({ entryId: "deposit-2" })
+
+    expect(screen.getByTestId("settle-deposit-retention-26")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    expect(screen.getByTestId("settle-deposit-retention")).toHaveValue("6.41")
+  })
+
+  it("forgets the withholding once a settlement applies none", async () => {
+    localStorage.setItem("manualDeposits.retentionPercent", "19")
+    const first = renderDialog()
+    fireEvent.click(screen.getByTestId("settle-deposit-retention-19"))
+    expect(screen.getByTestId("settle-deposit-retention")).toHaveValue("0")
+    fireEvent.click(screen.getByTestId("settle-deposit-confirm"))
+    await waitFor(() => expect(first.onSettled).toHaveBeenCalled())
+    cleanup()
+
+    renderDialog({ entryId: "deposit-2" })
+
+    expect(screen.getByTestId("settle-deposit-retention")).toHaveValue("0")
+    expect(screen.getByTestId("settle-deposit-retention-19")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
+  })
+
+  it("starts without withholding when the stored preference is unusable", () => {
+    localStorage.setItem("manualDeposits.retentionPercent", "not-a-number")
+    renderDialog()
+
+    expect(screen.getByTestId("settle-deposit-retention")).toHaveValue("0")
   })
 
   it("does not offer the investment when the deposit already has it", async () => {
