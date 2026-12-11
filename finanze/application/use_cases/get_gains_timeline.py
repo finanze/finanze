@@ -151,6 +151,33 @@ class _TransferTransition:
     resolved: bool = False
 
 
+@dataclass(frozen=True)
+class _FixedIncomeBackfill:
+    """A hand-entered fixed-income holding first snapshotted after the money
+    went in: it is carried back from its investment with the terms it was
+    later recorded with, its principal following the legs booked meanwhile."""
+
+    start: date
+    end: date
+    valuation: AssetValuation
+    principal_changes: tuple[tuple[date, Dezimal], ...]
+
+    def valuation_at(self, day: date) -> Optional[AssetValuation]:
+        if not self.start <= day <= self.end:
+            return None
+        principal = self.valuation.market_value - sum(
+            (
+                change
+                for change_day, change in self.principal_changes
+                if change_day > day
+            ),
+            Dezimal(0),
+        )
+        if principal <= 0:
+            return None
+        return replace(self.valuation, market_value=principal, cost_basis=principal)
+
+
 @dataclass
 class _ReplayPosition:
     quantity: Optional[Dezimal] = Dezimal(0)
@@ -560,6 +587,15 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             ),
         )
 
+        virtual_holders = {
+            snapshot.holder
+            for snapshot in snapshots
+            if snapshot.source not in (None, DataSource.REAL)
+        }
+        fixed_income_backfill = self._fixed_income_backfill(
+            snapshots, flows, virtual_holders, query
+        )
+
         seed_snapshots: dict[str, AssetSnapshot] = {}
         snapshots_by_day: dict[date, list[AssetSnapshot]] = defaultdict(list)
         for snapshot in snapshots:
@@ -577,6 +613,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         if query.accrue_fixed_income != FixedIncomeAccrual.NONE:
             days.update(self._fixed_income_days(snapshots, query.assets, yesterday))
         days.update(settlement.moment.date() for settlement in settlements)
+        for backfill in fixed_income_backfill.values():
+            days.update(self._days_between(backfill.start, backfill.end))
         replay_windows, replay_flow_days = self._replay_windows(
             flows, snapshots, query, yesterday, range_from
         )
@@ -765,6 +803,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             ):
                 settlement_index += 1
             opening_assets = self._flatten(current)
+            self._apply_fixed_income_backfill(
+                opening_assets, fixed_income_backfill, range_from
+            )
             opening_keys = {self._identity_key(identity) for identity in opening_assets}
             for identity, valuation in opening_assets.items():
                 if valuation.cost_basis is None:
@@ -818,6 +859,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             previous_values.update(opening_by_type)
             previous_total = opening_total
             previous_assets = self._flatten(current)
+            self._apply_fixed_income_backfill(
+                previous_assets, fixed_income_backfill, range_from
+            )
             previous_keys = {
                 self._identity_key(identity) for identity in previous_assets
             }
@@ -853,6 +897,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         transfer_transitions: list[_TransferTransition] = []
         suppressed_transfer_sources: set[_AssetIdentity] = set()
         internal_transfer_targets: set[tuple[str, ProductType, str, str, str]] = set()
+        backfilled_previous: set[_AssetIdentity] = set()
         points: list[GainsTimelinePoint] = []
 
         for day in output_days:
@@ -1070,6 +1115,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 settlement_index += 1
 
             current_assets = self._flatten(current)
+            backfilled_today = self._apply_fixed_income_backfill(
+                current_assets, fixed_income_backfill, day
+            )
             settled_replay: set[_AssetIdentity] = set()
             if settlement_identities:
                 settled_keys = {
@@ -1287,6 +1335,10 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             for identity in transfer_reconciliation_identities:
                 unreconciled_flows.pop(identity, None)
             for identity in changed_identities:
+                if identity in backfilled_today or identity in backfilled_previous:
+                    # the carried-back holding already explains the snapshot
+                    unreconciled_flows.pop(identity, None)
+                    continue
                 if identity in replay_handover:
                     replay_identity = replay_identity_by_key.get(
                         self._identity_key(identity)
@@ -1533,6 +1585,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 )
             )
             last_snapshot_days.update(observed_snapshot_days_today)
+            backfilled_previous = backfilled_today
             if not should_emit:
                 previous_assets = current_assets
                 previous_asset_values = current_values
@@ -2315,6 +2368,93 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     days.add(day)
                     day += timedelta(days=1)
         return windows, days
+
+    def _fixed_income_backfill(
+        self,
+        snapshots: list[AssetSnapshot],
+        flows: list[GainsFlow],
+        virtual_holders: set[str],
+        query: GainsTimelineQuery,
+    ) -> dict[_AssetIdentity, _FixedIncomeBackfill]:
+        if not virtual_holders:
+            return {}
+        first_seen: dict[
+            tuple[str, ProductType, str, str, str],
+            tuple[date, _AssetIdentity, AssetValuation],
+        ] = {}
+        for snapshot in sorted(snapshots, key=lambda item: item.moment):
+            if snapshot.holder not in virtual_holders:
+                continue
+            for valuation in snapshot.valuations:
+                if valuation.product_type not in _FIXED_INCOME_TYPES or not (
+                    self._matches(
+                        valuation.product_type, valuation.asset_key, query.assets
+                    )
+                ):
+                    continue
+                identity = self._valuation_identity(snapshot.holder, valuation)
+                first_seen.setdefault(
+                    self._identity_key(identity),
+                    (snapshot.moment.date(), identity, valuation),
+                )
+        if not first_seen:
+            return {}
+        principal_legs: dict[
+            tuple[str, ProductType, str, str, str], list[tuple[date, Dezimal, bool]]
+        ] = defaultdict(list)
+        for flow in flows:
+            if flow.product_type not in _FIXED_INCOME_TYPES or (
+                flow.transaction_type not in (TxType.INVESTMENT, TxType.REPAYMENT)
+            ):
+                continue
+            is_investment = flow.transaction_type == TxType.INVESTMENT
+            principal_legs[self._identity_key(self._flow_identity(flow))].append(
+                (
+                    flow.moment.date(),
+                    flow.amount if is_investment else -flow.amount,
+                    is_investment,
+                )
+            )
+        backfills: dict[_AssetIdentity, _FixedIncomeBackfill] = {}
+        for key, (first_day, identity, valuation) in first_seen.items():
+            legs = principal_legs.get(key, [])
+            start = min(
+                (
+                    leg_day
+                    for leg_day, _, is_investment in legs
+                    if is_investment and leg_day < first_day
+                ),
+                default=None,
+            )
+            if start is None:
+                continue
+            backfills[identity] = _FixedIncomeBackfill(
+                start=start,
+                end=first_day - timedelta(days=1),
+                valuation=valuation,
+                principal_changes=tuple(
+                    (leg_day, change)
+                    for leg_day, change, _ in legs
+                    if start <= leg_day <= first_day
+                ),
+            )
+        return backfills
+
+    @staticmethod
+    def _apply_fixed_income_backfill(
+        assets: dict[_AssetIdentity, AssetValuation],
+        backfills: dict[_AssetIdentity, _FixedIncomeBackfill],
+        day: date,
+    ) -> set[_AssetIdentity]:
+        applied: set[_AssetIdentity] = set()
+        for identity, backfill in backfills.items():
+            if identity in assets:
+                continue
+            valuation = backfill.valuation_at(day)
+            if valuation is not None:
+                assets[identity] = valuation
+                applied.add(identity)
+        return applied
 
     def _split_adjusted_quantity(self, flow: GainsFlow) -> Optional[Dezimal]:
         return self._adjusted_quantity(flow, flow.quantity)
