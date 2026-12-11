@@ -11,6 +11,7 @@ import en from "@/i18n/locales/en.json"
 import pt from "@/i18n/locales/pt.json"
 import fr from "@/i18n/locales/fr.json"
 import { DatePicker } from "@/components/ui/DatePicker"
+import { ModalRegistryProvider } from "@/context/ModalRegistryContext"
 import { LoginQuickSettings } from "@/components/ui/LoginQuickSettings"
 
 vi.mock("@/context/ThemeContext", () => ({
@@ -91,6 +92,7 @@ describe("Portuguese and French locales", () => {
         <I18nProvider>
           <LocaleProbe />
         </I18nProvider>,
+        { wrapper: ModalRegistryProvider },
       )
       fireEvent.click(screen.getByRole("button", { name: label }))
       expect(localStorage.getItem("locale")).toBe(locale)
@@ -107,6 +109,7 @@ describe("Portuguese and French locales", () => {
         <I18nProvider>
           <LocaleProbe />
         </I18nProvider>,
+        { wrapper: ModalRegistryProvider },
       )
       await waitFor(() => expect(screen.getByText(locale)).toBeInTheDocument())
       expect(screen.getByText(formattedDate)).toBeInTheDocument()

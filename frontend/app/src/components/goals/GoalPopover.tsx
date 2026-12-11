@@ -1,11 +1,11 @@
 import { useCallback, useState, type ReactNode } from "react"
 
+import { BackButtonClose } from "@/components/ui/BackButtonClose"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/Popover"
-import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import type { ProductType } from "@/types/position"
 import { GoalEditor } from "./GoalEditor"
 
@@ -22,11 +22,6 @@ interface GoalPopoverProps {
   align?: "start" | "center" | "end"
   children: ReactNode
   footer?: ReactNode
-}
-
-function BackButtonClose({ onClose }: { onClose: () => void }) {
-  useModalBackHandler(true, onClose)
-  return null
 }
 
 const matches = (query: string) =>
