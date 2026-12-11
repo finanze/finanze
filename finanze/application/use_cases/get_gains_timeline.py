@@ -105,6 +105,10 @@ _TRANSFER_IN_TYPES = {
     TxType.SWITCH_TO,
     TxType.SWAP_TO,
 }
+# Holdings recorded from these sources open their return at market value when
+# no trades explain them, and their fixed income is carried back to the day it
+# was invested. Reported holdings still open at their cost basis.
+_RECONSTRUCTED_HOLDING_SOURCES = frozenset({DataSource.MANUAL, DataSource.SHEETS})
 # a stock moving custodian, as opposed to a fund switching into another fund
 _CUSTODY_TRANSFER_TYPES = {
     TxType.TRANSFER_IN,
@@ -587,13 +591,13 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             ),
         )
 
-        virtual_holders = {
+        reconstructed_holders = {
             snapshot.holder
             for snapshot in snapshots
-            if snapshot.source not in (None, DataSource.REAL)
+            if snapshot.source in _RECONSTRUCTED_HOLDING_SOURCES
         }
         fixed_income_backfill = self._fixed_income_backfill(
-            snapshots, flows, virtual_holders, query
+            snapshots, flows, reconstructed_holders, query
         )
 
         seed_snapshots: dict[str, AssetSnapshot] = {}
@@ -1353,7 +1357,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                             query.base_currency,
                             rates,
                         )
-                        if identity[0] in virtual_holders
+                        if identity[0] in reconstructed_holders
                         and identity_key not in seeded_opening_keys
                         and identity_key not in internal_transfer_targets
                         else None
@@ -1570,7 +1574,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     period_flow = inferred
                     if (
                         inferred_provenance == GainsFlowProvenance.OPENING_BASIS
-                        and identity[0] in virtual_holders
+                        and identity[0] in reconstructed_holders
                     ):
                         # hand-entered holdings start the return at what they
                         # are worth, while their cost is still contributed
@@ -2450,17 +2454,17 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         self,
         snapshots: list[AssetSnapshot],
         flows: list[GainsFlow],
-        virtual_holders: set[str],
+        holders: set[str],
         query: GainsTimelineQuery,
     ) -> dict[_AssetIdentity, _FixedIncomeBackfill]:
-        if not virtual_holders:
+        if not holders:
             return {}
         first_seen: dict[
             tuple[str, ProductType, str, str, str],
             tuple[date, _AssetIdentity, AssetValuation],
         ] = {}
         for snapshot in sorted(snapshots, key=lambda item: item.moment):
-            if snapshot.holder not in virtual_holders:
+            if snapshot.holder not in holders:
                 continue
             for valuation in snapshot.valuations:
                 if valuation.product_type not in _FIXED_INCOME_TYPES or not (
