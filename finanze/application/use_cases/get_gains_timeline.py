@@ -555,6 +555,13 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         unvalued_transfer_in_ids = unvalued_transfer_in_ids or set()
         unvalued_transfer_out_ids = unvalued_transfer_out_ids or set()
 
+        next_snapshots: dict[str, AssetSnapshot] = {}
+        for snapshot in snapshots:
+            if snapshot.moment.date() <= upper:
+                continue
+            existing = next_snapshots.get(snapshot.holder)
+            if existing is None or snapshot.moment < existing.moment:
+                next_snapshots[snapshot.holder] = snapshot
         snapshots = [
             snapshot for snapshot in snapshots if snapshot.moment.date() <= upper
         ]
@@ -1702,7 +1709,10 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         stale_pending = any(
             flow.transaction_type in {TxType.BUY, TxType.SELL}
             and flow.moment.date() <= stale_before
-            for pending in pending_market_flows.values()
+            and not self._confirmed_after_range(
+                identity, flow, previous_assets.get(identity), next_snapshots
+            )
+            for identity, pending in pending_market_flows.items()
             for flow in pending
         )
         stale_unprocessed = any(
@@ -1710,6 +1720,12 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             and self._requires_market_position_observation(flow)
             and id(flow) not in internal_transfer_flow_ids
             and flow.moment.date() <= stale_before
+            and not self._confirmed_after_range(
+                self._flow_identity(flow),
+                flow,
+                previous_assets.get(self._flow_identity(flow)),
+                next_snapshots,
+            )
             for flow in flows[flow_index:]
         )
         if stale_pending or stale_unprocessed:
@@ -3534,6 +3550,36 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             and flow.transaction_type in _POSITION_CHANGING_TYPES
             and flow.quantity is not None
         )
+
+    def _confirmed_after_range(
+        self,
+        identity: _AssetIdentity,
+        flow: GainsFlow,
+        last: Optional[AssetValuation],
+        next_snapshots: dict[str, AssetSnapshot],
+    ) -> bool:
+        """A leg still waiting at the end of the series is not unreconciled when
+        the holder's next snapshot, past the end, already moved the position its
+        way: a trade recorded today with an earlier date is confirmed by today's."""
+        snapshot = next_snapshots.get(identity[0])
+        quantity = self._signed_flow_quantity(flow)
+        if snapshot is None or quantity is None:
+            return False
+        following = next(
+            (
+                valuation
+                for valuation in snapshot.valuations
+                if self._valuation_identity(snapshot.holder, valuation) == identity
+            ),
+            None,
+        )
+        if (last is not None and last.quantity is None) or (
+            following is not None and following.quantity is None
+        ):
+            return False
+        before = last.quantity if last is not None else Dezimal(0)
+        after = following.quantity if following is not None else Dezimal(0)
+        return (after - before) * quantity > 0
 
     @staticmethod
     def _market_position_change_is_observed(

@@ -6913,6 +6913,51 @@ class TestHoldingRouting:
         assert holder == "entity|account"
 
 
+class TestLegsConfirmedAfterTheSeries:
+    @staticmethod
+    def _today_snapshot(quantity, market_value):
+        today = date.today()
+        return AssetSnapshot(
+            holder="wallet",
+            moment=datetime(today.year, today.month, today.day, 12),
+            valuations=[_valuation(quantity, market_value, "100")],
+        )
+
+    async def _timeline(self, later_snapshots):
+        today = date.today()
+        use_case, _ = _build(
+            [
+                _snapshot(today - timedelta(days=30), "1", "100", "100"),
+                *later_snapshots,
+            ],
+            [_flow(today - timedelta(days=10), TxType.BUY, "100", quantity="1")],
+        )
+        return await use_case.execute(_query())
+
+    @pytest.mark.asyncio
+    async def test_backdated_trade_confirmed_by_todays_snapshot_is_not_unreconciled(
+        self,
+    ):
+        result = await self._timeline([self._today_snapshot("2", "200")])
+
+        assert result.quality == GainsQuality.COMPLETE
+        assert GainsWarning.UNRECONCILED_FLOWS not in result.warnings
+
+    @pytest.mark.asyncio
+    async def test_trade_without_a_later_snapshot_is_still_unreconciled(self):
+        result = await self._timeline([])
+
+        assert result.quality == GainsQuality.DEGRADED
+
+    @pytest.mark.asyncio
+    async def test_later_snapshot_must_move_the_position_the_trade_way(self):
+        unchanged = await self._timeline([self._today_snapshot("1", "100")])
+        reduced = await self._timeline([self._today_snapshot("0.5", "50")])
+
+        assert unchanged.quality == GainsQuality.DEGRADED
+        assert reduced.quality == GainsQuality.DEGRADED
+
+
 class TestZeroInferredFlows:
     @pytest.mark.asyncio
     async def test_unchanged_fixed_income_snapshot_does_not_flag_inferred_flows(self):

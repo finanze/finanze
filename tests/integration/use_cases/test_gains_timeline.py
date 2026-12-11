@@ -2111,6 +2111,34 @@ class TestManualPositionReconciliation:
         assert result.points[-1].date == date(2025, 3, 1)
 
     @pytest.mark.asyncio
+    async def test_backdated_manual_trade_recorded_today_is_not_unreconciled(
+        self, setup
+    ):
+        repository, conn = setup
+        entity_id = uuid4()
+        today = date.today()
+        opening = _virtual_batch(
+            conn, (today - timedelta(days=30)).isoformat(), [entity_id]
+        )
+        _stock_holding(conn, opening[entity_id], "100", "10000", "10000")
+        _investment_tx(
+            conn,
+            entity_id,
+            "BUY",
+            (today - timedelta(days=10)).isoformat(),
+            "2000",
+            shares="20",
+        )
+        updated = _virtual_batch(conn, today.isoformat(), [entity_id])
+        _stock_holding(conn, updated[entity_id], "120", "12000", "12000")
+        conn.commit()
+
+        result = await _use_case(repository).execute(_stock_query([entity_id]))
+
+        assert result.quality == GainsQuality.COMPLETE
+        assert result.warnings == []
+
+    @pytest.mark.asyncio
     async def test_observed_until_follows_each_manual_entity(self, setup):
         repository, conn = setup
         reported_entity = uuid4()
