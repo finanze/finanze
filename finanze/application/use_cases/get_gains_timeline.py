@@ -32,6 +32,7 @@ from domain.exchange_rate import (
     HistoricExchangeRates,
     HistoricMetalRates,
 )
+from domain.fetch_record import DataSource
 from domain.gains_timeline import (
     AssetSnapshot,
     AssetValuation,
@@ -245,6 +246,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 )
                 if not isinstance(split_ratios, list):
                     split_ratios = []
+                self._route_to_holdings(snapshots, flows, settlements)
                 historic = await self._resolve_historic_rates(
                     snapshots, query, yesterday
                 )
@@ -3040,6 +3042,52 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         return InstrumentDataRequest(
             type=instrument_type, ticker=asset_key, name=name, currency=currency
         )
+
+    @staticmethod
+    def _route_to_holdings(
+        snapshots: list[AssetSnapshot],
+        flows: list[GainsFlow],
+        settlements: list[GainsSettlement],
+    ) -> None:
+        """Books each leg against the holding it explains.
+
+        Hand-entered and sheet holdings are snapshotted apart from what the
+        entity reports, while legs are recorded against its accounts. A leg
+        moves to the entity's holding of its asset, preferring one of its own
+        source, then the account it was booked to, then any other source.
+        """
+        virtual: dict[str, dict[DataSource, str]] = defaultdict(dict)
+        for snapshot in snapshots:
+            if snapshot.entity_id is not None and snapshot.source not in (
+                None,
+                DataSource.REAL,
+            ):
+                virtual[snapshot.entity_id][snapshot.source] = snapshot.holder
+        if not virtual:
+            return
+        held: dict[str, set[tuple[ProductType, str, str]]] = defaultdict(set)
+        for snapshot in snapshots:
+            if snapshot.entity_id not in virtual:
+                continue
+            for valuation in snapshot.valuations:
+                held[snapshot.holder].add(
+                    (valuation.product_type, valuation.asset_key, valuation.currency)
+                )
+        for item in [*flows, *settlements]:
+            holders = virtual.get(item.entity_id) if item.entity_id else None
+            if not holders:
+                continue
+            own = holders.get(item.source)
+            candidates = [own] if own is not None else []
+            candidates.append(item.holder)
+            candidates.extend(
+                holder for _, holder in sorted(holders.items()) if holder != own
+            )
+            asset = (item.product_type, item.asset_key, item.currency)
+            item.holder = next(
+                (holder for holder in candidates if asset in held[holder]),
+                item.holder,
+            )
 
     @staticmethod
     def _snapshot_identity_for_replay(

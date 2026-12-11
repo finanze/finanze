@@ -25,8 +25,10 @@ class GainsTimelineQueries(str, Enum):
         SELECT vdi.source AS source,
                vdi.import_id AS import_id,
                vdi.date AS import_date,
-               vdi.global_position_id AS gp_id
+               vdi.global_position_id AS gp_id,
+               COALESCE(vdi.entity_id, gp.entity_id) AS entity_id
         FROM virtual_data_imports vdi
+            LEFT JOIN global_positions gp ON gp.id = vdi.global_position_id
         WHERE vdi.source IN ('MANUAL', 'SHEETS')
           AND (vdi.feature = 'POSITION' OR vdi.feature IS NULL)
     """

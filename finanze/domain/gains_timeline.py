@@ -6,6 +6,7 @@ from uuid import UUID
 
 from domain.commodity import CommodityType, WeightUnit
 from domain.dezimal import Dezimal
+from domain.fetch_record import DataSource
 from domain.global_position import EquityType, ProductType
 from domain.transactions import TxType
 from pydantic.dataclasses import dataclass
@@ -152,6 +153,8 @@ class AssetSnapshot:
     moment: datetime
     valuations: list[AssetValuation] = field(default_factory=list)
     holder_deleted_at: Optional[date] = None
+    entity_id: Optional[str] = None
+    source: Optional[DataSource] = None
 
 
 @dataclass
@@ -174,6 +177,8 @@ class GainsFlow:
     wallet_id: Optional[UUID] = None
     name: Optional[str] = None
     related_portfolios: list[str] = field(default_factory=list)
+    entity_id: Optional[str] = None
+    source: Optional[DataSource] = None
 
 
 @dataclass
@@ -192,6 +197,8 @@ class GainsSettlement:
     moment: datetime
     net_proceeds: Dezimal
     currency: str
+    entity_id: Optional[str] = None
+    source: Optional[DataSource] = None
 
 
 @dataclass

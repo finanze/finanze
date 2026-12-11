@@ -13,6 +13,7 @@ from domain.exchange_rate import (
     HistoricExchangeRateSeries,
     HistoricMetalRates,
 )
+from domain.fetch_record import DataSource
 from domain.gains_timeline import (
     AssetSnapshot,
     AssetValuation,
@@ -6794,3 +6795,119 @@ class TestObservedUntil:
         timeline = await use_case.execute(_query())
 
         assert timeline.observed_until is None
+
+
+class TestHoldingRouting:
+    @staticmethod
+    def _holding(holder, source, asset_key="BTC", entity_id="entity"):
+        return AssetSnapshot(
+            holder=holder,
+            moment=datetime(2025, 3, 1, 12),
+            valuations=[
+                AssetValuation(
+                    product_type=ProductType.CRYPTO,
+                    asset_key=asset_key,
+                    currency="EUR",
+                    quantity=Dezimal(1),
+                    market_value=Dezimal(100),
+                    cost_basis=Dezimal(100),
+                )
+            ],
+            entity_id=entity_id,
+            source=source,
+        )
+
+    @staticmethod
+    def _leg(source, entity_id="entity", holder="entity|account"):
+        return GainsFlow(
+            holder=holder,
+            product_type=ProductType.CRYPTO,
+            asset_key="BTC",
+            moment=datetime(2025, 2, 1, 12),
+            amount=Dezimal(100),
+            currency="EUR",
+            quantity=Dezimal(1),
+            transaction_type=TxType.BUY,
+            entity_id=entity_id,
+            source=source,
+        )
+
+    async def _routed(self, snapshots, flow):
+        use_case, _ = _build(snapshots, [flow])
+        await use_case.execute(_query())
+        return flow.holder
+
+    @pytest.mark.asyncio
+    async def test_hand_entered_leg_prefers_the_hand_entered_holding(self):
+        holder = await self._routed(
+            [
+                self._holding("entity|account", DataSource.REAL),
+                self._holding("MANUAL:entity", DataSource.MANUAL),
+            ],
+            self._leg(DataSource.MANUAL),
+        )
+
+        assert holder == "MANUAL:entity"
+
+    @pytest.mark.asyncio
+    async def test_reported_leg_stays_with_the_reported_holding(self):
+        holder = await self._routed(
+            [
+                self._holding("entity|account", DataSource.REAL),
+                self._holding("MANUAL:entity", DataSource.MANUAL),
+            ],
+            self._leg(DataSource.REAL),
+        )
+
+        assert holder == "entity|account"
+
+    @pytest.mark.asyncio
+    async def test_hand_entered_leg_explains_a_reported_holding_of_its_asset(self):
+        holder = await self._routed(
+            [
+                self._holding("entity|account", DataSource.REAL),
+                self._holding("MANUAL:entity", DataSource.MANUAL, asset_key="ETH"),
+            ],
+            self._leg(DataSource.MANUAL),
+        )
+
+        assert holder == "entity|account"
+
+    @pytest.mark.asyncio
+    async def test_leg_falls_back_to_another_source_holding_its_asset(self):
+        holder = await self._routed(
+            [
+                self._holding("MANUAL:entity", DataSource.MANUAL, asset_key="ETH"),
+                self._holding("SHEETS:entity", DataSource.SHEETS),
+            ],
+            self._leg(DataSource.MANUAL),
+        )
+
+        assert holder == "SHEETS:entity"
+
+    @pytest.mark.asyncio
+    async def test_reported_leg_explains_a_hand_entered_holding_of_its_asset(self):
+        holder = await self._routed(
+            [self._holding("MANUAL:entity", DataSource.MANUAL)],
+            self._leg(DataSource.REAL),
+        )
+
+        assert holder == "MANUAL:entity"
+
+    @pytest.mark.asyncio
+    async def test_other_entities_legs_are_left_alone(self):
+        holder = await self._routed(
+            [self._holding("MANUAL:entity", DataSource.MANUAL)],
+            self._leg(DataSource.MANUAL, entity_id="other", holder="other|"),
+        )
+
+        assert holder == "other|"
+
+    @pytest.mark.asyncio
+    async def test_reported_only_profiles_are_left_alone(self):
+        holder = await self._routed(
+            [self._holding("entity|other-account", DataSource.REAL)],
+            self._leg(DataSource.MANUAL),
+        )
+
+        assert holder == "entity|account"

@@ -580,6 +580,76 @@ class TestGainsNetworthValueParity:
         assert networth_by_day[empty_day].total == Dezimal(0)
 
     @pytest.mark.asyncio
+    async def test_fund_value_matches_across_manual_entities_and_removal(self, setup):
+        connection, gains_repository, networth_repository = setup
+        kept_entity_id = uuid4()
+        removed_entity_id = uuid4()
+        first_day = date(2025, 1, 1)
+        second_day = date(2025, 1, 2)
+        kept_position_id = str(uuid4())
+        removed_position_id = str(uuid4())
+        for entity_id, position_id, market_value in (
+            (kept_entity_id, kept_position_id, "125"),
+            (removed_entity_id, removed_position_id, "250"),
+        ):
+            connection.execute(
+                "INSERT INTO global_positions (id, entity_id, date, source, entity_account_id) "
+                "VALUES (?, ?, ?, 'MANUAL', NULL)",
+                (position_id, str(entity_id), f"{first_day.isoformat()}T12:00:00"),
+            )
+            _insert_supported_position(
+                connection, ProductType.FUND, position_id, market_value
+            )
+        first_import = uuid4()
+        _insert_import(
+            connection,
+            first_import,
+            kept_position_id,
+            kept_entity_id,
+            first_day,
+            "MANUAL",
+        )
+        _insert_import(
+            connection,
+            first_import,
+            removed_position_id,
+            removed_entity_id,
+            first_day,
+            "MANUAL",
+        )
+        _insert_import(
+            connection, uuid4(), kept_position_id, kept_entity_id, second_day, "MANUAL"
+        )
+        connection.execute(
+            "INSERT INTO sys_config (key, value) VALUES ('last_update', 'version-1')"
+        )
+        connection.commit()
+
+        gains, networth = _use_cases(
+            gains_repository,
+            networth_repository,
+            {"EUR": {"USD": Dezimal("1.25")}},
+        )
+
+        gains_timeline = await gains.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.FUND)],
+                entities=[kept_entity_id, removed_entity_id],
+            )
+        )
+        networth_timeline = await networth.execute(NetworthTimelineQuery())
+
+        gains_by_day = {point.date: point for point in gains_timeline.points}
+        networth_by_day = {point.date: point for point in networth_timeline.points}
+        assert gains_by_day[first_day].breakdown["FUND"].value == Dezimal(300)
+        assert gains_by_day[second_day].breakdown["FUND"].value == Dezimal(100)
+        for day in (first_day, second_day):
+            assert (
+                _displayed(gains_by_day[day].breakdown["FUND"].value)
+                == (networth_by_day[day].breakdown["FUND"])
+            )
+
+    @pytest.mark.asyncio
     async def test_fund_value_matches_after_holder_deletion(self, setup):
         connection, gains_repository, networth_repository = setup
         deleted_entity_id = uuid4()
