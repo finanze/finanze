@@ -42,7 +42,7 @@ import {
   lotsToPurchases,
   type LotDraft,
 } from "./PurchaseLotsEditor"
-import type { HoldingTarget } from "./TradeHoldingDialog"
+import { instrumentOf, type HoldingTarget } from "./TradeHoldingDialog"
 
 interface CompleteHistoryDialogProps {
   target: HoldingTarget | null
@@ -89,6 +89,7 @@ function CompleteHistoryForm({
   const ht = t.management.manualPositions.holdings
   const hh = ht.history
   const words = unitWords(ht.units, target.productType)
+  const instrument = useMemo(() => instrumentOf(target), [target])
 
   const [lots, setLots] = useState<ManualHoldingLots | null>(null)
   const [drafts, setDrafts] = useState<LotDraft[]>([])
@@ -294,6 +295,7 @@ function CompleteHistoryForm({
                   idPrefix="complete-history"
                   lotErrors={lotErrors}
                   sharesLabel={words.label}
+                  instrument={instrument}
                 />
                 <button
                   type="button"

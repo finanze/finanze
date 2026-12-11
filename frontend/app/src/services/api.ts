@@ -95,6 +95,8 @@ import {
   CompleteManualHistoryRequest,
   CompleteManualHistoryResponse,
   ManualHoldingTransactions,
+  InstrumentPriceQuery,
+  InstrumentPriceSuggestion,
   HoldingProductType,
   UpdatePositionRequest,
   UpdatePositionResponse,
@@ -1241,6 +1243,26 @@ export async function getInstrumentDetails(
   return (await getApiClient()).get(
     `/assets/instruments/details?${params.toString()}`,
   )
+}
+
+/** The close of an instrument on a day, or null when no trustworthy one is
+ * known. */
+export async function getInstrumentPrice(
+  query: InstrumentPriceQuery,
+): Promise<InstrumentPriceSuggestion | null> {
+  const params = new URLSearchParams({
+    product_type: query.product_type,
+    date: query.date,
+    currency: query.currency,
+  })
+  if (query.isin) params.append("isin", query.isin)
+  if (query.ticker) params.append("ticker", query.ticker)
+  if (query.name) params.append("name", query.name)
+  if (query.equity_type) params.append("equity_type", query.equity_type)
+  const response: { suggestion: InstrumentPriceSuggestion | null } = await (
+    await getApiClient()
+  ).get(`/assets/instruments/price?${params.toString()}`)
+  return response.suggestion ?? null
 }
 
 export async function getMoneyEvents(

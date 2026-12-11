@@ -36,7 +36,16 @@ import {
   useTradePreview,
   withUnits,
 } from "./holdingUtils"
-import { unitPriceOf, type HoldingTarget } from "./TradeHoldingDialog"
+import {
+  instrumentOf,
+  unitPriceOf,
+  type HoldingTarget,
+} from "./TradeHoldingDialog"
+import {
+  PriceSuggestionHint,
+  nextAutoPrice,
+  useSuggestedPrice,
+} from "./priceSuggestion"
 
 interface DeleteHoldingDialogProps {
   target: HoldingTarget | null
@@ -97,6 +106,19 @@ function DeleteHoldingChoices({
   const [discardTransactions, setDiscardTransactions] = useState(true)
   const [date, setDate] = useState(() => localDay())
   const [price, setPrice] = useState<number | null>(() => unitPriceOf(target))
+  // the price filled in for the date, until one is typed
+  const [filledPrice, setFilledPrice] = useState<number | null>(() =>
+    unitPriceOf(target),
+  )
+  const instrument = useMemo(() => instrumentOf(target), [target])
+  const suggested = useSuggestedPrice(
+    choice === "sold" ? instrument : null,
+    date,
+  )
+  const fillPrice = (value: number) => {
+    setPrice(value)
+    setFilledPrice(value)
+  }
   const [fees, setFees] = useState<number | null>(null)
   const [showFees, setShowFees] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -119,6 +141,18 @@ function DeleteHoldingChoices({
     value.toLocaleString(locale, { maximumFractionDigits: 6 })
   const formatAmount = (value: number | null | undefined) =>
     formatCurrency(value ?? 0, locale, target.currency)
+
+  // the close of the day stands in for a price nobody typed
+  useEffect(() => {
+    const next = nextAutoPrice({
+      price,
+      filled: filledPrice,
+      date,
+      todayPrice: unitPriceOf(target),
+      suggestion: suggested.suggestion,
+    })
+    if (next != null) fillPrice(next)
+  }, [date, suggested.suggestion])
 
   const saleRequest = useMemo<TradeManualPositionRequest | null>(
     () =>
@@ -231,6 +265,13 @@ function DeleteHoldingChoices({
                   value={price}
                   prefix={symbol}
                   onValueChange={setPrice}
+                />
+                <PriceSuggestionHint
+                  state={suggested}
+                  price={price}
+                  currency={target.currency}
+                  onUse={fillPrice}
+                  testId="delete-holding-price-suggestion"
                 />
               </div>
             </div>

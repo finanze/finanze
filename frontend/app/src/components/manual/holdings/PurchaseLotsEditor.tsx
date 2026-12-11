@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Trash2 } from "lucide-react"
 
 import { useI18n } from "@/i18n"
@@ -13,6 +13,13 @@ import {
   parseNumberInput,
 } from "@/utils/manualData"
 import { roundTo } from "./holdingUtils"
+import {
+  PriceSuggestionHint,
+  suggestedValue,
+  useSuggestedPrices,
+  type PriceInstrument,
+  type SuggestedPrice,
+} from "./priceSuggestion"
 
 /** A purchase being typed: plain strings, like the rest of the form. */
 export interface LotDraft {
@@ -21,6 +28,10 @@ export interface LotDraft {
   shares: string
   price: string
   fees: string
+  // the price filled in from the close of the day, while it still shows
+  suggested?: string
+  // an amount typed instead of shares, which the shares then follow
+  amount?: string
 }
 
 export const emptyLot = (overrides: Partial<LotDraft> = {}): LotDraft => ({
@@ -95,6 +106,55 @@ interface PurchaseLotsEditorProps {
   lotErrors?: Record<string, string>
   // what the shares of this asset are called
   sharesLabel?: string
+  // the asset, to suggest the close of each purchase day
+  instrument?: PriceInstrument | null
+}
+
+const NO_PRICE: SuggestedPrice = { suggestion: null, loading: false }
+
+const formatPrice = (value: number) =>
+  formatNumberInput(value, { maximumFractionDigits: 4 })
+
+/** The lot with a new price, and the shares an amount typed buys at it. */
+function withPrice(lot: LotDraft, price: string): LotDraft {
+  const amount = parseNumberInput(lot.amount ?? "")
+  const value = parseNumberInput(price)
+  return {
+    ...lot,
+    price,
+    ...(amount != null && value != null && value > 0
+      ? {
+          shares: formatNumberInput(roundTo(amount / value, 6), {
+            maximumFractionDigits: 6,
+          }),
+        }
+      : {}),
+  }
+}
+
+/** The lots with the close of their day as the price nobody typed. */
+function withSuggestedPrices(
+  lots: LotDraft[],
+  prices: Record<string, SuggestedPrice>,
+): LotDraft[] | null {
+  let changed = false
+  const next = lots.map(lot => {
+    const filled = Boolean(lot.suggested) && lot.price === lot.suggested
+    if (!lot.date || (lot.price.trim() !== "" && !filled)) return lot
+    const state = prices[lot.date] ?? NO_PRICE
+    if (state.loading) return lot
+    if (!state.suggestion) {
+      // a day without a close takes back what another day's close filled in
+      if (!filled) return lot
+      changed = true
+      return { ...lot, price: "", suggested: "" }
+    }
+    const value = formatPrice(suggestedValue(state.suggestion))
+    if (lot.price === value && lot.suggested === value) return lot
+    changed = true
+    return withPrice({ ...lot, suggested: value }, value)
+  })
+  return changed ? next : null
 }
 
 export function PurchaseLotsEditor({
@@ -104,6 +164,7 @@ export function PurchaseLotsEditor({
   idPrefix,
   lotErrors,
   sharesLabel,
+  instrument,
 }: PurchaseLotsEditorProps) {
   const { t } = useI18n()
   const pt = t.management.manualPositions.holdings.purchases
@@ -113,14 +174,38 @@ export function PurchaseLotsEditor({
 
   const update = (key: string, changes: Partial<LotDraft>) =>
     onChange(lots.map(lot => (lot.key === key ? { ...lot, ...changes } : lot)))
+  const replace = (key: string, next: LotDraft) =>
+    onChange(lots.map(lot => (lot.key === key ? next : lot)))
+
+  const prices = useSuggestedPrices(
+    instrument,
+    lots.map(lot => lot.date).filter(Boolean),
+  )
+  const pricesSignature = JSON.stringify(
+    Object.entries(prices).map(([date, state]) => [
+      date,
+      state.loading,
+      state.suggestion?.price ?? null,
+    ]),
+  )
+  const lotsSignature = lots
+    .map(lot => `${lot.key}:${lot.date}:${lot.price}:${lot.suggested ?? ""}`)
+    .join("|")
+  // the close of each purchase day stands in for a price nobody typed
+  useEffect(() => {
+    const next = withSuggestedPrices(lots, prices)
+    if (next) onChange(next)
+  }, [lotsSignature, pricesSignature])
 
   return (
     <div className="space-y-3" data-testid={`${idPrefix}-lots`}>
       {lots.map((lot, index) => {
         const shares = parseNumberInput(lot.shares)
         const price = parseNumberInput(lot.price)
+        const typedAmount = parseNumberInput(lot.amount ?? "")
         const amount =
-          shares != null && price != null ? roundTo(shares * price, 2) : null
+          typedAmount ??
+          (shares != null && price != null ? roundTo(shares * price, 2) : null)
         const id = `${idPrefix}-lot-${index}`
         return (
           <div
@@ -147,7 +232,9 @@ export function PurchaseLotsEditor({
                   id={`${id}-shares`}
                   data-testid={`${id}-shares`}
                   value={lot.shares}
-                  onStringChange={value => update(lot.key, { shares: value })}
+                  onStringChange={value =>
+                    update(lot.key, { shares: value, amount: "" })
+                  }
                 />
               </div>
               <div className="space-y-1">
@@ -159,7 +246,9 @@ export function PurchaseLotsEditor({
                   data-testid={`${id}-price`}
                   value={lot.price}
                   prefix={symbol}
-                  onStringChange={value => update(lot.key, { price: value })}
+                  onStringChange={value =>
+                    replace(lot.key, withPrice(lot, value))
+                  }
                 />
               </div>
               <div className="space-y-1">
@@ -172,8 +261,13 @@ export function PurchaseLotsEditor({
                   value={amount}
                   prefix={symbol}
                   onValueChange={value => {
-                    if (value == null || price == null || price <= 0) return
+                    const typed = value == null ? "" : String(value)
+                    if (value == null || price == null || price <= 0) {
+                      update(lot.key, { amount: typed })
+                      return
+                    }
                     update(lot.key, {
+                      amount: typed,
                       shares: formatNumberInput(roundTo(value / price, 6), {
                         maximumFractionDigits: 6,
                       }),
@@ -195,6 +289,16 @@ export function PurchaseLotsEditor({
                 <span className="md:hidden">{pt.remove}</span>
               </button>
             </div>
+            <PriceSuggestionHint
+              state={(lot.date && prices[lot.date]) || NO_PRICE}
+              price={price}
+              currency={currency}
+              onUse={value => {
+                const typed = formatPrice(value)
+                replace(lot.key, withPrice({ ...lot, suggested: typed }, typed))
+              }}
+              testId={`${id}-price-suggestion`}
+            />
             {feesShown.has(lot.key) || lot.fees.trim() ? (
               <div className="flex items-center gap-2">
                 <Label

@@ -113,8 +113,14 @@ function stock(overrides: Partial<StockInput> = {}): StockInput {
     }
 }
 
+const PRICE_ROUTE = '**/assets/instruments/price?**'
+
 test.describe('Manual stocks - transactions from their changes', () => {
     test.beforeEach(async ({ authenticatedPage: page }) => {
+        // no provider is asked for the close of a day: none is known
+        await page.route(PRICE_ROUTE, route =>
+            route.fulfill({ json: { suggestion: null } }),
+        )
         await ensureEditMode(page, 'QUICK')
         await navigateToStocks(page)
     })
@@ -459,5 +465,78 @@ test.describe('Manual stocks - transactions from their changes', () => {
             'title',
             'Save or discard your changes first.',
         )
+    })
+})
+
+test.describe('Manual stocks - the price of a trade day', () => {
+    test.beforeEach(async ({ authenticatedPage: page }) => {
+        await ensureEditMode(page, 'QUICK')
+        await navigateToStocks(page)
+    })
+
+    test('suggests the close of the day picked, never over a typed price', async ({
+        authenticatedPage: page,
+    }) => {
+        const asked: string[] = []
+        // a close of 41.37 every day but the 2nd, when nothing is known
+        await page.route(PRICE_ROUTE, async route => {
+            const date = new URL(route.request().url()).searchParams.get(
+                'date',
+            )!
+            asked.push(date)
+            await route.fulfill({
+                json: {
+                    suggestion: date.endsWith('-02')
+                        ? null
+                        : {
+                              date,
+                              quote_date: date,
+                              price: 41.37,
+                              currency: 'EUR',
+                              quote_price: 41.37,
+                              quote_currency: 'EUR',
+                              source: 'yfinance',
+                          },
+                },
+            })
+        })
+        const input = stock()
+        await saveForm(await openAddStock(page, input))
+        await expect(
+            page.getByText(/Manual positions saved successfully/),
+        ).toBeVisible({ timeout: 10_000 })
+
+        const card = await expand(page, input.name)
+        await card.getByTestId('holding-buy').click()
+        const trade = page.getByTestId('trade-dialog')
+        const price = trade.getByTestId('trade-price')
+        const hint = trade.getByTestId('trade-price-suggestion-hint')
+        await expect(price).toHaveValue('50')
+
+        // a past day takes its close while no price was typed
+        await pickDay(page, trade.locator('#trade-date'), 10, 1)
+        await expect(price).toHaveValue('41.37', { timeout: 10_000 })
+        await expect(hint).toContainText('Close on')
+        expect(asked.at(-1)).toMatch(/-10$/)
+
+        // a typed price stays, far from the close it is pointed out
+        await price.fill('60')
+        await pickDay(page, trade.locator('#trade-date'), 12)
+        await expect(hint).toContainText('Far from the close on', {
+            timeout: 10_000,
+        })
+        await expect(price).toHaveValue('60')
+
+        // and the close is one tap away
+        await trade.getByTestId('trade-price-suggestion-use').click()
+        await expect(price).toHaveValue('41.37')
+        await trade.getByTestId('trade-shares').fill('10')
+        await expect(trade.getByTestId('trade-amount')).toHaveValue('413.7')
+
+        // a day without a known close leaves the field as it is
+        await pickDay(page, trade.locator('#trade-date'), 2)
+        await expect.poll(() => asked.at(-1)).toMatch(/-02$/)
+        await expect(hint).toHaveCount(0)
+        await expect(price).toHaveValue('41.37')
     })
 })

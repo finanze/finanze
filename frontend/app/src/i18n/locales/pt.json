@@ -4207,6 +4207,12 @@
             "one": "unidade",
             "other": "unidades"
           }
+        },
+        "price": {
+          "lookingUp": "A procurar o fecho…",
+          "closeOn": "Fecho de {date}",
+          "use": "Usar {price}",
+          "farFromClose": "Longe do fecho de {date}"
         }
       }
     }

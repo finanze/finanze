@@ -2,10 +2,11 @@ import { useCallback, useState } from "react"
 
 import { useI18n } from "@/i18n"
 import { useFinancialData } from "@/context/FinancialDataContext"
-import type {
-  HoldingProductType,
-  HoldingTradeKind,
-  ManualTransactionChanges,
+import {
+  ProductType,
+  type HoldingProductType,
+  type HoldingTradeKind,
+  type ManualTransactionChanges,
 } from "@/types/position"
 import { useManualPositions } from "../ManualPositionsManager"
 import { useTransactionChangesToast } from "../useTransactionChangesToast"
@@ -22,6 +23,8 @@ export interface HoldingDraftLike {
   name: string
   isin?: string | null
   ticker?: string | null
+  // STOCK or ETF, for stocks
+  type?: string | null
   currency: string
   shares: number
   market_value?: number | null
@@ -67,6 +70,12 @@ export function useManualHoldingActions(
             productType,
             entryId: draft.originalId,
             name: draft.name,
+            isin: draft.isin ?? null,
+            ticker: draft.ticker ?? null,
+            equityType:
+              productType === ProductType.STOCK_ETF
+                ? (draft.type ?? null)
+                : null,
             currency: draft.currency,
             shares: Number(draft.shares) || 0,
             marketValue: Number(draft.market_value ?? 0),

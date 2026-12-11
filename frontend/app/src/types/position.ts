@@ -664,6 +664,30 @@ export interface CompleteManualHistoryResponse {
   transactions: ManualTransactionChanges
 }
 
+/** The close of a stock, ETF or fund on a day, to suggest as a trade price. */
+export interface InstrumentPriceSuggestion {
+  // the day asked for
+  date: string
+  // the close used: the day's own, or the last one before it
+  quote_date: string
+  // per share as held that day, in the currency asked for
+  price: number
+  currency: string
+  quote_price: number
+  quote_currency: string
+  source: string
+}
+
+export interface InstrumentPriceQuery {
+  product_type: HoldingProductType
+  date: string
+  currency: string
+  isin?: string | null
+  ticker?: string | null
+  name?: string | null
+  equity_type?: string | null
+}
+
 export interface ManualHoldingTransactions {
   entity_id: string
   entry_id: string

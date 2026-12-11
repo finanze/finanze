@@ -38,6 +38,12 @@ import {
   useTradePreview,
   withUnits,
 } from "./holdingUtils"
+import {
+  PriceSuggestionHint,
+  nextAutoPrice,
+  useSuggestedPrice,
+  type PriceInstrument,
+} from "./priceSuggestion"
 
 export interface HoldingTarget {
   entityId: string
@@ -45,11 +51,24 @@ export interface HoldingTarget {
   productType: HoldingProductType
   entryId: string
   name: string
+  isin?: string | null
+  ticker?: string | null
+  equityType?: string | null
   currency: string
   shares: number
   marketValue: number
   initialInvestment: number
 }
+
+/** What the price of a holding is looked up by. */
+export const instrumentOf = (target: HoldingTarget): PriceInstrument => ({
+  productType: target.productType,
+  currency: target.currency,
+  isin: target.isin,
+  ticker: target.ticker,
+  name: target.name,
+  equityType: target.equityType,
+})
 
 interface TradeHoldingDialogProps {
   target: HoldingTarget | null
@@ -107,8 +126,16 @@ function TradeHoldingForm({
 
   const [kind, setKind] = useState<HoldingTradeKind>(initialKind)
   const [shares, setShares] = useState<number | null>(null)
+  // an amount typed instead of shares, which the shares then follow
+  const [typedAmount, setTypedAmount] = useState<number | null>(null)
   const [price, setPrice] = useState<number | null>(() => unitPriceOf(target))
+  // the price filled in for the date, until one is typed
+  const [filledPrice, setFilledPrice] = useState<number | null>(() =>
+    unitPriceOf(target),
+  )
   const [date, setDate] = useState(() => localDay())
+  const instrument = useMemo(() => instrumentOf(target), [target])
+  const suggested = useSuggestedPrice(instrument, date)
   const [fees, setFees] = useState<number | null>(null)
   const [showFees, setShowFees] = useState(false)
   const [tradesAfter, setTradesAfter] = useState<string | null>(null)
@@ -130,6 +157,30 @@ function TradeHoldingForm({
     value.toLocaleString(locale, { maximumFractionDigits: 6 })
   const formatAmount = (value: number | null | undefined) =>
     formatCurrency(value ?? 0, locale, target.currency)
+
+  const fillPrice = (value: number) => {
+    setPrice(value)
+    setFilledPrice(value)
+  }
+
+  // the close of the day stands in for a price nobody typed
+  useEffect(() => {
+    const next = nextAutoPrice({
+      price,
+      filled: filledPrice,
+      date,
+      todayPrice: unitPriceOf(target),
+      suggestion: suggested.suggestion,
+    })
+    if (next != null) fillPrice(next)
+  }, [date, suggested.suggestion])
+
+  // an amount typed buys whatever shares the price gives
+  useEffect(() => {
+    if (typedAmount != null && price != null && price > 0) {
+      setShares(roundTo(typedAmount / price, 6))
+    }
+  }, [price])
 
   const amount =
     shares != null && price != null ? roundTo(shares * price, 2) : null
@@ -249,13 +300,19 @@ function TradeHoldingForm({
               id="trade-shares"
               data-testid="trade-shares"
               value={shares}
-              onValueChange={setShares}
+              onValueChange={value => {
+                setTypedAmount(null)
+                setShares(value)
+              }}
             />
             {kind === "SELL" && (
               <button
                 type="button"
                 className="text-xs font-medium text-primary hover:underline"
-                onClick={() => setShares(target.shares)}
+                onClick={() => {
+                  setTypedAmount(null)
+                  setShares(target.shares)
+                }}
                 data-testid="trade-sell-all"
               >
                 {tt.sellAll} ({formatShares(target.shares)})
@@ -267,9 +324,10 @@ function TradeHoldingForm({
             <DecimalInput
               id="trade-amount"
               data-testid="trade-amount"
-              value={amount}
+              value={typedAmount ?? amount}
               prefix={symbol}
               onValueChange={value => {
+                setTypedAmount(value)
                 if (value == null || price == null || price <= 0) return
                 setShares(roundTo(value / price, 6))
               }}
@@ -286,6 +344,13 @@ function TradeHoldingForm({
               value={price}
               prefix={symbol}
               onValueChange={setPrice}
+            />
+            <PriceSuggestionHint
+              state={suggested}
+              price={price}
+              currency={target.currency}
+              onUse={fillPrice}
+              testId="trade-price-suggestion"
             />
           </div>
           <div className="space-y-2">

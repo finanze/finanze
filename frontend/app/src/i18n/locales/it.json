@@ -4273,6 +4273,12 @@
             "one": "quota",
             "other": "quote"
           }
+        },
+        "price": {
+          "lookingUp": "Ricerca della chiusura…",
+          "closeOn": "Chiusura del {date}",
+          "use": "Usa {price}",
+          "farFromClose": "Lontano dalla chiusura del {date}"
         }
       }
     }

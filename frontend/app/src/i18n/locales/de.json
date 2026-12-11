@@ -4280,6 +4280,12 @@
             "one": "Anteil",
             "other": "Anteile"
           }
+        },
+        "price": {
+          "lookingUp": "Schlusskurs wird gesucht…",
+          "closeOn": "Schlusskurs vom {date}",
+          "use": "{price} übernehmen",
+          "farFromClose": "Weit vom Schlusskurs vom {date} entfernt"
         }
       }
     }

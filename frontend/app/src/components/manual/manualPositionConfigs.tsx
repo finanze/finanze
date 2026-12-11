@@ -5272,6 +5272,12 @@ const manualPositionConfigs: ManualPositionConfigMap = {
               errors={props.errors}
               productType={ProductType.FUND}
               trackingActive={isTrackingActive}
+              instrument={{
+                productType: ProductType.FUND,
+                currency: props.form.currency,
+                isin: props.form.isin,
+                name: props.form.name,
+              }}
             />
           </div>
           {renderBadgeSelector(
@@ -6042,6 +6048,14 @@ const manualPositionConfigs: ManualPositionConfigMap = {
               errors={props.errors}
               productType={ProductType.STOCK_ETF}
               trackingActive={isTrackingActive}
+              instrument={{
+                productType: ProductType.STOCK_ETF,
+                currency: props.form.currency,
+                isin: props.form.isin,
+                ticker: props.form.ticker,
+                name: props.form.name,
+                equityType: props.form.type,
+              }}
             />
           </div>
         </div>

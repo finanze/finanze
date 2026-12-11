@@ -31,6 +31,13 @@ import {
   purchaseTotals,
   type LotDraft,
 } from "./PurchaseLotsEditor"
+import {
+  PriceSuggestionHint,
+  nextAutoPrice,
+  suggestedValue,
+  useSuggestedPrice,
+  type PriceInstrument,
+} from "./priceSuggestion"
 
 /** Fields the stock and fund forms keep for their transactions. */
 export interface HoldingTransactionFields {
@@ -42,6 +49,9 @@ export interface HoldingTransactionFields {
   _last_investment_field: string
   // a new holding bought on one day
   _purchase_date: string
+  // the price and shares filled in from the close of that day, while shown
+  _suggested_price: string
+  _suggested_shares: string
   // or a list of purchases, as JSON
   _purchase_lots: string
   // "1" while the purchases set the totals
@@ -67,6 +77,8 @@ export const holdingFormDefaults = (): Omit<
   | "_last_investment_field"
 > => ({
   _purchase_date: "",
+  _suggested_price: "",
+  _suggested_shares: "",
   _purchase_lots: "",
   _lots_drive_totals: "1",
   _original_entry_id: "",
@@ -227,6 +239,8 @@ interface HoldingFormTransactionsProps<Form extends HoldingForm> {
   errors: Partial<Record<keyof Form, string>>
   productType: HoldingProductType
   trackingActive: boolean
+  // the asset, to suggest the close of a trade day
+  instrument?: PriceInstrument | null
 }
 
 export function HoldingFormTransactions<Form extends HoldingForm>(
@@ -243,6 +257,7 @@ function HoldingPurchases<Form extends HoldingForm>({
   updateField,
   errors,
   productType,
+  instrument,
 }: HoldingFormTransactionsProps<Form>) {
   const { t, locale } = useI18n()
   const pt = t.management.manualPositions.holdings.purchases
@@ -287,6 +302,73 @@ function HoldingPurchases<Form extends HoldingForm>({
   const setLots = (next: LotDraft[]) =>
     set("_purchase_lots", next.length > 0 ? JSON.stringify(next) : "")
 
+  // one purchase day: its close stands in for a price nobody typed
+  const suggested = useSuggestedPrice(
+    lots ? null : instrument,
+    lots ? null : form._purchase_date,
+  )
+  const investedAmount = parseNumberInput(form.initial_investment)
+  const byAmount =
+    form._last_investment_field === "initial" &&
+    investedAmount != null &&
+    investedAmount > 0
+  const typedShares = parseNumberInput(form.shares)
+  const effectivePrice =
+    byAmount && typedShares != null && typedShares > 0
+      ? roundTo(investedAmount / typedShares, 6)
+      : parseNumberInput(form.average_buy_price)
+  const takeClose = (value: number) => {
+    const price = formatNumberInput(value, { maximumFractionDigits: 4 })
+    set("average_buy_price", price)
+    set("_last_investment_field", "average")
+    set("_suggested_price", price)
+  }
+  useEffect(() => {
+    if (lots || suggested.loading) return
+    const autoPrice =
+      form._suggested_price !== "" &&
+      form.average_buy_price === form._suggested_price
+    const autoShares =
+      form._suggested_shares !== "" && form.shares === form._suggested_shares
+    const suggestion = suggested.suggestion
+    if (!suggestion || suggestion.date !== form._purchase_date) {
+      // a day without a close takes back what another day's close filled in
+      if (autoPrice) set("average_buy_price", "")
+      if (autoShares) set("shares", "")
+      if (autoPrice || autoShares) {
+        set("_suggested_price", "")
+        set("_suggested_shares", "")
+      }
+      return
+    }
+    const price = formatNumberInput(suggestedValue(suggestion), {
+      maximumFractionDigits: 4,
+    })
+    if (byAmount) {
+      // an amount invested buys the shares the close gives
+      if (form.shares.trim() !== "" && !autoShares) return
+      const shares = formatNumberInput(
+        roundTo(investedAmount / suggestedValue(suggestion), 6),
+        {
+          maximumFractionDigits: 6,
+        },
+      )
+      set("shares", shares)
+      set("_suggested_shares", shares)
+      set("average_buy_price", price)
+      set("_suggested_price", price)
+      return
+    }
+    if (form.average_buy_price.trim() !== "" && !autoPrice) return
+    if (form.average_buy_price !== price) takeClose(suggestedValue(suggestion))
+    else set("_suggested_price", price)
+  }, [
+    lots === null,
+    form._purchase_date,
+    suggested.suggestion,
+    suggested.loading,
+  ])
+
   if (!lots) {
     return (
       <div className="space-y-2" data-testid="holding-purchases">
@@ -325,6 +407,13 @@ function HoldingPurchases<Form extends HoldingForm>({
         >
           {form._purchase_date ? pt.oneDateHint : pt.noDateHint}
         </p>
+        <PriceSuggestionHint
+          state={suggested}
+          price={effectivePrice}
+          currency={form.currency}
+          onUse={takeClose}
+          testId="holding-purchase-price-suggestion"
+        />
         <button
           type="button"
           className="text-sm font-medium text-primary hover:underline"
@@ -336,6 +425,12 @@ function HoldingPurchases<Form extends HoldingForm>({
                 date: form._purchase_date || today,
                 shares: form.shares,
                 price: form.average_buy_price,
+                // a close filled in keeps following the day
+                suggested:
+                  form._suggested_price !== "" &&
+                  form.average_buy_price === form._suggested_price
+                    ? form._suggested_price
+                    : "",
               }),
               emptyLot(),
             ])
@@ -359,6 +454,7 @@ function HoldingPurchases<Form extends HoldingForm>({
         currency={form.currency}
         idPrefix="holding-purchase"
         sharesLabel={words.label}
+        instrument={instrument}
       />
       <button
         type="button"
@@ -426,6 +522,7 @@ function HoldingShareChange<Form extends HoldingForm>({
   updateField,
   productType,
   trackingActive,
+  instrument,
 }: HoldingFormTransactionsProps<Form>) {
   const { t, locale } = useI18n()
   const ht = t.management.manualPositions.holdings
@@ -469,6 +566,29 @@ function HoldingShareChange<Form extends HoldingForm>({
 
   const update = (changes: Partial<ShareChangePayload>) =>
     set("_share_change", JSON.stringify({ ...change, ...changes }))
+
+  // the close of the trade day stands in for a price nobody typed
+  const trading = delta !== 0 && change.kind === "TRADE"
+  const suggested = useSuggestedPrice(
+    trading ? instrument : null,
+    trading ? change.date : null,
+  )
+  const [filledPrice, setFilledPrice] = useState<number | null>(unitPrice)
+  const fillPrice = (value: number) => {
+    update({ price: value })
+    setFilledPrice(value)
+  }
+  useEffect(() => {
+    if (!trading || !change.date) return
+    const next = nextAutoPrice({
+      price: change.price ?? null,
+      filled: filledPrice,
+      date: change.date,
+      todayPrice: unitPrice,
+      suggestion: suggested.suggestion,
+    })
+    if (next != null) fillPrice(next)
+  }, [trading, change.date, suggested.suggestion])
 
   const request = useMemo<TradeManualPositionRequest | null>(() => {
     if (
@@ -599,6 +719,13 @@ function HoldingShareChange<Form extends HoldingForm>({
                 value={change.price ?? null}
                 prefix={symbol}
                 onValueChange={value => update({ price: value ?? undefined })}
+              />
+              <PriceSuggestionHint
+                state={suggested}
+                price={change.price ?? null}
+                currency={form.currency}
+                onUse={fillPrice}
+                testId="holding-share-change-price-suggestion"
               />
             </div>
           </div>

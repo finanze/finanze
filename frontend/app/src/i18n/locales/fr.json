@@ -4204,6 +4204,12 @@
             "one": "part",
             "other": "parts"
           }
+        },
+        "price": {
+          "lookingUp": "Recherche de la clôture…",
+          "closeOn": "Clôture du {date}",
+          "use": "Utiliser {price}",
+          "farFromClose": "Loin de la clôture du {date}"
         }
       }
     }

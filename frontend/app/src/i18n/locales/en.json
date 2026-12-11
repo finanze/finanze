@@ -4280,6 +4280,12 @@
             "one": "share",
             "other": "shares"
           }
+        },
+        "price": {
+          "lookingUp": "Looking up the close…",
+          "closeOn": "Close on {date}",
+          "use": "Use {price}",
+          "farFromClose": "Far from the close on {date}"
         }
       }
     }

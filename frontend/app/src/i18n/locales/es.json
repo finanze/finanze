@@ -4292,6 +4292,12 @@
             "one": "participación",
             "other": "participaciones"
           }
+        },
+        "price": {
+          "lookingUp": "Buscando el cierre…",
+          "closeOn": "Cierre del {date}",
+          "use": "Usar {price}",
+          "farFromClose": "Lejos del cierre del {date}"
         }
       }
     }
