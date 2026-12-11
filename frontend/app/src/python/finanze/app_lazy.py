@@ -376,6 +376,13 @@ class LazyComponents:
         from application.use_cases.get_historic import GetHistoricImpl
         from application.use_cases.get_instruments import GetInstrumentsImpl
         from application.use_cases.get_instrument_info import GetInstrumentInfoImpl
+        from application.use_cases.get_instrument_price import GetInstrumentPriceImpl
+        from infrastructure.client.instrument.instrument_provider_adapter import (
+            InstrumentProviderAdapter,
+        )
+        from infrastructure.client.rates.fx.historic_exchange_rate_client import (
+            HistoricExchangeRateClient,
+        )
         from application.use_cases.search_crypto_assets import SearchCryptoAssetsImpl
         from application.use_cases.get_crypto_asset_details import (
             GetCryptoAssetDetailsImpl,
@@ -900,6 +907,15 @@ class LazyComponents:
         self.get_historic = GetHistoricImpl(historic_repo, d.entity_repo)
         self.get_instruments = GetInstrumentsImpl(d.inst_provider)
         self.get_inst_info = GetInstrumentInfoImpl(d.inst_provider)
+        # the background worker's gains timeline fills the same price cache, so
+        # prices come from the same history providers, justETF included
+        self.get_instrument_price = GetInstrumentPriceImpl(
+            InstrumentProviderAdapter(enabled_clients=["yf", "finect", "jeh"]),
+            InstrumentPriceHistorySQLRepository(client=db_client),
+            d.inst_provider,
+            HistoricExchangeRateClient(store=MobileStaticDatasetStore("fx")),
+            GainsTimelineSQLRepository(client=db_client),
+        )
         self.search_crypto = SearchCryptoAssetsImpl(d.crypto_info)
         self.get_crypto_details = GetCryptoAssetDetailsImpl(
             d.crypto_info, d.entity_repo

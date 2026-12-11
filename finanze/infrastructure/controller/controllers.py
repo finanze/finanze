@@ -59,6 +59,7 @@ from domain.use_cases.get_mcp_config import GetMcpConfig
 from domain.use_cases.update_mcp_config import UpdateMcpConfig
 from domain.use_cases.regenerate_mcp_token import RegenerateMcpToken
 from domain.use_cases.get_instrument_info import GetInstrumentInfo
+from domain.use_cases.get_instrument_price import GetInstrumentPrice
 from domain.use_cases.get_instruments import GetInstruments
 from domain.use_cases.get_money_events import GetMoneyEvents
 from domain.use_cases.partial_amortize_manual_investment import (
@@ -311,6 +312,7 @@ from infrastructure.controller.routes.import_backup import import_backup
 from infrastructure.controller.routes.import_file import import_file_route
 from infrastructure.controller.routes.import_sheets import import_sheets
 from infrastructure.controller.routes.instrument_details import instrument_details
+from infrastructure.controller.routes.instrument_price import instrument_price
 from infrastructure.controller.routes.instruments import instruments
 from infrastructure.controller.routes.list_real_estate import list_real_estate
 from infrastructure.controller.routes.logout import logout
@@ -487,6 +489,7 @@ async def register_routes(
     get_manual_holding_lots_uc: GetManualHoldingLots,
     complete_manual_history_uc: CompleteManualHistory,
     get_manual_holding_transactions_uc: GetManualHoldingTransactions,
+    get_instrument_price_uc: GetInstrumentPrice,
 ):
     @app.route("/api/v1/login", methods=["POST"])
     async def user_login_route():
@@ -939,6 +942,10 @@ async def register_routes(
     @app.route("/api/v1/assets/instruments/details", methods=["GET"])
     async def instrument_details_route():
         return await instrument_details(get_instrument_info_uc)
+
+    @app.route("/api/v1/assets/instruments/price", methods=["GET"])
+    async def instrument_price_route():
+        return await instrument_price(get_instrument_price_uc)
 
     @app.route("/api/v1/assets/crypto", methods=["GET"])
     async def crypto_assets_route():
