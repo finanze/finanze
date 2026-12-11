@@ -12,11 +12,9 @@ import type { ProductType } from "@/types/position"
 import type { GoalProgress } from "@/utils/goalProgress"
 import { GoalBar } from "./GoalBar"
 import { GoalPopover } from "./GoalPopover"
+import { GoalRing } from "./GoalRing"
 import { goalPercent } from "./goalText"
 import { useArmedConfirm } from "./useArmedConfirm"
-
-const RING_RADIUS = 7
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
 interface GoalButtonProps {
   productType: ProductType
@@ -96,45 +94,6 @@ function AssetGoalRow({ progress }: { progress: GoalProgress }) {
         )}
       </button>
     </li>
-  )
-}
-
-function GoalRing({ ratio, reached }: { ratio: number; reached: boolean }) {
-  const filled = Math.min(Math.max(ratio, 0), 1)
-  const offset = RING_CIRCUMFERENCE * (1 - filled)
-
-  return (
-    <svg
-      viewBox="0 0 18 18"
-      className="h-[18px] w-[18px] shrink-0 -rotate-90"
-      aria-hidden
-      data-testid="goal-ring"
-    >
-      <circle
-        cx="9"
-        cy="9"
-        r={RING_RADIUS}
-        fill="none"
-        strokeWidth="2.5"
-        className="stroke-muted-foreground/20"
-      />
-      {filled > 0 && (
-        <circle
-          cx="9"
-          cy="9"
-          r={RING_RADIUS}
-          fill="none"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeDasharray={RING_CIRCUMFERENCE}
-          strokeDashoffset={offset}
-          className={cn(
-            "transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none",
-            reached ? "stroke-emerald-500" : "stroke-foreground/75",
-          )}
-        />
-      )}
-    </svg>
   )
 }
 

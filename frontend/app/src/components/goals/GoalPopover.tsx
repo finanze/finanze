@@ -52,7 +52,7 @@ export function GoalPopover({
       <PopoverContent
         align={align}
         collisionPadding={narrow ? NARROW_COLLISION_PADDING : 12}
-        className="max-h-[var(--radix-popover-content-available-height)] w-[calc(100vw-24px)] overflow-y-auto sm:w-72"
+        className="z-[18050] max-h-[var(--radix-popover-content-available-height)] w-[calc(100vw-24px)] overflow-y-auto sm:w-72"
         data-no-expand
         onClick={event => event.stopPropagation()}
         onOpenAutoFocus={event => {

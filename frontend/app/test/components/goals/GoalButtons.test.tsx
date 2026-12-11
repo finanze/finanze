@@ -11,6 +11,7 @@ import {
   AssetGoalButton,
   CategoryGoalButton,
 } from "@/components/goals/CategoryGoalButton"
+import { CategoryGoalPercent } from "@/components/goals/CategoryGoal"
 import { GoalSummary } from "@/components/goals/GoalSummary"
 import { goalPercent } from "@/components/goals/goalText"
 import en from "@/i18n/locales/en.json"
@@ -62,9 +63,13 @@ vi.mock("@/components/ui/Sensitive", () => ({
 }))
 
 vi.mock("@/components/ui/DatePicker", () => ({
-  DatePicker: ({ placeholder }: { placeholder: string }) => (
-    <input aria-label={placeholder} />
-  ),
+  DatePicker: ({
+    placeholder,
+    contentClassName,
+  }: {
+    placeholder: string
+    contentClassName?: string
+  }) => <input aria-label={placeholder} data-layer={contentClassName} />,
 }))
 
 const goal = (overrides: Partial<Goal> = {}): Goal => ({
@@ -191,6 +196,22 @@ describe("CategoryGoalButton", () => {
     )
   })
 
+  it("layers its date pickers above the goal popover", async () => {
+    state.progress = progress()
+    renderCategory()
+
+    fireEvent.click(screen.getByTestId("category-goal-button"))
+    await screen.findByTestId("goal-editor")
+
+    const popover = screen.getByRole("dialog")
+    const popoverLayer = Number(popover.className.match(/z-\[(\d+)\]/)?.[1])
+    const deadline = screen.getByLabelText(en.goals.targetDate)
+    const pickerLayer = Number(
+      deadline.getAttribute("data-layer")?.match(/z-\[(\d+)\]/)?.[1],
+    )
+    expect(pickerLayer).toBeGreaterThan(popoverLayer)
+  })
+
   it("deletes an asset goal only after confirming", async () => {
     state.progress = progress()
     state.assetProgress = [
@@ -278,5 +299,24 @@ describe("GoalSummary", () => {
   it("shows its title", () => {
     renderSummary()
     expect(screen.getByText("Goal")).toBeInTheDocument()
+  })
+})
+
+describe("CategoryGoalPercent", () => {
+  it("draws the same progress ring as the goal button", () => {
+    state.progress = progress()
+    render(<CategoryGoalPercent productType={ProductType.FUND} label="Funds" />)
+
+    const percent = screen.getByTestId("category-goal-percent")
+    expect(percent).toHaveTextContent("62%")
+    expect(screen.getByTestId("goal-ring")).toBeInTheDocument()
+  })
+
+  it("falls back to the icon in private mode", () => {
+    state.progress = progress()
+    state.displayMode = "PRIVATE"
+    render(<CategoryGoalPercent productType={ProductType.FUND} label="Funds" />)
+
+    expect(screen.queryByTestId("goal-ring")).toBeNull()
   })
 })

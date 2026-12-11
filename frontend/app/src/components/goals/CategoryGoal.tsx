@@ -1,11 +1,14 @@
 import { Target } from "lucide-react"
 
 import { Sensitive } from "@/components/ui/Sensitive"
+import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
 import { useGoals } from "@/context/GoalsContext"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
+import { DataDisplayMode } from "@/types"
 import type { ProductType } from "@/types/position"
 import { GoalBar } from "./GoalBar"
+import { GoalRing } from "./GoalRing"
 import { goalPercent } from "./goalText"
 
 interface CategoryGoalProps {
@@ -39,6 +42,7 @@ export function CategoryGoalPercent({
   className,
 }: CategoryGoalProps) {
   const { t } = useI18n()
+  const { mode } = useDataDisplayMode()
   const { getProgress } = useGoals()
   const progress = getProgress(productType)
   const percent = progress ? goalPercent(progress) : null
@@ -53,9 +57,17 @@ export function CategoryGoalPercent({
       title={t.goals.progressLabel.replace("{name}", label)}
       data-testid="category-goal-percent"
     >
-      <Target
-        className={cn("h-3 w-3", progress.reached && "text-emerald-500")}
-      />
+      {progress.ratio !== null && mode !== DataDisplayMode.PRIVATE ? (
+        <GoalRing
+          ratio={progress.ratio}
+          reached={progress.reached}
+          className="h-3.5 w-3.5"
+        />
+      ) : (
+        <Target
+          className={cn("h-3 w-3", progress.reached && "text-emerald-500")}
+        />
+      )}
       <Sensitive className="text-current">{percent}</Sensitive>
     </span>
   )

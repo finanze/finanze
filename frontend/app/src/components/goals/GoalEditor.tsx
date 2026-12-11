@@ -268,6 +268,7 @@ export function GoalEditor({
               setError(null)
             }}
             placeholder={t.goals.startDate}
+            contentClassName="z-[18100]"
           />
         </div>
       )}
@@ -286,6 +287,7 @@ export function GoalEditor({
             setError(null)
           }}
           placeholder={t.goals.targetDate}
+          contentClassName="z-[18100]"
         />
       </div>
 
