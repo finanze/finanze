@@ -31,6 +31,7 @@ import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
 import { DatePicker } from "@/components/ui/DatePicker"
 import { Switch } from "@/components/ui/Switch"
+import { findManualHolding } from "@/components/manual/holdings/holdingUtils"
 import { DataSource, EntityOrigin, type Entity } from "@/types"
 import { getCurrencySymbol, cn } from "@/lib/utils"
 import { resolveExternalProvider } from "@/lib/externalLabeling"
@@ -1245,6 +1246,8 @@ export function ManualTransactionDialog({
     externalProvider,
     externalIntegration,
   )
+  const [followHolding, setFollowHolding] = useState(true)
+  const holdingCopy = t.management.manualPositions.holdings.transactions
   const [formState, setFormState] = useState<ManualTransactionFormState>(() => {
     const today = format(new Date(), "yyyy-MM-dd")
     const productType = SUPPORTED_PRODUCT_TYPES[0]
@@ -2720,10 +2723,55 @@ export function ManualTransactionDialog({
     }
   }
 
+  // a buy or sale of a stock or fund the entity keeps by hand can move it too
+  const manualHolding = useMemo(
+    () =>
+      formState.type === TxType.BUY || formState.type === TxType.SELL
+        ? findManualHolding(
+            positionsData,
+            formState.entityId,
+            formState.productType,
+            formState.extra.isin,
+            formState.extra.ticker,
+            formState.name,
+          )
+        : null,
+    [
+      positionsData,
+      formState.type,
+      formState.entityId,
+      formState.productType,
+      formState.extra.isin,
+      formState.extra.ticker,
+      formState.name,
+    ],
+  )
+  const originalShares =
+    mode === "edit" && transaction?.shares != null
+      ? Number(transaction.shares)
+      : null
+  const editedShares = parseOptionalNumber(formState.extra.shares ?? "")
+  const holdingShareChange =
+    originalShares != null && editedShares != null
+      ? (editedShares - originalShares) *
+        (formState.type === TxType.SELL ? -1 : 1)
+      : 0
+
+  useEffect(() => {
+    if (isOpen) setFollowHolding(true)
+  }, [isOpen])
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!validate()) return
-    const payload = buildPayload()
+    let payload = buildPayload()
+    if (manualHolding && !Array.isArray(payload)) {
+      if (mode === "create") {
+        payload = { ...payload, update_position: followHolding }
+      } else if (holdingShareChange !== 0) {
+        payload = { ...payload, adjust_position: followHolding }
+      }
+    }
     await onSubmit({ payload, transactionId: formState.id })
   }
 
@@ -3733,6 +3781,63 @@ export function ManualTransactionDialog({
                           </div>
                         )}
                       </div>
+                    )}
+                  {manualHolding &&
+                    (mode === "create" || holdingShareChange !== 0) && (
+                      <div
+                        className="flex items-start gap-3 rounded-md border border-border p-3"
+                        data-testid="manual-tx-holding"
+                      >
+                        <Switch
+                          id="manual-tx-follow-holding"
+                          data-testid="manual-tx-follow-holding"
+                          checked={followHolding}
+                          onCheckedChange={setFollowHolding}
+                          disabled={isSubmitting}
+                        />
+                        <div className="space-y-0.5">
+                          <Label
+                            htmlFor="manual-tx-follow-holding"
+                            className="cursor-pointer text-sm"
+                          >
+                            {mode === "create"
+                              ? holdingCopy.updatePosition.replace(
+                                  "{name}",
+                                  manualHolding.name,
+                                )
+                              : holdingCopy.adjustEdit
+                                  .replace("{name}", manualHolding.name)
+                                  .replace(
+                                    "{shares}",
+                                    `${holdingShareChange > 0 ? "+" : "−"}${Math.abs(
+                                      holdingShareChange,
+                                    ).toLocaleString(locale, {
+                                      maximumFractionDigits: 6,
+                                    })}`,
+                                  )}
+                          </Label>
+                          <p className="text-xs text-muted-foreground">
+                            {mode === "create"
+                              ? formState.type === TxType.SELL
+                                ? holdingCopy.updatePositionSell
+                                : holdingCopy.updatePositionBuy
+                              : holdingCopy.adjustHint}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  {manualHolding &&
+                    mode === "edit" &&
+                    holdingShareChange === 0 && (
+                      <p
+                        className="text-xs text-muted-foreground"
+                        data-testid="manual-tx-cost-follows"
+                      >
+                        {holdingCopy.costFollows.replace(
+                          "{name}",
+                          manualHolding.name,
+                        )}
+                      </p>
                     )}
                 </CardContent>
                 <CardFooter className="flex justify-end gap-2">

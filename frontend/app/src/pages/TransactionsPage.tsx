@@ -30,6 +30,7 @@ import { Card } from "@/components/ui/Card"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Button } from "@/components/ui/Button"
 import { Label } from "@/components/ui/Label"
+import { Switch } from "@/components/ui/Switch"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import {
   MultiSelect,
@@ -85,6 +86,7 @@ import {
   type ManualTransactionSubmitResult,
 } from "@/components/transactions/ManualTransactionDialog"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
+import { findManualHolding } from "@/components/manual/holdings/holdingUtils"
 import { TransactionsCalendarView } from "@/components/transactions/TransactionsCalendarView"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
@@ -265,7 +267,7 @@ export default function TransactionsPage() {
     exchangeRates,
     updateEntityVirtualFeatures,
   } = useAppContext()
-  const { refreshData } = useFinancialData()
+  const { refreshData, refreshEntity, positionsData } = useFinancialData()
   const location = useLocation()
   const navigateRouter = useNavigate()
   const returnTo = readReturnTo(location.state)
@@ -358,6 +360,24 @@ export default function TransactionsPage() {
     useState<TransactionItem | null>(null)
   const [isSubmittingTransaction, setIsSubmittingTransaction] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<TransactionItem | null>(null)
+  const [adjustDeletedHolding, setAdjustDeletedHolding] = useState(true)
+  // the hand-kept stock or fund a manual buy or sale being deleted belongs to
+  const deleteHolding = useMemo(
+    () =>
+      deleteTarget &&
+      deleteTarget.source === DataSource.MANUAL &&
+      (deleteTarget.type === TxType.BUY || deleteTarget.type === TxType.SELL)
+        ? findManualHolding(
+            positionsData,
+            deleteTarget.entity.id,
+            deleteTarget.product_type,
+            deleteTarget.isin,
+            deleteTarget.ticker,
+            deleteTarget.name,
+          )
+        : null,
+    [deleteTarget, positionsData],
+  )
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isDeletingTransaction, setIsDeletingTransaction] = useState(false)
 
@@ -846,6 +866,7 @@ export default function TransactionsPage() {
 
   const handleRequestDelete = (tx: TransactionItem) => {
     setDeleteTarget(tx)
+    setAdjustDeletedHolding(true)
     setIsDeleteDialogOpen(true)
   }
 
@@ -866,6 +887,15 @@ export default function TransactionsPage() {
           ? result.payload[0]
           : result.payload
         await updateManualTransaction(result.transactionId, payload)
+        if (payload.adjust_position !== undefined) {
+          void refreshEntity(payload.entity_id)
+        } else if (
+          payload.product_type === ProductType.STOCK_ETF ||
+          payload.product_type === ProductType.FUND
+        ) {
+          // price, fee and date changes can move what the holding cost
+          void refreshEntity(payload.entity_id)
+        }
         showToast(t.transactions.form.updateSuccess, "success")
       } else {
         await createManualTransaction(result.payload)
@@ -886,6 +916,8 @@ export default function TransactionsPage() {
         )
         if (hasBalanceUpdate) {
           void refreshData()
+        } else if (payloads.some(item => item.update_position)) {
+          entityIds.forEach(entityId => void refreshEntity(entityId))
         }
       }
 
@@ -913,7 +945,13 @@ export default function TransactionsPage() {
     setIsDeletingTransaction(true)
     const targetId = deleteTarget.id
     try {
-      await deleteManualTransaction(targetId)
+      await deleteManualTransaction(
+        targetId,
+        deleteHolding ? { adjustPosition: adjustDeletedHolding } : undefined,
+      )
+      if (deleteHolding && adjustDeletedHolding && deleteTarget) {
+        void refreshEntity(deleteTarget.entity.id)
+      }
       showToast(t.transactions.form.deleteSuccess, "success")
       setIsDeleteDialogOpen(false)
       setDeleteTarget(null)
@@ -2720,6 +2758,48 @@ export default function TransactionsPage() {
         onCancel={handleCancelDelete}
         isLoading={isDeletingTransaction}
         warning={t.transactions.deleteManualTransactionWarning}
+        details={
+          deleteHolding && deleteTarget ? (
+            <div
+              className="mb-3 flex items-start gap-3 rounded-md border border-border p-3"
+              data-testid="delete-tx-holding"
+            >
+              <Switch
+                id="delete-tx-follow-holding"
+                data-testid="delete-tx-follow-holding"
+                checked={adjustDeletedHolding}
+                onCheckedChange={setAdjustDeletedHolding}
+                disabled={isDeletingTransaction}
+              />
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="delete-tx-follow-holding"
+                  className="cursor-pointer text-sm"
+                >
+                  {(deleteTarget.type === TxType.SELL
+                    ? t.management.manualPositions.holdings.transactions
+                        .adjustDeleteSale
+                    : t.management.manualPositions.holdings.transactions
+                        .adjustDelete
+                  )
+                    .replace("{name}", deleteHolding.name)
+                    .replace(
+                      "{shares}",
+                      Number(deleteTarget.shares ?? 0).toLocaleString(locale, {
+                        maximumFractionDigits: 6,
+                      }),
+                    )}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {
+                    t.management.manualPositions.holdings.transactions
+                      .adjustHint
+                  }
+                </p>
+              </div>
+            </div>
+          ) : undefined
+        }
       />
 
       <TransactionLabelsDialog

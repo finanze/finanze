@@ -184,6 +184,10 @@ export interface ManualTransactionBasePayload {
   entity_id: string
   source: DataSource
   product_type: ProductType
+  // a new buy or sale of a stock or fund kept by hand also changes it
+  update_position?: boolean
+  // a new share count of such a buy or sale also changes the holding
+  adjust_position?: boolean
 }
 
 export interface ManualAccountTransactionPayload extends ManualTransactionBasePayload {
