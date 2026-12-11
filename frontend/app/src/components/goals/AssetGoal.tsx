@@ -40,8 +40,9 @@ export function AssetGoalSummary({
   productType,
   assetKey,
   assetName,
+  title,
   className,
-}: AssetGoalProps) {
+}: AssetGoalProps & { title?: string }) {
   const { getProgress } = useGoals()
   const progress = assetKey.trim()
     ? getProgress(productType, assetKey)
@@ -52,6 +53,7 @@ export function AssetGoalSummary({
     <GoalSummary
       progress={progress}
       label={assetName}
+      title={title}
       className={className}
       testId="asset-goal-summary"
     />

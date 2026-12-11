@@ -4,11 +4,15 @@ import { GoalMetric } from "@/types/goal"
 import { monthsFromDays, type GoalProgress } from "@/utils/goalProgress"
 
 const DAYS_SHOWN_AS_DAYS = 45
+const MAX_SHOWN_PERCENT = 9999
 
-export const goalPercent = (progress: GoalProgress): string | null =>
-  progress.ratio === null ? null : `${Math.floor(progress.ratio * 100)}%`
+export function goalPercent(progress: GoalProgress): string | null {
+  if (progress.ratio === null) return null
+  const percent = Math.floor(progress.ratio * 100)
+  return percent > MAX_SHOWN_PERCENT ? `>${MAX_SHOWN_PERCENT}%` : `${percent}%`
+}
 
-const money = (value: number, locale: string, currency: string) =>
+export const goalMoney = (value: number, locale: string, currency: string) =>
   formatCurrency(value, locale, currency, undefined, {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
@@ -20,10 +24,10 @@ export function goalAmounts(
   locale: string,
 ): string {
   const { goal, current } = progress
-  const target = money(goal.target_amount, locale, goal.currency)
+  const target = goalMoney(goal.target_amount, locale, goal.currency)
   if (current === null) return target
   return t.goals.ofTarget
-    .replace("{current}", money(current, locale, goal.currency))
+    .replace("{current}", goalMoney(current, locale, goal.currency))
     .replace("{target}", target)
 }
 
@@ -45,42 +49,53 @@ export function goalTimeLeft(
     : t.goals.monthsLeft.replace("{count}", String(months))
 }
 
+export interface GoalDetail {
+  text: string
+  // Amounts are masked in private mode; dates and time left stay readable
+  sensitive: boolean
+}
+
 export function goalDetails(
   progress: GoalProgress,
   t: Translations,
   locale: string,
-): string[] {
+): GoalDetail[] {
   const { goal, remaining, reached, monthlyNeeded } = progress
-  if (progress.current === null) return [t.goals.unknownProgress]
+  if (progress.current === null) {
+    return [{ text: t.goals.unknownProgress, sensitive: false }]
+  }
 
-  const details: string[] = []
+  const details: GoalDetail[] = []
   if (reached) {
-    details.push(t.goals.reached)
+    details.push({ text: t.goals.reached, sensitive: false })
   } else if (remaining !== null) {
-    details.push(
-      t.goals.remaining.replace(
+    details.push({
+      text: t.goals.remaining.replace(
         "{amount}",
-        money(remaining, locale, goal.currency),
+        goalMoney(remaining, locale, goal.currency),
       ),
-    )
+      sensitive: true,
+    })
   }
   const timeLeft = goalTimeLeft(progress, t)
-  if (timeLeft) details.push(timeLeft)
+  if (timeLeft) details.push({ text: timeLeft, sensitive: false })
   if (monthlyNeeded !== null) {
-    details.push(
-      t.goals.perMonth.replace(
+    details.push({
+      text: t.goals.perMonth.replace(
         "{amount}",
-        money(monthlyNeeded, locale, goal.currency),
+        goalMoney(monthlyNeeded, locale, goal.currency),
       ),
-    )
+      sensitive: true,
+    })
   }
   if (goal.metric === GoalMetric.CONTRIBUTED && goal.start_date) {
-    details.push(
-      `${t.goals.metric.CONTRIBUTED} ${t.goals.since.replace(
+    details.push({
+      text: `${t.goals.metric.CONTRIBUTED} ${t.goals.since.replace(
         "{date}",
         formatDate(goal.start_date, locale),
       )}`,
-    )
+      sensitive: false,
+    })
   }
   return details
 }

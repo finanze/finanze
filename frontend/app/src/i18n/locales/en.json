@@ -1936,6 +1936,9 @@
     "notHeld": "Not in portfolio",
     "unknownProgress": "Progress can't be calculated: an exchange rate is missing.",
     "progressLabel": "Goal progress: {name}",
+    "confirmDelete": "Delete?",
+    "currentValue": "Now {amount}",
+    "filtersIgnored": "Counts the whole category; filters don't apply.",
     "errors": {
       "generic": "The goal couldn't be saved. Try again.",
       "delete": "The goal couldn't be deleted. Try again.",

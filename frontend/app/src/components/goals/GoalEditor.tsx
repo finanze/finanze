@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/Button"
 import { DatePicker } from "@/components/ui/DatePicker"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { useAppContext } from "@/context/AppContext"
+import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
 import { useGoals } from "@/context/GoalsContext"
 import { useI18n } from "@/i18n"
 import { formatCompactCurrency } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
+import { DataDisplayMode } from "@/types"
 import { GoalMetric, type GoalRequest } from "@/types/goal"
 import type { ProductType } from "@/types/position"
 import { ApiErrorException } from "@/utils/apiErrors"
@@ -16,13 +18,17 @@ import {
   CONTRIBUTED_GOAL_PRODUCT_TYPES,
   suggestGoalAmounts,
 } from "@/utils/goalProgress"
+import { Sensitive } from "@/components/ui/Sensitive"
 import { GoalSummary } from "./GoalSummary"
+import { goalMoney } from "./goalText"
+import { useArmedConfirm } from "./useArmedConfirm"
 
 interface GoalEditorProps {
   productType: ProductType
   assetKey?: string | null
   assetName?: string | null
   label: string
+  note?: string
   onDone: () => void
 }
 
@@ -35,10 +41,13 @@ export function GoalEditor({
   assetKey,
   assetName,
   label,
+  note,
   onDone,
 }: GoalEditorProps) {
   const { t, locale } = useI18n()
   const { settings } = useAppContext()
+  const { mode } = useDataDisplayMode()
+  const deletion = useArmedConfirm()
   const { getProgress, getCategoryValue, getAssetValue, saveGoal, removeGoal } =
     useGoals()
   const progress = getProgress(productType, assetKey)
@@ -53,13 +62,17 @@ export function GoalEditor({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const suggestions = useMemo(() => {
-    if (goal || metric !== GoalMetric.VALUE) return []
-    const current = assetKey
+  // Starting point for a new value goal: shown next to the amount and used for the suggestions
+  const currentValue = useMemo(() => {
+    if (goal || metric !== GoalMetric.VALUE) return null
+    return assetKey
       ? (getAssetValue(productType, assetKey)?.value ?? 0)
       : getCategoryValue(productType)
-    return suggestGoalAmounts(current)
   }, [goal, metric, assetKey, productType, getAssetValue, getCategoryValue])
+  const suggestions =
+    currentValue === null || mode === DataDisplayMode.PRIVATE
+      ? []
+      : suggestGoalAmounts(currentValue)
 
   const selectMetric = (next: GoalMetric) => {
     setMetric(next)
@@ -148,6 +161,15 @@ export function GoalEditor({
         />
       )}
 
+      {note && (
+        <p
+          className="text-[11px] leading-snug text-muted-foreground"
+          data-testid="goal-editor-note"
+        >
+          {note}
+        </p>
+      )}
+
       {allowsContributed && (
         <div className="space-y-1.5">
           <div
@@ -181,9 +203,24 @@ export function GoalEditor({
       )}
 
       <div className="space-y-1">
-        <label htmlFor="goal-amount" className="text-xs font-medium">
-          {t.goals.targetAmount}
-        </label>
+        <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor="goal-amount" className="text-xs font-medium">
+            {t.goals.targetAmount}
+          </label>
+          {currentValue !== null && currentValue > 0 && (
+            <span
+              className="text-[10px] text-muted-foreground"
+              data-testid="goal-current-value"
+            >
+              <Sensitive className="text-muted-foreground">
+                {t.goals.currentValue.replace(
+                  "{amount}",
+                  goalMoney(currentValue, locale, currency),
+                )}
+              </Sensitive>
+            </span>
+          )}
+        </div>
         <DecimalInput
           id="goal-amount"
           value={amount}
@@ -268,12 +305,16 @@ export function GoalEditor({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-8 px-2 text-xs text-red-500 hover:text-red-500"
-            onClick={handleDelete}
+            className={cn(
+              "h-8 px-2 text-xs text-red-500 hover:text-red-500",
+              deletion.armed && "bg-red-500/10 hover:bg-red-500/15",
+            )}
+            onClick={() => deletion.confirm(handleDelete)}
             disabled={busy}
             data-testid="goal-delete"
+            data-armed={deletion.armed}
           >
-            {t.common.delete}
+            {deletion.armed ? t.goals.confirmDelete : t.common.delete}
           </Button>
         ) : (
           <span />

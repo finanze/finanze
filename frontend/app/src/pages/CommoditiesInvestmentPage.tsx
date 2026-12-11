@@ -58,6 +58,7 @@ import {
   AssetGoalButton,
   CategoryGoalButton,
 } from "@/components/goals/CategoryGoalButton"
+import { AssetGoalLink } from "@/components/goals/AssetGoal"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 
@@ -620,10 +621,13 @@ export default function CommoditiesInvestmentPage() {
                   size="icon"
                   className="hidden md:inline-flex"
                 />
-                <CategoryGoalButton
-                  productType={ProductType.COMMODITY}
-                  label={t.commodityManagement.title}
-                />
+                {commodities.length === 0 && (
+                  <CategoryGoalButton
+                    onlyIfSet
+                    productType={ProductType.COMMODITY}
+                    label={t.commodityManagement.title}
+                  />
+                )}
               </h2>
             </div>
             <div className="flex items-center gap-2">
@@ -706,6 +710,12 @@ export default function CommoditiesInvestmentPage() {
                     onViewChange: () => {},
                     options: [{ value: "asset", label: t.investments.byAsset }],
                   }}
+                  badgesAction={
+                    <CategoryGoalButton
+                      productType={ProductType.COMMODITY}
+                      label={t.commodityManagement.title}
+                    />
+                  }
                   badges={[
                     {
                       icon: <Layers className="h-3 w-3" />,
@@ -1260,6 +1270,13 @@ export default function CommoditiesInvestmentPage() {
                                       locale,
                                     ),
                                   )}
+                                </div>
+                                <div className="pt-1" data-no-expand>
+                                  <AssetGoalLink
+                                    productType={ProductType.COMMODITY}
+                                    assetKey={typedType}
+                                    assetName={t.enums.commodityType[typedType]}
+                                  />
                                 </div>
                                 <div
                                   className="flex items-center justify-end gap-0.5 pt-2 border-t border-border/30"

@@ -123,12 +123,14 @@ test.describe('Investment goals', () => {
         await expect(page.getByTestId('asset-goal-summary')).toContainText(
             'Goal reached',
         )
+        await expect(page.getByTestId('asset-goal-link')).toHaveText(
+            'Edit goal',
+        )
+        await expect(page.getByTestId('asset-goal-bar')).toHaveCount(0)
+        await page.getByRole('heading', { name: ETF_NAME }).click()
         await expect(page.getByTestId('asset-goal-bar')).toHaveAttribute(
             'aria-valuenow',
             '100',
-        )
-        await expect(page.getByTestId('asset-goal-link')).toHaveText(
-            'Edit goal',
         )
 
         await openMyAssets(page)
@@ -148,13 +150,19 @@ test.describe('Investment goals', () => {
         )
         const assetRow = page.getByTestId('goal-asset-row')
         await expect(assetRow).toContainText(ETF_NAME)
-        await assetRow
-            .getByRole('button', { name: `Delete: ${ETF_NAME}` })
-            .click()
+        const removeAsset = assetRow.getByRole('button')
+        await expect(removeAsset).toHaveAccessibleName(`Delete: ${ETF_NAME}`)
+        await removeAsset.click()
+        await expect(removeAsset).toHaveText('Delete?')
+        await expect(assetRow).toHaveCount(1)
+        await removeAsset.click()
         await expect(assetRow).toHaveCount(0)
         await expect(page.getByTestId('asset-goal-bar')).toHaveCount(0)
 
-        await page.getByTestId('goal-delete').click()
+        const deleteGoal = page.getByTestId('goal-delete')
+        await deleteGoal.click()
+        await expect(deleteGoal).toHaveText('Delete?')
+        await deleteGoal.click()
         await expect(page.getByTestId('goal-editor')).toHaveCount(0)
         await expect(categoryButton).not.toContainText('%')
         await expect(categoryButton).toHaveAttribute('data-active', 'false')
@@ -203,6 +211,7 @@ test.describe('Investment goals', () => {
         await expect(categoryButton).toContainText('22%')
 
         await categoryButton.click()
+        await page.getByTestId('goal-delete').click()
         await page.getByTestId('goal-delete').click()
         await expect(categoryButton).not.toContainText('%')
     })

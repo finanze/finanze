@@ -1,12 +1,10 @@
 import { Target } from "lucide-react"
 
 import { Sensitive } from "@/components/ui/Sensitive"
-import { useAppContext } from "@/context/AppContext"
 import { useGoals } from "@/context/GoalsContext"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
 import type { ProductType } from "@/types/position"
-import { withBaseValue } from "@/utils/goalProgress"
 import { GoalBar } from "./GoalBar"
 import { goalPercent } from "./goalText"
 
@@ -16,34 +14,17 @@ interface CategoryGoalProps {
   className?: string
 }
 
-interface CategoryGoalBarProps extends CategoryGoalProps {
-  // Value shown next to the bar, in the default currency, when it differs from the live positions
-  displayedValue?: number
-}
-
 export function CategoryGoalBar({
   productType,
   label,
   className,
-  displayedValue,
-}: CategoryGoalBarProps) {
+}: CategoryGoalProps) {
   const { t } = useI18n()
-  const { settings, exchangeRates } = useAppContext()
   const { getProgress } = useGoals()
-  const progress = getProgress(productType)
 
   return (
     <GoalBar
-      progress={
-        progress && displayedValue !== undefined
-          ? withBaseValue(
-              progress,
-              displayedValue,
-              settings.general.defaultCurrency,
-              exchangeRates,
-            )
-          : progress
-      }
+      progress={getProgress(productType)}
       label={t.goals.progressLabel.replace("{name}", label)}
       className={cn("absolute inset-x-0 bottom-0", className)}
       trackClassName="bg-transparent"

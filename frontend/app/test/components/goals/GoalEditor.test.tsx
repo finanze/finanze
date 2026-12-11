@@ -16,6 +16,7 @@ import type { GoalProgress } from "@/utils/goalProgress"
 
 const state = vi.hoisted(() => ({
   progress: undefined as unknown,
+  displayMode: "NONE",
   saveGoal: vi.fn(),
   removeGoal: vi.fn(),
 }))
@@ -36,6 +37,10 @@ vi.mock("@/context/GoalsContext", () => ({
     saveGoal: state.saveGoal,
     removeGoal: state.removeGoal,
   }),
+}))
+
+vi.mock("@/context/DataDisplayModeContext", () => ({
+  useDataDisplayMode: () => ({ mode: state.displayMode }),
 }))
 
 vi.mock("@/components/ui/Sensitive", () => ({
@@ -109,6 +114,7 @@ beforeEach(() => {
   cleanup()
   vi.clearAllMocks()
   state.progress = undefined
+  state.displayMode = "NONE"
   state.saveGoal.mockResolvedValue(undefined)
   state.removeGoal.mockResolvedValue(undefined)
 })
@@ -136,6 +142,19 @@ describe("GoalEditor", () => {
       },
       undefined,
     )
+  })
+
+  it("shows the current value for a new value goal", () => {
+    renderEditor()
+    expect(screen.getByTestId("goal-current-value")).toHaveTextContent(
+      "Now €31,000",
+    )
+  })
+
+  it("hides the suggested milestones in private mode", () => {
+    state.displayMode = "PRIVATE"
+    renderEditor()
+    expect(screen.queryByRole("button", { name: /40K/ })).toBeNull()
   })
 
   it("fills the amount from a suggested milestone", async () => {
@@ -249,6 +268,11 @@ describe("GoalEditor", () => {
     renderEditor()
 
     fireEvent.click(screen.getByTestId("goal-delete"))
+    expect(state.removeGoal).not.toHaveBeenCalled()
+    expect(screen.getByTestId("goal-delete")).toHaveTextContent(
+      en.goals.confirmDelete,
+    )
+    fireEvent.click(screen.getByTestId("goal-delete"))
 
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     expect(state.removeGoal).toHaveBeenCalledWith("goal-id")
@@ -276,6 +300,7 @@ describe("GoalEditor", () => {
     state.removeGoal.mockRejectedValue(new Error("offline"))
     renderEditor()
 
+    fireEvent.click(screen.getByTestId("goal-delete"))
     fireEvent.click(screen.getByTestId("goal-delete"))
 
     expect(await screen.findByRole("alert")).toHaveTextContent(

@@ -1086,10 +1086,13 @@ export default function BankingPage() {
                   assetId="banking"
                   className="hidden md:inline-flex"
                 />
-                <CategoryGoalButton
-                  productType={ProductType.ACCOUNT}
-                  label={t.banking.title}
-                />
+                {accountsSummary.count === 0 && (
+                  <CategoryGoalButton
+                    onlyIfSet
+                    productType={ProductType.ACCOUNT}
+                    label={t.banking.title}
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -1123,6 +1126,12 @@ export default function BankingPage() {
                 <span className="text-sm font-medium text-muted-foreground">
                   {t.banking.totalBalance}
                 </span>
+                <CategoryGoalButton
+                  filtered={selectedEntities.length > 0}
+                  productType={ProductType.ACCOUNT}
+                  label={t.banking.title}
+                  className="ml-auto"
+                />
               </div>
               <div className="text-2xl font-bold">
                 <Sensitive>

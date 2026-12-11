@@ -1935,6 +1935,9 @@
     "notHeld": "Non in portafoglio",
     "unknownProgress": "Impossibile calcolare l'avanzamento: manca un tasso di cambio.",
     "progressLabel": "Avanzamento dell'obiettivo: {name}",
+    "confirmDelete": "Eliminare?",
+    "currentValue": "Ora {amount}",
+    "filtersIgnored": "Conta l'intera categoria; i filtri non si applicano.",
     "errors": {
       "generic": "Impossibile salvare l'obiettivo. Riprova.",
       "delete": "Impossibile eliminare l'obiettivo. Riprova.",

@@ -12,7 +12,6 @@ import {
   createGoalValues,
   goalScopeKey,
   suggestGoalAmounts,
-  withBaseValue,
   type GoalValues,
 } from "@/utils/goalProgress"
 
@@ -299,31 +298,6 @@ describe("computeGoalProgress", () => {
         TODAY,
       ).overdue,
     ).toBe(false)
-  })
-})
-
-describe("withBaseValue", () => {
-  const progress = computeGoalProgress(goal(), values(), "EUR", RATES, TODAY)
-
-  it("recomputes value goals against the displayed amount", () => {
-    expect(withBaseValue(progress, 12000, "EUR", RATES)).toMatchObject({
-      current: 12000,
-      ratio: 1.2,
-      remaining: 0,
-      reached: true,
-    })
-  })
-
-  it("keeps contribution goals untouched", () => {
-    const contributed = computeGoalProgress(
-      goal({ metric: GoalMetric.CONTRIBUTED, contributed: 100 }),
-      values(),
-      "EUR",
-      RATES,
-      TODAY,
-    )
-
-    expect(withBaseValue(contributed, 12000, "EUR", RATES)).toBe(contributed)
   })
 })
 

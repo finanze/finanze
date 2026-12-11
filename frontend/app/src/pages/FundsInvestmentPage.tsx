@@ -762,10 +762,13 @@ function FundsInvestmentPageContent({
                 assetId="funds"
                 className="hidden md:inline-flex"
               />
-              <CategoryGoalButton
-                productType={ProductType.FUND}
-                label={t.common.fundsInvestments}
-              />
+              {sortedDisplayItems.length === 0 && (
+                <CategoryGoalButton
+                  onlyIfSet
+                  productType={ProductType.FUND}
+                  label={t.common.fundsInvestments}
+                />
+              )}
             </div>
           </div>
           <FundsCombinedControls
@@ -929,6 +932,16 @@ function FundsInvestmentPageContent({
                           : []),
                       ],
                     }}
+                    badgesAction={
+                      <CategoryGoalButton
+                        filtered={
+                          selectedEntities.length > 0 ||
+                          selectedPortfolios.length > 0
+                        }
+                        productType={ProductType.FUND}
+                        label={t.common.fundsInvestments}
+                      />
+                    }
                     badges={[
                       {
                         icon: <Layers className="h-3 w-3" />,
@@ -1114,11 +1127,13 @@ function FundsInvestmentPageContent({
                     )}
                     style={{ borderLeftColor: borderColor }}
                   >
-                    <AssetGoalBar
-                      productType={ProductType.FUND}
-                      assetKey={getFundAssetKey(position)}
-                      assetName={position.name}
-                    />
+                    {!isExpanded && (
+                      <AssetGoalBar
+                        productType={ProductType.FUND}
+                        assetKey={getFundAssetKey(position)}
+                        assetName={position.name}
+                      />
+                    )}
                     <div
                       className="relative flex items-start justify-between gap-3 p-4 cursor-pointer transition-colors hover:bg-accent/40"
                       onClick={e => {
@@ -1434,6 +1449,8 @@ function FundsInvestmentPageContent({
                                 </div>
                               </div>
                               <AssetGoalSummary
+                                title={t.goals.goal}
+                                className="sm:max-w-sm"
                                 productType={ProductType.FUND}
                                 assetKey={getFundAssetKey(position)}
                                 assetName={position.name}

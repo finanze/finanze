@@ -1917,7 +1917,7 @@
       "VALUE": "Alcanzar este valor de mercado.",
       "CONTRIBUTED": "Importe neto invertido desde una fecha, según tus transacciones."
     },
-    "targetAmount": "Importe",
+    "targetAmount": "Importe objetivo",
     "startDate": "Desde",
     "targetDate": "Fecha límite",
     "ofTarget": "{current} de {target}",
@@ -1935,6 +1935,9 @@
     "notHeld": "Sin posición",
     "unknownProgress": "No se puede calcular el progreso: falta un tipo de cambio.",
     "progressLabel": "Progreso de la meta: {name}",
+    "confirmDelete": "¿Eliminar?",
+    "currentValue": "Ahora {amount}",
+    "filtersIgnored": "Cuenta toda la categoría; los filtros no se aplican.",
     "errors": {
       "generic": "No se pudo guardar la meta. Inténtalo de nuevo.",
       "delete": "No se pudo eliminar la meta. Inténtalo de nuevo.",
