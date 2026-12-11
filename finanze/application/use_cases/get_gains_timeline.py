@@ -1299,6 +1299,36 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 if identity in replay_handover:
                     identity_key = self._identity_key(identity)
                     replay_identity = replay_identity_by_key.get(identity_key)
+                    hands_over_holding = (
+                        identity[0] in reconstructed_holders
+                        and identity_key not in seeded_opening_keys
+                        and identity_key not in internal_transfer_targets
+                    )
+                    handover_quantity = Dezimal(0)
+                    handover_book = Dezimal(0)
+                    if hands_over_holding:
+                        # trades dated on the first save are not replayed; the
+                        # save shows them, so they are booked with the handover
+                        for flow in pending_market_flows.pop(identity, []):
+                            self._record_flow(
+                                flow,
+                                identity,
+                                period_flows,
+                                contributions,
+                                native_contributions,
+                                unreconciled_flows,
+                                query.base_currency,
+                                rates,
+                                query.accrue_fixed_income,
+                                provenance,
+                            )
+                            handover_quantity += self._adjusted_quantity(
+                                flow, self._signed_flow_quantity(flow)
+                            ) or Dezimal(0)
+                            handover_book += (
+                                self._transaction_cash(flow) or Dezimal(0)
+                            ) + self._fee_cost(flow)
+                        pending_market_anchors.pop(identity, None)
                     unexplained = (
                         self._unexplained_holding_flows(
                             current_assets.get(identity),
@@ -1309,10 +1339,10 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                             day,
                             query.base_currency,
                             rates,
+                            handover_quantity,
+                            handover_book,
                         )
-                        if identity[0] in reconstructed_holders
-                        and identity_key not in seeded_opening_keys
-                        and identity_key not in internal_transfer_targets
+                        if hands_over_holding
                         else None
                     )
                     if unexplained is not None:
@@ -1525,6 +1555,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         )
                 if inferred is not None:
                     period_flow = inferred
+                    contribution = inferred
                     if (
                         inferred_provenance == GainsFlowProvenance.OPENING_BASIS
                         and identity[0] in reconstructed_holders
@@ -1532,10 +1563,27 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         # hand-entered holdings start the return at what they
                         # are worth, while their cost is still contributed
                         period_flow = current_keyed.get(identity, inferred)
+                    elif (
+                        inferred_provenance == GainsFlowProvenance.QUANTITY_RESIDUAL
+                        and identity[0] in reconstructed_holders
+                        and previous is None
+                    ):
+                        # a holding first saved with trades of that day that
+                        # explain part of it: the rest enters at what it is
+                        # worth but contributes the cost the holding gives it
+                        unexplained_cost = self._unexplained_opening_cost(
+                            current_valuation,
+                            unreconciled_flows.get(identity, []),
+                            query.base_currency,
+                            rates,
+                            day,
+                        )
+                        if unexplained_cost is not None:
+                            contribution = unexplained_cost
                     period_flows[identity] += period_flow
-                    contributions[identity] += inferred
+                    contributions[identity] += contribution
                     native_contributions[identity][(query.base_currency, day)] += (
-                        inferred
+                        contribution
                     )
                     if inferred_provenance is not None and inferred != 0:
                         provenance.add(inferred_provenance)
@@ -2568,6 +2616,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         day: date,
         target_currency: str,
         rates,
+        booked_quantity: Dezimal = Dezimal(0),
+        booked_cost: Dezimal = Dezimal(0),
     ) -> Optional[tuple[Dezimal, Dezimal]]:
         """Returns the (return flow, contribution) for the units a hand-entered
         holding has beyond its replayed trades when it is first snapshotted.
@@ -2588,7 +2638,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         )
         if held <= 0:
             return None
-        unexplained = held - position.quantity
+        unexplained = held - position.quantity - booked_quantity
         if unexplained == 0:
             return Dezimal(0), Dezimal(0)
         flow = value * unexplained / held
@@ -2598,11 +2648,45 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 valuation.cost_basis, valuation.currency, target_currency, rates, day
             )
             replayed_cost = self._convert(
-                position.book_value, valuation.currency, target_currency, rates, day
+                position.book_value + booked_cost,
+                valuation.currency,
+                target_currency,
+                rates,
+                day,
             )
             if stored_cost is not None and replayed_cost is not None:
                 contribution = stored_cost - replayed_cost
         return flow, contribution
+
+    def _unexplained_opening_cost(
+        self,
+        valuation: Optional[AssetValuation],
+        flows: list[GainsFlow],
+        target_currency: str,
+        rates,
+        day: date,
+    ) -> Optional[Dezimal]:
+        """What a hand-entered holding says the shares its first trades do not
+        explain cost: its stored cost less what those trades cost."""
+        if valuation is None or valuation.cost_basis is None:
+            return None
+        stored_cost = self._convert(
+            valuation.cost_basis, valuation.currency, target_currency, rates, day
+        )
+        if stored_cost is None:
+            return None
+        booked = Dezimal(0)
+        for flow in flows:
+            if flow.transaction_type not in _POSITION_CHANGING_TYPES:
+                continue
+            cash = (self._transaction_cash(flow) or Dezimal(0)) + self._fee_cost(flow)
+            converted = self._convert(
+                cash, flow.currency, target_currency, rates, flow.moment.date()
+            )
+            if converted is None:
+                return None
+            booked += converted
+        return stored_cost - booked
 
     def _fixed_income_backfill(
         self,

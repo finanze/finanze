@@ -1684,6 +1684,53 @@ class TestManualPositionReconciliation:
         assert by_day[date(2025, 3, 1)].gain == Dezimal(2000)
 
     @pytest.mark.asyncio
+    async def test_purchases_before_and_on_the_first_save_are_both_booked(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        _investment_tx(conn, entity_id, "BUY", "2025-02-10", "3600", shares="80")
+        _investment_tx(conn, entity_id, "BUY", "2025-03-01", "2000", shares="40")
+        first = _virtual_batch(conn, "2025-03-01", [entity_id])
+        _stock_holding(conn, first[entity_id], "120", "6000", "5600")
+        later = _virtual_batch(conn, "2025-03-10", [entity_id])
+        _stock_holding(conn, later[entity_id], "120", "6300", "5600")
+        conn.commit()
+
+        result = await _use_case(repository).execute(_stock_query([entity_id]))
+
+        by_day = _by_day(result)
+        assert by_day[date(2025, 2, 28)].net_contributions == Dezimal(3600)
+        assert by_day[date(2025, 3, 1)].value == Dezimal(6000)
+        assert by_day[date(2025, 3, 1)].net_contributions == Dezimal(5600)
+        assert by_day[date(2025, 3, 10)].gain == Dezimal(700)
+        assert GainsWarning.UNRECONCILED_FLOWS not in result.warnings
+        assert GainsWarning.INFERRED_FLOWS not in result.warnings
+        assert result.quality != GainsQuality.DEGRADED
+
+    @pytest.mark.asyncio
+    async def test_a_first_save_partly_explained_by_its_day_contributes_its_cost(
+        self, setup
+    ):
+        repository, conn = setup
+        entity_id = uuid4()
+        _investment_tx(conn, entity_id, "BUY", "2025-03-01", "3600", shares="80")
+        first = _virtual_batch(conn, "2025-03-01", [entity_id])
+        _stock_holding(conn, first[entity_id], "120", "6000", "6000")
+        later = _virtual_batch(conn, "2025-03-10", [entity_id])
+        _stock_holding(conn, later[entity_id], "120", "6300", "6000")
+        conn.commit()
+
+        result = await _use_case(repository).execute(_stock_query([entity_id]))
+
+        by_day = _by_day(result)
+        # the 40 shares no purchase explains cost what the holding says
+        assert by_day[date(2025, 3, 1)].net_contributions == Dezimal(6000)
+        assert by_day[date(2025, 3, 1)].gain == Dezimal(0)
+        # while the purchase below market still counts as a return that day
+        assert by_day[date(2025, 3, 1)].net_return_flows == Dezimal(5600)
+        assert by_day[date(2025, 3, 10)].gain == Dezimal(300)
+        assert result.quality == GainsQuality.ESTIMATED
+
+    @pytest.mark.asyncio
     async def test_later_trades_explain_the_manual_quantity_changes(self, setup):
         repository, conn = setup
         entity_id = uuid4()
