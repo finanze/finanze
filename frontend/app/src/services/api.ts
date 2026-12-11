@@ -93,9 +93,9 @@ import {
   TradeManualPositionResponse,
   ManualHoldingLots,
   CompleteManualHistoryRequest,
+  CompleteManualHistoryResponse,
   ManualHoldingTransactions,
   HoldingProductType,
-  ManualTransactionChanges,
   UpdatePositionRequest,
   UpdatePositionResponse,
 } from "../types/position"
@@ -830,7 +830,7 @@ export async function getManualHoldingLots(
 
 export async function completeManualHistory(
   request: CompleteManualHistoryRequest,
-): Promise<{ transactions: ManualTransactionChanges }> {
+): Promise<CompleteManualHistoryResponse> {
   return (await getApiClient()).post("/data/manual/holdings/history", request)
 }
 

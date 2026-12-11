@@ -13,10 +13,12 @@ import {
 import { Button } from "@/components/ui/Button"
 import { Label } from "@/components/ui/Label"
 import { Switch } from "@/components/ui/Switch"
-import { formatDate } from "@/lib/formatters"
+import { Sensitive } from "@/components/ui/Sensitive"
+import { formatCurrency, formatDate } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import { completeManualHistory, getManualHoldingLots } from "@/services/api"
 import type {
+  CompleteManualHistoryResponse,
   ManualHoldingLots,
   ManualTransactionChanges,
   PurchaseWindow,
@@ -114,7 +116,7 @@ function CompleteHistoryForm({
   const purchases = lotsToPurchases(drafts)
 
   // the same rules the backend applies, said next to the purchase breaking them
-  const { lotErrors, filled } = useMemo(() => {
+  const { lotErrors } = useMemo(() => {
     const result: Record<string, string> = {}
     const room = new Map(windows.map(window => [window, window.shares]))
     const today = localDay()
@@ -142,11 +144,49 @@ function CompleteHistoryForm({
         ).replace("{limit}", formatShares(window.shares))
       }
     }
-    const everyWindowFilled =
-      windows.length > 0 &&
-      [...room.values()].every(value => Math.abs(value) < 1e-9)
-    return { lotErrors: result, filled: everyWindowFilled }
+    return { lotErrors: result }
   }, [drafts, windows, locale])
+
+  // what the purchases would make the holding cost, worked out by the backend
+  const previewKey =
+    purchases && purchases.length > 0 && Object.keys(lotErrors).length === 0
+      ? JSON.stringify(purchases)
+      : null
+  const [preview, setPreview] = useState<CompleteManualHistoryResponse | null>(
+    null,
+  )
+  useEffect(() => {
+    setPreview(null)
+    setServerError(null)
+    if (!previewKey) return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      completeManualHistory({
+        entity_id: target.entityId,
+        product_type: target.productType,
+        entry_id: target.entryId,
+        purchases: JSON.parse(previewKey),
+        preview: true,
+      })
+        .then(result => {
+          if (!cancelled) setPreview(result)
+        })
+        .catch(error => {
+          if (cancelled) return
+          const invalid = invalidTradeOf(error)
+          if (invalid) {
+            setServerError(
+              invalidTradeMessage(invalid, errors, locale, formatShares),
+            )
+          }
+        })
+    }, 300)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [previewKey, target.entityId, target.productType, target.entryId])
+  const offersCost = preview?.can_update_cost ?? false
 
   const canSubmit =
     purchases !== null &&
@@ -164,7 +204,7 @@ function CompleteHistoryForm({
         product_type: target.productType,
         entry_id: target.entryId,
         purchases,
-        update_cost: filled && updateCost,
+        update_cost: offersCost && updateCost,
       })
       onRecorded(transactions)
       onClose()
@@ -256,10 +296,11 @@ function CompleteHistoryForm({
                 >
                   + {ht.purchases.addAnother}
                 </button>
-                {filled && (
-                  <div className="flex items-center gap-2">
+                {offersCost && preview && (
+                  <div className="flex items-start gap-2">
                     <Switch
                       id="complete-history-update-cost"
+                      data-testid="complete-history-update-cost"
                       checked={updateCost}
                       onCheckedChange={setUpdateCost}
                     />
@@ -267,7 +308,25 @@ function CompleteHistoryForm({
                       htmlFor="complete-history-update-cost"
                       className="cursor-pointer text-sm"
                     >
-                      {hh.updateCost}
+                      <Sensitive>
+                        {hh.updateCost
+                          .replace(
+                            "{amount}",
+                            formatCurrency(
+                              preview.cost,
+                              locale,
+                              target.currency,
+                            ),
+                          )
+                          .replace(
+                            "{current}",
+                            formatCurrency(
+                              preview.current_cost,
+                              locale,
+                              target.currency,
+                            ),
+                          )}
+                      </Sensitive>
                     </Label>
                   </div>
                 )}

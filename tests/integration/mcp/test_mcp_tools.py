@@ -25,6 +25,7 @@ from domain.manual_entry_options import (
     ShareChangeKind,
 )
 from domain.manual_holdings import (
+    CompleteManualHistoryResult,
     InvalidManualTrade,
     InvalidManualTradeReason,
     ManualTradeResult,
@@ -1048,7 +1049,14 @@ class TestManualHoldingTools:
     async def test_complete_history_maps_request(self, tools, mcp_env):
         entity_id, entry_id, created = uuid4(), uuid4(), uuid4()
         mcp_env.ucs.complete_manual_history.execute.return_value = (
-            ManualTransactionChanges(created=[created], updated=[], deleted=[])
+            CompleteManualHistoryResult(
+                explains_everything=False,
+                cost=Dezimal(4000),
+                current_cost=Dezimal(4000),
+                transactions=ManualTransactionChanges(
+                    created=[created], updated=[], deleted=[]
+                ),
+            )
         )
 
         result = await tools.ok(

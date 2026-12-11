@@ -4235,7 +4235,7 @@
           "later": "Zwischen dem {after} und dem {until} ist die Position um {shares} Anteile gewachsen.",
           "nothing": "Alle Anteile sind bereits durch ihre Transaktionen erklärt.",
           "limit": "Spätere Käufe können nur Zuwächse erklären, die die gespeicherten Positionen zeigen. Neue Transaktionen erfasst du mit „Nachkaufen“ oder „Verkaufen“.",
-          "updateCost": "Den investierten Betrag auch auf die Kosten dieser Käufe setzen",
+          "updateCost": "Den investierten Betrag auch auf {amount} setzen, was diese Käufe kosteten (jetzt {current})",
           "confirm": "Käufe erfassen",
           "recorded": "Käufe erfasst",
           "error": "Die Käufe konnten nicht erfasst werden.",

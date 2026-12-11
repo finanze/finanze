@@ -126,28 +126,59 @@ describe("CompleteHistoryDialog", () => {
     })
   })
 
-  it("offers to take the cost of purchases that explain every share", async () => {
-    api.getManualHoldingLots.mockResolvedValue({
-      ...lots,
-      purchase_windows: [{ after: null, until: "2025-03-01", shares: 100 }],
-    })
+  it("shows the cost purchases explaining every share would give", async () => {
+    api.completeManualHistory.mockImplementation(async request =>
+      request.preview
+        ? {
+            explains_everything: true,
+            cost: 4500,
+            current_cost: 6000,
+            can_update_cost: true,
+            transactions: { created: [], updated: [], deleted: [] },
+          }
+        : { transactions: { created: ["tx-1"], updated: [], deleted: [] } },
+    )
     renderDialog()
     await screen.findByTestId("complete-history-lot-0")
 
     type("complete-history-lot-0-shares", "100")
     type("complete-history-lot-0-price", "45")
+
     expect(
-      screen.getByText(
-        en.management.manualPositions.holdings.history.updateCost,
+      await screen.findByText(
+        "Also set the invested amount to €4,500.00, what these purchases cost (now €6,000.00)",
       ),
     ).toBeInTheDocument()
+    expect(api.completeManualHistory.mock.calls[0][0]).toMatchObject({
+      preview: true,
+      purchases: [{ date: "2025-03-01", shares: 100, price: 45 }],
+    })
     fireEvent.click(screen.getByTestId("complete-history-confirm"))
 
     await waitFor(() =>
-      expect(api.completeManualHistory.mock.lastCall?.[0].update_cost).toBe(
-        true,
-      ),
+      expect(api.completeManualHistory.mock.lastCall?.[0]).toMatchObject({
+        update_cost: true,
+      }),
     )
+    expect(api.completeManualHistory.mock.lastCall?.[0].preview).toBeUndefined()
+  })
+
+  it("does not offer the cost while purchases leave shares unexplained", async () => {
+    api.completeManualHistory.mockResolvedValue({
+      explains_everything: false,
+      cost: 6000,
+      current_cost: 6000,
+      can_update_cost: false,
+      transactions: { created: [], updated: [], deleted: [] },
+    })
+    renderDialog()
+    await screen.findByTestId("complete-history-lot-0")
+
+    type("complete-history-lot-0-shares", "50")
+    type("complete-history-lot-0-price", "45")
+
+    await waitFor(() => expect(api.completeManualHistory).toHaveBeenCalled())
+    expect(screen.queryByTestId("complete-history-update-cost")).toBeNull()
   })
 
   it("flags a purchase beyond what the saves leave room for", async () => {

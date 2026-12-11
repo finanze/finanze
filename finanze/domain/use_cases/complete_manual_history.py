@@ -1,12 +1,14 @@
 import abc
 
-from domain.global_position import ManualTransactionChanges
-from domain.manual_holdings import CompleteManualHistoryRequest
+from domain.manual_holdings import (
+    CompleteManualHistoryRequest,
+    CompleteManualHistoryResult,
+)
 
 
 class CompleteManualHistory(metaclass=abc.ABCMeta):
     @abc.abstractmethod
     async def execute(
         self, request: CompleteManualHistoryRequest
-    ) -> ManualTransactionChanges:
+    ) -> CompleteManualHistoryResult:
         raise NotImplementedError

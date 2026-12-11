@@ -4247,7 +4247,7 @@
           "later": "Entre el {after} y el {until} la posición creció en {shares} participaciones.",
           "nothing": "Todas las participaciones ya están explicadas por sus transacciones.",
           "limit": "Las compras posteriores solo pueden explicar aumentos que reflejen las posiciones guardadas. Las nuevas operaciones se registran con Comprar más o Vender.",
-          "updateCost": "Fijar también lo invertido en lo que costaron estas compras",
+          "updateCost": "Fijar también lo invertido en {amount}, lo que costaron estas compras (ahora {current})",
           "confirm": "Registrar compras",
           "recorded": "Compras registradas",
           "error": "No se han podido registrar las compras.",

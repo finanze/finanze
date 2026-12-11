@@ -651,6 +651,15 @@ export interface CompleteManualHistoryRequest {
   entry_id: string
   purchases: ManualPurchasePayload[]
   update_cost?: boolean
+  preview?: boolean
+}
+
+export interface CompleteManualHistoryResponse {
+  explains_everything: boolean
+  cost: number
+  current_cost: number
+  can_update_cost: boolean
+  transactions: ManualTransactionChanges
 }
 
 export interface ManualHoldingTransactions {

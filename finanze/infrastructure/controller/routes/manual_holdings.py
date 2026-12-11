@@ -11,14 +11,12 @@ from domain.use_cases.trade_manual_position import TradeManualPosition
 from infrastructure.controller.mappers.manual_holding_mapper import (
     holding_product_type,
     map_history_request,
+    map_history_result,
     map_holding_request,
     map_holding_transactions,
     map_lots,
     map_trade_request,
     map_trade_result,
-)
-from infrastructure.controller.mappers.transaction_mapper import (
-    map_manual_transaction_changes,
 )
 from infrastructure.controller.routes.manual_holding_errors import (
     invalid_manual_trade_response,
@@ -71,12 +69,12 @@ async def complete_manual_history(history_uc: CompleteManualHistory):
     except (KeyError, ValueError, TypeError) as e:
         return _invalid(e)
     try:
-        changes = await history_uc.execute(history_request)
+        result = await history_uc.execute(history_request)
     except (EntityNotFound, ManualInvestmentNotFound) as e:
         return _not_found(e)
     except InvalidManualTrade as e:
         return invalid_manual_trade_response(e)
-    return jsonify({"transactions": map_manual_transaction_changes(changes)}), 200
+    return jsonify(map_history_result(result)), 200
 
 
 async def get_manual_holding_transactions(

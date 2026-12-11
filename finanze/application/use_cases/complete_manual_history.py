@@ -3,9 +3,11 @@ from dataclasses import replace
 from application.mixins.atomic_use_case import AtomicUCMixin
 from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.use_cases.manual_holdings_common import ManualHoldingLedger, today
-from domain.global_position import ManualTransactionChanges, UpdatePositionRequest
+from domain.dezimal import Dezimal
+from domain.global_position import UpdatePositionRequest
 from domain.manual_holdings import (
     CompleteManualHistoryRequest,
+    CompleteManualHistoryResult,
     InvalidManualTrade,
     InvalidManualTradeReason,
     check_history_purchases,
@@ -34,7 +36,7 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
 
     async def execute(
         self, request: CompleteManualHistoryRequest
-    ) -> ManualTransactionChanges:
+    ) -> CompleteManualHistoryResult:
         if not request.purchases:
             raise InvalidManualTrade(InvalidManualTradeReason.NOT_POSITIVE)
         holding = await self._ledger.find(
@@ -48,48 +50,56 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
             state.split_factor,
         )
 
-        changes = ManualTransactionChanges.empty()
         entry = holding.entry
-        if request.update_cost:
-            completed = build_lot_book(
-                entry.shares,
-                entry.initial_investment,
-                state.trades
-                + [
-                    LotTrade(
-                        TxType.BUY,
-                        purchase.date,
-                        purchase.shares,
-                        purchase.amount,
-                        purchase.fees,
-                    )
-                    for purchase in request.purchases
-                ],
-                state.split_factor,
-            )
-            if (
-                completed.consistent
-                and completed.explained_shares == entry.shares
-                and completed.cost != entry.initial_investment
-            ):
-                entries = list(holding.entries)
-                entries[holding.index] = replace(
-                    entry,
-                    initial_investment=completed.cost,
-                    average_buy_price=completed.cost / entry.shares,
+        current_cost = entry.initial_investment or Dezimal(0)
+        completed = build_lot_book(
+            entry.shares,
+            current_cost,
+            state.trades
+            + [
+                LotTrade(
+                    TxType.BUY,
+                    purchase.date,
+                    purchase.shares,
+                    purchase.amount,
+                    purchase.fees,
                 )
-                container = type(holding.position.products[holding.product_type])(
-                    entries=entries
-                )
-                saved = await self._update_position.execute(
-                    UpdatePositionRequest(
-                        products={holding.product_type: container},
-                        entity_id=holding.entity.id,
-                    )
-                )
-                changes.extend(saved.transactions)
+                for purchase in request.purchases
+            ],
+            state.split_factor,
+        )
+        explains_everything = (
+            completed.consistent
+            and completed.unexplained_shares == 0
+            and completed.explained_shares > 0
+        )
+        result = CompleteManualHistoryResult(
+            explains_everything=explains_everything,
+            cost=completed.cost if explains_everything else current_cost,
+            current_cost=current_cost,
+        )
+        if request.preview:
+            return result
 
-        changes.created.extend(
+        if request.update_cost and result.can_update_cost:
+            entries = list(holding.entries)
+            entries[holding.index] = replace(
+                entry,
+                initial_investment=result.cost,
+                average_buy_price=result.cost / entry.shares,
+            )
+            container = type(holding.position.products[holding.product_type])(
+                entries=entries
+            )
+            saved = await self._update_position.execute(
+                UpdatePositionRequest(
+                    products={holding.product_type: container},
+                    entity_id=holding.entity.id,
+                )
+            )
+            result.transactions.extend(saved.transactions)
+
+        result.transactions.created.extend(
             await self._ledger.save_transactions(
                 holding.entity.id,
                 [
@@ -107,4 +117,4 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
                 ],
             )
         )
-        return changes
+        return result

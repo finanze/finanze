@@ -459,6 +459,26 @@ class CompleteManualHistoryRequest:
     purchases: list[ManualPurchase]
     # when the purchases explain every share, take their cost for the holding
     update_cost: bool = False
+    # work out the result without saving anything
+    preview: bool = False
+
+
+@dataclass
+class CompleteManualHistoryResult:
+    # the purchases (with the trades already recorded) explain every share
+    explains_everything: bool
+    # what those trades say the holding cost, and what it says now
+    cost: Dezimal
+    current_cost: Dezimal
+    transactions: ManualTransactionChanges = field(
+        default_factory=ManualTransactionChanges.empty
+    )
+
+    @property
+    def can_update_cost(self) -> bool:
+        return self.explains_everything and abs(
+            self.cost - self.current_cost
+        ) > Dezimal("0.005")
 
 
 @dataclass

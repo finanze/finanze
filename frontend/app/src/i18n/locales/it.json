@@ -4228,7 +4228,7 @@
           "later": "Tra il {after} e il {until} la posizione è cresciuta di {shares} quote.",
           "nothing": "Tutte le quote sono già spiegate dalle loro transazioni.",
           "limit": "Gli acquisti successivi possono spiegare solo gli aumenti mostrati dalle posizioni salvate. Registra le nuove operazioni con Compra ancora o Vendi.",
-          "updateCost": "Imposta anche l'investito al costo di questi acquisti",
+          "updateCost": "Imposta anche l'investito a {amount}, il costo di questi acquisti (ora {current})",
           "confirm": "Registra acquisti",
           "recorded": "Acquisti registrati",
           "error": "Non è stato possibile registrare gli acquisti.",

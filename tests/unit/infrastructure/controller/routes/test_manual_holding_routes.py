@@ -9,6 +9,7 @@ from domain.dezimal import Dezimal
 from domain.exception.exceptions import ManualInvestmentNotFound
 from domain.global_position import ManualTransactionChanges, ProductType
 from domain.manual_holdings import (
+    CompleteManualHistoryResult,
     HoldingLot,
     InvalidManualTrade,
     InvalidManualTradeReason,
@@ -182,8 +183,13 @@ class TestHistoryRoute:
     async def test_records_the_purchases(self):
         created = [uuid4()]
         use_case = AsyncMock()
-        use_case.execute.return_value = ManualTransactionChanges(
-            created=created, updated=[], deleted=[]
+        use_case.execute.return_value = CompleteManualHistoryResult(
+            explains_everything=True,
+            cost=Dezimal(3600),
+            current_cost=Dezimal(4000),
+            transactions=ManualTransactionChanges(
+                created=created, updated=[], deleted=[]
+            ),
         )
         body = {
             "entity_id": str(uuid4()),
@@ -197,12 +203,15 @@ class TestHistoryRoute:
             response, status = await complete_manual_history(use_case)
 
         assert status == 200
-        assert (await response.get_json())["transactions"]["created"] == [
-            str(created[0])
-        ]
+        payload = await response.get_json()
+        assert payload["transactions"]["created"] == [str(created[0])]
+        assert payload["cost"] == 3600
+        assert payload["current_cost"] == 4000
+        assert payload["can_update_cost"] is True
         request = use_case.execute.await_args.args[0]
         assert request.purchases[0].shares == Dezimal(80)
         assert request.update_cost is True
+        assert request.preview is False
 
 
 class TestHoldingTransactionsRoute:

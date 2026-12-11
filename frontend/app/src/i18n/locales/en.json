@@ -4235,7 +4235,7 @@
           "later": "Between {after} and {until} the position grew by {shares} shares.",
           "nothing": "Every share is already explained by its transactions.",
           "limit": "Later purchases can only explain increases the saved positions show. Record new trades with Buy more or Sell.",
-          "updateCost": "Also set the invested amount to what these purchases cost",
+          "updateCost": "Also set the invested amount to {amount}, what these purchases cost (now {current})",
           "confirm": "Record purchases",
           "recorded": "Purchases recorded",
           "error": "The purchases could not be recorded.",

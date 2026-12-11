@@ -17,11 +17,9 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
 from infrastructure.controller.mappers.manual_holding_mapper import (
+    map_history_result,
     map_lots,
     map_trade_result,
-)
-from infrastructure.controller.mappers.transaction_mapper import (
-    map_manual_transaction_changes,
 )
 from infrastructure.mcp.registry import ToolRegistry
 from infrastructure.mcp.use_cases import McpUseCases
@@ -140,18 +138,25 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 description="When the purchases explain every share, also set the holding's invested amount to what they cost."
             ),
         ] = False,
+        preview: Annotated[
+            bool,
+            Field(
+                description="Only check the purchases and work out the cost they give the holding (cost, current_cost, can_update_cost), save nothing."
+            ),
+        ] = False,
     ):
         """Record purchases that explain shares a manually tracked stock, ETF or fund already holds, so its gains count from when it was bought. They must fit the purchase_windows from get_manual_holding_lots: dated up to its first save for what it held then, or between two saves where the share count grew. The holding itself does not change unless update_cost."""
         try:
-            changes = await ucs.complete_manual_history.execute(
+            result = await ucs.complete_manual_history.execute(
                 CompleteManualHistoryRequest(
                     entity_id=entity_id,
                     product_type=ProductType(product_type),
                     entry_id=entry_id,
                     purchases=[purchase.to_domain() for purchase in purchases],
                     update_cost=update_cost,
+                    preview=preview,
                 )
             )
         except InvalidManualTrade as error:
             raise trade_error(error) from error
-        return {"transactions": map_manual_transaction_changes(changes)}
+        return map_history_result(result)

@@ -8,6 +8,7 @@ from domain.manual_entry_options import ManualPurchase
 from domain.manual_holdings import (
     HOLDING_PRODUCT_TYPES,
     CompleteManualHistoryRequest,
+    CompleteManualHistoryResult,
     ManualHoldingLots,
     ManualHoldingRequest,
     ManualHoldingTransactionsSummary,
@@ -138,7 +139,18 @@ def map_history_request(body: dict) -> CompleteManualHistoryRequest:
             for item in body.get("purchases") or []
         ],
         update_cost=bool(body.get("update_cost", False)),
+        preview=bool(body.get("preview", False)),
     )
+
+
+def map_history_result(result: CompleteManualHistoryResult) -> dict:
+    return {
+        "explains_everything": result.explains_everything,
+        "cost": _number(result.cost),
+        "current_cost": _number(result.current_cost),
+        "can_update_cost": result.can_update_cost,
+        "transactions": map_manual_transaction_changes(result.transactions),
+    }
 
 
 def map_holding_transactions(

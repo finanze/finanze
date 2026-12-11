@@ -783,7 +783,7 @@ class TestCompletingTheHistory:
             )
         )
 
-        assert len(changes.created) == 2
+        assert len(changes.transactions.created) == 2
         result = await env.timeline(entity_id)
         by_day = _by_day(result)
         assert by_day[date(2025, 1, 10)].net_contributions == D(3600)
@@ -855,6 +855,42 @@ class TestCompletingTheHistory:
         # the purchase explains the whole increase, nothing is inferred
         assert result.warnings == []
         assert result.quality == GainsQuality.COMPLETE
+
+    @pytest.mark.asyncio
+    async def test_a_preview_says_what_the_purchases_would_cost(self, env):
+        entity_id = await _holding(env, shares="100", cost="5000", value="5000")
+        env.at("2025-03-10")
+        entry = await env.entry(entity_id)
+        request = dict(
+            entity_id=entity_id,
+            product_type=ProductType.STOCK_ETF,
+            entry_id=entry.id,
+            preview=True,
+        )
+
+        partial = await env.history.execute(
+            CompleteManualHistoryRequest(
+                **request, purchases=[ManualPurchase(date(2025, 2, 1), D(60), D(45))]
+            )
+        )
+        full = await env.history.execute(
+            CompleteManualHistoryRequest(
+                **request,
+                purchases=[
+                    ManualPurchase(date(2025, 2, 1), D(60), D(45)),
+                    ManualPurchase(date(2025, 2, 10), D(40), D(46), D(4)),
+                ],
+            )
+        )
+
+        assert not partial.explains_everything
+        assert not partial.can_update_cost
+        assert full.explains_everything
+        assert full.cost == D(4544)
+        assert full.current_cost == D(5000)
+        assert full.can_update_cost
+        assert full.transactions.created == []
+        assert await env.manual_txs(entity_id) == []
 
     @pytest.mark.asyncio
     async def test_can_take_the_cost_of_purchases_explaining_everything(self, env):

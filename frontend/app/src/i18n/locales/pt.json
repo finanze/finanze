@@ -4162,7 +4162,7 @@
           "later": "Entre {after} e {until} a posição cresceu {shares} unidades.",
           "nothing": "Todas as unidades já estão explicadas pelas suas transações.",
           "limit": "As compras posteriores só podem explicar aumentos que as posições guardadas mostrem. Registe novas operações com Comprar mais ou Vender.",
-          "updateCost": "Fixar também o investido no custo destas compras",
+          "updateCost": "Fixar também o investido em {amount}, o custo destas compras (agora {current})",
           "confirm": "Registar compras",
           "recorded": "Compras registadas",
           "error": "Não foi possível registar as compras.",

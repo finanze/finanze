@@ -4159,7 +4159,7 @@
           "later": "Entre le {after} et le {until}, la position a augmenté de {shares} parts.",
           "nothing": "Toutes les parts sont déjà expliquées par leurs transactions.",
           "limit": "Les achats ultérieurs ne peuvent expliquer que les hausses visibles dans les positions enregistrées. Enregistrez les nouvelles opérations avec Acheter plus ou Vendre.",
-          "updateCost": "Fixer aussi le montant investi au coût de ces achats",
+          "updateCost": "Fixer aussi le montant investi à {amount}, le coût de ces achats (actuellement {current})",
           "confirm": "Enregistrer les achats",
           "recorded": "Achats enregistrés",
           "error": "Les achats n'ont pas pu être enregistrés.",
