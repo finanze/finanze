@@ -1,10 +1,11 @@
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 import pytest_asyncio
+from dateutil.tz import tzlocal
 
 from application.use_cases.get_gains_timeline import GetGainsTimelineImpl
 from domain.commodity import CommodityType, WeightUnit
@@ -211,6 +212,17 @@ def _stock_holding(
     )
 
 
+def _deposit_holding(
+    conn, position_id, amount, interest_rate, creation, maturity, name="Deposit"
+):
+    conn.execute(
+        "INSERT INTO deposit_positions "
+        "(id, global_position_id, name, currency, amount, interest_rate, creation, maturity) "
+        "VALUES (?, ?, ?, 'EUR', ?, ?, ?, ?)",
+        (str(uuid4()), position_id, name, amount, interest_rate, creation, maturity),
+    )
+
+
 def _investment_tx(
     conn,
     entity_id,
@@ -256,6 +268,16 @@ def _investment_tx(
         ),
     )
     return tx_id
+
+
+def _local_midnight(day: date, hours_behind: int = 0) -> str:
+    """Local midnight of ``day``, written with an offset ``hours_behind`` the
+    local one, the way a client in another timezone would have stored it."""
+    moment = datetime(day.year, day.month, day.day, tzinfo=tzlocal())
+    if not hours_behind:
+        return moment.isoformat()
+    shifted = timezone(moment.utcoffset() - timedelta(hours=hours_behind))
+    return moment.astimezone(shifted).isoformat()
 
 
 class TestGainsTimelineRepositoryIntegration:
@@ -1673,6 +1695,115 @@ class TestManualPositionReconciliation:
         assert by_day[date(2025, 3, 1)].value == Dezimal(1700)
         assert by_day[date(2025, 3, 1)].net_contributions == Dezimal(1500)
         assert result.points[-1].date == date(2025, 3, 1)
+
+    @pytest.mark.asyncio
+    async def test_manual_deposits_created_the_same_day_are_told_apart(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        creation = _local_midnight(date(2025, 1, 1))
+        opened = _virtual_batch(conn, "2025-01-01", [entity_id])
+        _deposit_holding(
+            conn, opened[entity_id], "1000", "0.02", creation, "2025-04-01"
+        )
+        _deposit_holding(
+            conn, opened[entity_id], "3000", "0.03", creation, "2025-07-01"
+        )
+        for amount in ("1000", "3000"):
+            _investment_tx(
+                conn,
+                entity_id,
+                "INVESTMENT",
+                creation,
+                amount,
+                product_type="DEPOSIT",
+                name="Deposit",
+            )
+        for tx_type, amount in (("REPAYMENT", "1000"), ("INTEREST", "4.93")):
+            _investment_tx(
+                conn,
+                entity_id,
+                tx_type,
+                "2025-04-01",
+                amount,
+                product_type="DEPOSIT",
+                name="Deposit",
+            )
+        settled = _virtual_batch(conn, "2025-04-01", [entity_id])
+        _deposit_holding(
+            conn, settled[entity_id], "3000", "0.03", creation, "2025-07-01"
+        )
+        conn.commit()
+        assets = [GainsAssetFilter(product_type=ProductType.DEPOSIT)]
+
+        flows = await repository.get_flows(assets, [str(entity_id)])
+        result = await _use_case(repository).execute(
+            GainsTimelineQuery(assets=assets, entities=[entity_id])
+        )
+
+        short_key = f"DEPOSIT:{creation[:10]}:2025-04-01:1000:EUR"
+        long_key = f"DEPOSIT:{creation[:10]}:2025-07-01:3000:EUR"
+        keys = {
+            (flow.transaction_type.value, str(flow.amount)): flow.asset_key
+            for flow in flows
+        }
+        assert keys == {
+            ("INVESTMENT", "1000"): short_key,
+            ("INVESTMENT", "3000"): long_key,
+            ("REPAYMENT", "1000"): short_key,
+            ("INTEREST", "4.93"): short_key,
+        }
+        by_day = _by_day(result)
+        assert by_day[date(2025, 1, 1)].value == Dezimal(4000)
+        assert by_day[date(2025, 1, 1)].net_contributions == Dezimal(4000)
+        assert by_day[date(2025, 4, 1)].value == Dezimal(3000)
+        assert by_day[date(2025, 4, 1)].net_contributions == Dezimal("2995.07")
+        assert GainsWarning.UNRECONCILED_FLOWS not in result.warnings
+
+    @pytest.mark.asyncio
+    async def test_same_day_payouts_follow_amount_and_expected_interest(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        creation = _local_midnight(date(2025, 1, 1))
+        opened = _virtual_batch(conn, "2025-01-01", [entity_id])
+        _deposit_holding(
+            conn, opened[entity_id], "1000", "0.02", creation, "2025-07-01"
+        )
+        _deposit_holding(
+            conn, opened[entity_id], "3000", "0.03", creation, "2025-07-01"
+        )
+        for tx_type, amount in (
+            ("REPAYMENT", "3000"),
+            ("INTEREST", "44.63"),
+            ("REPAYMENT", "1000"),
+            ("INTEREST", "9.92"),
+        ):
+            _investment_tx(
+                conn,
+                entity_id,
+                tx_type,
+                "2025-07-02",
+                amount,
+                product_type="DEPOSIT",
+                name="Deposit",
+            )
+        conn.commit()
+
+        flows = await repository.get_flows(
+            [GainsAssetFilter(product_type=ProductType.DEPOSIT)], [str(entity_id)]
+        )
+
+        small_key = f"DEPOSIT:{creation[:10]}:2025-07-01:1000:EUR"
+        large_key = f"DEPOSIT:{creation[:10]}:2025-07-01:3000:EUR"
+        keys = {
+            (flow.transaction_type.value, str(flow.amount)): flow.asset_key
+            for flow in flows
+        }
+        assert keys == {
+            ("REPAYMENT", "3000"): large_key,
+            ("INTEREST", "44.63"): large_key,
+            ("REPAYMENT", "1000"): small_key,
+            ("INTEREST", "9.92"): small_key,
+        }
 
     @pytest.mark.asyncio
     async def test_sheets_trades_reconcile_with_sheets_positions(self, setup):

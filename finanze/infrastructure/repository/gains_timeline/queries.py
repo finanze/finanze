@@ -215,7 +215,7 @@ class GainsTimelineQueries(str, Enum):
                        COALESCE(NULLIF(it.isin, ''), it.name)
                    WHEN it.product_type = 'CRYPTO' THEN
                        COALESCE(NULLIF(it.asset_contract_address, ''), NULLIF(it.ticker, ''), it.name)
-                   WHEN it.product_type = 'DEPOSIT' THEN (
+                   WHEN it.product_type = 'DEPOSIT' AND it.source = 'REAL' THEN (
                        SELECT 'DEPOSIT:' || substr(d.creation, 1, 10) || ':' || d.maturity || ':' || d.amount || ':' || d.currency
                        FROM deposit_positions d
                            JOIN global_positions dgp ON dgp.id = d.global_position_id
@@ -313,6 +313,20 @@ class GainsTimelineQueries(str, Enum):
                    )
                END AS equity_type
         FROM investment_transactions it
+    """
+
+    GET_DEPOSIT_TERMS_BASE = f"""
+        SELECT DISTINCT gp.entity_id,
+               {_account_key("gp")} AS ea_key,
+               gp.source,
+               d.creation,
+               d.maturity,
+               d.amount,
+               d.currency,
+               d.interest_rate,
+               'DEPOSIT:' || substr(d.creation, 1, 10) || ':' || d.maturity || ':' || d.amount || ':' || d.currency AS asset_key
+        FROM deposit_positions d
+            JOIN global_positions gp ON gp.id = d.global_position_id
     """
 
     GET_SPLIT_RATIOS_BASE = """
