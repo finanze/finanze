@@ -896,6 +896,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         pending_period_flows: dict[_AssetIdentity, Dezimal] = defaultdict(
             lambda: Dezimal(0)
         )
+        # what the return counts as money in or out, which is not always the cost
+        # the contributions record
+        return_flows: dict[_AssetIdentity, Dezimal] = defaultdict(lambda: Dezimal(0))
         pending_fixed_income_flows: dict[_AssetIdentity, list[GainsFlow]] = defaultdict(
             list
         )
@@ -1597,6 +1600,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
 
             for identity, value in period_flows.items():
                 pending_period_flows[identity] += value
+                return_flows[identity] += value
 
             day_flow = sum(period_flows.values(), Dezimal(0))
             if day_flow != 0:
@@ -1639,6 +1643,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             bucket_costs = self._sum_by_type(current_costs)
             bucket_flows = self._sum_by_type(pending_period_flows)
             bucket_contributions = self._sum_by_type(contributions)
+            bucket_return_flows = self._sum_by_type(return_flows)
             product_types = (
                 set(bucket_values)
                 | set(bucket_costs)
@@ -1669,6 +1674,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     gain=gain,
                     period_return=period_return,
                     index=indices[product_type],
+                    net_return_flows=bucket_return_flows.get(product_type, Dezimal(0)),
                 )
                 previous_values[product_type] = value
 
@@ -1693,6 +1699,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         gain=total_gain,
                         period_return=total_return,
                         index=total_index,
+                        net_return_flows=sum(bucket_return_flows.values(), Dezimal(0)),
                     ),
                     breakdown=breakdown,
                     estimated=day_estimated,
@@ -4920,6 +4927,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             gain=metrics.gain,
             period_return=metrics.period_return,
             index=index,
+            net_return_flows=metrics.net_return_flows,
         )
 
     @staticmethod

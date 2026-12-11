@@ -69,6 +69,15 @@ export function buildPortfolioReturns(
   }
 }
 
+/**
+ * Money in and out of the portfolio as its own return counts it. Holdings first
+ * recorded without trades enter it at market value, so replaying their cost
+ * into the benchmark would hand the portfolio their earlier gain on day one.
+ */
+function returnFlows(point: GainsTimelinePoint): number {
+  return point.net_return_flows ?? point.net_contributions
+}
+
 function isValidBenchmarkValue(value: number | null | undefined): boolean {
   return value != null && Number.isFinite(value) && value > 0
 }
@@ -79,8 +88,8 @@ function isValidBenchmarkValue(value: number | null | undefined): boolean {
  * benchmark's last close, so a portfolio day the benchmark has not published
  * yet is never compared against a stale value, or earlier at `observedUntil`,
  * past which the portfolio only carries forward its last synced values. The what-if
- * value replays the portfolio's own contributions and withdrawals into the
- * benchmark: W_t = W_{t-1} * B_t / B_{t-1} + (contributions_t - contributions_{t-1}).
+ * value replays the portfolio's own contributions and withdrawals, as its return
+ * counts them, into the benchmark: W_t = W_{t-1} * B_t / B_{t-1} + (flows_t - flows_{t-1}).
  */
 export function buildBenchmarkComparison(
   points: GainsTimelinePoint[] | null | undefined,
@@ -125,7 +134,7 @@ export function buildBenchmarkComparison(
   let startIndex = 0
   let startBenchmark = 0
   let previousBenchmark = 0
-  let previousContributions = 0
+  let previousFlows = 0
   let whatIf = 0
 
   for (const point of series) {
@@ -142,7 +151,7 @@ export function buildBenchmarkComparison(
       whatIf = Math.max(
         0,
         (whatIf * current) / previousBenchmark +
-          (point.net_contributions - previousContributions),
+          (returnFlows(point) - previousFlows),
       )
     }
 
@@ -155,7 +164,7 @@ export function buildBenchmarkComparison(
       whatIfValue: whatIf,
     })
     previousBenchmark = current
-    previousContributions = point.net_contributions
+    previousFlows = returnFlows(point)
   }
 
   // a single observed day is no comparison, only the carried-forward tail

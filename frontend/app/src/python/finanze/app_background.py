@@ -408,6 +408,7 @@ class MobileBackgroundApp:
                 "gain": number(metrics.gain),
                 "period_return": number(metrics.period_return),
                 "index": number(metrics.index),
+                "net_return_flows": number(metrics.net_return_flows),
             }
 
         return {

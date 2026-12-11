@@ -42,6 +42,7 @@ async def test_get_gains_timeline_maps_query_and_serializes_response():
                     gain=Dezimal(20),
                     period_return=Dezimal("0.2"),
                     index=Dezimal(120),
+                    net_return_flows=Dezimal(110),
                 ),
                 breakdown={
                     "FUND": GainsMetrics(
@@ -119,6 +120,7 @@ async def test_get_gains_timeline_maps_query_and_serializes_response():
                 "gain": 20.0,
                 "period_return": 0.2,
                 "index": 120.0,
+                "net_return_flows": 110.0,
                 "breakdown": {
                     "FUND": {
                         "value": 120.0,
@@ -127,6 +129,7 @@ async def test_get_gains_timeline_maps_query_and_serializes_response():
                         "gain": 20.0,
                         "period_return": 0.2,
                         "index": 120.0,
+                        "net_return_flows": None,
                     }
                 },
                 "estimated": False,

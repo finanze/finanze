@@ -1625,6 +1625,7 @@ class TestManualPositionReconciliation:
         assert by_day[date(2025, 3, 1)].period_return == Dezimal(0)
         assert by_day[date(2025, 3, 1)].index == by_day[date(2025, 2, 28)].index
         assert by_day[date(2025, 3, 1)].net_contributions == Dezimal(12400)
+        assert by_day[date(2025, 3, 1)].net_return_flows == Dezimal(12800)
         assert by_day[date(2025, 3, 1)].gain == Dezimal(2000)
 
     @pytest.mark.asyncio
@@ -1699,7 +1700,9 @@ class TestManualPositionReconciliation:
         assert by_day[date(2025, 3, 1)].value == Dezimal(15000)
         assert by_day[date(2025, 3, 1)].period_return == Dezimal(0)
         assert by_day[date(2025, 3, 1)].net_contributions == Dezimal(10000)
+        assert by_day[date(2025, 3, 1)].net_return_flows == Dezimal(15000)
         assert by_day[date(2025, 3, 1)].gain == Dezimal(5000)
+        assert by_day[date(2025, 3, 2)].net_return_flows == Dezimal(15000)
         assert by_day[date(2025, 3, 2)].period_return == Dezimal("0.01")
         assert by_day[date(2025, 3, 2)].index == Dezimal(101)
         assert result.quality == GainsQuality.COMPLETE
@@ -1725,6 +1728,7 @@ class TestManualPositionReconciliation:
         by_day = _by_day(result)
         assert by_day[date(2025, 3, 1)].period_return == Dezimal("0.5")
         assert by_day[date(2025, 3, 1)].net_contributions == Dezimal(10000)
+        assert by_day[date(2025, 3, 1)].net_return_flows == Dezimal(10000)
 
     @pytest.mark.asyncio
     async def test_manual_buy_at_connected_entity_reconciles_with_reported_holding(

@@ -52,6 +52,7 @@ async def test_parses_asset_filter_and_serializes_gains_timeline():
                     gain=Dezimal(20),
                     period_return=Dezimal("0.2"),
                     index=Dezimal(120),
+                    net_return_flows=Dezimal(110),
                 ),
             )
         ],
@@ -85,6 +86,7 @@ async def test_parses_asset_filter_and_serializes_gains_timeline():
                 "gain": 20.0,
                 "period_return": 0.2,
                 "index": 120.0,
+                "net_return_flows": 110.0,
                 "breakdown": {},
                 "estimated": False,
             }

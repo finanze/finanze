@@ -209,6 +209,10 @@ class GainsMetrics:
     gain: Optional[Dezimal] = None
     period_return: Optional[Dezimal] = None
     index: Optional[Dezimal] = None
+    # cumulative money in (positive) and out counted by period_return and index;
+    # unlike net_contributions, a holding first recorded without trades enters
+    # at its market value instead of its cost
+    net_return_flows: Optional[Dezimal] = None
 
 
 @dataclass

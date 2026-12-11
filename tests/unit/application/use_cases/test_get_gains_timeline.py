@@ -6913,6 +6913,42 @@ class TestHoldingRouting:
         assert holder == "entity|account"
 
 
+class TestReturnFlows:
+    @pytest.mark.asyncio
+    async def test_fees_are_contributed_but_not_counted_as_money_in(self):
+        first_day = date(2025, 1, 1)
+        second_day = date(2025, 1, 2)
+        use_case, _ = _build(
+            [
+                _snapshot(first_day, "1", "100", cost_basis="100"),
+                _snapshot(second_day, "1", "95", cost_basis="100"),
+            ],
+            [_flow(second_day, TxType.FEE, "5")],
+        )
+
+        result = await use_case.execute(_query())
+
+        metrics = result.points[-1].metrics
+        assert metrics.net_contributions == Dezimal(105)
+        assert metrics.net_return_flows == Dezimal(100)
+        assert metrics.period_return == Dezimal("-0.05")
+        assert result.points[-1].breakdown["CRYPTO"].net_return_flows == Dezimal(100)
+
+    @pytest.mark.asyncio
+    async def test_snapshot_mode_does_not_report_return_flows(self):
+        use_case, _ = _build([_snapshot(date(2025, 1, 1), "1", "100", "100")])
+
+        result = await use_case.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.CRYPTO)],
+                entities=[uuid4()],
+                calculation_mode=GainsCalculationMode.SNAPSHOTS,
+            )
+        )
+
+        assert result.points[0].metrics.net_return_flows is None
+
+
 class TestLegsConfirmedAfterTheSeries:
     @staticmethod
     def _today_snapshot(quantity, market_value):
