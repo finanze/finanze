@@ -42,7 +42,7 @@ export function useTransactionChangesToast() {
       showToast(
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>
-            {message} · {details.join(" · ")}
+            {message.replace(/\.\s*$/, "")} · {details.join(" · ")}
           </span>
           {visible.length > 0 && (
             <button

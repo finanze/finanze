@@ -175,7 +175,18 @@ function FundsInvestmentPageContent({
     translate: manualTranslate,
     isDraftDirty: manualIsDraftDirty,
   } = manual
-  const holdings = useManualHoldingActions(ProductType.FUND, manual)
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>(
+    {},
+  )
+  // a trade saves the holding under a new id; its open card stays open
+  const keepCardExpanded = useCallback((from: string, to: string) => {
+    setExpandedCards(prev => (prev[from] ? { ...prev, [to]: true } : prev))
+  }, [])
+  const holdings = useManualHoldingActions(
+    ProductType.FUND,
+    manual,
+    keepCardExpanded,
+  )
 
   const [selectedEntities, setSelectedEntities] = useState<string[]>([])
   const [selectedPortfolios, setSelectedPortfolios] = useState<string[]>([])
@@ -672,9 +683,6 @@ function FundsInvestmentPageContent({
     "amount" | "relativeGain" | "absoluteGain"
   >("amount")
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc")
-  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>(
-    {},
-  )
 
   const toggleCardExpanded = useCallback((key: string) => {
     setExpandedCards(prev => ({ ...prev, [key]: !prev[key] }))
@@ -1491,6 +1499,9 @@ function FundsInvestmentPageContent({
                                       )}
                                       transactionsLink={holdings.transactionsLinkOf(
                                         manualDraft,
+                                      )}
+                                      canCompleteHistory={holdings.canCompleteHistoryOf(
+                                        manualDraft.originalId,
                                       )}
                                       blocked={holdings.blocked}
                                       onBuy={() =>

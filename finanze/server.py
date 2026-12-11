@@ -1243,6 +1243,7 @@ class FinanzeServer:
             transaction_port=transaction_repository,
             virtual_import_registry=virtual_import_registry,
             position_port=position_repository,
+            holding_ledger=manual_holding_ledger,
         )
         add_manual_transaction = AddManualTransactionImpl(
             entity_port=entity_repository,

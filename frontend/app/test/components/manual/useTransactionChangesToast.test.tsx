@@ -58,7 +58,7 @@ describe("useTransactionChangesToast", () => {
     })
 
     act(() =>
-      result.current("Saved", {
+      result.current("Saved.", {
         created: ["a", "b"],
         updated: ["c"],
         deleted: [],

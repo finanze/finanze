@@ -30,7 +30,12 @@ import {
   DIALOG_FOOTER_CLASS,
   ManualDialog,
 } from "../ManualDialog"
-import { invalidTradeMessage, useTradePreview } from "./holdingUtils"
+import {
+  invalidTradeMessage,
+  unitWords,
+  useTradePreview,
+  withUnits,
+} from "./holdingUtils"
 import { unitPriceOf, type HoldingTarget } from "./TradeHoldingDialog"
 
 interface DeleteHoldingDialogProps {
@@ -84,6 +89,7 @@ function DeleteHoldingChoices({
   const { showToast } = useAppContext()
   const ht = t.management.manualPositions.holdings
   const dt = ht.delete
+  const words = unitWords(ht.units, target.productType)
   const symbol = getCurrencySymbol(target.currency)
 
   const [choice, setChoice] = useState<Choice>(null)
@@ -137,6 +143,7 @@ function DeleteHoldingChoices({
         ht.errors as Record<string, string>,
         locale,
         formatShares,
+        words,
       )
     : preview.failed
       ? ht.trade.error
@@ -195,7 +202,7 @@ function DeleteHoldingChoices({
             <span className="block font-medium">{dt.sold}</span>
             <span className="block text-sm text-muted-foreground">
               {canSell
-                ? dt.soldDescription.replace(
+                ? withUnits(dt.soldDescription, words).replace(
                     "{shares}",
                     formatShares(target.shares),
                   )
@@ -205,7 +212,7 @@ function DeleteHoldingChoices({
         </button>
         {choice === "sold" && (
           <div className="space-y-3 pl-1">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="delete-holding-date">{ht.trade.date}</Label>
                 <DatePicker
@@ -215,7 +222,9 @@ function DeleteHoldingChoices({
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="delete-holding-price">{ht.trade.price}</Label>
+                <Label htmlFor="delete-holding-price">
+                  {withUnits(ht.trade.price, words)}
+                </Label>
                 <DecimalInput
                   id="delete-holding-price"
                   data-testid="delete-holding-price"

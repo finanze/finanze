@@ -4138,7 +4138,6 @@
           "price": "Preço",
           "amount": "Montante",
           "fees": "Comissões",
-          "addFees": "Comissões",
           "remove": "Remover compra",
           "totals": "{shares} unidades · {invested} investidos · preço médio {price}",
           "holdMore": "Tenho mais unidades do que estas",
@@ -4146,7 +4145,8 @@
           "unexplainedHint": "O resto conta a partir de hoje, ao custo que a posição lhe dá.",
           "exceeds": "Estas compras somam mais unidades do que a posição tem.",
           "costDiffers": "Estas compras custaram {purchases}; a posição indica {invested}.",
-          "invalidLot": "Cada compra precisa de data, unidades e preço."
+          "invalidLot": "Cada compra precisa de data, unidades e preço.",
+          "fromPurchases": "Das suas compras"
         },
         "shareChange": {
           "increase": "+{shares} unidades: compra",
@@ -4154,7 +4154,7 @@
           "on": "em",
           "at": "a",
           "fees": "comissões",
-          "correction": "É uma correção, não houve operação",
+          "correction": "É uma correção",
           "trade": "Foi uma operação",
           "correctionHint": "Só muda o número; não é registada nenhuma transação.",
           "buyResult": "O investido passa a {invested}, preço médio {price}.",
@@ -4195,6 +4195,18 @@
           "updatePosition": "Atualizar também {name}",
           "updatePositionBuy": "Soma estas unidades à posição gerida à mão.",
           "updatePositionSell": "Retira estas unidades da posição gerida à mão."
+        },
+        "units": {
+          "stock": {
+            "label": "Unidades",
+            "one": "unidade",
+            "other": "unidades"
+          },
+          "fund": {
+            "label": "Unidades",
+            "one": "unidade",
+            "other": "unidades"
+          }
         }
       }
     }

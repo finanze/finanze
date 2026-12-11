@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import { useI18n } from "@/i18n"
 import { DatePicker } from "@/components/ui/DatePicker"
@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/Label"
 import { Sensitive } from "@/components/ui/Sensitive"
 import { formatCurrency } from "@/lib/formatters"
 import { cn, getCurrencySymbol } from "@/lib/utils"
+import { ProductType } from "@/types/position"
 import type {
   HoldingProductType,
   ManualEntryTxOptions,
@@ -16,7 +17,13 @@ import type {
 import { formatNumberInput, parseNumberInput } from "@/utils/manualData"
 import { localDay } from "../depositDates"
 import type { ManualPositionFormBase } from "../manualPositionTypes"
-import { invalidTradeMessage, roundTo, useTradePreview } from "./holdingUtils"
+import {
+  invalidTradeMessage,
+  roundTo,
+  unitWords,
+  useTradePreview,
+  withUnits,
+} from "./holdingUtils"
 import {
   PurchaseLotsEditor,
   emptyLot,
@@ -78,6 +85,19 @@ const parseLots = (value: string): LotDraft[] | null => {
     return null
   }
 }
+
+/** Whether the purchases typed in set the shares, invested amount and average
+ * price, which then only show what the purchases add up to. */
+export function lotsDriveTotals(form: HoldingTransactionFields): boolean {
+  return (
+    Boolean(parseLots(form._purchase_lots)?.length) &&
+    form._lots_drive_totals !== "0"
+  )
+}
+
+// a field that shows a value worked out elsewhere
+export const DERIVED_INPUT_CLASS =
+  "cursor-default bg-muted/60 text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
 
 const parseShareChange = (value: string): ShareChangePayload | null => {
   if (!value) return null
@@ -167,6 +187,7 @@ export function holdingTxOptions(
 export function validateHoldingTransactions(
   form: HoldingTransactionFields,
   t: (path: string) => string,
+  productType?: HoldingProductType,
 ): Partial<Record<"shares" | "_purchase_lots", string>> {
   const errors: Partial<Record<"shares" | "_purchase_lots", string>> = {}
   if (form._original_entry_id) {
@@ -184,9 +205,18 @@ export function validateHoldingTransactions(
   }
   const shares = parseNumberInput(form.shares)
   if (shares != null && purchaseTotals(purchases).shares > shares + 1e-9) {
+    const units = productType === ProductType.FUND ? "fund" : "stock"
     errors._purchase_lots = t(
       "management.manualPositions.holdings.purchases.exceeds",
     )
+      .replaceAll(
+        "{units}",
+        t(`management.manualPositions.holdings.units.${units}.other`),
+      )
+      .replaceAll(
+        "{unit}",
+        t(`management.manualPositions.holdings.units.${units}.one`),
+      )
   }
   return errors
 }
@@ -212,9 +242,14 @@ function HoldingPurchases<Form extends HoldingForm>({
   form,
   updateField,
   errors,
+  productType,
 }: HoldingFormTransactionsProps<Form>) {
   const { t, locale } = useI18n()
   const pt = t.management.manualPositions.holdings.purchases
+  const words = unitWords(
+    t.management.manualPositions.holdings.units,
+    productType,
+  )
   const set = (field: keyof HoldingTransactionFields, value: string) =>
     updateField(field as keyof Form, value)
   const lots = parseLots(form._purchase_lots)
@@ -323,6 +358,7 @@ function HoldingPurchases<Form extends HoldingForm>({
         onChange={setLots}
         currency={form.currency}
         idPrefix="holding-purchase"
+        sharesLabel={words.label}
       />
       <button
         type="button"
@@ -344,7 +380,7 @@ function HoldingPurchases<Form extends HoldingForm>({
         >
           <Sensitive>
             <p>
-              {pt.totals
+              {withUnits(pt.totals, words)
                 .replace("{shares}", formatShares(totals.shares))
                 .replace("{invested}", formatAmount(totals.invested))
                 .replace("{price}", formatAmount(totals.average))}
@@ -357,14 +393,14 @@ function HoldingPurchases<Form extends HoldingForm>({
               onClick={() => set("_lots_drive_totals", "0")}
               data-testid="holding-hold-more"
             >
-              {pt.holdMore}
+              {withUnits(pt.holdMore, words)}
             </button>
           ) : heldShares != null && totals.shares < heldShares ? (
             <p
               className="text-xs text-muted-foreground"
               data-testid="holding-purchase-explained"
             >
-              {pt.explained
+              {withUnits(pt.explained, words)
                 .replace("{explained}", formatShares(totals.shares))
                 .replace("{shares}", formatShares(heldShares))}
               . {pt.unexplainedHint}
@@ -394,6 +430,7 @@ function HoldingShareChange<Form extends HoldingForm>({
   const { t, locale } = useI18n()
   const ht = t.management.manualPositions.holdings
   const sc = ht.shareChange
+  const words = unitWords(ht.units, productType)
   const set = (field: keyof HoldingTransactionFields, value: string) =>
     updateField(field as keyof Form, value)
   const original = parseNumberInput(form._original_shares)
@@ -418,6 +455,7 @@ function HoldingShareChange<Form extends HoldingForm>({
       : (value ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })
   const formatShares = (value: number) =>
     value.toLocaleString(locale, { maximumFractionDigits: 6 })
+  const [showFees, setShowFees] = useState(false)
 
   // a new count starts as a trade today at the current price, with no typing
   useEffect(() => {
@@ -468,6 +506,7 @@ function HoldingShareChange<Form extends HoldingForm>({
         ht.errors as Record<string, string>,
         locale,
         formatShares,
+        words,
       )
     : ""
 
@@ -505,18 +544,21 @@ function HoldingShareChange<Form extends HoldingForm>({
 
   if (delta === 0) return null
 
-  const option = (kind: "TRADE" | "CORRECTION", label: React.ReactNode) => (
-    <label className="flex cursor-pointer items-start gap-2 text-sm">
-      <input
-        type="radio"
-        className="mt-1"
-        name="holding-share-change"
-        checked={change.kind === kind}
-        onChange={() => update({ kind })}
-        data-testid={`holding-share-change-${kind.toLowerCase()}`}
-      />
-      <span>{label}</span>
-    </label>
+  const option = (kind: "TRADE" | "CORRECTION", label: string) => (
+    <button
+      type="button"
+      onClick={() => update({ kind })}
+      aria-pressed={change.kind === kind}
+      data-testid={`holding-share-change-${kind.toLowerCase()}`}
+      className={cn(
+        "flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+        change.kind === kind
+          ? "bg-background text-foreground shadow-sm"
+          : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {label}
+    </button>
   )
 
   return (
@@ -524,18 +566,19 @@ function HoldingShareChange<Form extends HoldingForm>({
       className="space-y-3 rounded-md border border-border bg-muted/30 p-3"
       data-testid="holding-share-change"
     >
-      {option(
-        "TRADE",
-        <span className="font-medium">
-          {(delta > 0 ? sc.increase : sc.decrease).replace(
-            "{shares}",
-            formatShares(Math.abs(delta)),
-          )}
-        </span>,
-      )}
+      <p className="text-sm font-medium">
+        {withUnits(delta > 0 ? sc.increase : sc.decrease, words).replace(
+          "{shares}",
+          formatShares(Math.abs(delta)),
+        )}
+      </p>
+      <div className="flex gap-1 rounded-lg bg-muted p-1">
+        {option("TRADE", sc.trade)}
+        {option("CORRECTION", sc.correction)}
+      </div>
       {change.kind === "TRADE" && (
-        <div className="space-y-2 pl-6">
-          <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="holding-share-change-date" className="text-xs">
                 {ht.trade.date}
@@ -548,7 +591,7 @@ function HoldingShareChange<Form extends HoldingForm>({
             </div>
             <div className="space-y-1">
               <Label htmlFor="holding-share-change-price" className="text-xs">
-                {ht.trade.price}
+                {withUnits(ht.trade.price, words)}
               </Label>
               <DecimalInput
                 id="holding-share-change-price"
@@ -559,23 +602,35 @@ function HoldingShareChange<Form extends HoldingForm>({
               />
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Label
-              htmlFor="holding-share-change-fees"
-              className="shrink-0 text-xs text-muted-foreground"
-            >
-              {ht.trade.fees}
-            </Label>
-            <div className="w-32">
-              <DecimalInput
-                id="holding-share-change-fees"
-                className="h-8 text-xs"
-                value={change.fees ?? null}
-                prefix={symbol}
-                onValueChange={value => update({ fees: value ?? undefined })}
-              />
+          {showFees || change.fees ? (
+            <div className="flex items-center gap-2">
+              <Label
+                htmlFor="holding-share-change-fees"
+                className="shrink-0 text-xs text-muted-foreground"
+              >
+                {ht.trade.fees}
+              </Label>
+              <div className="w-32">
+                <DecimalInput
+                  id="holding-share-change-fees"
+                  data-testid="holding-share-change-fees"
+                  className="h-8 text-xs"
+                  value={change.fees ?? null}
+                  prefix={symbol}
+                  onValueChange={value => update({ fees: value ?? undefined })}
+                />
+              </div>
             </div>
-          </div>
+          ) : (
+            <button
+              type="button"
+              className="text-xs font-medium text-primary hover:underline"
+              onClick={() => setShowFees(true)}
+              data-testid="holding-share-change-add-fees"
+            >
+              + {ht.trade.addFees}
+            </button>
+          )}
           <p
             className={cn(
               "text-xs",
@@ -607,11 +662,8 @@ function HoldingShareChange<Form extends HoldingForm>({
           </p>
         </div>
       )}
-      {option("CORRECTION", sc.correction)}
       {change.kind === "CORRECTION" && (
-        <p className="pl-6 text-xs text-muted-foreground">
-          {sc.correctionHint}
-        </p>
+        <p className="text-xs text-muted-foreground">{sc.correctionHint}</p>
       )}
     </div>
   )

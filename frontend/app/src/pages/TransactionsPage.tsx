@@ -90,6 +90,8 @@ import {
   findManualHolding,
   invalidTradeMessage,
   invalidTradeOf,
+  unitWords,
+  withUnits,
 } from "@/components/manual/holdings/holdingUtils"
 import { TransactionsCalendarView } from "@/components/transactions/TransactionsCalendarView"
 import { useLocation, useNavigate } from "react-router-dom"
@@ -976,6 +978,12 @@ export default function TransactionsPage() {
               >,
               locale,
               value => value.toLocaleString(locale),
+              unitWords(
+                t.management.manualPositions.holdings.units,
+                (Array.isArray(result.payload)
+                  ? result.payload[0]?.product_type
+                  : result.payload.product_type) ?? ProductType.STOCK_ETF,
+              ),
             )
           : t.transactions.form.submitError,
         "error",
@@ -2849,11 +2857,16 @@ export default function TransactionsPage() {
                   htmlFor="delete-tx-follow-holding"
                   className="cursor-pointer text-sm"
                 >
-                  {(deleteTarget.type === TxType.SELL
-                    ? t.management.manualPositions.holdings.transactions
-                        .adjustDeleteSale
-                    : t.management.manualPositions.holdings.transactions
-                        .adjustDelete
+                  {withUnits(
+                    deleteTarget.type === TxType.SELL
+                      ? t.management.manualPositions.holdings.transactions
+                          .adjustDeleteSale
+                      : t.management.manualPositions.holdings.transactions
+                          .adjustDelete,
+                    unitWords(
+                      t.management.manualPositions.holdings.units,
+                      deleteTarget.product_type,
+                    ),
                   )
                     .replace("{name}", deleteHolding.name)
                     .replace(

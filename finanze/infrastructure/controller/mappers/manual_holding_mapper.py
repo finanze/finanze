@@ -149,6 +149,7 @@ def map_history_result(result: CompleteManualHistoryResult) -> dict:
         "cost": _number(result.cost),
         "current_cost": _number(result.current_cost),
         "can_update_cost": result.can_update_cost,
+        "entry_id": str(result.entry_id) if result.entry_id else None,
         "transactions": map_manual_transaction_changes(result.transactions),
     }
 
@@ -162,6 +163,7 @@ def map_holding_transactions(
             "entry_id": str(summary.entry_id),
             "product_type": summary.product_type.value,
             "transaction_ids": [str(tx_id) for tx_id in summary.transaction_ids],
+            "can_complete_history": summary.can_complete_history,
         }
         for summary in summaries
     ]

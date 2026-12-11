@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Trash2 } from "lucide-react"
 
 import { useI18n } from "@/i18n"
@@ -92,6 +93,8 @@ interface PurchaseLotsEditorProps {
   idPrefix: string
   // a message under a lot, by its key
   lotErrors?: Record<string, string>
+  // what the shares of this asset are called
+  sharesLabel?: string
 }
 
 export function PurchaseLotsEditor({
@@ -100,10 +103,13 @@ export function PurchaseLotsEditor({
   currency,
   idPrefix,
   lotErrors,
+  sharesLabel,
 }: PurchaseLotsEditorProps) {
   const { t } = useI18n()
   const pt = t.management.manualPositions.holdings.purchases
   const symbol = currency ? getCurrencySymbol(currency) : undefined
+  // fees stay out of the way until asked for, like in the trade dialog
+  const [feesShown, setFeesShown] = useState<Set<string>>(() => new Set())
 
   const update = (key: string, changes: Partial<LotDraft>) =>
     onChange(lots.map(lot => (lot.key === key ? { ...lot, ...changes } : lot)))
@@ -135,7 +141,7 @@ export function PurchaseLotsEditor({
               </div>
               <div className="space-y-1">
                 <Label htmlFor={`${id}-shares`} className="text-xs">
-                  {pt.shares}
+                  {sharesLabel ?? pt.shares}
                 </Label>
                 <DecimalInput
                   id={`${id}-shares`}
@@ -189,24 +195,35 @@ export function PurchaseLotsEditor({
                 <span className="md:hidden">{pt.remove}</span>
               </button>
             </div>
-            <div className="flex items-center gap-2">
-              <Label
-                htmlFor={`${id}-fees`}
-                className="shrink-0 text-xs text-muted-foreground"
-              >
-                {pt.fees}
-              </Label>
-              <div className="w-32">
-                <DecimalInput
-                  id={`${id}-fees`}
-                  data-testid={`${id}-fees`}
-                  className="h-8 text-xs"
-                  value={lot.fees}
-                  prefix={symbol}
-                  onStringChange={value => update(lot.key, { fees: value })}
-                />
+            {feesShown.has(lot.key) || lot.fees.trim() ? (
+              <div className="flex items-center gap-2">
+                <Label
+                  htmlFor={`${id}-fees`}
+                  className="shrink-0 text-xs text-muted-foreground"
+                >
+                  {pt.fees}
+                </Label>
+                <div className="w-32">
+                  <DecimalInput
+                    id={`${id}-fees`}
+                    data-testid={`${id}-fees`}
+                    className="h-8 text-xs"
+                    value={lot.fees}
+                    prefix={symbol}
+                    onStringChange={value => update(lot.key, { fees: value })}
+                  />
+                </div>
               </div>
-            </div>
+            ) : (
+              <button
+                type="button"
+                className="text-xs font-medium text-primary hover:underline"
+                onClick={() => setFeesShown(new Set(feesShown).add(lot.key))}
+                data-testid={`${id}-add-fees`}
+              >
+                + {t.management.manualPositions.holdings.trade.addFees}
+              </button>
+            )}
             {lotErrors?.[lot.key] && (
               <p className="text-xs text-red-600 dark:text-red-400">
                 {lotErrors[lot.key]}

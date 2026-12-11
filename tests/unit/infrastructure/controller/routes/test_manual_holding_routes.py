@@ -208,6 +208,7 @@ class TestHistoryRoute:
         assert payload["cost"] == 3600
         assert payload["current_cost"] == 4000
         assert payload["can_update_cost"] is True
+        assert payload["entry_id"] is None
         request = use_case.execute.await_args.args[0]
         assert request.purchases[0].shares == Dezimal(80)
         assert request.update_cost is True
@@ -225,6 +226,7 @@ class TestHoldingTransactionsRoute:
                 entry_id=entry_id,
                 product_type=ProductType.STOCK_ETF,
                 transaction_ids=[tx_id],
+                can_complete_history=True,
             )
         ]
 
@@ -241,6 +243,7 @@ class TestHoldingTransactionsRoute:
                     "entry_id": str(entry_id),
                     "product_type": "STOCK_ETF",
                     "transaction_ids": [str(tx_id)],
+                    "can_complete_history": True,
                 }
             ]
         }

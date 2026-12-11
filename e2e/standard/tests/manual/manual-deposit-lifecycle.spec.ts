@@ -106,7 +106,7 @@ test.describe('Manual deposits - transactions and settlement', () => {
 
         await expect(
             page.getByText(
-                'Manual positions saved successfully. · 1 transaction recorded',
+                'Manual positions saved successfully · 1 transaction recorded',
             ),
         ).toBeVisible({ timeout: 10_000 })
         await page.getByTestId('toast-view-transactions').click()
@@ -209,7 +209,7 @@ test.describe('Manual deposits - transactions and settlement', () => {
         await save.click()
         await expect(
             page.getByText(
-                'Manual positions saved successfully. · 1 transaction recorded',
+                'Manual positions saved successfully · 1 transaction recorded',
             ),
         ).toBeVisible({ timeout: 10_000 })
 
@@ -224,7 +224,7 @@ test.describe('Manual deposits - transactions and settlement', () => {
 
         await expect(
             page.getByText(
-                'Manual positions saved successfully. · 1 transaction deleted',
+                'Manual positions saved successfully · 1 transaction deleted',
             ),
         ).toBeVisible({ timeout: 10_000 })
         await expect(card).toHaveCount(0)

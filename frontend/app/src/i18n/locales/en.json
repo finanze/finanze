@@ -4211,7 +4211,6 @@
           "price": "Price",
           "amount": "Amount",
           "fees": "Fees",
-          "addFees": "Fees",
           "remove": "Remove purchase",
           "totals": "{shares} shares · {invested} invested · average {price}",
           "holdMore": "I hold more shares than these",
@@ -4219,7 +4218,8 @@
           "unexplainedHint": "The rest counts from today, at the cost the position gives it.",
           "exceeds": "These purchases add up to more shares than the position holds.",
           "costDiffers": "These purchases cost {purchases}; the position says {invested}.",
-          "invalidLot": "Each purchase needs a date, shares and a price."
+          "invalidLot": "Each purchase needs a date, shares and a price.",
+          "fromPurchases": "From your purchases"
         },
         "shareChange": {
           "increase": "+{shares} shares: purchase",
@@ -4227,7 +4227,7 @@
           "on": "on",
           "at": "at",
           "fees": "fees",
-          "correction": "It's a correction, nothing was traded",
+          "correction": "It's a correction",
           "trade": "It was a trade",
           "correctionHint": "Only the count changes; no transaction is recorded.",
           "buyResult": "Invested becomes {invested}, average {price}.",
@@ -4268,6 +4268,18 @@
           "updatePosition": "Also update {name}",
           "updatePositionBuy": "Adds these shares to the position you track by hand.",
           "updatePositionSell": "Takes these shares off the position you track by hand."
+        },
+        "units": {
+          "stock": {
+            "label": "Shares",
+            "one": "share",
+            "other": "shares"
+          },
+          "fund": {
+            "label": "Shares",
+            "one": "share",
+            "other": "shares"
+          }
         }
       }
     }

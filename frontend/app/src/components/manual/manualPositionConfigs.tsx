@@ -8,10 +8,12 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import {
+  DERIVED_INPUT_CLASS,
   HoldingFormTransactions,
   holdingFormDefaults,
   holdingFormFromDraft,
   holdingTxOptions,
+  lotsDriveTotals,
   validateHoldingTransactions,
   type HoldingTransactionFields,
 } from "./holdings/HoldingFormTransactions"
@@ -241,6 +243,8 @@ const renderTextInput = <FormState extends ManualPositionFormBase>(
     ) => void
     helperText?: string
     disabled?: boolean
+    // shows a value worked out elsewhere
+    readOnly?: boolean
     suffix?: string
     inputClassName?: string
     autoUpperCase?: boolean
@@ -267,9 +271,11 @@ const renderTextInput = <FormState extends ManualPositionFormBase>(
             className={cn(
               options?.suffix ? "pr-10" : undefined,
               options?.inputClassName,
+              options?.readOnly && DERIVED_INPUT_CLASS,
             )}
             value={(props.form[field] as string) ?? ""}
             disabled={options?.disabled}
+            readOnly={options?.readOnly}
             allowNegative={options?.allowNegative}
             onStringChange={handleChange}
           />
@@ -4833,7 +4839,10 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       const market = form.market_value.trim()
       if (market && parseNumberInput(market) === null)
         errors.market_value = numberFieldError(t)
-      Object.assign(errors, validateHoldingTransactions(form, t))
+      Object.assign(
+        errors,
+        validateHoldingTransactions(form, t, ProductType.FUND),
+      )
       return errors
     },
     renderFormFields: (props: ManualFormFieldRenderProps<FundFormState>) => {
@@ -5069,6 +5078,12 @@ const manualPositionConfigs: ManualPositionConfigMap = {
               type: "number",
               step: "0.0001",
               inputMode: "decimal",
+              readOnly: lotsDriveTotals(props.form),
+              helperText: lotsDriveTotals(props.form)
+                ? props.t(
+                    "management.manualPositions.holdings.purchases.fromPurchases",
+                  )
+                : undefined,
               onValueChange: (value, helpers) => {
                 if (helpers.form._purchase_lots) {
                   helpers.updateField("_lots_drive_totals", "0")
@@ -5122,7 +5137,11 @@ const manualPositionConfigs: ManualPositionConfigMap = {
             <div className="relative">
               <DecimalInput
                 value={props.form.initial_investment}
-                className={props.form.currency ? "pr-10" : undefined}
+                readOnly={lotsDriveTotals(props.form)}
+                className={cn(
+                  props.form.currency ? "pr-10" : undefined,
+                  lotsDriveTotals(props.form) && DERIVED_INPUT_CLASS,
+                )}
                 onStringChange={value => {
                   props.updateField("initial_investment", value)
                   props.updateField("_last_investment_field", "initial" as any)
@@ -5144,6 +5163,13 @@ const manualPositionConfigs: ManualPositionConfigMap = {
                 {props.errors.initial_investment}
               </p>
             )}
+            {lotsDriveTotals(props.form) && (
+              <p className="text-xs text-muted-foreground">
+                {props.t(
+                  "management.manualPositions.holdings.purchases.fromPurchases",
+                )}
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>
@@ -5154,7 +5180,11 @@ const manualPositionConfigs: ManualPositionConfigMap = {
             <div className="relative">
               <DecimalInput
                 value={props.form.average_buy_price}
-                className={props.form.currency ? "pr-10" : undefined}
+                readOnly={lotsDriveTotals(props.form)}
+                className={cn(
+                  props.form.currency ? "pr-10" : undefined,
+                  lotsDriveTotals(props.form) && DERIVED_INPUT_CLASS,
+                )}
                 onStringChange={value => {
                   props.updateField("average_buy_price", value)
                   props.updateField("_last_investment_field", "average" as any)
@@ -5178,7 +5208,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
             )}
             <p className="text-xs text-muted-foreground">
               {props.t(
-                "management.manualPositions.funds.helpers.investmentExclusive",
+                lotsDriveTotals(props.form)
+                  ? "management.manualPositions.holdings.purchases.fromPurchases"
+                  : "management.manualPositions.funds.helpers.investmentExclusive",
               )}
             </p>
           </div>
@@ -5578,7 +5610,10 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       const market = form.market_value.trim()
       if (market && parseNumberInput(market) === null)
         errors.market_value = numberFieldError(t)
-      Object.assign(errors, validateHoldingTransactions(form, t))
+      Object.assign(
+        errors,
+        validateHoldingTransactions(form, t, ProductType.STOCK_ETF),
+      )
       return errors
     },
     renderFormFields: (props: ManualFormFieldRenderProps<StockFormState>) => {
@@ -5813,6 +5848,12 @@ const manualPositionConfigs: ManualPositionConfigMap = {
               type: "number",
               step: "0.0001",
               inputMode: "decimal",
+              readOnly: lotsDriveTotals(props.form),
+              helperText: lotsDriveTotals(props.form)
+                ? props.t(
+                    "management.manualPositions.holdings.purchases.fromPurchases",
+                  )
+                : undefined,
               onValueChange: (value, helpers) => {
                 if (helpers.form._purchase_lots) {
                   helpers.updateField("_lots_drive_totals", "0")
@@ -5866,7 +5907,11 @@ const manualPositionConfigs: ManualPositionConfigMap = {
             <div className="relative">
               <DecimalInput
                 value={props.form.initial_investment}
-                className={props.form.currency ? "pr-10" : undefined}
+                readOnly={lotsDriveTotals(props.form)}
+                className={cn(
+                  props.form.currency ? "pr-10" : undefined,
+                  lotsDriveTotals(props.form) && DERIVED_INPUT_CLASS,
+                )}
                 onStringChange={value => {
                   props.updateField("initial_investment", value)
                   props.updateField("_last_investment_field", "initial" as any)
@@ -5888,6 +5933,13 @@ const manualPositionConfigs: ManualPositionConfigMap = {
                 {props.errors.initial_investment}
               </p>
             )}
+            {lotsDriveTotals(props.form) && (
+              <p className="text-xs text-muted-foreground">
+                {props.t(
+                  "management.manualPositions.holdings.purchases.fromPurchases",
+                )}
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>
@@ -5898,7 +5950,11 @@ const manualPositionConfigs: ManualPositionConfigMap = {
             <div className="relative">
               <DecimalInput
                 value={props.form.average_buy_price}
-                className={props.form.currency ? "pr-10" : undefined}
+                readOnly={lotsDriveTotals(props.form)}
+                className={cn(
+                  props.form.currency ? "pr-10" : undefined,
+                  lotsDriveTotals(props.form) && DERIVED_INPUT_CLASS,
+                )}
                 onStringChange={value => {
                   props.updateField("average_buy_price", value)
                   props.updateField("_last_investment_field", "average" as any)
@@ -5922,7 +5978,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
             )}
             <p className="text-xs text-muted-foreground">
               {props.t(
-                "management.manualPositions.stocks.helpers.investmentExclusive",
+                lotsDriveTotals(props.form)
+                  ? "management.manualPositions.holdings.purchases.fromPurchases"
+                  : "management.manualPositions.stocks.helpers.investmentExclusive",
               )}
             </p>
           </div>

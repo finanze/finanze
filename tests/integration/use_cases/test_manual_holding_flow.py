@@ -274,7 +274,9 @@ async def env(monkeypatch):
             trade=TradeManualPositionImpl(holdings, update, handler),
             lots=GetManualHoldingLotsImpl(holdings),
             history=CompleteManualHistoryImpl(holdings, update, handler),
-            summary=GetManualHoldingTransactionsImpl(transactions, imports, positions),
+            summary=GetManualHoldingTransactionsImpl(
+                transactions, imports, positions, holdings
+            ),
             add_tx=AddManualTransactionImpl(
                 entities,
                 transactions,
@@ -786,6 +788,8 @@ class TestCompletingTheHistory:
         )
 
         assert len(changes.transactions.created) == 2
+        # only transactions were added, the holding keeps its id
+        assert changes.entry_id == entry.id
         result = await env.timeline(entity_id)
         by_day = _by_day(result)
         assert by_day[date(2025, 1, 10)].net_contributions == D(3600)
@@ -900,7 +904,7 @@ class TestCompletingTheHistory:
         env.at("2025-03-10")
         entry = await env.entry(entity_id)
 
-        await env.history.execute(
+        result = await env.history.execute(
             CompleteManualHistoryRequest(
                 entity_id=entity_id,
                 product_type=ProductType.STOCK_ETF,
@@ -913,6 +917,8 @@ class TestCompletingTheHistory:
         holding = await env.entry(entity_id)
         assert holding.initial_investment == D(4500)
         assert holding.shares == D(100)
+        # the page follows the saved holding by its new id
+        assert result.entry_id == holding.id
 
 
 class TestTransactionsPage:
@@ -1149,6 +1155,29 @@ class TestTransactionsPage:
         assert summary.entity_id == entity_id
         assert summary.entry_id == (await env.entry(entity_id)).id
         assert summary.transaction_ids == [tx.id]
+        # 40 of its 120 shares are still unexplained
+        assert summary.can_complete_history is True
+
+    @pytest.mark.asyncio
+    async def test_a_fully_explained_row_has_no_history_to_complete(self, env):
+        env.at("2025-03-01")
+        await env.save(
+            {
+                "STOCK_ETF": [
+                    _stock(
+                        "120",
+                        "5400",
+                        "6000",
+                        tx_options={"purchases": [_purchase("2025-02-10", 120, 45)]},
+                    )
+                ]
+            }
+        )
+
+        [summary] = await env.summary.execute(ProductType.STOCK_ETF)
+
+        assert len(summary.transaction_ids) == 1
+        assert summary.can_complete_history is False
 
 
 class TestFunds:

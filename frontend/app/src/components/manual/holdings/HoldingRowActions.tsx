@@ -8,6 +8,8 @@ interface HoldingRowActionsProps {
   transactionIds: string[] | undefined
   // the transactions page filtered to this holding
   transactionsLink: string
+  // hidden when every share is explained and nothing is left to fill in
+  canCompleteHistory?: boolean
   // trades need the saved holding, so pending edits block them
   blocked: boolean
   onBuy: () => void
@@ -18,6 +20,7 @@ interface HoldingRowActionsProps {
 export function HoldingRowActions({
   transactionIds,
   transactionsLink,
+  canCompleteHistory,
   blocked,
   onBuy,
   onSell,
@@ -61,17 +64,19 @@ export function HoldingRowActions({
         <Minus className="h-3.5 w-3.5" />
         {at.sell}
       </Button>
-      <button
-        type="button"
-        className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline disabled:cursor-not-allowed disabled:opacity-60"
-        onClick={onCompleteHistory}
-        disabled={blocked}
-        title={blockedTitle}
-        data-testid="holding-history"
-      >
-        <History className="h-3.5 w-3.5" />
-        {at.history}
-      </button>
+      {canCompleteHistory !== false && (
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+          onClick={onCompleteHistory}
+          disabled={blocked}
+          title={blockedTitle}
+          data-testid="holding-history"
+        >
+          <History className="h-3.5 w-3.5" />
+          {at.history}
+        </button>
+      )}
       {transactionIds !== undefined && (
         <button
           type="button"

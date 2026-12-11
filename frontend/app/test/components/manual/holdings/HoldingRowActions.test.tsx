@@ -17,6 +17,7 @@ function Location() {
 const renderActions = (
   transactionIds: string[] | undefined,
   blocked = false,
+  canCompleteHistory?: boolean,
 ) => {
   const handlers = {
     onBuy: vi.fn(),
@@ -34,6 +35,7 @@ const renderActions = (
                 transactionIds={transactionIds}
                 transactionsLink="/transactions?entity=e1&holding=STOCK_ETF%3AIE00X&holding_name=World"
                 blocked={blocked}
+                canCompleteHistory={canCompleteHistory}
                 {...handlers}
               />
               <Location />
@@ -83,5 +85,16 @@ describe("HoldingRowActions", () => {
     )
     fireEvent.click(screen.getByTestId("holding-buy"))
     expect(onBuy).not.toHaveBeenCalled()
+  })
+
+  it("offers to complete the history only while something is unexplained", () => {
+    const { onCompleteHistory } = renderActions(["tx-1"], false, true)
+    fireEvent.click(screen.getByTestId("holding-history"))
+    expect(onCompleteHistory).toHaveBeenCalled()
+    cleanup()
+
+    renderActions(["tx-1"], false, false)
+    expect(screen.queryByTestId("holding-history")).not.toBeInTheDocument()
+    expect(screen.getByTestId("holding-buy")).toBeInTheDocument()
   })
 })

@@ -5,7 +5,10 @@ import {
   holdingAssetKey,
   invalidTradeMessage,
   invalidTradeOf,
+  unitWords,
+  withUnits,
 } from "@/components/manual/holdings/holdingUtils"
+import es from "@/i18n/locales/es.json"
 import { DataSource } from "@/types"
 import { ProductType, type EntitiesPosition } from "@/types/position"
 
@@ -115,5 +118,30 @@ describe("refused trades", () => {
         value => value.toLocaleString("en-US"),
       ),
     ).toBe("Purchases up to Mar 1, 2025 can explain at most 100 shares.")
+  })
+})
+
+describe("unit words", () => {
+  const holdings = es.management.manualPositions.holdings
+
+  it("call stock units títulos and fund units participaciones in Spanish", () => {
+    const stock = unitWords(holdings.units, ProductType.STOCK_ETF)
+    const fund = unitWords(holdings.units, ProductType.FUND)
+
+    expect(withUnits(holdings.shareChange.increase, stock)).toBe(
+      "+{shares} títulos: compra",
+    )
+    expect(withUnits(holdings.trade.price, fund)).toBe(
+      "Precio por participación",
+    )
+    expect(
+      invalidTradeMessage(
+        { reason: "MORE_THAN_HELD", date: null, limit: "5" },
+        holdings.errors,
+        "es-ES",
+        value => String(value),
+        fund,
+      ),
+    ).toBe("Solo tienes 5 participaciones.")
   })
 })

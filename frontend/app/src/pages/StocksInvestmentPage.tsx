@@ -352,16 +352,24 @@ function StocksViewContent({
 
   const stockDrafts = drafts as StockDraft[]
 
-  const holdings = useManualHoldingActions(ProductType.STOCK_ETF)
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>(
+    {},
+  )
+  // a trade saves the holding under a new id; its open card stays open
+  const keepCardExpanded = useCallback((from: string, to: string) => {
+    setExpandedCards(prev => (prev[from] ? { ...prev, [to]: true } : prev))
+  }, [])
+  const holdings = useManualHoldingActions(
+    ProductType.STOCK_ETF,
+    undefined,
+    keepCardExpanded,
+  )
   const itemRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [sortBy, setSortBy] = useState<
     "amount" | "relativeGain" | "absoluteGain"
   >("amount")
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc")
-  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>(
-    {},
-  )
   const [equityTypeFilter, setEquityTypeFilter] = useState<
     "all" | "STOCK" | "ETF"
   >("all")
@@ -1372,6 +1380,9 @@ function StocksViewContent({
                                       )}
                                       transactionsLink={holdings.transactionsLinkOf(
                                         manualDraft,
+                                      )}
+                                      canCompleteHistory={holdings.canCompleteHistoryOf(
+                                        manualDraft.originalId,
                                       )}
                                       blocked={holdings.blocked}
                                       onBuy={() =>

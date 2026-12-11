@@ -473,6 +473,8 @@ class CompleteManualHistoryResult:
     transactions: ManualTransactionChanges = field(
         default_factory=ManualTransactionChanges.empty
     )
+    # the holding's id once saved, which changes when its cost is updated
+    entry_id: Optional[UUID] = None
 
     @property
     def can_update_cost(self) -> bool:
@@ -487,3 +489,5 @@ class ManualHoldingTransactionsSummary:
     entry_id: UUID
     product_type: ProductType
     transaction_ids: list[UUID]
+    # whether some of its history can still be filled in with purchases
+    can_complete_history: bool = False

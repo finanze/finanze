@@ -812,7 +812,7 @@ class LazyComponents:
             manual_holding_ledger, self.up_pos, d.tx_handler
         )
         self.get_manual_holding_txs = GetManualHoldingTransactionsImpl(
-            d.tx_repo, d.virtual_repo, d.position_repo
+            d.tx_repo, d.virtual_repo, d.position_repo, manual_holding_ledger
         )
         self.settle_manual_deposit = SettleManualDepositImpl(
             d.entity_repo,

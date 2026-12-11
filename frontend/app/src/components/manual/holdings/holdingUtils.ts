@@ -44,19 +44,40 @@ export function invalidTradeOf(error: unknown): InvalidTrade | null {
   return null
 }
 
+/** How shares of a stock or ETF, or of a fund, are called. */
+export interface UnitWords {
+  label: string
+  one: string
+  other: string
+}
+
+export function unitWords(
+  units: { stock: UnitWords; fund: UnitWords },
+  productType: ProductType,
+): UnitWords {
+  return productType === ProductType.FUND ? units.fund : units.stock
+}
+
+/** Fills the "{units}" and "{unit}" of a holding text with its words. */
+export function withUnits(text: string, words: UnitWords): string {
+  return text.replaceAll("{units}", words.other).replaceAll("{unit}", words.one)
+}
+
 export function invalidTradeMessage(
   invalid: InvalidTrade,
   messages: Record<string, string>,
   locale: string,
   formatShares: (value: number) => string,
+  words?: UnitWords,
 ): string {
   const template = messages[invalid.reason] ?? messages.generic ?? ""
-  return template
+  const text = template
     .replace("{date}", invalid.date ? formatDate(invalid.date, locale) : "")
     .replace(
       "{limit}",
       invalid.limit != null ? formatShares(Number(invalid.limit)) : "",
     )
+  return words ? withUnits(text, words) : text
 }
 
 export const roundTo = (value: number, digits: number) => {

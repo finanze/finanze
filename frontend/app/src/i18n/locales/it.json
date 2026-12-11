@@ -4204,7 +4204,6 @@
           "price": "Prezzo",
           "amount": "Importo",
           "fees": "Commissioni",
-          "addFees": "Commissioni",
           "remove": "Rimuovi acquisto",
           "totals": "{shares} quote · {invested} investiti · prezzo medio {price}",
           "holdMore": "Ho più quote di queste",
@@ -4212,7 +4211,8 @@
           "unexplainedHint": "Il resto conta da oggi, al costo che gli dà la posizione.",
           "exceeds": "Questi acquisti superano le quote della posizione.",
           "costDiffers": "Questi acquisti sono costati {purchases}; la posizione indica {invested}.",
-          "invalidLot": "Ogni acquisto richiede data, quote e prezzo."
+          "invalidLot": "Ogni acquisto richiede data, quote e prezzo.",
+          "fromPurchases": "Dai tuoi acquisti"
         },
         "shareChange": {
           "increase": "+{shares} quote: acquisto",
@@ -4220,7 +4220,7 @@
           "on": "il",
           "at": "a",
           "fees": "commissioni",
-          "correction": "È una correzione, non c'è stata alcuna operazione",
+          "correction": "È una correzione",
           "trade": "È stata un'operazione",
           "correctionHint": "Cambia solo il numero; non viene registrata alcuna transazione.",
           "buyResult": "L'investito diventa {invested}, prezzo medio {price}.",
@@ -4261,6 +4261,18 @@
           "updatePosition": "Aggiorna anche {name}",
           "updatePositionBuy": "Aggiunge queste quote alla posizione gestita a mano.",
           "updatePositionSell": "Toglie queste quote dalla posizione gestita a mano."
+        },
+        "units": {
+          "stock": {
+            "label": "Quote",
+            "one": "quota",
+            "other": "quote"
+          },
+          "fund": {
+            "label": "Quote",
+            "one": "quota",
+            "other": "quote"
+          }
         }
       }
     }

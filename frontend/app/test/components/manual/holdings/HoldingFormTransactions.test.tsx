@@ -133,6 +133,34 @@ describe("HoldingFormTransactions for a new holding", () => {
     })
   })
 
+  it("keeps the fees of a purchase out of the way until asked for", () => {
+    const form = renderHarness(
+      baseForm({
+        _purchase_lots: JSON.stringify([
+          { key: "a", date: "2025-01-10", shares: "80", price: "45", fees: "" },
+          {
+            key: "b",
+            date: "2025-02-10",
+            shares: "40",
+            price: "60",
+            fees: "3",
+          },
+        ]),
+      }),
+    )
+
+    expect(screen.queryByTestId("holding-purchase-lot-0-fees")).toBeNull()
+    // fees already typed stay in sight
+    expect(screen.getByTestId("holding-purchase-lot-1-fees")).toHaveValue("3")
+
+    fireEvent.click(screen.getByTestId("holding-purchase-lot-0-add-fees"))
+    fireEvent.change(screen.getByTestId("holding-purchase-lot-0-fees"), {
+      target: { value: "2" },
+    })
+
+    expect(JSON.parse(form()._purchase_lots)[0].fees).toBe("2")
+  })
+
   it("says how many shares a partial history explains", () => {
     renderHarness(
       baseForm({
@@ -247,10 +275,35 @@ describe("HoldingFormTransactions for an existing holding", () => {
     expect(screen.getByTestId("holding-share-change")).toHaveTextContent(
       "−10 shares: sale",
     )
+    expect(screen.getByTestId("holding-share-change-trade")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     fireEvent.click(screen.getByTestId("holding-share-change-correction"))
 
+    expect(
+      screen.getByTestId("holding-share-change-correction"),
+    ).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByTestId("holding-share-change")).toHaveTextContent(
+      en.management.manualPositions.holdings.shareChange.correctionHint,
+    )
     expect(holdingTxOptions(form(), { shares: 90 })).toEqual({
       share_change: { kind: "CORRECTION", date: localDay(), price: 55 },
+    })
+  })
+
+  it("asks for the fees of the trade only when there are some", () => {
+    api.tradeManualPosition.mockResolvedValue(null)
+    const form = renderHarness(existing("120"))
+
+    expect(screen.queryByTestId("holding-share-change-fees")).toBeNull()
+    fireEvent.click(screen.getByTestId("holding-share-change-add-fees"))
+    fireEvent.change(screen.getByTestId("holding-share-change-fees"), {
+      target: { value: "4" },
+    })
+
+    expect(holdingTxOptions(form(), { shares: 120 })).toEqual({
+      share_change: { kind: "TRADE", date: localDay(), price: 55, fees: 4 },
     })
   })
 
@@ -285,5 +338,67 @@ describe("stock config", () => {
     expect(payload.tx_options).toEqual({
       purchases: [{ date: "2025-01-10", shares: 10, price: 50 }],
     })
+  })
+})
+
+describe("totals set by the purchases", () => {
+  afterEach(cleanup)
+
+  const lookup = (path: string): string =>
+    path
+      .split(".")
+      .reduce<unknown>(
+        (node, key) => (node as Record<string, unknown>)?.[key],
+        en,
+      ) as string
+
+  const renderFields = (overrides: Record<string, string>) => {
+    const config = manualPositionConfigs.stocks
+    const form = {
+      ...config.createEmptyForm({ defaultCurrency: "EUR" }),
+      entity_id: "entity-1",
+      name: "World ETF",
+      shares: "120",
+      average_buy_price: "50",
+      initial_investment: "6000",
+      _purchase_lots: JSON.stringify([
+        { key: "a", date: "2025-01-10", shares: "120", price: "50", fees: "" },
+      ]),
+      ...overrides,
+    }
+    render(
+      <>
+        {config.renderFormFields({
+          form,
+          updateField: vi.fn(),
+          errors: {},
+          clearError: vi.fn(),
+          t: lookup,
+          entityOptions: [],
+          currencyOptions: ["EUR"],
+          defaultCurrency: "EUR",
+          locale: "en-US",
+          mode: "create",
+          canEditEntity: true,
+          exchangeRates: null,
+        })}
+      </>,
+    )
+  }
+
+  it("shows them as worked out, not typed", () => {
+    renderFields({})
+
+    expect(document.getElementById("shares")).toHaveAttribute("readonly")
+    expect(screen.getAllByText(pt.fromPurchases).length).toBeGreaterThanOrEqual(
+      3,
+    )
+  })
+
+  it("lets them be typed once the holding has more than the purchases", () => {
+    renderFields({ _lots_drive_totals: "0" })
+
+    expect(document.getElementById("shares")).not.toHaveAttribute("readonly")
+    expect(screen.queryByText(pt.fromPurchases)).toBeNull()
   })
 })

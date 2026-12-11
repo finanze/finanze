@@ -135,7 +135,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
 
         await expect(
             page.getByText(
-                'Manual positions saved successfully. · 1 transaction recorded',
+                'Manual positions saved successfully · 1 transaction recorded',
             ),
         ).toBeVisible({ timeout: 10_000 })
         const card = await expand(page, input.name)
@@ -175,7 +175,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
 
         await expect(
             page.getByText(
-                'Manual positions saved successfully. · 2 transactions recorded',
+                'Manual positions saved successfully · 2 transactions recorded',
             ),
         ).toBeVisible({ timeout: 10_000 })
         const card = await expand(page, input.name)
@@ -183,6 +183,8 @@ test.describe('Manual stocks - transactions from their changes', () => {
             '2 transactions',
             { timeout: 10_000 },
         )
+        // every share is explained, nothing is left to complete
+        await expect(card.getByTestId('holding-history')).toHaveCount(0)
     })
 
     test('adding one partly explained by its purchases', async ({
@@ -209,7 +211,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
 
         await expect(
             page.getByText(
-                'Manual positions saved successfully. · 1 transaction recorded',
+                'Manual positions saved successfully · 1 transaction recorded',
             ),
         ).toBeVisible({ timeout: 10_000 })
         await expect(stockCard(page, input.name)).toContainText('120')
@@ -239,6 +241,10 @@ test.describe('Manual stocks - transactions from their changes', () => {
             page.getByText('Purchase recorded · 1 transaction recorded'),
         ).toBeVisible({ timeout: 10_000 })
         await expect(stockCard(page, input.name)).toContainText('120')
+        // the card stays open after the trade
+        await expect(
+            stockCard(page, input.name).getByTestId('holding-row-actions'),
+        ).toBeVisible()
 
         card = await expand(page, input.name)
         await card.getByTestId('holding-sell').click()
@@ -291,7 +297,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         await saveForm(dialog)
         await expect(
             page.getByText(
-                'Manual positions saved successfully. · 1 transaction recorded',
+                'Manual positions saved successfully · 1 transaction recorded',
             ),
         ).toBeVisible({ timeout: 10_000 })
 
@@ -309,7 +315,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
 
         await expect(
             page.getByText(
-                'Manual positions saved successfully. · 1 transaction deleted',
+                'Manual positions saved successfully · 1 transaction deleted',
             ),
         ).toBeVisible({ timeout: 10_000 })
         await expect(stockCard(page, input.name)).toHaveCount(0)
@@ -367,7 +373,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         await saveForm(dialog)
         await expect(
             page.getByText(
-                'Manual positions saved successfully. · 1 transaction recorded',
+                'Manual positions saved successfully · 1 transaction recorded',
             ),
         ).toBeVisible({ timeout: 10_000 })
 
@@ -437,7 +443,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         await save.click()
         await expect(
             page.getByText(
-                'Manual positions saved successfully. · 1 transaction recorded',
+                'Manual positions saved successfully · 1 transaction recorded',
             ),
         ).toBeVisible({ timeout: 10_000 })
         let card = await expand(page, input.name)

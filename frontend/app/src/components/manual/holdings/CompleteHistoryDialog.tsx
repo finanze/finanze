@@ -20,7 +20,6 @@ import { completeManualHistory, getManualHoldingLots } from "@/services/api"
 import type {
   CompleteManualHistoryResponse,
   ManualHoldingLots,
-  ManualTransactionChanges,
   PurchaseWindow,
 } from "@/types/position"
 import { parseNumberInput } from "@/utils/manualData"
@@ -31,7 +30,12 @@ import {
   DIALOG_FOOTER_CLASS,
   ManualDialog,
 } from "../ManualDialog"
-import { invalidTradeMessage, invalidTradeOf } from "./holdingUtils"
+import {
+  invalidTradeMessage,
+  invalidTradeOf,
+  unitWords,
+  withUnits,
+} from "./holdingUtils"
 import {
   PurchaseLotsEditor,
   emptyLot,
@@ -43,7 +47,7 @@ import type { HoldingTarget } from "./TradeHoldingDialog"
 interface CompleteHistoryDialogProps {
   target: HoldingTarget | null
   onClose: () => void
-  onRecorded: (changes: ManualTransactionChanges) => void
+  onRecorded: (result: CompleteManualHistoryResponse) => void
 }
 
 export function CompleteHistoryDialog({
@@ -78,12 +82,13 @@ function CompleteHistoryForm({
 }: {
   target: HoldingTarget
   onClose: () => void
-  onRecorded: (changes: ManualTransactionChanges) => void
+  onRecorded: (result: CompleteManualHistoryResponse) => void
 }) {
   const { t, locale } = useI18n()
   const { showToast } = useAppContext()
   const ht = t.management.manualPositions.holdings
   const hh = ht.history
+  const words = unitWords(ht.units, target.productType)
 
   const [lots, setLots] = useState<ManualHoldingLots | null>(null)
   const [drafts, setDrafts] = useState<LotDraft[]>([])
@@ -138,10 +143,9 @@ function CompleteHistoryForm({
       const left = (room.get(window) ?? 0) - shares
       room.set(window, left)
       if (left < -1e-9) {
-        result[draft.key] = errors.EXCEEDS_HISTORY.replace(
-          "{date}",
-          formatDate(window.until, locale),
-        ).replace("{limit}", formatShares(window.shares))
+        result[draft.key] = withUnits(errors.EXCEEDS_HISTORY, words)
+          .replace("{date}", formatDate(window.until, locale))
+          .replace("{limit}", formatShares(window.shares))
       }
     }
     return { lotErrors: result }
@@ -176,7 +180,7 @@ function CompleteHistoryForm({
           const invalid = invalidTradeOf(error)
           if (invalid) {
             setServerError(
-              invalidTradeMessage(invalid, errors, locale, formatShares),
+              invalidTradeMessage(invalid, errors, locale, formatShares, words),
             )
           }
         })
@@ -199,20 +203,20 @@ function CompleteHistoryForm({
     setIsSubmitting(true)
     setServerError(null)
     try {
-      const { transactions } = await completeManualHistory({
+      const result = await completeManualHistory({
         entity_id: target.entityId,
         product_type: target.productType,
         entry_id: target.entryId,
         purchases,
         update_cost: offersCost && updateCost,
       })
-      onRecorded(transactions)
+      onRecorded(result)
       onClose()
     } catch (error) {
       const invalid = invalidTradeOf(error)
       if (invalid) {
         setServerError(
-          invalidTradeMessage(invalid, errors, locale, formatShares),
+          invalidTradeMessage(invalid, errors, locale, formatShares, words),
         )
       } else {
         console.error("Complete manual history failed", error)
@@ -252,7 +256,7 @@ function CompleteHistoryForm({
               data-testid="complete-history-windows"
             >
               <p>
-                {hh.existing
+                {withUnits(hh.existing, words)
                   .replace("{explained}", formatShares(lots.explained_shares))
                   .replace("{shares}", formatShares(lots.shares))}
               </p>
@@ -264,12 +268,14 @@ function CompleteHistoryForm({
                     key={`${window.after}-${window.until}`}
                     className="text-muted-foreground"
                   >
-                    {(window.after === null || window.after === undefined
-                      ? hh.opening
-                      : hh.later.replace(
-                          "{after}",
-                          formatDate(window.after, locale),
-                        )
+                    {withUnits(
+                      window.after === null || window.after === undefined
+                        ? hh.opening
+                        : hh.later.replace(
+                            "{after}",
+                            formatDate(window.after, locale),
+                          ),
+                      words,
                     )
                       .replace("{date}", formatDate(window.until, locale))
                       .replace("{until}", formatDate(window.until, locale))
@@ -287,6 +293,7 @@ function CompleteHistoryForm({
                   currency={target.currency}
                   idPrefix="complete-history"
                   lotErrors={lotErrors}
+                  sharesLabel={words.label}
                 />
                 <button
                   type="button"

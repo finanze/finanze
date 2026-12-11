@@ -81,6 +81,7 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
         if request.preview:
             return result
 
+        result.entry_id = entry.id
         if request.update_cost and result.can_update_cost:
             entries = list(holding.entries)
             entries[holding.index] = replace(
@@ -98,6 +99,7 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
                 )
             )
             result.transactions.extend(saved.transactions)
+            result.entry_id = container.entries[holding.index].id
 
         result.transactions.created.extend(
             await self._ledger.save_transactions(

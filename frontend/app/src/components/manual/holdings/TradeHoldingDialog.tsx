@@ -31,7 +31,13 @@ import {
   DIALOG_FOOTER_CLASS,
   ManualDialog,
 } from "../ManualDialog"
-import { invalidTradeMessage, roundTo, useTradePreview } from "./holdingUtils"
+import {
+  invalidTradeMessage,
+  roundTo,
+  unitWords,
+  useTradePreview,
+  withUnits,
+} from "./holdingUtils"
 
 export interface HoldingTarget {
   entityId: string
@@ -96,6 +102,7 @@ function TradeHoldingForm({
   const { showToast } = useAppContext()
   const ht = t.management.manualPositions.holdings
   const tt = ht.trade
+  const words = unitWords(ht.units, target.productType)
   const symbol = getCurrencySymbol(target.currency)
 
   const [kind, setKind] = useState<HoldingTradeKind>(initialKind)
@@ -148,13 +155,17 @@ function TradeHoldingForm({
   const sellsTooMuch =
     kind === "SELL" && shares != null && shares > target.shares
   const errorMessage = sellsTooMuch
-    ? ht.errors.MORE_THAN_HELD.replace("{limit}", formatShares(target.shares))
+    ? withUnits(ht.errors.MORE_THAN_HELD, words).replace(
+        "{limit}",
+        formatShares(target.shares),
+      )
     : preview.invalid
       ? invalidTradeMessage(
           preview.invalid,
           ht.errors as Record<string, string>,
           locale,
           formatShares,
+          words,
         )
       : preview.failed
         ? tt.error
@@ -225,12 +236,15 @@ function TradeHoldingForm({
           {kindButton("SELL", ht.actions.sell)}
         </div>
         <p className="text-xs text-muted-foreground">
-          {tt.held.replace("{shares}", formatShares(target.shares))}
+          {withUnits(tt.held, words).replace(
+            "{shares}",
+            formatShares(target.shares),
+          )}
         </p>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label htmlFor="trade-shares">{tt.shares}</Label>
+            <Label htmlFor="trade-shares">{words.label}</Label>
             <DecimalInput
               id="trade-shares"
               data-testid="trade-shares"
@@ -263,9 +277,9 @@ function TradeHoldingForm({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="trade-price">{tt.price}</Label>
+            <Label htmlFor="trade-price">{withUnits(tt.price, words)}</Label>
             <DecimalInput
               id="trade-price"
               data-testid="trade-price"
@@ -336,7 +350,7 @@ function TradeHoldingForm({
           ) : kind === "BUY" ? (
             <Sensitive>
               <p>
-                {tt.buySummary
+                {withUnits(tt.buySummary, words)
                   .replace("{shares}", formatShares(result.shares))
                   .replace(
                     "{invested}",
@@ -369,7 +383,7 @@ function TradeHoldingForm({
               <p className="text-xs text-muted-foreground">
                 {result.closes_position
                   ? tt.closes
-                  : tt.sellLeft
+                  : withUnits(tt.sellLeft, words)
                       .replace("{shares}", formatShares(result.shares))
                       .replace(
                         "{invested}",

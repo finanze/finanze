@@ -2,7 +2,9 @@ from application.ports.transaction_port import TransactionPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
 from application.ports.position_port import PositionPort
 from application.use_cases.manual_holdings_common import (
+    ManualHoldingLedger,
     entry_asset_key,
+    trade_of,
     tx_asset_key,
 )
 from domain.entity import Feature
@@ -11,6 +13,7 @@ from domain.global_position import ProductType
 from domain.manual_holdings import (
     HOLDING_PRODUCT_TYPES,
     ManualHoldingTransactionsSummary,
+    purchase_windows,
 )
 from domain.transactions import FundTx, StockTx
 from domain.use_cases.get_manual_holding_transactions import (
@@ -20,17 +23,20 @@ from domain.virtual_data import VirtualDataSource
 
 
 class GetManualHoldingTransactionsImpl(GetManualHoldingTransactions):
-    """The hand-entered transactions behind each hand-kept stock or fund."""
+    """The hand-entered transactions behind each hand-kept stock or fund, and
+    whether its history can still be completed."""
 
     def __init__(
         self,
         transaction_port: TransactionPort,
         virtual_import_registry: VirtualImportRegistry,
         position_port: PositionPort,
+        holding_ledger: ManualHoldingLedger,
     ):
         self._transaction_port = transaction_port
         self._virtual_import_registry = virtual_import_registry
         self._position_port = position_port
+        self._ledger = holding_ledger
 
     async def execute(
         self, product_type: ProductType
@@ -60,17 +66,24 @@ class GetManualHoldingTransactionsImpl(GetManualHoldingTransactions):
                 ):
                     by_key.setdefault(tx_asset_key(tx), []).append(tx)
             for entry in entries:
-                transactions = sorted(
-                    by_key.get(entry_asset_key(product_type, entry), []),
-                    key=lambda tx: tx.date,
-                    reverse=True,
+                asset_key = entry_asset_key(product_type, entry)
+                transactions = sorted(by_key.get(asset_key, []), key=lambda tx: tx.date)
+                windows = purchase_windows(
+                    await self._ledger.history(
+                        position.entity.id, product_type, asset_key
+                    ),
+                    [trade for tx in transactions if (trade := trade_of(tx))],
+                    await self._ledger.split_factor(
+                        product_type, asset_key, transactions
+                    ),
                 )
                 summaries.append(
                     ManualHoldingTransactionsSummary(
                         entity_id=position.entity.id,
                         entry_id=entry.id,
                         product_type=product_type,
-                        transaction_ids=[tx.id for tx in transactions],
+                        transaction_ids=[tx.id for tx in reversed(transactions)],
+                        can_complete_history=bool(windows),
                     )
                 )
         return summaries

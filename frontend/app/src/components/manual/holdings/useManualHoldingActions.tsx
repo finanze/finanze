@@ -34,6 +34,8 @@ export function useManualHoldingActions(
   productType: HoldingProductType,
   // the manager of the holdings, when the page sits inside another one
   manager?: ReturnType<typeof useManualPositions>,
+  // a save gives the holding a new id; the page moves what it keeps by id
+  onEntryMoved?: (from: string, to: string) => void,
 ) {
   const { t } = useI18n()
   const { positionsData, refreshEntity } = useFinancialData()
@@ -79,12 +81,16 @@ export function useManualHoldingActions(
       target: HoldingTarget,
       message: string,
       changes: ManualTransactionChanges,
+      entryId?: string | null,
     ) => {
+      if (entryId && entryId !== target.entryId) {
+        onEntryMoved?.(target.entryId, entryId)
+      }
       showTransactionChanges(message, changes)
       refreshEntity(target.entityId)
       reload()
     },
-    [refreshEntity, reload, showTransactionChanges],
+    [onEntryMoved, refreshEntity, reload, showTransactionChanges],
   )
 
   const dialogs = (
@@ -99,14 +105,22 @@ export function useManualHoldingActions(
             trade.target,
             result.kind === "BUY" ? ht.trade.bought : ht.trade.sold,
             result.transactions,
+            result.entry_id,
           )
         }}
       />
       <CompleteHistoryDialog
         target={history}
         onClose={() => setHistory(null)}
-        onRecorded={changes => {
-          if (history) done(history, ht.history.recorded, changes)
+        onRecorded={result => {
+          if (history) {
+            done(
+              history,
+              ht.history.recorded,
+              result.transactions,
+              result.entry_id,
+            )
+          }
         }}
       />
       <DeleteHoldingDialog
@@ -132,7 +146,10 @@ export function useManualHoldingActions(
   return {
     blocked,
     transactionsOf: (entryId?: string) =>
-      entryId ? (byEntry[entryId] ?? []) : undefined,
+      entryId ? (byEntry[entryId]?.transaction_ids ?? []) : undefined,
+    // false once every share is explained and nothing is left to fill in
+    canCompleteHistoryOf: (entryId?: string) =>
+      entryId ? byEntry[entryId]?.can_complete_history : undefined,
     // the transactions page filtered to this holding, complete and shareable
     transactionsLinkOf: (draft: HoldingDraftLike) => {
       const params = new URLSearchParams({

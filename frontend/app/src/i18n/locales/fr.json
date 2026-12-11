@@ -4135,7 +4135,6 @@
           "price": "Prix",
           "amount": "Montant",
           "fees": "Frais",
-          "addFees": "Frais",
           "remove": "Retirer l'achat",
           "totals": "{shares} parts · {invested} investis · prix moyen {price}",
           "holdMore": "Je détiens plus de parts que cela",
@@ -4143,7 +4142,8 @@
           "unexplainedHint": "Le reste compte à partir d'aujourd'hui, au coût que lui donne la position.",
           "exceeds": "Ces achats dépassent le nombre de parts de la position.",
           "costDiffers": "Ces achats ont coûté {purchases} ; la position indique {invested}.",
-          "invalidLot": "Chaque achat doit avoir une date, un nombre de parts et un prix."
+          "invalidLot": "Chaque achat doit avoir une date, un nombre de parts et un prix.",
+          "fromPurchases": "D'après vos achats"
         },
         "shareChange": {
           "increase": "+{shares} parts : achat",
@@ -4151,7 +4151,7 @@
           "on": "le",
           "at": "à",
           "fees": "frais",
-          "correction": "C'est une correction, rien n'a été échangé",
+          "correction": "C'est une correction",
           "trade": "C'était une opération",
           "correctionHint": "Seul le nombre change ; aucune transaction n'est enregistrée.",
           "buyResult": "L'investi passe à {invested}, prix moyen {price}.",
@@ -4192,6 +4192,18 @@
           "updatePosition": "Mettre aussi à jour {name}",
           "updatePositionBuy": "Ajoute ces parts à la position suivie à la main.",
           "updatePositionSell": "Retire ces parts de la position suivie à la main."
+        },
+        "units": {
+          "stock": {
+            "label": "Parts",
+            "one": "part",
+            "other": "parts"
+          },
+          "fund": {
+            "label": "Parts",
+            "one": "part",
+            "other": "parts"
+          }
         }
       }
     }

@@ -659,6 +659,8 @@ export interface CompleteManualHistoryResponse {
   cost: number
   current_cost: number
   can_update_cost: boolean
+  // the holding's id once saved, which changes when its cost is updated
+  entry_id?: string | null
   transactions: ManualTransactionChanges
 }
 
@@ -667,6 +669,8 @@ export interface ManualHoldingTransactions {
   entry_id: string
   product_type: HoldingProductType
   transaction_ids: string[]
+  // some of its history can still be filled in with purchases
+  can_complete_history?: boolean
 }
 
 export type InvalidTradeReason =

@@ -4211,7 +4211,6 @@
           "price": "Preis",
           "amount": "Betrag",
           "fees": "Gebühren",
-          "addFees": "Gebühren",
           "remove": "Kauf entfernen",
           "totals": "{shares} Anteile · {invested} investiert · Durchschnitt {price}",
           "holdMore": "Ich halte mehr Anteile als diese",
@@ -4219,7 +4218,8 @@
           "unexplainedHint": "Der Rest zählt ab heute, zu den Kosten, die die Position dafür ergibt.",
           "exceeds": "Diese Käufe ergeben mehr Anteile, als die Position hält.",
           "costDiffers": "Diese Käufe kosteten {purchases}; die Position nennt {invested}.",
-          "invalidLot": "Jeder Kauf braucht Datum, Anteile und Preis."
+          "invalidLot": "Jeder Kauf braucht Datum, Anteile und Preis.",
+          "fromPurchases": "Aus deinen Käufen"
         },
         "shareChange": {
           "increase": "+{shares} Anteile: Kauf",
@@ -4227,7 +4227,7 @@
           "on": "am",
           "at": "zu",
           "fees": "Gebühren",
-          "correction": "Es ist eine Korrektur, es wurde nichts gehandelt",
+          "correction": "Es ist eine Korrektur",
           "trade": "Es war eine Transaktion",
           "correctionHint": "Nur die Anzahl ändert sich; es wird keine Transaktion erfasst.",
           "buyResult": "Investiert werden {invested}, Durchschnitt {price}.",
@@ -4268,6 +4268,18 @@
           "updatePosition": "Auch {name} aktualisieren",
           "updatePositionBuy": "Fügt diese Anteile der manuell geführten Position hinzu.",
           "updatePositionSell": "Zieht diese Anteile von der manuell geführten Position ab."
+        },
+        "units": {
+          "stock": {
+            "label": "Anteile",
+            "one": "Anteil",
+            "other": "Anteile"
+          },
+          "fund": {
+            "label": "Anteile",
+            "one": "Anteil",
+            "other": "Anteile"
+          }
         }
       }
     }

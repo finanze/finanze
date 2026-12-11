@@ -31,7 +31,11 @@ import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
 import { DatePicker } from "@/components/ui/DatePicker"
 import { Switch } from "@/components/ui/Switch"
-import { findManualHolding } from "@/components/manual/holdings/holdingUtils"
+import {
+  findManualHolding,
+  unitWords,
+  withUnits,
+} from "@/components/manual/holdings/holdingUtils"
 import { DataSource, EntityOrigin, type Entity } from "@/types"
 import { getCurrencySymbol, cn } from "@/lib/utils"
 import { resolveExternalProvider } from "@/lib/externalLabeling"
@@ -3813,7 +3817,13 @@ export function ManualTransactionDialog({
                                   "{name}",
                                   manualHolding.name,
                                 )
-                              : holdingCopy.adjustEdit
+                              : withUnits(
+                                  holdingCopy.adjustEdit,
+                                  unitWords(
+                                    t.management.manualPositions.holdings.units,
+                                    formState.productType,
+                                  ),
+                                )
                                   .replace("{name}", manualHolding.name)
                                   .replace(
                                     "{shares}",
