@@ -678,6 +678,65 @@ class TestMergeAndRealEstate:
 
 class TestCommodityRevaluation:
     @pytest.mark.asyncio
+    async def test_a_day_waiting_for_its_metal_close_is_recomputed_once_it_has_it(
+        self, monkeypatch
+    ):
+        yesterday = datetime.now().date() - timedelta(days=1)
+        waiting = yesterday
+        while waiting.weekday() >= 5:
+            waiting -= timedelta(days=1)
+        last_close = waiting - timedelta(days=1)
+        while last_close.weekday() >= 5:
+            last_close -= timedelta(days=1)
+        snapshots = [
+            _snapshot(
+                "h1", date(2025, 6, 13), [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)]
+            ),
+            # another holder saved yesterday, so the memo reaches that day
+            _snapshot("h2", yesterday, [_holding("ACCOUNT", "100")]),
+        ]
+        metal_rates = {
+            CommodityType.GOLD: _historic(
+                [date(2025, 6, 13), last_close], {"EUR": ["2000", "2100"]}
+            )
+        }
+        use_case, port = _build(snapshots=snapshots, metal_rates=metal_rates)
+
+        await use_case.execute(NetworthTimelineQuery())
+
+        first = _persisted(port)
+        # valued at the previous close for now, but not memoized as final
+        points = {point.date: point for point in first["points"]}
+        assert points[yesterday].breakdown["COMMODITY"] == Dezimal(2100)
+        assert first["state"].last_computed_date < waiting
+        metal = use_case._metal_price_provider
+
+        metal_rates[CommodityType.GOLD] = _historic(
+            [date(2025, 6, 13), last_close, waiting],
+            {"EUR": ["2000", "2100", "2200"]},
+        )
+        port.get_state.return_value = first["state"]
+        port.persist.reset_mock()
+        metal.get_price_history.reset_mock()
+        await use_case.execute(NetworthTimelineQuery())
+
+        # not looked for again on every request while it waits
+        metal.get_price_history.assert_not_awaited()
+        port.persist.assert_not_awaited()
+
+        later = time.monotonic() + use_case.METAL_CLOSE_RETRY_SECONDS + 1
+        monkeypatch.setattr(
+            "application.use_cases.get_networth_timeline.time.monotonic",
+            lambda: later,
+        )
+        await use_case.execute(NetworthTimelineQuery())
+
+        second = _persisted(port)
+        points = {point.date: point for point in second["points"]}
+        assert points[yesterday].breakdown["COMMODITY"] == Dezimal(2200)
+        assert second["state"].last_computed_date == yesterday
+
+    @pytest.mark.asyncio
     async def test_daily_revaluation_densifies_and_overrides_stored_value(self):
         snapshots = [
             _snapshot(
@@ -865,9 +924,14 @@ class TestCommodityRevaluation:
                 [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)],
             ),
         ]
+        # closes published through the later save
         historic = _historic(
-            [date(2025, 6, 15), COMMODITY_HISTORIC_CUTOFF - timedelta(days=1)],
-            {"EUR": ["2000", "2100"]},
+            [
+                date(2025, 6, 15),
+                COMMODITY_HISTORIC_CUTOFF - timedelta(days=1),
+                COMMODITY_HISTORIC_CUTOFF + timedelta(days=12),
+            ],
+            {"EUR": ["2000", "2100", "2200"]},
         )
         metal_rates = {CommodityType.GOLD: historic}
         use_case, port = _build(snapshots=snapshots, metal_rates=metal_rates)
@@ -954,9 +1018,14 @@ class TestCommodityRevaluation:
                 [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)],
             ),
         ]
+        # closes published through the later save
         historic = _historic(
-            [date(2025, 6, 15), COMMODITY_HISTORIC_CUTOFF - timedelta(days=1)],
-            {"EUR": ["2000", "2100"]},
+            [
+                date(2025, 6, 15),
+                COMMODITY_HISTORIC_CUTOFF - timedelta(days=1),
+                COMMODITY_HISTORIC_CUTOFF + timedelta(days=12),
+            ],
+            {"EUR": ["2000", "2100", "2200"]},
         )
         metal_rates = {CommodityType.GOLD: historic}
         use_case, port = _build(snapshots=snapshots, metal_rates=metal_rates)

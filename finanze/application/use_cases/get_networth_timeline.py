@@ -65,6 +65,9 @@ class _PropertyModel:
 
 class GetNetworthTimelineImpl(GetNetworthTimeline):
     RE_SERIES_CACHE_TTL_SECONDS = 60 * 60
+    # how long a memo waiting for a metal close is left as it is: the metal
+    # history is not looked for again more often than this either
+    METAL_CLOSE_RETRY_SECONDS = 60 * 60
 
     def __init__(
         self,
@@ -85,6 +88,9 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         self._re_series_cache: Optional[
             tuple[str, float, list[tuple[date, dict[str, Dezimal]]]]
         ] = None
+        # (signature, last computed day, when to look again) of a memo that
+        # stops before days still waiting for their metal close
+        self._awaiting_metal_close: Optional[tuple[str, date, float]] = None
         self._log = logging.getLogger(__name__)
 
     async def execute(self, query: NetworthTimelineQuery) -> NetworthTimeline:
@@ -146,6 +152,8 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         historic, historic_part = await self._resolve_historic_rates(
             snapshots, state, base_signature, yesterday, force=recalculate
         )
+        if historic is None:
+            return
         signature = (
             f"{base_signature}|{historic_part}" if historic_part else base_signature
         )
@@ -183,21 +191,30 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             since=last_computed,
         )
 
-        # Days valued before their reference rate was published are not final,
-        # so the memo stops short of them and the next run recomputes them.
+        # Days valued before their reference rate or metal close was published
+        # are not final, so the memo stops short of them and a later run
+        # recomputes them.
         settled = (
             historic_fx.settled_until(fx_currencies)
             if historic_fx is not None
             else None
         )
+        last_computed_date = max_day if settled is None else min(max_day, settled)
+        metal_settled = self._metal_settled_until(snapshots, historic, yesterday)
+        self._awaiting_metal_close = None
+        if metal_settled is not None and metal_settled < last_computed_date:
+            last_computed_date = metal_settled
+            self._awaiting_metal_close = (
+                signature,
+                last_computed_date,
+                time.monotonic() + self.METAL_CLOSE_RETRY_SECONDS,
+            )
         await self._port.persist(
             points_to_persist,
             target_currency,
             NetworthTimelineState(
                 inputs_signature=signature,
-                last_computed_date=max_day
-                if settled is None
-                else min(max_day, settled),
+                last_computed_date=last_computed_date,
             ),
             wipe,
         )
@@ -353,7 +370,9 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         base_signature: str,
         yesterday: date,
         force: bool = False,
-    ) -> tuple[_HistoricRates, str]:
+    ) -> tuple[Optional[_HistoricRates], str]:
+        """The metal histories the snapshots need and the memo tag naming them;
+        None for the histories when the memo is to be left as it is."""
         types = sorted(
             {
                 holding.commodity_type
@@ -375,6 +394,18 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         # The tag names the dataset, so days memoized from another one are
         # recomputed once.
         complete_part = ",".join(f"{t.value}:{_METAL_DATASET}" for t in types)
+        # a memo waiting for a metal close is left as it is for a while: the
+        # history would most likely come back without it
+        awaiting = self._awaiting_metal_close
+        if (
+            not force
+            and awaiting is not None
+            and awaiting[0] == f"{base_signature}|{complete_part}"
+            and state.inputs_signature == awaiting[0]
+            and state.last_computed_date == awaiting[1]
+            and time.monotonic() < awaiting[2]
+        ):
+            return None, complete_part
         upper = max(
             (end for _, end, _ in self._revaluation_windows(snapshots, yesterday)),
             default=yesterday,
@@ -447,6 +478,31 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
                 if end >= start:
                     windows.append((start, end, snapshot))
         return windows
+
+    def _metal_settled_until(
+        self,
+        snapshots: list[PositionSnapshot],
+        historic: _HistoricRates,
+        yesterday: date,
+    ) -> Optional[date]:
+        """The last day a snapshot saved before the cutoff is valued at a close
+        that no longer changes, when it is held past it. A day after the
+        latest close waits for its own, except the weekend after it."""
+        settled: Optional[date] = None
+        for _, end, snapshot in self._revaluation_windows(snapshots, yesterday):
+            for holding in snapshot.holdings:
+                if not self._is_revaluable(holding, historic):
+                    continue
+                days = historic[holding.commodity_type].days
+                if not days:
+                    continue
+                next_close = days[-1] + timedelta(days=1)
+                while next_close.weekday() >= 5:
+                    next_close += timedelta(days=1)
+                until = next_close - timedelta(days=1)
+                if end > until and (settled is None or until < settled):
+                    settled = until
+        return settled
 
     def _commodity_days(
         self,
