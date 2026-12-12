@@ -173,17 +173,98 @@ describe("GoalsContext", () => {
     expect(mocks.getGoals).toHaveBeenCalledTimes(2)
   })
 
-  it("reloads after updating a goal", async () => {
+  it("applies an updated value goal without reloading", async () => {
     renderConsumer()
     await loaded()
-    mocks.getGoals.mockResolvedValue([goal({ target_amount: 20000 })])
+    const update = request({
+      product_type: ProductType.FUND,
+      target_amount: 20000,
+      target_date: "2030-12-31",
+    })
 
-    await act(() => api.saveGoal(request(), "category"))
+    await act(() => api.saveGoal(update, "category"))
 
-    expect(mocks.updateGoal).toHaveBeenCalledWith("category", request())
+    expect(mocks.updateGoal).toHaveBeenCalledWith("category", update)
     expect(mocks.createGoal).not.toHaveBeenCalled()
-    expect(api.getProgress(ProductType.FUND)?.goal.target_amount).toBe(20000)
-    expect(screen.getByTestId("ids")).toHaveTextContent("category")
+    expect(mocks.getGoals).toHaveBeenCalledTimes(1)
+    expect(api.getProgress(ProductType.FUND)?.goal).toMatchObject({
+      id: "category",
+      target_amount: 20000,
+      target_date: "2030-12-31",
+      asset_key: null,
+    })
+    expect(screen.getByTestId("ids")).toHaveTextContent("category,asset")
+  })
+
+  it("reloads after updating a contribution goal to get its progress", async () => {
+    renderConsumer()
+    await loaded()
+    const update = request({
+      product_type: ProductType.FUND,
+      metric: GoalMetric.CONTRIBUTED,
+      start_date: "2026-01-01",
+    })
+    mocks.getGoals.mockResolvedValue([
+      goal({ ...update, contributed: 120 } as Partial<Goal>),
+    ])
+
+    await act(() => api.saveGoal(update, "category"))
+
+    expect(mocks.getGoals).toHaveBeenCalledTimes(2)
+    expect(api.getProgress(ProductType.FUND)?.current).toBe(120)
+  })
+
+  it("drops a response requested before a change and asks again", async () => {
+    const tracked = goal({
+      metric: GoalMetric.CONTRIBUTED,
+      start_date: "2026-01-01",
+    })
+    mocks.getGoals.mockResolvedValue([tracked])
+    const { rerender } = renderConsumer()
+    await loaded()
+
+    let resolveStale: (goals: Goal[]) => void = () => {}
+    mocks.getGoals.mockReturnValueOnce(
+      new Promise<Goal[]>(resolve => {
+        resolveStale = resolve
+      }),
+    )
+    mocks.positionsData = { positions: {} } as EntitiesPosition
+    rerender(
+      <GoalsProvider>
+        <Consumer />
+      </GoalsProvider>,
+    )
+    await waitFor(() => expect(mocks.getGoals).toHaveBeenCalledTimes(2))
+
+    const created = goal({ id: "new", product_type: ProductType.CRYPTO })
+    mocks.createGoal.mockResolvedValue(created)
+    mocks.getGoals.mockResolvedValue([tracked, created])
+    await act(() => api.saveGoal(request()))
+    expect(screen.getByTestId("ids")).toHaveTextContent("category,new")
+
+    await act(async () => resolveStale([tracked]))
+
+    await waitFor(() => expect(mocks.getGoals).toHaveBeenCalledTimes(3))
+    expect(screen.getByTestId("ids")).toHaveTextContent("category,new")
+  })
+
+  it("refreshes contributions on request only when a goal tracks them", async () => {
+    renderConsumer()
+    await loaded()
+    act(() => api.refreshContributions())
+    expect(mocks.getGoals).toHaveBeenCalledTimes(1)
+
+    cleanup()
+    vi.clearAllMocks()
+    mocks.getGoals.mockResolvedValue([
+      goal({ metric: GoalMetric.CONTRIBUTED, start_date: "2026-01-01" }),
+    ])
+    renderConsumer()
+    await loaded()
+    act(() => api.refreshContributions())
+
+    await waitFor(() => expect(mocks.getGoals).toHaveBeenCalledTimes(2))
   })
 
   it("removes a deleted goal", async () => {

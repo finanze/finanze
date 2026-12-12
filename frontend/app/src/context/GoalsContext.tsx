@@ -26,6 +26,7 @@ interface GoalsContextType {
   goals: Goal[]
   loaded: boolean
   ensureLoaded: () => void
+  refreshContributions: () => void
   saveGoal: (request: GoalRequest, goalId?: string) => Promise<void>
   removeGoal: (goalId: string) => Promise<void>
   getProgress: (
@@ -49,21 +50,28 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
   const [goals, setGoals] = useState<Goal[]>([])
   const [loaded, setLoaded] = useState(false)
   const inflightRef = useRef<Promise<void> | null>(null)
+  // Bumped by every local change, so a response requested before it is dropped
+  const changesRef = useRef(0)
   const baseCurrency = settings.general.defaultCurrency
   const weightUnit = settings.general.defaultCommodityWeightUnit
 
-  const refreshGoals = useCallback(async () => {
+  const refreshGoals = useCallback((): Promise<void> => {
     if (inflightRef.current) return inflightRef.current
+    const changes = changesRef.current
     const request = getGoals()
       .then(response => {
+        if (changes !== changesRef.current) return true
         setGoals(response)
         setLoaded(true)
+        return false
       })
       .catch(error => {
         console.error("Error fetching goals:", error)
+        return false
       })
-      .finally(() => {
+      .then(outdated => {
         inflightRef.current = null
+        if (outdated) return refreshGoals()
       })
     inflightRef.current = request
     return request
@@ -85,15 +93,35 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
     if (tracksContributions) void refreshGoals()
   }, [positionsData, tracksContributions, refreshGoals])
 
+  const refreshContributions = useCallback(() => {
+    if (loaded && tracksContributions) void refreshGoals()
+  }, [loaded, tracksContributions, refreshGoals])
+
   const saveGoal = useCallback(
     async (request: GoalRequest, goalId?: string) => {
       if (goalId) {
         await updateGoal(goalId, request)
+        changesRef.current += 1
+        setGoals(current =>
+          current.map(goal =>
+            goal.id === goalId
+              ? {
+                  ...goal,
+                  ...request,
+                  asset_key: request.asset_key ?? null,
+                  asset_name: request.asset_name ?? null,
+                  start_date: request.start_date ?? null,
+                  target_date: request.target_date ?? null,
+                }
+              : goal,
+          ),
+        )
       } else {
         const created = await createGoal(request)
+        changesRef.current += 1
         setGoals(current => [...current, created])
       }
-      if (goalId || request.metric === GoalMetric.CONTRIBUTED) {
+      if (request.metric === GoalMetric.CONTRIBUTED) {
         await refreshGoals()
       }
     },
@@ -102,6 +130,7 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
 
   const removeGoal = useCallback(async (goalId: string) => {
     await deleteGoal(goalId)
+    changesRef.current += 1
     setGoals(current => current.filter(goal => goal.id !== goalId))
   }, [])
 
@@ -133,6 +162,7 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
       goals,
       loaded,
       ensureLoaded,
+      refreshContributions,
       saveGoal,
       removeGoal,
       getProgress: (productType, assetKey) =>
@@ -150,6 +180,7 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
       goals,
       loaded,
       ensureLoaded,
+      refreshContributions,
       saveGoal,
       removeGoal,
       progressByScope,
@@ -158,6 +189,11 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
   )
 
   return <GoalsContext.Provider value={value}>{children}</GoalsContext.Provider>
+}
+
+// For pages that change what goals count without showing any, so they don't load them
+export function useRefreshGoalContributions() {
+  return useContext(GoalsContext)?.refreshContributions
 }
 
 export function useGoals() {

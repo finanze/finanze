@@ -1906,7 +1906,6 @@
     "daysLeft": "{count} jours restants",
     "dayLeft": "1 jour restant",
     "monthsLeft": "{count} mois restants",
-    "monthLeft": "1 mois restant",
     "dueToday": "Échéance aujourd'hui",
     "overdue": "Échéance dépassée",
     "perMonth": "≈ {amount}/mois",

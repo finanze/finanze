@@ -1,7 +1,7 @@
 import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
 import { cn } from "@/lib/utils"
 import { DataDisplayMode } from "@/types"
-import type { GoalProgress } from "@/utils/goalProgress"
+import { percentFromRatio, type GoalProgress } from "@/utils/goalProgress"
 
 interface GoalBarProps {
   progress: GoalProgress | undefined
@@ -26,7 +26,7 @@ function VisibleGoalBar({
 }: GoalBarProps & { ratio: number }) {
   const { mode } = useDataDisplayMode()
   if (mode === DataDisplayMode.PRIVATE) return null
-  const percent = Math.min(Math.floor(ratio * 100), 100)
+  const percent = Math.min(percentFromRatio(ratio), 100)
 
   return (
     <div

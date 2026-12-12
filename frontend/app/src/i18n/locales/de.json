@@ -1927,7 +1927,6 @@
     "daysLeft": "Noch {count} Tage",
     "dayLeft": "Noch 1 Tag",
     "monthsLeft": "Noch {count} Monate",
-    "monthLeft": "Noch 1 Monat",
     "dueToday": "Heute fällig",
     "overdue": "Frist abgelaufen",
     "perMonth": "≈ {amount}/Monat",

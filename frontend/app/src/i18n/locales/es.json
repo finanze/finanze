@@ -1926,7 +1926,6 @@
     "daysLeft": "Quedan {count} días",
     "dayLeft": "Queda 1 día",
     "monthsLeft": "Quedan {count} meses",
-    "monthLeft": "Queda 1 mes",
     "dueToday": "Vence hoy",
     "overdue": "Fecha límite superada",
     "perMonth": "≈ {amount}/mes",

@@ -8,7 +8,7 @@ import { useGoals } from "@/context/GoalsContext"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { DataDisplayMode } from "@/types"
-import type { ProductType } from "@/types/position"
+import { ProductType } from "@/types/position"
 import type { GoalProgress } from "@/utils/goalProgress"
 import { GoalBar } from "./GoalBar"
 import { GoalPopover } from "./GoalPopover"
@@ -45,7 +45,12 @@ function AssetGoalRow({ progress }: { progress: GoalProgress }) {
   const { removeGoal } = useGoals()
   const deletion = useArmedConfirm()
   const { goal } = progress
-  const name = goal.asset_name || goal.asset_key || ""
+  // Metals take their name from the current language, not from the one they were saved in
+  const metal =
+    goal.product_type === ProductType.COMMODITY
+      ? (t.enums.commodityType as Record<string, string>)[goal.asset_key ?? ""]
+      : undefined
+  const name = metal || goal.asset_name || goal.asset_key || ""
   const percent = goalPercent(progress)
 
   const handleDelete = async () => {
@@ -108,6 +113,9 @@ const GoalButton = forwardRef<
   ComponentPropsWithoutRef<"button"> & {
     progress: GoalProgress | undefined
     active: boolean
+    // What the goal is for, read out with the action and the progress
+    scope: string
+    title: string
     testId: string
     compact?: boolean
     nameOnHover?: boolean
@@ -119,6 +127,8 @@ const GoalButton = forwardRef<
     {
       progress,
       active,
+      scope,
+      title,
       compact = false,
       nameOnHover = false,
       centerName = false,
@@ -131,7 +141,6 @@ const GoalButton = forwardRef<
     const { t } = useI18n()
     const { mode } = useDataDisplayMode()
     const percent = progress ? goalPercent(progress) : null
-    const label = active ? t.goals.goals : t.goals.setGoal
     // A goal whose progress can't be computed still reads as set
     const value = percent ?? (progress ? "–" : null)
     const ring =
@@ -156,8 +165,12 @@ const GoalButton = forwardRef<
             "max-md:border-transparent max-md:bg-transparent max-md:px-0",
           className,
         )}
-        title={label}
-        aria-label={label}
+        title={title}
+        aria-label={
+          percent && mode !== DataDisplayMode.PRIVATE
+            ? `${title}: ${scope}, ${percent}`
+            : `${title}: ${scope}`
+        }
         data-testid={testId}
         data-active={active}
         data-no-expand
@@ -210,6 +223,7 @@ export function AssetGoalButton({
   onlyIfSet = true,
   compact = false,
 }: AssetGoalButtonProps) {
+  const { t } = useI18n()
   const { getProgress } = useGoals()
   const progress = getProgress(productType, assetKey)
   if (onlyIfSet && !progress) return null
@@ -224,6 +238,8 @@ export function AssetGoalButton({
       <GoalButton
         progress={progress}
         active={Boolean(progress)}
+        scope={label}
+        title={progress ? t.goals.goal : t.goals.setGoal}
         compact={compact}
         centerName
         className={className}
@@ -272,6 +288,8 @@ export function CategoryGoalButton({
       <GoalButton
         progress={progress}
         active={active}
+        scope={label}
+        title={active ? t.goals.goals : t.goals.setGoal}
         nameOnHover={nameOnHover}
         className={cn(filtered && progress && "opacity-70", className)}
         testId="category-goal-button"

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
 import { useFinancialData } from "@/context/FinancialDataContext"
+import { useRefreshGoalContributions } from "@/context/GoalsContext"
 import {
   getTransactions,
   createManualTransaction,
@@ -265,6 +266,7 @@ export default function TransactionsPage() {
     updateEntityVirtualFeatures,
   } = useAppContext()
   const { refreshData } = useFinancialData()
+  const refreshGoalContributions = useRefreshGoalContributions()
   const location = useLocation()
   const navigateRouter = useNavigate()
   const returnTo = readReturnTo(location.state)
@@ -863,6 +865,7 @@ export default function TransactionsPage() {
         }
       }
 
+      refreshGoalContributions?.()
       setIsDialogOpen(false)
       setSelectedTransaction(null)
       setDialogMode("create")
@@ -888,6 +891,7 @@ export default function TransactionsPage() {
     const targetId = deleteTarget.id
     try {
       await deleteManualTransaction(targetId)
+      refreshGoalContributions?.()
       showToast(t.transactions.form.deleteSuccess, "success")
       setIsDeleteDialogOpen(false)
       setDeleteTarget(null)
