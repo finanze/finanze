@@ -54,8 +54,11 @@ class TestGetCommodityPrice:
     async def test_uses_the_last_trading_day(self):
         use_case, metals = _use_case()
 
-        suggestion = await use_case.execute(_request())
+        answer = await use_case.execute(_request())
+        suggestion = answer.suggestion
 
+        assert answer.available is True
+        assert answer.history_from == date(2020, 3, 12)
         assert suggestion.quote_date == date(2020, 3, 13)
         assert suggestion.price == Dezimal("1410")
         assert suggestion.currency == "EUR"
@@ -66,7 +69,7 @@ class TestGetCommodityPrice:
     async def test_reads_a_published_currency_directly(self):
         use_case, _ = _use_case()
 
-        suggestion = await use_case.execute(_request(currency="usd"))
+        suggestion = (await use_case.execute(_request(currency="usd"))).suggestion
 
         assert suggestion.price == Dezimal("1570")
         assert suggestion.currency == "USD"
@@ -75,16 +78,19 @@ class TestGetCommodityPrice:
     async def test_converts_other_currencies_at_that_days_rate(self):
         use_case, _ = _use_case()
 
-        suggestion = await use_case.execute(_request(currency="GBP"))
+        suggestion = (await use_case.execute(_request(currency="GBP"))).suggestion
 
         assert suggestion.price == Dezimal("1410") * Dezimal("0.9")
         assert suggestion.currency == "GBP"
 
     @pytest.mark.asyncio
-    async def test_without_that_days_rate_there_is_no_price(self):
+    async def test_without_that_days_rate_the_price_is_unavailable(self):
         use_case, _ = _use_case(fx=HistoricExchangeRates())
 
-        assert await use_case.execute(_request(currency="GBP")) is None
+        answer = await use_case.execute(_request(currency="GBP"))
+
+        assert answer.suggestion is None
+        assert answer.available is False
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -100,12 +106,20 @@ class TestGetCommodityPrice:
     async def test_says_nothing_rather_than_something_wrong(self, request_):
         use_case, _ = _use_case()
 
-        assert await use_case.execute(request_) is None
+        answer = await use_case.execute(request_)
+
+        assert answer.suggestion is None
+        assert answer.available is True
 
     @pytest.mark.asyncio
-    async def test_unavailable_history_is_not_an_error(self):
+    async def test_an_unloaded_history_is_told_apart_from_a_missing_day(self):
         use_case, _ = _use_case(rates=None)
-        assert await use_case.execute(_request()) is None
+        assert (await use_case.execute(_request())).available is False
 
         failing, _ = _use_case(metal_error=RuntimeError("offline"))
-        assert await failing.execute(_request()) is None
+        assert (await failing.execute(_request())).available is False
+
+        before, _ = _use_case()
+        answer = await before.execute(_request(day=date(2020, 1, 2)))
+        assert answer.available is True
+        assert answer.history_from == date(2020, 3, 12)

@@ -18,7 +18,8 @@ def map_commodity_price(suggestion: CommodityPriceSuggestion) -> dict:
 
 async def commodity_price(get_commodity_price_uc: GetCommodityPrice):
     """The price of a metal per troy ounce on a past day. ``suggestion`` is
-    null when it is not known."""
+    null when it is not known: ``available`` says whether that is because the
+    history could not be loaded, and ``history_from`` where it starts."""
     args = request.args
     try:
         commodity = CommodityType(args.get("type") or "")
@@ -32,9 +33,17 @@ async def commodity_price(get_commodity_price_uc: GetCommodityPrice):
     if not currency:
         return jsonify({"message": "currency must be provided"}), 400
 
-    suggestion = await get_commodity_price_uc.execute(
+    answer = await get_commodity_price_uc.execute(
         CommodityPriceRequest(commodity=commodity, day=day, currency=currency)
     )
     return jsonify(
-        {"suggestion": map_commodity_price(suggestion) if suggestion else None}
+        {
+            "suggestion": map_commodity_price(answer.suggestion)
+            if answer.suggestion
+            else None,
+            "available": answer.available,
+            "history_from": answer.history_from.isoformat()
+            if answer.history_from
+            else None,
+        }
     ), 200

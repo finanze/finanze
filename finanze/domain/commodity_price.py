@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import date
+from typing import Optional
 
 from domain.commodity import CommodityType, WeightUnit
 from domain.dezimal import Dezimal
@@ -24,3 +25,15 @@ class CommodityPriceSuggestion:
     price: Dezimal
     currency: str
     unit: WeightUnit
+
+
+@dataclass(frozen=True)
+class CommodityPriceAnswer:
+    """The price of a day, when known. ``available`` is false when the price
+    history itself could not be loaded, which may change soon, as opposed to
+    a day it simply has no price for; ``history_from`` is the first day it
+    has one."""
+
+    suggestion: Optional[CommodityPriceSuggestion] = None
+    available: bool = True
+    history_from: Optional[date] = None
