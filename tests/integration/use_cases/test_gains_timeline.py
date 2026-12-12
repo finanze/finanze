@@ -3533,6 +3533,36 @@ class TestCommodityPieceIdentity:
         assert timeline.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
+    async def test_weight_added_without_a_cost_is_an_estimate(self, setup):
+        repository, conn = setup
+        coin = _piece("Coin", "3000", "2000", key="a")
+        self._save(conn, self.FIRST, [coin])
+        later = _piece("Coin", "3100", "2000", key="a")
+        self._save(conn, self.SECOND, [later, _piece("Bar", "3100", None, key="b")])
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+
+        assert by_day[self.SECOND].net_contributions == Dezimal(5100)
+        assert timeline.quality == GainsQuality.ESTIMATED
+        assert timeline.warnings == [GainsWarning.INFERRED_FLOWS]
+
+    @pytest.mark.asyncio
+    async def test_weight_added_with_its_cost_is_not_an_estimate(self, setup):
+        repository, conn = setup
+        coin = _piece("Coin", "3000", "2000", key="a")
+        self._save(conn, self.FIRST, [coin])
+        later = _piece("Coin", "3100", "2000", key="a")
+        self._save(conn, self.SECOND, [later, _piece("Bar", "3100", "2900", key="b")])
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+
+        assert by_day[self.SECOND].net_contributions == Dezimal(4900)
+        assert timeline.quality == GainsQuality.COMPLETE
+        assert timeline.warnings == []
+
+    @pytest.mark.asyncio
     async def test_a_later_addition_bought_before_the_first_save_counts_from_then(
         self, setup
     ):

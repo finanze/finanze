@@ -3565,14 +3565,14 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             weight_after = after.quantity if after is not None else Dezimal(0)
             carry = carries.get(identity)
             carried = carry.carried_into.get(day, Dezimal(0)) if carry else Dezimal(0)
-            moved = (weight_after or Dezimal(0)) - (weight_before or Dezimal(0))
+            moved = weight_after - weight_before
             if moved > 0:
                 moved -= min(carried, moved)
             if abs(moved) <= _METAL_WEIGHT_TOLERANCE:
                 continue
-            if weight_after and identity in current_values:
+            if weight_after > 0 and identity in current_values:
                 unit_value = current_values[identity] / weight_after
-            elif before is not None and weight_before:
+            elif before is not None and weight_before > 0:
                 worth = value_on_day(identity, before)
                 if worth is None:
                     provenance.add(GainsFlowProvenance.UNKNOWN)
@@ -3607,20 +3607,26 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         native_cost += share * per_ounce
             cost = (
                 self._convert(native_cost, identity[3], target_currency, rates, day)
-                if native_cost
+                if native_cost != 0
                 else Dezimal(0)
             )
             if cost is None:
                 at_worth, cost, native_cost = moved, Dezimal(0), Dezimal(0)
             worth = at_worth * unit_value
             contribution = cost + worth
-            if native_cost:
+            if native_cost != 0:
                 native_contributions[identity][(identity[3], day)] += native_cost
-            if worth:
+            if worth != 0:
                 native_contributions[identity][(target_currency, day)] += worth
             period_flows[identity] += flow
             contributions[identity] += contribution
-            provenance.add(GainsFlowProvenance.OPENING_BASIS)
+            # weight added to a metal already held, with nothing saying what
+            # it cost, is money read from the weight alone
+            provenance.add(
+                GainsFlowProvenance.QUANTITY_RESIDUAL
+                if worth > 0 and weight_before > 0
+                else GainsFlowProvenance.OPENING_BASIS
+            )
 
     @staticmethod
     def _piece_lineage(valuation: AssetValuation, fallback: str) -> str:
