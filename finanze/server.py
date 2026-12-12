@@ -319,9 +319,6 @@ from infrastructure.client.rates.crypto.file_crypto_dataset_store import (
     FileCryptoDatasetStore,
 )
 from infrastructure.client.rates.exchange_rate_client import ExchangeRateClient
-from infrastructure.client.rates.metal.historic_metal_price_client import (
-    HistoricMetalPriceClient,
-)
 from infrastructure.client.rates.metal.metal_history_dataset_client import (
     MetalHistoryDatasetClient,
 )
@@ -760,7 +757,6 @@ class FinanzeServer:
             dataset_store=FileCryptoDatasetStore(str(args.data_dir))
         )
         metal_price_client = MetalPriceClient()
-        historic_metal_price_client = HistoricMetalPriceClient()
         metal_history_client = MetalHistoryDatasetClient(
             store=FileStaticDatasetStore(str(args.data_dir), "metals")
         )
@@ -993,18 +989,17 @@ class FinanzeServer:
             gains_timeline_repository,
             exchange_rate_storage,
             entity_repository,
-            historic_metal_price_client,
+            metal_history_client,
             instrument_provider,
             instrument_price_history_repository,
             historic_exchange_rate_provider=historic_exchange_rate_client,
-            metal_price_history_provider=metal_history_client,
         )
         get_networth_timeline = GetNetworthTimelineImpl(
             networth_timeline_repository,
             exchange_rate_storage,
             entity_repository,
             real_estate_repository,
-            historic_metal_price_client,
+            metal_history_client,
             historic_exchange_rate_provider=historic_exchange_rate_client,
         )
         get_networth_summary = GetNetworthSummaryImpl(

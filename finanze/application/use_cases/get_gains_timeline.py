@@ -16,7 +16,6 @@ from application.ports.gains_timeline_port import GainsTimelinePort
 from application.ports.historic_exchange_rate_provider import (
     HistoricExchangeRateProvider,
 )
-from application.ports.historic_metal_price_provider import HistoricMetalPriceProvider
 from application.ports.instrument_history_provider import InstrumentHistoryProvider
 from application.ports.metal_price_history_provider import MetalPriceHistoryProvider
 from application.ports.instrument_price_history_port import InstrumentPriceHistoryPort
@@ -271,18 +270,16 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         gains_timeline_port: GainsTimelinePort,
         exchange_rate_storage: ExchangeRateStorage,
         entity_port: EntityPort,
-        historic_metal_price_provider: HistoricMetalPriceProvider,
+        metal_price_history_provider: MetalPriceHistoryProvider,
         instrument_history_provider: Optional[InstrumentHistoryProvider] = None,
         instrument_price_history: Optional[InstrumentPriceHistoryPort] = None,
         historic_exchange_rate_provider: Optional[HistoricExchangeRateProvider] = None,
-        metal_price_history_provider: Optional[MetalPriceHistoryProvider] = None,
     ):
         self._port = gains_timeline_port
-        self._metal_history_provider = metal_price_history_provider
         self._historic_fx_provider = historic_exchange_rate_provider
         self._exchange_rate_storage = exchange_rate_storage
         self._entity_port = entity_port
-        self._metal_price_provider = historic_metal_price_provider
+        self._metal_price_provider = metal_price_history_provider
         self._instrument_history_provider = instrument_history_provider
         self._instrument_price_history = instrument_price_history
         self._history = InstrumentHistoryLoader(
@@ -366,7 +363,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 unvalued_in_ids, unvalued_out_ids = self._value_unmatched_transfers(
                     flows, history_by_key
                 )
-                metal_history = await self._resolve_metal_history(snapshots, query)
                 timeline = self._calculate(
                     query,
                     snapshots,
@@ -378,7 +374,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     history_by_key,
                     unvalued_in_ids,
                     unvalued_out_ids,
-                    metal_history,
                 )
             timeline.observed_until = self._observed_until(
                 snapshots, query, converter, min(query.to_date or yesterday, yesterday)
@@ -596,23 +591,10 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             },
             key=lambda commodity_type: commodity_type.value,
         )
-        if not commodity_types:
-            return {}
-        rates = await asyncio.gather(
-            *(
-                self._metal_price_provider.get_partial_historic_rates(commodity_type)
-                for commodity_type in commodity_types
-            )
-        )
-        return dict(zip(commodity_types, rates))
-
-    async def _resolve_metal_history(
-        self, snapshots: list[AssetSnapshot], query: GainsTimelineQuery
-    ) -> _HistoricRates:
-        """The long price history of the metals with a dated piece, which only
-        carries those pieces back to their purchase."""
+        # dated pieces are carried back to their purchase from the same prices
         commodity_types = sorted(
-            {
+            set(commodity_types)
+            | {
                 valuation.commodity_type
                 for snapshot in snapshots
                 for valuation in snapshot.valuations
@@ -624,20 +606,20 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             },
             key=lambda commodity_type: commodity_type.value,
         )
-        if not commodity_types or self._metal_history_provider is None:
-            return {commodity_type: None for commodity_type in commodity_types}
+        if not commodity_types:
+            return {}
 
         async def load(commodity_type: CommodityType) -> Optional[HistoricMetalRates]:
             try:
-                return await self._metal_history_provider.get_price_history(
+                return await self._metal_price_provider.get_price_history(
                     commodity_type
                 )
             except Exception:
                 self._log.exception("Failed to load the %s history", commodity_type)
                 return None
 
-        histories = await asyncio.gather(*(load(t) for t in commodity_types))
-        return dict(zip(commodity_types, histories))
+        rates = await asyncio.gather(*(load(t) for t in commodity_types))
+        return dict(zip(commodity_types, rates))
 
     def _calculate(
         self,
@@ -651,7 +633,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         history_by_key: Optional[_PriceHistory] = None,
         unvalued_transfer_in_ids: Optional[set[int]] = None,
         unvalued_transfer_out_ids: Optional[set[int]] = None,
-        metal_history: Optional[_HistoricRates] = None,
     ) -> GainsTimeline:
         upper = min(query.to_date or yesterday, yesterday)
         range_from = query.from_date
@@ -715,7 +696,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             self._hand_kept_holders(all_snapshots),
             query,
             historic,
-            metal_history or {},
             rates,
         )
 
@@ -2938,15 +2918,13 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         holders: set[str],
         query: GainsTimelineQuery,
         historic: _HistoricRates,
-        history: _HistoricRates,
         rates: CurrencyConverter,
     ) -> tuple[dict[_AssetIdentity, _CommodityBackfill], bool]:
         """Commodity holdings to carry back to the purchase of their pieces,
         and whether one could not be for lack of metal prices. The pieces and
         their dates are read from the latest save, the weight and value the
-        series hands over to from the first one. Their daily prices come from
-        the long ``history``; the value they are scaled to is the one existing
-        snapshots already show, revalued from ``historic`` as before."""
+        series hands over to from the first one, scaled to the value it shows
+        there: a first save after the cutoff keeps its stored spot value."""
         first_seen: dict[
             tuple[str, ProductType, str, str, str],
             tuple[date, _AssetIdentity, AssetValuation],
@@ -2981,7 +2959,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             if not dated:
                 continue
             metal_rates = (
-                history.get(valuation.commodity_type)
+                historic.get(valuation.commodity_type)
                 if valuation.commodity_type is not None
                 else None
             )

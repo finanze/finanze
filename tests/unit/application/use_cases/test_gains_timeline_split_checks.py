@@ -121,7 +121,7 @@ def _use_case(provider=None, storage=None, snapshots=(), flows=()):
     entity.get_disabled_entities.return_value = []
     entity.get_all.return_value = []
     metal = AsyncMock()
-    metal.get_partial_historic_rates.return_value = None
+    metal.get_price_history.return_value = None
     return GetGainsTimelineImpl(port, exchange, entity, metal, provider, storage)
 
 

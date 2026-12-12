@@ -115,7 +115,7 @@ async def env(monkeypatch):
     entity_port = AsyncMock()
     entity_port.get_disabled_entities.return_value = []
     metal = AsyncMock()
-    metal.get_partial_historic_rates.return_value = None
+    metal.get_price_history.return_value = None
 
     def at(moment: datetime):
         class Frozen(datetime):

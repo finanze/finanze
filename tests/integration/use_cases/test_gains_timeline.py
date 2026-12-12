@@ -133,7 +133,7 @@ async def setup():
     conn.close()
 
 
-def _use_case(repository, metal=None, history_provider=None, metal_history=None):
+def _use_case(repository, metal=None, history_provider=None):
     exchange = AsyncMock()
     exchange.get.return_value = {}
     entity = AsyncMock()
@@ -141,14 +141,13 @@ def _use_case(repository, metal=None, history_provider=None, metal_history=None)
     entity.get_all.return_value = []
     if metal is None:
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
     return GetGainsTimelineImpl(
         repository,
         exchange,
         entity,
         metal,
         instrument_history_provider=history_provider,
-        metal_price_history_provider=metal_history,
     )
 
 
@@ -1430,7 +1429,7 @@ class TestGainsTimelineRepositoryIntegration:
         )
         conn.commit()
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = HistoricMetalRates(
+        metal.get_price_history.return_value = HistoricMetalRates(
             unit=WeightUnit.TROY_OUNCE,
             days=(date(2025, 1, 1), date(2025, 1, 2)),
             prices={"EUR": (Dezimal(100), Dezimal(120))},
@@ -1447,7 +1446,7 @@ class TestGainsTimelineRepositoryIntegration:
         assert by_day[date(2025, 1, 1)].value == Dezimal(100)
         assert by_day[date(2025, 1, 2)].value == Dezimal(120)
         assert by_day[date(2025, 1, 2)].gain == Dezimal(20)
-        metal.get_partial_historic_rates.assert_awaited_once_with(CommodityType.GOLD)
+        metal.get_price_history.assert_awaited_once_with(CommodityType.GOLD)
 
     @pytest.mark.asyncio
     async def test_commodity_added_below_its_value_enters_without_a_jump(self, setup):
@@ -2607,21 +2606,12 @@ def _metal_rates(factor=Dezimal(1)):
 
 
 def _metal_history(types=(CommodityType.GOLD,)):
-    """The long metals/v1 history, which only carries dated pieces back."""
+    """The metals/v1 history, on weekdays only like the published files."""
     rates = _metal_rates()
     provider = AsyncMock()
     provider.get_price_history.side_effect = lambda commodity_type: (
         rates if commodity_type in types else None
     )
-    return provider
-
-
-def _legacy_metals(factor):
-    """The legacy rates/metals files that revalue existing snapshots before
-    the cutoff, made to disagree with the long history on purpose."""
-    rates = _metal_rates(factor)
-    provider = AsyncMock()
-    provider.get_partial_historic_rates.side_effect = lambda commodity_type, **_: rates
     return provider
 
 
@@ -2656,12 +2646,8 @@ class TestCommodityPurchaseDate:
             )
         conn.commit()
 
-    async def _run(
-        self, repository, history=None, legacy=None, exchange_rates=None, **query
-    ):
-        use_case = _use_case(
-            repository, metal=legacy, metal_history=history or _metal_history()
-        )
+    async def _run(self, repository, history=None, exchange_rates=None, **query):
+        use_case = _use_case(repository, metal=history or _metal_history())
         if exchange_rates is not None:
             use_case._exchange_rate_storage.get.return_value = exchange_rates
         return await use_case.execute(
@@ -2929,49 +2915,35 @@ class TestCommodityPurchaseDate:
         assert self._by_day(timeline)[self.SAVED].value == Dezimal(3000)
 
     @pytest.mark.asyncio
-    async def test_a_piece_saved_before_the_cutoff_hands_over_to_its_revaluation(
-        self, setup
-    ):
+    async def test_a_piece_saved_before_the_cutoff_follows_the_dataset(self, setup):
         repository, conn = setup
         saved = date(2026, 5, 5)
         self._save(conn, saved, [("Coin", "9999", "2100", self.BOUGHT)])
 
-        timeline = await self._run(repository, legacy=_legacy_metals(Dezimal(2)))
+        timeline = await self._run(repository)
         by_day = self._by_day(timeline)
 
-        # the snapshot keeps its legacy revaluation; the carried-back days
-        # follow the long history scaled to it, so nothing jumps
-        assert by_day[saved].value == 2 * _METAL_EUR[saved]
-        assert by_day[date(2026, 5, 20)].value == 2 * _METAL_EUR[date(2026, 5, 20)]
-        assert by_day[self.BOUGHT].value == 2 * _METAL_EUR[self.BOUGHT]
+        # before the cutoff the stored value gives way to the day's price, so
+        # the carried-back days and the snapshot read the same prices
+        assert by_day[saved].value == _METAL_EUR[saved]
+        assert by_day[self.BOUGHT].value == _METAL_EUR[self.BOUGHT]
+        # weekends carry the Friday close
+        assert by_day[date(2026, 5, 9)].value == _METAL_EUR[date(2026, 5, 8)]
 
     @pytest.mark.asyncio
-    async def test_undated_pieces_never_read_the_long_history(self, setup):
+    async def test_undated_pieces_are_revalued_before_the_cutoff_only(self, setup):
         repository, conn = setup
         self._save(conn, date(2026, 3, 2), [("Coin", "2500", "2100", None)])
-        self._save(conn, date(2026, 4, 1), [("Coin", "2600", "2100", None)])
         self._save(conn, date(2026, 9, 1), [("Coin", "3000", "2100", None)])
 
-        history = _metal_history()
-        with_history = await self._run(
-            repository, history=history, legacy=_legacy_metals(Dezimal("1.5"))
-        )
-        without = await _use_case(
-            repository, metal=_legacy_metals(Dezimal("1.5"))
-        ).execute(
-            GainsTimelineQuery(
-                assets=[GainsAssetFilter(product_type=ProductType.COMMODITY)],
-                entities=[self.ENTITY],
-            )
-        )
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
 
-        history.get_price_history.assert_not_awaited()
-        assert with_history.points == without.points
-        by_day = self._by_day(with_history)
-        # before the cutoff the legacy files revalue the snapshots, as before
-        assert by_day[date(2026, 3, 10)].value == (
-            Dezimal("1.5") * _METAL_EUR[date(2026, 3, 10)]
-        )
+        assert timeline.points[0].date == date(2026, 3, 2)
+        assert by_day[date(2026, 3, 10)].value == _METAL_EUR[date(2026, 3, 10)]
+        assert by_day[date(2026, 3, 14)].value == _METAL_EUR[date(2026, 3, 13)]
+        # from the cutoff on the stored value holds until the next save
+        assert by_day[date(2026, 6, 15)].value == by_day[date(2026, 8, 31)].value
         assert by_day[date(2026, 9, 1)].value == Dezimal(3000)
 
     @pytest.mark.asyncio

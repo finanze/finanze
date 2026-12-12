@@ -11,7 +11,7 @@ from application.ports.exchange_rate_storage import ExchangeRateStorage
 from application.ports.historic_exchange_rate_provider import (
     HistoricExchangeRateProvider,
 )
-from application.ports.historic_metal_price_provider import HistoricMetalPriceProvider
+from application.ports.metal_price_history_provider import MetalPriceHistoryProvider
 from application.ports.networth_timeline_port import NetworthTimelinePort
 from application.ports.real_estate_port import RealEstatePort
 from dateutil.tz import tzlocal
@@ -40,6 +40,8 @@ from domain.use_cases.get_networth_timeline import GetNetworthTimeline
 _DEBT_TYPES = {ProductType.CARD, ProductType.LOAN, ProductType.CREDIT}
 
 _CALC_VERSION = "4"
+# the metal prices pre-cutoff commodity snapshots are revalued with
+_METAL_DATASET = "metals-v1"
 
 _HistoricRates = dict[CommodityType, Optional[HistoricMetalRates]]
 
@@ -67,7 +69,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         exchange_rate_storage: ExchangeRateStorage,
         entity_port: EntityPort,
         real_estate_port: RealEstatePort,
-        historic_metal_price_provider: HistoricMetalPriceProvider,
+        metal_price_history_provider: MetalPriceHistoryProvider,
         historic_exchange_rate_provider: Optional[HistoricExchangeRateProvider] = None,
     ):
         self._port = networth_timeline_port
@@ -75,7 +77,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         self._exchange_rate_storage = exchange_rate_storage
         self._entity_port = entity_port
         self._real_estate_port = real_estate_port
-        self._metal_price_provider = historic_metal_price_provider
+        self._metal_price_provider = metal_price_history_provider
         self._lock = asyncio.Lock()
         self._re_series_cache: Optional[
             tuple[str, float, list[tuple[date, dict[str, Dezimal]]]]
@@ -357,7 +359,9 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
 
         # Once every pre-cutoff day is memoized with all datasets available,
         # the static historic data can add nothing new, so the fetch is skipped.
-        complete_part = ",".join(f"{t.value}:present" for t in types)
+        # The tag names the dataset, so days memoized from another one are
+        # recomputed once.
+        complete_part = ",".join(f"{t.value}:{_METAL_DATASET}" for t in types)
         upper = min(yesterday, COMMODITY_HISTORIC_CUTOFF - timedelta(days=1))
         if (
             not force
@@ -367,12 +371,21 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         ):
             return {}, complete_part
 
-        results = await asyncio.gather(
-            *(self._metal_price_provider.get_partial_historic_rates(t) for t in types)
-        )
+        async def load(commodity_type: CommodityType) -> Optional[HistoricMetalRates]:
+            try:
+                return await self._metal_price_provider.get_price_history(
+                    commodity_type
+                )
+            except Exception:
+                self._log.exception("Failed to load the %s history", commodity_type)
+                return None
+
+        results = await asyncio.gather(*(load(t) for t in types))
         historic = dict(zip(types, results))
         part = ",".join(
-            f"{t.value}:present" if r is not None and r.days else f"{t.value}:missing"
+            f"{t.value}:{_METAL_DATASET}"
+            if r is not None and r.days
+            else f"{t.value}:missing"
             for t, r in historic.items()
         )
         return historic, part
