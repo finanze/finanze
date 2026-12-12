@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from enum import Enum
 from typing import Optional
 
@@ -7,6 +7,12 @@ from pydantic.dataclasses import dataclass
 
 
 COMMODITY_HISTORIC_CUTOFF = date(2026, 6, 12)
+
+
+def latest_purchase_date(today: date) -> date:
+    """The latest purchase date accepted: the day after the server's, since a
+    user ahead of the server's timezone may already be on it."""
+    return today + timedelta(days=1)
 
 
 class CommodityType(str, Enum):

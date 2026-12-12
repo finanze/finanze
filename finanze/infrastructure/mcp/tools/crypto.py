@@ -11,6 +11,7 @@ from domain.commodity import (
     CommodityType,
     UpdateCommodityPosition,
     WeightUnit,
+    latest_purchase_date,
 )
 from domain.crypto import (
     AddressSource,
@@ -204,8 +205,8 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         ],
     ):
         """Replace all the precious metal holdings (gold, silver, platinum, palladium). Get the current ones first with get_positions(product_types=[COMMODITY]) and send the full list, keeping each purchase_date. Market value is computed automatically."""
-        today = datetime.now(tzlocal()).date()
-        if any(c.purchase_date and c.purchase_date > today for c in commodities):
+        latest = latest_purchase_date(datetime.now(tzlocal()).date())
+        if any(c.purchase_date and c.purchase_date > latest for c in commodities):
             raise ValueError("purchase_date cannot be in the future")
         await ucs.save_commodities.execute(
             UpdateCommodityPosition(

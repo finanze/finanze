@@ -117,7 +117,7 @@ class TestSaveCommoditiesRoute:
         assert registers[1].purchase_date is None
 
     @pytest.mark.asyncio
-    async def test_rejects_a_purchase_in_the_future(self):
+    async def test_accepts_the_next_day_for_users_ahead_of_the_server(self):
         use_case = AsyncMock()
         tomorrow = datetime.now(tzlocal()).date() + timedelta(days=1)
 
