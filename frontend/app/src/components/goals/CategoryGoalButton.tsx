@@ -31,6 +31,8 @@ interface CategoryGoalButtonProps extends GoalButtonProps {
 
 interface AssetGoalButtonProps extends GoalButtonProps {
   assetKey: string
+  // Off where the heading is the asset itself, such as a metal grouping several positions
+  onlyIfSet?: boolean
 }
 
 function AssetGoalRow({ progress }: { progress: GoalProgress }) {
@@ -155,11 +157,11 @@ export function AssetGoalButton({
   assetKey,
   label,
   className,
+  onlyIfSet = true,
 }: AssetGoalButtonProps) {
   const { getProgress } = useGoals()
   const progress = getProgress(productType, assetKey)
-  // New asset goals start from the asset itself; the heading only reflects existing ones
-  if (!progress) return null
+  if (onlyIfSet && !progress) return null
 
   return (
     <GoalPopover
@@ -170,7 +172,7 @@ export function AssetGoalButton({
     >
       <GoalButton
         progress={progress}
-        active
+        active={Boolean(progress)}
         className={className}
         testId="asset-goal-button"
       />

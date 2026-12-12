@@ -58,7 +58,6 @@ import {
   AssetGoalButton,
   CategoryGoalButton,
 } from "@/components/goals/CategoryGoalButton"
-import { AssetGoalLink } from "@/components/goals/AssetGoal"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 
@@ -1069,6 +1068,7 @@ export default function CommoditiesInvestmentPage() {
                       productType={ProductType.COMMODITY}
                       assetKey={typedType}
                       label={t.enums.commodityType[typedType]}
+                      onlyIfSet={false}
                       className="font-normal"
                     />
                   </h3>
@@ -1270,13 +1270,6 @@ export default function CommoditiesInvestmentPage() {
                                       locale,
                                     ),
                                   )}
-                                </div>
-                                <div className="pt-1" data-no-expand>
-                                  <AssetGoalLink
-                                    productType={ProductType.COMMODITY}
-                                    assetKey={typedType}
-                                    assetName={t.enums.commodityType[typedType]}
-                                  />
                                 </div>
                                 <div
                                   className="flex items-center justify-end gap-0.5 pt-2 border-t border-border/30"

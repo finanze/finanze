@@ -265,6 +265,26 @@ describe("AssetGoalButton", () => {
     expect(screen.queryByTestId("asset-goal-button")).toBeNull()
   })
 
+  it("offers a new goal where the heading is the asset itself", async () => {
+    render(
+      <AssetGoalButton
+        productType={ProductType.COMMODITY}
+        assetKey="GOLD"
+        label="Gold"
+        onlyIfSet={false}
+      />,
+    )
+
+    const button = screen.getByTestId("asset-goal-button")
+    expect(button).toHaveAttribute("data-active", "false")
+    expect(button).toHaveAccessibleName(en.goals.setGoal)
+
+    fireEvent.click(button)
+    expect(
+      await screen.findByLabelText(en.goals.targetAmount),
+    ).toBeInTheDocument()
+  })
+
   it("reflects an existing asset goal", () => {
     state.progress = progress({
       goal: goal({ asset_key: "GOLD", asset_name: "Gold" }),
