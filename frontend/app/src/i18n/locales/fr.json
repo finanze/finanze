@@ -1895,7 +1895,8 @@
       "INFERRED_FLOWS": "Certains mouvements ont été déduits des variations de quantité ou de coût ; les contributions et rendements sont donc estimés.",
       "ORPHAN_SELLS": "Certaines ventes n'ont pas d'achat correspondant et ont été exclues du gain ; l'historique de la position est donc incomplet.",
       "PARTIAL_COST_BASIS": "Certaines positions n'ont pas de coût enregistré ; le gain ne couvre donc que les autres.",
-      "FX_AT_CURRENT_RATES": "Certaines positions dans une autre devise ont été converties au taux de change du jour ; leurs valeurs passées ignorent donc les variations de change. Cela peut fausser la comparaison avec un indice exprimé dans votre devise de base."
+      "FX_AT_CURRENT_RATES": "Certaines positions dans une autre devise ont été converties au taux de change du jour ; leurs valeurs passées ignorent donc les variations de change. Cela peut fausser la comparaison avec un indice exprimé dans votre devise de base.",
+      "METAL_HISTORY_UNAVAILABLE": "Les cours passés des métaux n'ont pas pu être chargés : les pièces avec une date d'achat comptent à partir du jour où elles ont été ajoutées."
     }
   },
   "benchmarks": {
@@ -3225,6 +3226,25 @@
     "saveSuccess": "Matières premières enregistrées avec succès",
     "deleteConfirmTitle": "Supprimer la matière première",
     "deleteConfirmMessage": "Voulez-vous vraiment supprimer \"{{name}}\" ? Cette modification n'est appliquée qu'à l'enregistrement ; vous pouvez donc encore l'annuler avant d'enregistrer.",
+    "purchase": {
+      "date": "Date d'achat",
+      "optional": "facultatif",
+      "add": "Ajouter la date d'achat",
+      "addBenefit": "pour compter les gains depuis ce jour",
+      "pick": "Quand l'avez-vous acheté ?",
+      "hint": "Les gains compteront à partir de ce jour, pas d'aujourd'hui.",
+      "lookingUp": "Recherche du cours spot…",
+      "today": "aujourd'hui",
+      "onDate": "le {date}",
+      "spotOn": "Valeur spot {when}",
+      "spotFilled": "Valeur spot {when}. Remplacez-la par ce que vous avez payé.",
+      "atSpot": "Au cours spot {when}",
+      "overSpot": "{pct} au-dessus du spot {when}",
+      "underSpot": "{pct} sous le spot {when}",
+      "use": "Utiliser {value}",
+      "detailsAdd": "Ajouter",
+      "detailsHint": "Les gains compteront à partir du jour d'achat."
+    },
     "kpis": {
       "entries": "Entrées",
       "totalWeight": "Poids total",

@@ -1916,7 +1916,8 @@
       "INFERRED_FLOWS": "Some movements were deduced from changes in quantity or cost, so contributions and returns are estimates.",
       "ORPHAN_SELLS": "Some sales have no matching purchase and were left out of the gain, so the position history is incomplete.",
       "PARTIAL_COST_BASIS": "Some positions have no recorded cost, so the gain only covers those that do.",
-      "FX_AT_CURRENT_RATES": "Some positions in another currency were converted at today's exchange rate, so their past values ignore currency moves. This can bias the comparison with a benchmark in your base currency."
+      "FX_AT_CURRENT_RATES": "Some positions in another currency were converted at today's exchange rate, so their past values ignore currency moves. This can bias the comparison with a benchmark in your base currency.",
+      "METAL_HISTORY_UNAVAILABLE": "Past metal prices could not be loaded, so pieces with a purchase date count from the day they were added."
     }
   },
   "benchmarks": {
@@ -3269,6 +3270,25 @@
     "saveSuccess": "Commodities saved successfully",
     "deleteConfirmTitle": "Delete commodity",
     "deleteConfirmMessage": "Are you sure you want to delete \"{{name}}\"? This change isn’t applied until you save, so you can still cancel before saving.",
+    "purchase": {
+      "date": "Purchase date",
+      "optional": "optional",
+      "add": "Add purchase date",
+      "addBenefit": "to count gains from that day",
+      "pick": "When did you buy it?",
+      "hint": "Gains will count from this day, not from today.",
+      "lookingUp": "Looking up the spot price…",
+      "today": "today",
+      "onDate": "on {date}",
+      "spotOn": "Spot value {when}",
+      "spotFilled": "Spot value {when}. Change it to what you paid.",
+      "atSpot": "Paid at spot {when}",
+      "overSpot": "{pct} over spot {when}",
+      "underSpot": "{pct} under spot {when}",
+      "use": "Use {value}",
+      "detailsAdd": "Add",
+      "detailsHint": "Gains will count from the day you bought it."
+    },
     "kpis": {
       "entries": "Entries",
       "totalWeight": "Total Weight",

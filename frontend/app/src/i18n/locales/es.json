@@ -1915,7 +1915,8 @@
       "INFERRED_FLOWS": "Algunos movimientos se dedujeron de cambios en cantidad o coste, así que las aportaciones y los rendimientos son estimaciones.",
       "ORPHAN_SELLS": "Algunas ventas no tienen compra asociada y se excluyeron de la ganancia, así que el historial de la posición está incompleto.",
       "PARTIAL_COST_BASIS": "Algunas posiciones no tienen coste registrado, así que la ganancia solo cubre las que sí lo tienen.",
-      "FX_AT_CURRENT_RATES": "Algunas posiciones en otra divisa se han convertido al tipo de cambio actual, así que sus valores pasados no reflejan los movimientos de divisa. Esto puede sesgar la comparación con un índice en tu divisa base."
+      "FX_AT_CURRENT_RATES": "Algunas posiciones en otra divisa se han convertido al tipo de cambio actual, así que sus valores pasados no reflejan los movimientos de divisa. Esto puede sesgar la comparación con un índice en tu divisa base.",
+      "METAL_HISTORY_UNAVAILABLE": "No se pudieron cargar los precios pasados de los metales, así que las piezas con fecha de compra cuentan desde el día en que se añadieron."
     }
   },
   "benchmarks": {
@@ -3268,6 +3269,25 @@
     "saveSuccess": "Materias primas guardadas correctamente",
     "deleteConfirmTitle": "Eliminar materia prima",
     "deleteConfirmMessage": "¿Seguro que deseas eliminar \"{{name}}\"? Este cambio se aplicará cuando guardes, así que aún puedes cancelar antes de guardar.",
+    "purchase": {
+      "date": "Fecha de compra",
+      "optional": "opcional",
+      "add": "Añadir fecha de compra",
+      "addBenefit": "para contar la ganancia desde ese día",
+      "pick": "¿Cuándo lo compraste?",
+      "hint": "La ganancia contará desde este día, no desde hoy.",
+      "lookingUp": "Buscando el precio spot…",
+      "today": "hoy",
+      "onDate": "el {date}",
+      "spotOn": "Valor spot {when}",
+      "spotFilled": "Valor spot {when}. Cámbialo por lo que pagaste.",
+      "atSpot": "Pagado a precio spot {when}",
+      "overSpot": "{pct} sobre spot {when}",
+      "underSpot": "{pct} bajo spot {when}",
+      "use": "Usar {value}",
+      "detailsAdd": "Añadir",
+      "detailsHint": "La ganancia contará desde el día en que lo compraste."
+    },
     "kpis": {
       "entries": "Entradas",
       "totalWeight": "Peso Total",

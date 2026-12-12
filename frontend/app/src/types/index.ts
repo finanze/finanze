@@ -815,6 +815,7 @@ export interface CommodityRegister {
   initial_investment?: number | null
   average_buy_price?: number | null
   currency?: string | null
+  purchase_date?: string | null
 }
 
 export interface SaveCommodityRequest {

@@ -97,6 +97,8 @@ import {
   ManualHoldingTransactions,
   InstrumentPriceQuery,
   InstrumentPriceSuggestion,
+  type CommodityPriceQuery,
+  type CommodityPriceSuggestion,
   HoldingProductType,
   UpdatePositionRequest,
   UpdatePositionResponse,
@@ -1262,6 +1264,20 @@ export async function getInstrumentPrice(
   const response: { suggestion: InstrumentPriceSuggestion | null } = await (
     await getApiClient()
   ).get(`/assets/instruments/price?${params.toString()}`)
+  return response.suggestion ?? null
+}
+
+export async function getCommodityPrice(
+  query: CommodityPriceQuery,
+): Promise<CommodityPriceSuggestion | null> {
+  const params = new URLSearchParams({
+    type: query.type,
+    date: query.date,
+    currency: query.currency,
+  })
+  const response: { suggestion: CommodityPriceSuggestion | null } = await (
+    await getApiClient()
+  ).get(`/assets/commodities/price?${params.toString()}`)
   return response.suggestion ?? null
 }
 

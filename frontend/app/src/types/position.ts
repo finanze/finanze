@@ -371,6 +371,8 @@ export interface Commodity {
   average_buy_price?: number | null
   market_value?: number | null
   currency?: string | null
+  // the day it was bought (YYYY-MM-DD), so its gains count from then
+  purchase_date?: string | null
 }
 
 export interface Commodities {
@@ -680,6 +682,23 @@ export interface InstrumentPriceSuggestion {
   quote_price: number
   quote_currency: string
   source: string
+}
+
+export interface CommodityPriceSuggestion {
+  // the day asked for
+  date: string
+  // the trading day whose price is used: the day's own or the last before it
+  quote_date: string
+  // per troy ounce, in the currency asked for
+  price: number
+  currency: string
+  unit: WeightUnit
+}
+
+export interface CommodityPriceQuery {
+  type: CommodityType
+  date: string
+  currency: string
 }
 
 export interface InstrumentPriceQuery {

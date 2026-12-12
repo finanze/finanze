@@ -13,6 +13,7 @@ import {
   ChevronDown,
   Pencil,
   Loader2,
+  CalendarPlus,
 } from "lucide-react"
 import {
   Card,
@@ -48,7 +49,7 @@ import { convertWeight, convertCurrency } from "@/utils/financialDataUtils"
 import { CommodityIcon } from "@/utils/commodityIcons"
 import { getIconForAssetType } from "@/utils/dashboardUtils"
 import { cn, getCurrencySymbol } from "@/lib/utils"
-import { formatCurrency, lowercaseLabel } from "@/lib/formatters"
+import { formatCurrency, formatDate, lowercaseLabel } from "@/lib/formatters"
 import { Sensitive } from "@/components/ui/Sensitive"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { InvestmentPerformanceIndicator } from "@/components/ui/InvestmentPerformanceIndicator"
@@ -61,6 +62,12 @@ import {
 import { AssetGoalLink } from "@/components/goals/AssetGoal"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import {
+  PurchaseDateField,
+  SpotValueHint,
+  nextAutoInvestment,
+  useSpotValue,
+} from "@/components/manual/commodities/commodityPurchase"
 
 interface CommodityEntry extends Commodity {
   isExpanded: boolean
@@ -136,7 +143,13 @@ export default function CommoditiesInvestmentPage() {
     initial_investment: null,
     average_buy_price: null,
     currency: settings?.general?.defaultCurrency || null,
+    purchase_date: null,
   })
+  // the investment filled from the spot value, while nobody changed it
+  const [addAutoFilled, setAddAutoFilled] = useState<number | null>(null)
+  const [editAutoFilled, setEditAutoFilled] = useState<number | null>(null)
+  // opened to add the purchase date: the calendar opens straight away
+  const [editFocusDate, setEditFocusDate] = useState(false)
 
   const supportedCurrencies = useMemo(() => {
     const base = ["EUR", "USD"]
@@ -179,6 +192,15 @@ export default function CommoditiesInvestmentPage() {
       setIsLoading(false)
     }
   }, [positionsData])
+
+  // every save stores the pieces anew, so their ids tell a new save apart
+  const savedRevision = useMemo(
+    () =>
+      getAllCommodityEntries()
+        .map(c => c.id)
+        .join(","),
+    [positionsData],
+  )
 
   const grouped = useMemo(
     () =>
@@ -241,6 +263,7 @@ export default function CommoditiesInvestmentPage() {
       initial_investment: newEntry.initial_investment,
       average_buy_price: newEntry.average_buy_price,
       currency: newEntry.currency,
+      purchase_date: newEntry.purchase_date || null,
       market_value: null,
       isExpanded: false,
       isModified: true,
@@ -256,7 +279,9 @@ export default function CommoditiesInvestmentPage() {
       initial_investment: null,
       average_buy_price: null,
       currency: settings?.general?.defaultCurrency || null,
+      purchase_date: null,
     })
+    setAddAutoFilled(null)
     setShowAddForm(false)
     setHasChanges(true)
   }
@@ -273,6 +298,63 @@ export default function CommoditiesInvestmentPage() {
     }
     setEditingDraft({ ...editingCommodity })
   }, [editingCommodity])
+
+  useEffect(() => {
+    setEditAutoFilled(null)
+    if (!editingCommodityId) setEditFocusDate(false)
+  }, [editingCommodityId])
+
+  const addSpot = useSpotValue({
+    type: newEntry.type,
+    date: newEntry.purchase_date,
+    amount: newEntry.amount,
+    unit: newEntry.unit,
+    currency: newEntry.currency || defaultCurrency,
+  })
+  const editSpot = useSpotValue({
+    type: editingDraft?.type,
+    date: editingDraft?.purchase_date,
+    amount: editingDraft?.amount,
+    unit: editingDraft?.unit,
+    currency: editingDraft?.currency || defaultCurrency,
+  })
+
+  useEffect(() => {
+    if (!showAddForm || addSpot.loading) return
+    const next = nextAutoInvestment({
+      investment: newEntry.initial_investment,
+      averagePrice: newEntry.average_buy_price,
+      filled: addAutoFilled,
+      spot: addSpot.spot,
+    })
+    if (next === undefined) return
+    setNewEntry(p => ({ ...p, initial_investment: next }))
+    setAddAutoFilled(next)
+  }, [showAddForm, addSpot.loading, addSpot.spot?.value])
+
+  useEffect(() => {
+    if (!editingDraft || editSpot.loading) return
+    const next = nextAutoInvestment({
+      investment: editingDraft.initial_investment,
+      averagePrice: editingDraft.average_buy_price,
+      filled: editAutoFilled,
+      spot: editSpot.spot,
+    })
+    if (next === undefined) return
+    setEditingDraft(prev =>
+      prev ? { ...prev, initial_investment: next } : prev,
+    )
+    setEditAutoFilled(next)
+  }, [editingDraft?.id, editSpot.loading, editSpot.spot?.value])
+
+  const paidFor = (entry: Partial<CommodityRegister> | null) => {
+    if (!entry) return null
+    if (entry.initial_investment != null) return entry.initial_investment
+    if (entry.average_buy_price != null && entry.amount) {
+      return entry.average_buy_price * entry.amount
+    }
+    return null
+  }
 
   const updateDraftField = (
     field: keyof Commodity,
@@ -307,6 +389,11 @@ export default function CommoditiesInvestmentPage() {
       editingDraft.average_buy_price,
     )
     updateCommodity(editingCommodity.id, "currency", editingDraft.currency)
+    updateCommodity(
+      editingCommodity.id,
+      "purchase_date",
+      editingDraft.purchase_date || null,
+    )
     setEditingCommodityId(null)
   }
 
@@ -342,6 +429,7 @@ export default function CommoditiesInvestmentPage() {
         initial_investment: c.initial_investment,
         average_buy_price: c.average_buy_price,
         currency: c.currency,
+        purchase_date: c.purchase_date || null,
       }))
       await saveCommodity({ registers: payload })
       await refreshData()
@@ -774,6 +862,8 @@ export default function CommoditiesInvestmentPage() {
                   supportsGains={false}
                   query={gainsQuery}
                   currency={defaultCurrency}
+                  allTime
+                  revision={savedRevision}
                 />
               </div>
             </CardContent>
@@ -910,6 +1000,13 @@ export default function CommoditiesInvestmentPage() {
                       </div>
                     </div>
                   </div>
+                  <PurchaseDateField
+                    id="purchase_date"
+                    value={newEntry.purchase_date}
+                    onChange={value =>
+                      setNewEntry(p => ({ ...p, purchase_date: value }))
+                    }
+                  />
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                     <div className="md:col-span-5">
                       <Label htmlFor="initial_investment">
@@ -933,6 +1030,23 @@ export default function CommoditiesInvestmentPage() {
                           </span>
                         )}
                       </div>
+                      <SpotValueHint
+                        className="mt-1"
+                        state={addSpot}
+                        paid={paidFor(newEntry)}
+                        autoFilled={
+                          addAutoFilled != null &&
+                          newEntry.initial_investment === addAutoFilled
+                        }
+                        currency={newEntry.currency || defaultCurrency}
+                        onUse={value => {
+                          setNewEntry(p => ({
+                            ...p,
+                            initial_investment: value,
+                          }))
+                          setAddAutoFilled(null)
+                        }}
+                      />
                     </div>
                     <div className="md:col-span-5">
                       <Label htmlFor="average_buy_price">
@@ -1257,6 +1371,48 @@ export default function CommoditiesInvestmentPage() {
                                     </span>
                                   </div>
                                 )}
+                                {c.purchase_date ? (
+                                  <div
+                                    className="flex items-center justify-between text-sm pt-2"
+                                    data-testid="commodity-purchase-date"
+                                  >
+                                    <span className="text-gray-500 dark:text-gray-400">
+                                      {t.commodityManagement.purchase.date}
+                                    </span>
+                                    <span className="text-gray-900 dark:text-gray-100 font-medium">
+                                      {formatDate(c.purchase_date, locale)}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="pt-2 text-sm" data-no-expand>
+                                    <div className="flex items-center justify-between gap-3">
+                                      <span className="text-gray-500 dark:text-gray-400">
+                                        {t.commodityManagement.purchase.date}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                        onClick={() => {
+                                          setEditFocusDate(true)
+                                          setEditingCommodityId(c.id)
+                                        }}
+                                        data-testid="commodity-add-purchase-date-later"
+                                      >
+                                        <CalendarPlus className="h-3.5 w-3.5" />
+                                        {
+                                          t.commodityManagement.purchase
+                                            .detailsAdd
+                                        }
+                                      </button>
+                                    </div>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                      {
+                                        t.commodityManagement.purchase
+                                          .detailsHint
+                                      }
+                                    </p>
+                                  </div>
+                                )}
                                 <div className="text-sm text-gray-600 dark:text-gray-400">
                                   <span className="font-medium text-blue-600 dark:text-blue-400">
                                     <Sensitive>
@@ -1420,6 +1576,12 @@ export default function CommoditiesInvestmentPage() {
                       </div>
                     </div>
                   </div>
+                  <PurchaseDateField
+                    id={`purchase-date-${editingCommodity.id}`}
+                    value={editingDraft.purchase_date}
+                    onChange={value => updateDraftField("purchase_date", value)}
+                    defaultOpen={editFocusDate}
+                  />
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                     <div className="md:col-span-5">
                       <Label
@@ -1444,6 +1606,20 @@ export default function CommoditiesInvestmentPage() {
                           </span>
                         )}
                       </div>
+                      <SpotValueHint
+                        className="mt-1"
+                        state={editSpot}
+                        paid={paidFor(editingDraft)}
+                        autoFilled={
+                          editAutoFilled != null &&
+                          editingDraft.initial_investment === editAutoFilled
+                        }
+                        currency={editingDraft.currency || defaultCurrency}
+                        onUse={value => {
+                          updateDraftField("initial_investment", value)
+                          setEditAutoFilled(null)
+                        }}
+                      />
                     </div>
                     <div className="md:col-span-5">
                       <Label

@@ -1916,7 +1916,8 @@
       "INFERRED_FLOWS": "Einige Bewegungen wurden aus Änderungen der Stückzahl oder der Kosten abgeleitet, daher sind Einzahlungen und Renditen Schätzwerte.",
       "ORPHAN_SELLS": "Zu einigen Verkäufen gibt es keinen passenden Kauf, sie wurden beim Gewinn nicht berücksichtigt. Der Positionsverlauf ist daher unvollständig.",
       "PARTIAL_COST_BASIS": "Für einige Positionen sind keine Kosten erfasst, daher umfasst der Gewinn nur die Positionen mit erfassten Kosten.",
-      "FX_AT_CURRENT_RATES": "Einige Positionen in einer anderen Währung wurden zum heutigen Wechselkurs umgerechnet, daher berücksichtigen ihre früheren Werte keine Währungsschwankungen. Das kann den Vergleich mit einer Benchmark in deiner Basiswährung verzerren."
+      "FX_AT_CURRENT_RATES": "Einige Positionen in einer anderen Währung wurden zum heutigen Wechselkurs umgerechnet, daher berücksichtigen ihre früheren Werte keine Währungsschwankungen. Das kann den Vergleich mit einer Benchmark in deiner Basiswährung verzerren.",
+      "METAL_HISTORY_UNAVAILABLE": "Frühere Metallpreise konnten nicht geladen werden, daher zählen Stücke mit Kaufdatum ab dem Tag, an dem sie hinzugefügt wurden."
     }
   },
   "benchmarks": {
@@ -3269,6 +3270,25 @@
     "saveSuccess": "Rohstoffe erfolgreich gespeichert",
     "deleteConfirmTitle": "Rohstoff löschen",
     "deleteConfirmMessage": "Möchtest du „{{name}}“ wirklich löschen? Diese Änderung wird erst beim Speichern übernommen, du kannst also vor dem Speichern noch abbrechen.",
+    "purchase": {
+      "date": "Kaufdatum",
+      "optional": "optional",
+      "add": "Kaufdatum hinzufügen",
+      "addBenefit": "um Gewinne ab diesem Tag zu zählen",
+      "pick": "Wann hast du es gekauft?",
+      "hint": "Gewinne zählen ab diesem Tag, nicht ab heute.",
+      "lookingUp": "Spotpreis wird gesucht…",
+      "today": "heute",
+      "onDate": "am {date}",
+      "spotOn": "Spotwert {when}",
+      "spotFilled": "Spotwert {when}. Ändere ihn auf den gezahlten Betrag.",
+      "atSpot": "Zum Spotpreis {when}",
+      "overSpot": "{pct} über Spot {when}",
+      "underSpot": "{pct} unter Spot {when}",
+      "use": "{value} übernehmen",
+      "detailsAdd": "Hinzufügen",
+      "detailsHint": "Gewinne zählen dann ab dem Kauftag."
+    },
     "kpis": {
       "entries": "Einträge",
       "totalWeight": "Gesamtgewicht",
