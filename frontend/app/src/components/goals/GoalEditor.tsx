@@ -13,7 +13,6 @@ import { cn } from "@/lib/utils"
 import { DataDisplayMode } from "@/types"
 import { GoalMetric, type GoalRequest } from "@/types/goal"
 import type { ProductType } from "@/types/position"
-import { ApiErrorException } from "@/utils/apiErrors"
 import {
   CONTRIBUTED_GOAL_PRODUCT_TYPES,
   suggestGoalAmounts,
@@ -97,8 +96,9 @@ export function GoalEditor({
 
   const errorFor = (cause: unknown, fallback: string) => {
     const messages = t.goals.errors as Record<string, string>
-    return cause instanceof ApiErrorException && messages[cause.code]
-      ? messages[cause.code]
+    const code = (cause as { code?: unknown } | null)?.code
+    return typeof code === "string" && messages[code]
+      ? messages[code]
       : fallback
   }
 

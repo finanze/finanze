@@ -11,7 +11,6 @@ import { GoalEditor } from "@/components/goals/GoalEditor"
 import en from "@/i18n/locales/en.json"
 import { GoalMetric, type Goal } from "@/types/goal"
 import { ProductType } from "@/types/position"
-import { ApiErrorException } from "@/utils/apiErrors"
 import type { GoalProgress } from "@/utils/goalProgress"
 
 const state = vi.hoisted(() => ({
@@ -284,7 +283,9 @@ describe("GoalEditor", () => {
     ["GOAL_NOT_FOUND", en.goals.errors.GOAL_NOT_FOUND],
     ["SERVER_ERROR", en.goals.errors.generic],
   ])("explains a %s save failure and stays open", async (code, message) => {
-    state.saveGoal.mockRejectedValue(new ApiErrorException(code))
+    state.saveGoal.mockRejectedValue(
+      Object.assign(new Error("Request failed"), { status: 409, code }),
+    )
     renderEditor()
 
     fireEvent.change(amountInput(), { target: { value: "50000" } })
