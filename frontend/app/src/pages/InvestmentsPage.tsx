@@ -189,7 +189,7 @@ export default function InvestmentsPage() {
               className={`absolute top-0 right-0 transition-opacity ${
                 route.pinned
                   ? "opacity-100"
-                  : "opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                  : "opacity-100 md:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 md:group-hover:opacity-100"
               }`}
             >
               <div className="h-9 w-9 rounded-full flex items-center justify-center">
