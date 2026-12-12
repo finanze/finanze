@@ -1,6 +1,13 @@
 import { useEffect } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 
 import { DatePicker } from "@/components/ui/DatePicker"
 import {
@@ -108,7 +115,7 @@ describe("DatePicker limits", () => {
 
     const months = screen.getByTestId("date-picker-months")
     expect(months).toHaveTextContent("Select Month · 2023")
-    fireEvent.click(screen.getByRole("button", { name: "Mar" }))
+    fireEvent.click(screen.getByRole("button", { name: "March 2023" }))
     expect(screen.getByText("March 2023")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: /March 14th, 2023/ }))
     expect(onChange).toHaveBeenCalledWith("2023-03-14")
@@ -124,12 +131,95 @@ describe("DatePicker limits", () => {
     fireEvent.click(await screen.findByText("March 2026"))
     fireEvent.click(screen.getByRole("button", { name: "2026" }))
 
-    expect(screen.getByRole("button", { name: "Mar" })).toBeEnabled()
-    expect(screen.getByRole("button", { name: "Apr" })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "Dec" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "March 2026" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "April 2026" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "December 2026" })).toBeDisabled()
 
     // the year can still be changed from the month step
     fireEvent.click(screen.getByText("Select Month · 2026"))
     expect(screen.getByRole("button", { name: "1990" })).toBeInTheDocument()
+  })
+
+  it("names the months, marks the shown one and moves focus with each step", async () => {
+    render(
+      <ModalRegistryProvider>
+        <DatePicker value="2026-02-20" maxDate="2026-03-10" defaultOpen />
+      </ModalRegistryProvider>,
+    )
+
+    const caption = await screen.findByRole("button", { name: "February 2026" })
+    fireEvent.click(caption)
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "2026" }),
+    )
+    fireEvent.click(screen.getByRole("button", { name: "2026" }))
+
+    const shown = screen.getByRole("button", { name: "February 2026" })
+    expect(shown).toHaveAttribute("aria-pressed", "true")
+    expect(document.activeElement).toBe(shown)
+    expect(
+      screen.getByRole("button", { name: "January 2026" }),
+    ).toHaveAttribute("aria-pressed", "false")
+  })
+
+  it("reopens on the days whatever step it was closed on", async () => {
+    render(
+      <ModalRegistryProvider>
+        <DatePicker value="2026-02-20" maxDate="2026-03-10" />
+      </ModalRegistryProvider>,
+    )
+    const trigger = screen.getByRole("button", { name: /February 20th, 2026/ })
+    fireEvent.click(trigger)
+    fireEvent.click(
+      await screen.findByRole("button", { name: "February 2026" }),
+    )
+    fireEvent.click(screen.getByRole("button", { name: "2024" }))
+    expect(screen.getByTestId("date-picker-months")).toBeInTheDocument()
+
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    fireEvent.click(trigger)
+
+    await screen.findByRole("dialog")
+    expect(screen.queryByTestId("date-picker-months")).toBeNull()
+  })
+
+  it("clears the date with a real button", () => {
+    const onChange = vi.fn()
+    render(
+      <ModalRegistryProvider>
+        <DatePicker value="2026-02-20" onChange={onChange} />
+      </ModalRegistryProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }))
+
+    expect(onChange).toHaveBeenCalledWith("")
+  })
+
+  it("swipes forward to the latest month from a day in the month before", async () => {
+    render(
+      <ModalRegistryProvider>
+        <DatePicker value="2026-02-20" maxDate="2026-03-10" defaultOpen />
+      </ModalRegistryProvider>,
+    )
+    const day = await screen.findByRole("button", {
+      name: /February 10th, 2026/,
+    })
+
+    fireEvent.touchStart(day, { touches: [{ clientX: 300, clientY: 100 }] })
+    fireEvent.touchMove(day, { touches: [{ clientX: 100, clientY: 100 }] })
+    await act(async () => {
+      fireEvent.touchEnd(day, {
+        changedTouches: [{ clientX: 100, clientY: 100 }],
+      })
+      await new Promise(resolve => setTimeout(resolve, 700))
+    })
+
+    expect(
+      screen.getByRole("button", { name: "March 2026" }),
+    ).toBeInTheDocument()
   })
 })
