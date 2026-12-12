@@ -66,11 +66,12 @@ import {
 } from "@/utils/benchmarkComparison"
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)"
-type RangeKey = "4Y" | "1Y" | "YTD" | "1M"
+type RangeKey = "ALL" | "4Y" | "1Y" | "YTD" | "1M"
 
 const RANGE_KEYS: RangeKey[] = ["4Y", "1Y", "YTD", "1M"]
+// for histories that are cheap to load in full and worth seeing whole
+const ALL_TIME_RANGE_KEYS: RangeKey[] = ["ALL", "1Y", "YTD", "1M"]
 const INITIAL_RANGE: RangeKey = "1Y"
-const WIDEST_RANGE: RangeKey = "4Y"
 
 interface InvestmentEvolutionTimelineProps {
   query: GainsTimelineQuery
@@ -83,6 +84,10 @@ interface InvestmentEvolutionTimelineProps {
   titleAddon?: ReactNode
   expanded?: boolean
   onExpandedChange?: (expanded: boolean) => void
+  /** Offers the whole history instead of the last four years, and opens on it. */
+  allTime?: boolean
+  /** Changes whenever what is charted was saved again, to load it anew. */
+  revision?: string
 }
 
 function formatDateValue(date: Date): string {
@@ -91,7 +96,8 @@ function formatDateValue(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`
 }
 
-function getRangeFromDate(range: RangeKey): string {
+function getRangeFromDate(range: RangeKey): string | undefined {
+  if (range === "ALL") return undefined
   const date = new Date()
   date.setHours(0, 0, 0, 0)
 
@@ -209,10 +215,12 @@ function BetaNotice() {
 
 function EvolutionPeriodSelector({
   range,
+  rangeKeys,
   hasCustomRange,
   onRangeChange,
 }: {
   range: RangeKey
+  rangeKeys: RangeKey[]
   hasCustomRange: boolean
   onRangeChange: (range: RangeKey) => void
 }) {
@@ -225,7 +233,7 @@ function EvolutionPeriodSelector({
       aria-label={t.evolutionChart.period}
       data-testid="evolution-timeline-periods"
     >
-      {RANGE_KEYS.map(rangeKey => {
+      {rangeKeys.map(rangeKey => {
         const isSelected = !hasCustomRange && range === rangeKey
         return (
           <button
@@ -387,6 +395,7 @@ function EvolutionChart({
   showGains,
   isFullRange,
   benchmarkId,
+  revision,
   onWarningsChange,
   onIndexAvailabilityChange,
   onComparisonAvailabilityChange,
@@ -397,6 +406,7 @@ function EvolutionChart({
   showGains: boolean
   isFullRange: boolean
   benchmarkId: BenchmarkId | null
+  revision?: string
   onWarningsChange: (warnings: GainsWarning[]) => void
   onIndexAvailabilityChange: (hasIndex: boolean) => void
   onComparisonAvailabilityChange: (hasComparison: boolean) => void
@@ -456,7 +466,7 @@ function EvolutionChart({
     return () => {
       cancelled = true
     }
-  }, [queryKey, retryVersion])
+  }, [queryKey, retryVersion, revision])
 
   const isComparing =
     benchmarkId != null && hasIndexValues(timeline?.points ?? null)
@@ -825,12 +835,16 @@ export function InvestmentEvolutionTimeline({
   titleAddon,
   expanded,
   onExpandedChange,
+  allTime = false,
+  revision,
 }: InvestmentEvolutionTimelineProps) {
   const { t } = useI18n()
   const isDesktop = useIsDesktop()
   const [internalExpanded, setInternalExpanded] = useState(false)
   const isExpanded = expanded ?? internalExpanded
-  const [range, setRange] = useState<RangeKey>(INITIAL_RANGE)
+  const rangeKeys = allTime ? ALL_TIME_RANGE_KEYS : RANGE_KEYS
+  const widestRange = rangeKeys[0]
+  const [range, setRange] = useState<RangeKey>(allTime ? "ALL" : INITIAL_RANGE)
   const [customFrom, setCustomFrom] = useState("")
   const [customTo, setCustomTo] = useState("")
   const [warnings, setWarnings] = useState<GainsWarning[]>([])
@@ -965,6 +979,7 @@ export function InvestmentEvolutionTimeline({
               </div>
               <EvolutionPeriodSelector
                 range={range}
+                rangeKeys={rangeKeys}
                 hasCustomRange={hasCustomRange}
                 onRangeChange={selectRange}
               />
@@ -987,8 +1002,9 @@ export function InvestmentEvolutionTimeline({
               currency={currency}
               benchmarkCurrency={baseCurrency}
               showGains={supportsGains}
-              isFullRange={!hasCustomRange && range === WIDEST_RANGE}
+              isFullRange={!hasCustomRange && range === widestRange}
               benchmarkId={chartBenchmarkId}
+              revision={revision}
               onWarningsChange={setWarnings}
               onIndexAvailabilityChange={setHasIndex}
               onComparisonAvailabilityChange={setHasComparison}

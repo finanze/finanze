@@ -1902,6 +1902,7 @@
     "to": "A",
     "clear": "Cancella",
     "ranges": {
+      "ALL": "Tutto",
       "4Y": "4A",
       "1Y": "1A",
       "YTD": "YTD",

@@ -1903,6 +1903,7 @@
     "to": "Bis",
     "clear": "Leeren",
     "ranges": {
+      "ALL": "Alles",
       "4Y": "4J",
       "1Y": "1J",
       "YTD": "YTD",

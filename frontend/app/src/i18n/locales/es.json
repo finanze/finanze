@@ -1902,6 +1902,7 @@
     "to": "Hasta",
     "clear": "Limpiar",
     "ranges": {
+      "ALL": "Todo",
       "4Y": "4A",
       "1Y": "1A",
       "YTD": "YTD",

@@ -382,6 +382,43 @@ describe("InvestmentEvolutionTimeline", () => {
     )
   })
 
+  it("opens on the whole history when it offers it", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(timeline())
+
+    render(<InvestmentEvolutionTimeline query={query} currency="EUR" allTime />)
+
+    await waitFor(() => expect(api.getGainsTimeline).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId("evolution-timeline-period-ALL")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    expect(screen.queryByTestId("evolution-timeline-period-4Y")).toBeNull()
+    expect(api.getGainsTimeline.mock.calls[0][0].from_date).toBeUndefined()
+
+    fireEvent.click(screen.getByTestId("evolution-timeline-period-1Y"))
+
+    await waitFor(() => expect(api.getGainsTimeline).toHaveBeenCalledTimes(2))
+    expect(api.getGainsTimeline.mock.calls[1][0].from_date).toMatch(
+      /^\d{4}-\d{2}-\d{2}$/,
+    )
+  })
+
+  it("loads again when what it charts was saved anew", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(timeline())
+
+    const { rerender } = render(
+      <InvestmentEvolutionTimeline query={query} currency="EUR" revision="a" />,
+    )
+    await waitFor(() => expect(api.getGainsTimeline).toHaveBeenCalledTimes(1))
+
+    rerender(
+      <InvestmentEvolutionTimeline query={query} currency="EUR" revision="b" />,
+    )
+    await waitFor(() => expect(api.getGainsTimeline).toHaveBeenCalledTimes(2))
+  })
+
   it("renders only the latest filter response", async () => {
     setDesktop(true)
     const first = deferred<GainsTimeline>()

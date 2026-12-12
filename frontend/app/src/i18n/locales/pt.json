@@ -1879,6 +1879,7 @@
     "to": "Até",
     "clear": "Limpar",
     "ranges": {
+      "ALL": "Tudo",
       "4Y": "4A",
       "1Y": "1A",
       "YTD": "Ano atual",
