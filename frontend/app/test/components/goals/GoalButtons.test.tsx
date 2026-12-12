@@ -137,13 +137,25 @@ describe("goalPercent", () => {
 })
 
 describe("CategoryGoalButton", () => {
-  it("shows only the target icon until a goal exists", () => {
+  it("shows the target icon, named only on wide screens, until a goal exists", () => {
     renderCategory()
 
     const button = screen.getByTestId("category-goal-button")
     expect(button).toHaveAttribute("data-active", "false")
     expect(button).toHaveAccessibleName(en.goals.setGoal)
-    expect(button).toHaveTextContent("")
+    expect(button).toHaveTextContent(en.goals.goal)
+    expect(screen.getByText(en.goals.goal)).toHaveClass("hidden", "md:inline")
+  })
+
+  it("names the bare target after the goals it holds", () => {
+    state.assetProgress = [
+      progress({ goal: goal({ id: "asset", asset_key: "GOLD" }) }),
+    ]
+    renderCategory()
+
+    expect(screen.getByTestId("category-goal-button")).toHaveTextContent(
+      en.goals.goals,
+    )
   })
 
   it("shows the progress of the category goal", () => {

@@ -132,6 +132,7 @@ const GoalButton = forwardRef<
           : active
             ? "text-foreground"
             : "text-muted-foreground hover:text-foreground",
+        !value && "md:px-2.5",
         value &&
           compact &&
           "max-md:border-transparent max-md:bg-transparent max-md:px-0",
@@ -151,6 +152,12 @@ const GoalButton = forwardRef<
             progress?.reached && "text-emerald-500",
           )}
         />
+      )}
+      {!value && (
+        // Wide screens name the bare target so it reads as a goal
+        <span className="hidden md:inline">
+          {active ? t.goals.goals : t.goals.goal}
+        </span>
       )}
       {value && (
         // Digits have no descenders, so centre them on their cap height
