@@ -788,6 +788,12 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     ]
                 )
                 days.update(days_between(dense_from, end))
+                # the day before a purchase closes the earlier pieces' stretch,
+                # so the money it brings never dilutes their return
+                if backfill.start > min(
+                    other.start for other in commodity_backfill.values()
+                ):
+                    days.add(backfill.start - timedelta(days=1))
             else:
                 days.update(days_between(backfill.start, end))
             days.add(backfill.start)

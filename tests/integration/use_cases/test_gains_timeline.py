@@ -3171,7 +3171,15 @@ class TestCommodityPurchaseDate:
         self, setup, monkeypatch
     ):
         repository, conn = setup
-        self._save(conn, self.SAVED, [("Coin", "3000", "2100", date(2026, 2, 2))])
+        # the second piece starts inside the weekly stretch, between two steps
+        self._save(
+            conn,
+            self.SAVED,
+            [
+                ("Coin", "3000", "2100", date(2026, 2, 2)),
+                ("Bar", "6000", "4300", date(2026, 3, 4), "2"),
+            ],
+        )
         monkeypatch.setattr(
             "application.use_cases.get_gains_timeline._DAILY_CARRY_BACK",
             timedelta(days=60),
@@ -3187,6 +3195,8 @@ class TestCommodityPurchaseDate:
         assert sparse_days[0] == date(2026, 2, 2)
         assert sparse_days[1] == date(2026, 2, 9)
         assert len(sparse_days) < len(daily)
+        assert date(2026, 3, 3) in sparse_days
+        assert date(2026, 3, 4) in sparse_days
         for point in sparse.points:
             assert round(point.metrics.index, 12) == round(daily[point.date].index, 12)
             assert point.metrics.value == daily[point.date].value
