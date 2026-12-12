@@ -411,6 +411,9 @@ test.describe('Manual stocks - transactions from their changes', () => {
         await expect(
             page.getByText('Manual transaction updated successfully'),
         ).toBeVisible({ timeout: 10_000 })
+        await expect(
+            page.getByText('Manual transaction updated successfully'),
+        ).toBeHidden({ timeout: 10_000 })
 
         await expandRow.click()
         await page.getByRole('button', { name: 'Delete', exact: true }).click()
