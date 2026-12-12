@@ -571,10 +571,13 @@ function DepositsViewContent({
                 assetId="deposits"
                 className="hidden md:inline-flex"
               />
-              <CategoryGoalButton
-                productType={ProductType.DEPOSIT}
-                label={t.common.deposits}
-              />
+              {sortedDisplayItems.length === 0 && (
+                <CategoryGoalButton
+                  onlyIfSet
+                  productType={ProductType.DEPOSIT}
+                  label={t.common.deposits}
+                />
+              )}
             </div>
           </div>
           <ManualPositionsControls className="justify-center sm:justify-end" />
@@ -631,6 +634,13 @@ function DepositsViewContent({
                         { value: "asset", label: t.investments.byAsset },
                       ],
                     }}
+                    headerAction={
+                      <CategoryGoalButton
+                        filtered={selectedEntities.length > 0}
+                        productType={ProductType.DEPOSIT}
+                        label={t.common.deposits}
+                      />
+                    }
                     badges={[
                       {
                         icon: <Layers className="h-3 w-3" />,

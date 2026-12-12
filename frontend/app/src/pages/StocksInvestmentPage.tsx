@@ -722,10 +722,13 @@ function StocksViewContent({
                 assetId="stocks-etfs"
                 className="hidden md:inline-flex"
               />
-              <CategoryGoalButton
-                productType={ProductType.STOCK_ETF}
-                label={t.common.stocksEtfs}
-              />
+              {sortedDisplayItems.length === 0 && (
+                <CategoryGoalButton
+                  onlyIfSet
+                  productType={ProductType.STOCK_ETF}
+                  label={t.common.stocksEtfs}
+                />
+              )}
             </div>
           </div>
           <ManualPositionsControls className="justify-center sm:justify-end" />
@@ -812,6 +815,16 @@ function StocksViewContent({
                         { value: "asset", label: t.investments.byAsset },
                       ],
                     }}
+                    headerAction={
+                      <CategoryGoalButton
+                        filtered={
+                          selectedEntities.length > 0 ||
+                          equityTypeFilter !== "all"
+                        }
+                        productType={ProductType.STOCK_ETF}
+                        label={t.common.stocksEtfs}
+                      />
+                    }
                     badges={[
                       {
                         icon: <Layers className="h-3 w-3" />,
@@ -1046,11 +1059,13 @@ function StocksViewContent({
                     )}
                     style={{ borderLeftColor: borderColor }}
                   >
-                    <AssetGoalBar
-                      productType={ProductType.STOCK_ETF}
-                      assetKey={getStockAssetKey(position)}
-                      assetName={position.name}
-                    />
+                    {!isExpanded && (
+                      <AssetGoalBar
+                        productType={ProductType.STOCK_ETF}
+                        assetKey={getStockAssetKey(position)}
+                        assetName={position.name}
+                      />
+                    )}
                     <div
                       className="relative flex items-start justify-between gap-3 p-4 cursor-pointer transition-colors hover:bg-accent/40"
                       onClick={e => {
@@ -1331,6 +1346,8 @@ function StocksViewContent({
                                 </div>
                               </div>
                               <AssetGoalSummary
+                                title={t.goals.goal}
+                                className="sm:max-w-sm"
                                 productType={ProductType.STOCK_ETF}
                                 assetKey={getStockAssetKey(position)}
                                 assetName={position.name}

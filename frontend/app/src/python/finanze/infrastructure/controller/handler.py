@@ -20,10 +20,10 @@ from domain.exception.exceptions import (
     LabelingRuleNotFound,
     InvalidLabelingRule,
     ExternalLabelingUnavailable,
-    BenchmarkHistoryUnavailable,
     GoalNotFound,
     GoalAlreadyExists,
     InvalidGoal,
+    BenchmarkHistoryUnavailable,
     AIProviderError,
     InvalidProvidedCredentials,
     InvalidUserCredentials,
@@ -190,9 +190,6 @@ async def handle_request(router, method, path, body, headers):
         elif isinstance(e, ExternalLabelingUnavailable):
             status = 502
             data = {"code": "EXTERNAL_LABELING_UNAVAILABLE", "message": e.details}
-        elif isinstance(e, BenchmarkHistoryUnavailable):
-            status = 503
-            data = {"code": "BENCHMARK_UNAVAILABLE", "message": str(e)}
         elif isinstance(e, GoalNotFound):
             status = 404
             data = {"code": "GOAL_NOT_FOUND"}
@@ -202,6 +199,9 @@ async def handle_request(router, method, path, body, headers):
         elif isinstance(e, InvalidGoal):
             status = 400
             data = {"code": "INVALID_GOAL", "message": e.details}
+        elif isinstance(e, BenchmarkHistoryUnavailable):
+            status = 503
+            data = {"code": "BENCHMARK_UNAVAILABLE", "message": str(e)}
         elif isinstance(e, AIProviderError):
             status = 502
             data = {

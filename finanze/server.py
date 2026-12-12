@@ -1167,7 +1167,6 @@ class FinanzeServer:
         calculate_loan = CalculateLoanImpl(loan_calculator)
         calculate_savings = CalculateSavingsImpl()
         get_euribor_rates = GetEuriborRatesImpl(ecb_client)
-        get_benchmark_history = GetBenchmarkHistoryImpl(benchmark_dataset_client)
         get_goals = GetGoalsImpl(
             goal_repository,
             transaction_repository,
@@ -1177,6 +1176,7 @@ class FinanzeServer:
         create_goal = CreateGoalImpl(goal_repository)
         update_goal = UpdateGoalImpl(goal_repository)
         delete_goal = DeleteGoalImpl(goal_repository)
+        get_benchmark_history = GetBenchmarkHistoryImpl(benchmark_dataset_client)
         forecast = ForecastImpl(
             position_port=position_repository,
             auto_contributions_port=auto_contrib_repository,
@@ -1648,7 +1648,6 @@ class FinanzeServer:
             import_local_model_uc=import_local_model,
             poll_external_integration_connection_uc=poll_external_integration_connection,
             forward_integration_oauth_callback_uc=forward_integration_oauth_callback,
-            get_benchmark_history_uc=get_benchmark_history,
             get_goals_uc=get_goals,
             create_goal_uc=create_goal,
             update_goal_uc=update_goal,
@@ -1660,6 +1659,7 @@ class FinanzeServer:
             complete_manual_history_uc=complete_manual_history,
             get_manual_holding_transactions_uc=get_manual_holding_transactions,
             get_instrument_price_uc=get_instrument_price,
+            get_benchmark_history_uc=get_benchmark_history,
         )
 
         self._log.info("Setting up MCP server...")

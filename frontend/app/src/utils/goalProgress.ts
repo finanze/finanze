@@ -252,34 +252,6 @@ export function computeGoalProgress(
   }
 }
 
-export function withBaseValue(
-  progress: GoalProgress,
-  baseValue: number,
-  baseCurrency: string,
-  exchangeRates: ExchangeRates | null,
-): GoalProgress {
-  const { goal } = progress
-  if (goal.metric !== GoalMetric.VALUE) return progress
-  const current = toGoalCurrency(
-    baseValue,
-    baseCurrency,
-    goal.currency,
-    exchangeRates,
-  )
-  const ratio =
-    current !== null && goal.target_amount > 0
-      ? Math.max(current / goal.target_amount, 0)
-      : null
-  return {
-    ...progress,
-    current,
-    ratio,
-    reached: ratio !== null && ratio >= 1,
-    remaining:
-      current !== null ? Math.max(goal.target_amount - current, 0) : null,
-  }
-}
-
 export function suggestGoalAmounts(current: number, count = 3): number[] {
   if (!Number.isFinite(current) || current <= 0) {
     return EMPTY_SUGGESTIONS.slice(0, count)
@@ -297,6 +269,13 @@ export function suggestGoalAmounts(current: number, count = 3): number[] {
     magnitude *= 10
   }
   return suggestions
+}
+
+// Touch screens get a slider in place of the suggestions, reaching well past the last one
+export function goalAmountSliderRange(suggestions: number[]) {
+  const max = suggestions[suggestions.length - 1] * 4
+  const step = 10 ** Math.max(Math.floor(Math.log10(max)) - 2, 0)
+  return { min: step, max, step }
 }
 
 export const monthsFromDays = (days: number): number =>

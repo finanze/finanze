@@ -10,9 +10,9 @@ import {
 import {
   computeGoalProgress,
   createGoalValues,
+  goalAmountSliderRange,
   goalScopeKey,
   suggestGoalAmounts,
-  withBaseValue,
   type GoalValues,
 } from "@/utils/goalProgress"
 
@@ -302,31 +302,6 @@ describe("computeGoalProgress", () => {
   })
 })
 
-describe("withBaseValue", () => {
-  const progress = computeGoalProgress(goal(), values(), "EUR", RATES, TODAY)
-
-  it("recomputes value goals against the displayed amount", () => {
-    expect(withBaseValue(progress, 12000, "EUR", RATES)).toMatchObject({
-      current: 12000,
-      ratio: 1.2,
-      remaining: 0,
-      reached: true,
-    })
-  })
-
-  it("keeps contribution goals untouched", () => {
-    const contributed = computeGoalProgress(
-      goal({ metric: GoalMetric.CONTRIBUTED, contributed: 100 }),
-      values(),
-      "EUR",
-      RATES,
-      TODAY,
-    )
-
-    expect(withBaseValue(contributed, 12000, "EUR", RATES)).toBe(contributed)
-  })
-})
-
 describe("suggestGoalAmounts", () => {
   it("offers the next round milestones above the current value", () => {
     expect(suggestGoalAmounts(31000)).toEqual([40000, 50000, 75000])
@@ -338,5 +313,20 @@ describe("suggestGoalAmounts", () => {
     expect(suggestGoalAmounts(0)).toEqual([1000, 5000, 10000])
     expect(suggestGoalAmounts(-50)).toEqual([1000, 5000, 10000])
     expect(suggestGoalAmounts(Number.NaN)).toEqual([1000, 5000, 10000])
+  })
+})
+
+describe("goalAmountSliderRange", () => {
+  it("reaches four times the last milestone in round steps", () => {
+    expect(goalAmountSliderRange([1500, 2000, 2500])).toEqual({
+      min: 100,
+      max: 10000,
+      step: 100,
+    })
+    expect(goalAmountSliderRange([40000, 50000, 75000])).toEqual({
+      min: 1000,
+      max: 300000,
+      step: 1000,
+    })
   })
 })

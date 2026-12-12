@@ -304,14 +304,14 @@ class LazyComponents:
         from application.use_cases.delete_real_estate import DeleteRealEstateImpl
         from application.use_cases.calculate_loan import CalculateLoanImpl
         from application.use_cases.calculate_savings import CalculateSavingsImpl
-        from application.use_cases.get_benchmark_history import (
-            GetBenchmarkHistoryImpl,
-        )
         from application.use_cases.get_goals import GetGoalsImpl
         from application.use_cases.create_goal import CreateGoalImpl
         from application.use_cases.update_goal import UpdateGoalImpl
         from application.use_cases.delete_goal import DeleteGoalImpl
         from infrastructure.repository.goals.goal_repository import GoalRepository
+        from application.use_cases.get_benchmark_history import (
+            GetBenchmarkHistoryImpl,
+        )
         from application.use_cases.get_euribor_rates import GetEuriborRatesImpl
         from application.use_cases.forecast import ForecastImpl
         from application.use_cases.update_contributions import UpdateContributionsImpl

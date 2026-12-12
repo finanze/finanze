@@ -262,12 +262,12 @@ def register_exception_handlers(
         ExternalLabelingUnavailable, handle_external_labeling_unavailable
     )
     app.register_error_handler(AIProviderError, handle_ai_provider_error)
-    app.register_error_handler(
-        BenchmarkHistoryUnavailable, handle_benchmark_history_unavailable
-    )
     app.register_error_handler(GoalNotFound, handle_goal_not_found)
     app.register_error_handler(GoalAlreadyExists, handle_goal_already_exists)
     app.register_error_handler(InvalidGoal, handle_invalid_goal)
+    app.register_error_handler(
+        BenchmarkHistoryUnavailable, handle_benchmark_history_unavailable
+    )
     app.register_error_handler(InvalidProvidedCredentials, handle_invalid_credentials)
     app.register_error_handler(InvalidUserCredentials, handle_invalid_login_credentials)
     app.register_error_handler(DataEncryptedError, handle_user_not_logged)

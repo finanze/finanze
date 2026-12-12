@@ -1987,6 +1987,9 @@
     "notHeld": "Nicht im Portfolio",
     "unknownProgress": "Der Fortschritt kann nicht berechnet werden: Ein Wechselkurs fehlt.",
     "progressLabel": "Zielfortschritt: {name}",
+    "confirmDelete": "Löschen?",
+    "currentValue": "Aktuell {amount}",
+    "filtersIgnored": "Zählt die gesamte Kategorie; Filter werden nicht angewendet.",
     "errors": {
       "generic": "Das Ziel konnte nicht gespeichert werden. Bitte versuche es erneut.",
       "delete": "Das Ziel konnte nicht gelöscht werden. Bitte versuche es erneut.",

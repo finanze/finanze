@@ -478,7 +478,6 @@ async def register_routes(
     import_local_model_uc: ImportLocalModel,
     poll_external_integration_connection_uc: PollExternalIntegrationConnection,
     forward_integration_oauth_callback_uc: ForwardIntegrationOAuthCallback,
-    get_benchmark_history_uc: GetBenchmarkHistory,
     get_goals_uc: GetGoals,
     create_goal_uc: CreateGoal,
     update_goal_uc: UpdateGoal,
@@ -490,6 +489,7 @@ async def register_routes(
     complete_manual_history_uc: CompleteManualHistory,
     get_manual_holding_transactions_uc: GetManualHoldingTransactions,
     get_instrument_price_uc: GetInstrumentPrice,
+    get_benchmark_history_uc: GetBenchmarkHistory,
 ):
     @app.route("/api/v1/login", methods=["POST"])
     async def user_login_route():
@@ -915,10 +915,6 @@ async def register_routes(
     async def gains_timeline_route():
         return await gains_timeline(get_gains_timeline_uc)
 
-    @app.route("/api/v1/benchmarks/<benchmark_id>/history", methods=["GET"])
-    async def benchmark_history_route(benchmark_id: str):
-        return await benchmark_history(get_benchmark_history_uc, benchmark_id)
-
     @app.route("/api/v1/goals", methods=["GET"])
     async def get_goals_route():
         return await get_goals(get_goals_uc)
@@ -934,6 +930,10 @@ async def register_routes(
     @app.route("/api/v1/goals/<goal_id>", methods=["DELETE"])
     async def delete_goal_route(goal_id: str):
         return await delete_goal(delete_goal_uc, goal_id)
+
+    @app.route("/api/v1/benchmarks/<benchmark_id>/history", methods=["GET"])
+    async def benchmark_history_route(benchmark_id: str):
+        return await benchmark_history(get_benchmark_history_uc, benchmark_id)
 
     @app.route("/api/v1/assets/instruments", methods=["GET"])
     async def instruments_route():

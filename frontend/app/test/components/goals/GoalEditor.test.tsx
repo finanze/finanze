@@ -11,11 +11,11 @@ import { GoalEditor } from "@/components/goals/GoalEditor"
 import en from "@/i18n/locales/en.json"
 import { GoalMetric, type Goal } from "@/types/goal"
 import { ProductType } from "@/types/position"
-import { ApiErrorException } from "@/utils/apiErrors"
 import type { GoalProgress } from "@/utils/goalProgress"
 
 const state = vi.hoisted(() => ({
   progress: undefined as unknown,
+  displayMode: "NONE",
   saveGoal: vi.fn(),
   removeGoal: vi.fn(),
 }))
@@ -36,6 +36,10 @@ vi.mock("@/context/GoalsContext", () => ({
     saveGoal: state.saveGoal,
     removeGoal: state.removeGoal,
   }),
+}))
+
+vi.mock("@/context/DataDisplayModeContext", () => ({
+  useDataDisplayMode: () => ({ mode: state.displayMode }),
 }))
 
 vi.mock("@/components/ui/Sensitive", () => ({
@@ -109,6 +113,7 @@ beforeEach(() => {
   cleanup()
   vi.clearAllMocks()
   state.progress = undefined
+  state.displayMode = "NONE"
   state.saveGoal.mockResolvedValue(undefined)
   state.removeGoal.mockResolvedValue(undefined)
 })
@@ -138,6 +143,19 @@ describe("GoalEditor", () => {
     )
   })
 
+  it("shows the current value for a new value goal", () => {
+    renderEditor()
+    expect(screen.getByTestId("goal-current-value")).toHaveTextContent(
+      "Now €31,000",
+    )
+  })
+
+  it("hides the suggested milestones in private mode", () => {
+    state.displayMode = "PRIVATE"
+    renderEditor()
+    expect(screen.queryByRole("button", { name: /40K/ })).toBeNull()
+  })
+
   it("fills the amount from a suggested milestone", async () => {
     renderEditor()
 
@@ -146,6 +164,27 @@ describe("GoalEditor", () => {
 
     await waitFor(() => expect(state.saveGoal).toHaveBeenCalled())
     expect(state.saveGoal.mock.calls[0][0].target_amount).toBe(40000)
+  })
+
+  it("offers a slider instead of the milestones on touch screens", async () => {
+    renderEditor({ touch: true })
+    expect(screen.queryByRole("button", { name: /40K/ })).toBeNull()
+
+    const slider = screen.getByRole("slider", { name: en.goals.targetAmount })
+    expect(slider).toHaveAttribute("aria-valuemax", "300000")
+    fireEvent.keyDown(slider, { key: "End" })
+    expect(amountInput()).toHaveValue("300000")
+    fireEvent.keyDown(slider, { key: "ArrowLeft" })
+    save()
+
+    await waitFor(() => expect(state.saveGoal).toHaveBeenCalled())
+    expect(state.saveGoal.mock.calls[0][0].target_amount).toBeLessThan(300000)
+  })
+
+  it("keeps the milestones without a slider on pointer screens", () => {
+    renderEditor()
+    expect(screen.getByRole("button", { name: /40K/ })).toBeInTheDocument()
+    expect(screen.queryByRole("slider")).toBeNull()
   })
 
   it("creates an asset contribution goal with its period", async () => {
@@ -249,6 +288,11 @@ describe("GoalEditor", () => {
     renderEditor()
 
     fireEvent.click(screen.getByTestId("goal-delete"))
+    expect(state.removeGoal).not.toHaveBeenCalled()
+    expect(screen.getByTestId("goal-delete")).toHaveTextContent(
+      en.goals.confirmDelete,
+    )
+    fireEvent.click(screen.getByTestId("goal-delete"))
 
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     expect(state.removeGoal).toHaveBeenCalledWith("goal-id")
@@ -260,7 +304,9 @@ describe("GoalEditor", () => {
     ["GOAL_NOT_FOUND", en.goals.errors.GOAL_NOT_FOUND],
     ["SERVER_ERROR", en.goals.errors.generic],
   ])("explains a %s save failure and stays open", async (code, message) => {
-    state.saveGoal.mockRejectedValue(new ApiErrorException(code))
+    state.saveGoal.mockRejectedValue(
+      Object.assign(new Error("Request failed"), { status: 409, code }),
+    )
     renderEditor()
 
     fireEvent.change(amountInput(), { target: { value: "50000" } })
@@ -276,6 +322,7 @@ describe("GoalEditor", () => {
     state.removeGoal.mockRejectedValue(new Error("offline"))
     renderEditor()
 
+    fireEvent.click(screen.getByTestId("goal-delete"))
     fireEvent.click(screen.getByTestId("goal-delete"))
 
     expect(await screen.findByRole("alert")).toHaveTextContent(

@@ -36,9 +36,6 @@ import {
 } from "lucide-react"
 import { Switch } from "@/components/ui/Switch"
 import { Sensitive } from "@/components/ui/Sensitive"
-import { CategoryGoalBar } from "@/components/goals/CategoryGoal"
-import { GOAL_PRODUCT_TYPES } from "@/utils/goalProgress"
-import { ProductType } from "@/types/position"
 import { EntityOrigin, DataDisplayMode } from "@/types"
 import { useEntityImages } from "@/hooks/useEntityImages"
 import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
@@ -261,13 +258,6 @@ export function PortfolioDonutChart({
       ? (item as EntityDistributionItem).name
       : ((t.enums?.productType as any)?.[assetType!] ?? assetType)
 
-    const goalType =
-      assetType === "CASH"
-        ? ProductType.ACCOUNT
-        : assetType && GOAL_PRODUCT_TYPES.has(assetType as ProductType)
-          ? (assetType as ProductType)
-          : null
-
     const entityId = isEntity ? (item as EntityDistributionItem).id : null
     const entityIcon = entityId ? getEntityIcon(entityId) : null
 
@@ -331,13 +321,6 @@ export function PortfolioDonutChart({
           <div
             className="absolute bottom-0 left-1/2 -translate-x-1/2 h-0.5 w-1/2 rounded-t-sm"
             style={{ backgroundColor: color }}
-          />
-        )}
-        {goalType && (
-          <CategoryGoalBar
-            productType={goalType}
-            label={label}
-            displayedValue={item.value}
           />
         )}
         <div className="flex items-center gap-1.5 mb-1">

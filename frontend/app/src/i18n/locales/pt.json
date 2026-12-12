@@ -1945,7 +1945,7 @@
       "VALUE": "Atingir este valor de mercado.",
       "CONTRIBUTED": "Montante líquido investido desde uma data, com base nas suas transações."
     },
-    "targetAmount": "Montante",
+    "targetAmount": "Montante objetivo",
     "startDate": "Desde",
     "targetDate": "Data limite",
     "ofTarget": "{current} de {target}",
@@ -1963,6 +1963,9 @@
     "notHeld": "Fora da carteira",
     "unknownProgress": "Não é possível calcular o progresso: falta uma taxa de câmbio.",
     "progressLabel": "Progresso do objetivo: {name}",
+    "confirmDelete": "Eliminar?",
+    "currentValue": "Agora {amount}",
+    "filtersIgnored": "Conta toda a categoria; os filtros não se aplicam.",
     "errors": {
       "generic": "Não foi possível guardar o objetivo. Tente novamente.",
       "delete": "Não foi possível eliminar o objetivo. Tente novamente.",

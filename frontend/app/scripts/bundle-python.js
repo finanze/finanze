@@ -193,14 +193,6 @@ const LAZY_PATTERNS = [
   "finanze/application/use_cases/get_networth_timeline.py",
   "finanze/infrastructure/client/rates/metal/historic_metal_price_client.py",
   "finanze/infrastructure/controller/routes/networth_timeline.py",
-  // Benchmarks (lazy)
-  "finanze/domain/benchmark.py",
-  "finanze/domain/use_cases/get_benchmark_history.py",
-  "finanze/application/ports/benchmark_data_provider.py",
-  "finanze/application/use_cases/get_benchmark_history.py",
-  "finanze/infrastructure/client/benchmark/",
-  "finanze/infrastructure/client/dataset/",
-  "finanze/infrastructure/controller/routes/benchmark_history.py",
   // Investment goals (lazy)
   "finanze/domain/goal.py",
   "finanze/domain/use_cases/get_goals.py",
@@ -218,6 +210,14 @@ const LAZY_PATTERNS = [
   "finanze/infrastructure/controller/routes/create_goal.py",
   "finanze/infrastructure/controller/routes/update_goal.py",
   "finanze/infrastructure/controller/routes/delete_goal.py",
+  // Benchmarks (lazy)
+  "finanze/domain/benchmark.py",
+  "finanze/domain/use_cases/get_benchmark_history.py",
+  "finanze/application/ports/benchmark_data_provider.py",
+  "finanze/application/use_cases/get_benchmark_history.py",
+  "finanze/infrastructure/client/benchmark/",
+  "finanze/infrastructure/client/dataset/",
+  "finanze/infrastructure/controller/routes/benchmark_history.py",
   // Use cases (original 9)
   "finanze/application/use_cases/add_entity_credentials.py",
   "finanze/application/use_cases/connect_crypto_wallet.py",

@@ -1139,10 +1139,13 @@ function RealEstateViewContent({
                 assetId="real-estate-cf"
                 className="hidden md:inline-flex"
               />
-              <CategoryGoalButton
-                productType={ProductType.REAL_ESTATE_CF}
-                label={t.common.realEstateCf}
-              />
+              {sortedDisplayItems.length === 0 && (
+                <CategoryGoalButton
+                  onlyIfSet
+                  productType={ProductType.REAL_ESTATE_CF}
+                  label={t.common.realEstateCf}
+                />
+              )}
             </div>
           </div>
           <ManualPositionsControls className="justify-center sm:justify-end" />
@@ -1213,6 +1216,13 @@ function RealEstateViewContent({
                         { value: "asset", label: t.investments.byAsset },
                       ],
                     }}
+                    headerAction={
+                      <CategoryGoalButton
+                        filtered={selectedEntities.length > 0}
+                        productType={ProductType.REAL_ESTATE_CF}
+                        label={t.common.realEstateCf}
+                      />
+                    }
                     badges={[
                       {
                         icon: <Layers className="h-3 w-3" />,

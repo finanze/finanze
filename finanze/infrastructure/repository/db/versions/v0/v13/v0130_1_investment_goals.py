@@ -4,7 +4,7 @@ from infrastructure.repository.db.query_mixin import QueryMixin
 from infrastructure.repository.db.upgrader import DBVersionMigration
 
 DDL = """
-      CREATE TABLE investment_goals
+      CREATE TABLE IF NOT EXISTS investment_goals
       (
           id            CHAR(36)    NOT NULL PRIMARY KEY,
           product_type  VARCHAR(32) NOT NULL,
@@ -18,7 +18,7 @@ DDL = """
           created_at    DATETIME    NOT NULL
       );
 
-      CREATE UNIQUE INDEX idx_investment_goals_scope
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_investment_goals_scope
           ON investment_goals (product_type, UPPER(COALESCE(asset_key, '')));
       """
 

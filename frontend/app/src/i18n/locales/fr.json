@@ -1966,6 +1966,9 @@
     "notHeld": "Hors portefeuille",
     "unknownProgress": "Impossible de calculer la progression : un taux de change est manquant.",
     "progressLabel": "Progression de l'objectif : {name}",
+    "confirmDelete": "Supprimer ?",
+    "currentValue": "Actuellement {amount}",
+    "filtersIgnored": "Compte toute la catégorie ; les filtres ne s'appliquent pas.",
     "errors": {
       "generic": "Impossible d'enregistrer l'objectif. Veuillez réessayer.",
       "delete": "Impossible de supprimer l'objectif. Veuillez réessayer.",

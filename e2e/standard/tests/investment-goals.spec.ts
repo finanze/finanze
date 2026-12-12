@@ -95,6 +95,23 @@ async function openStocks(page: Page) {
     })
 }
 
+async function expandAsset(page: Page) {
+    await page.getByRole('heading', { name: ETF_NAME }).click()
+    // Clicking while the card still grows scrolls its clipped details, which
+    // jump back once it opens and drag the goal popover off screen
+    await expect
+        .poll(() =>
+            page.getByTestId('asset-goal-link').evaluate((link) => {
+                const details = link.closest('.overflow-hidden')
+                return (
+                    details !== null &&
+                    details.clientHeight >= details.scrollHeight
+                )
+            }),
+        )
+        .toBe(true)
+}
+
 async function saveGoal(page: Page, amount: string) {
     const editor = page.getByTestId('goal-editor')
     await expect(editor).toBeVisible()
@@ -117,18 +134,20 @@ test.describe('Investment goals', () => {
         await expect(categoryButton).toContainText('50%')
         await expect(categoryButton).toHaveAttribute('data-active', 'true')
 
-        await page.getByRole('heading', { name: ETF_NAME }).click()
+        await expandAsset(page)
         await page.getByTestId('asset-goal-link').click()
         await saveGoal(page, '1000')
         await expect(page.getByTestId('asset-goal-summary')).toContainText(
             'Goal reached',
         )
+        await expect(page.getByTestId('asset-goal-link')).toHaveText(
+            'Edit goal',
+        )
+        await expect(page.getByTestId('asset-goal-bar')).toHaveCount(0)
+        await page.getByRole('heading', { name: ETF_NAME }).click()
         await expect(page.getByTestId('asset-goal-bar')).toHaveAttribute(
             'aria-valuenow',
             '100',
-        )
-        await expect(page.getByTestId('asset-goal-link')).toHaveText(
-            'Edit goal',
         )
 
         await openMyAssets(page)
@@ -148,13 +167,19 @@ test.describe('Investment goals', () => {
         )
         const assetRow = page.getByTestId('goal-asset-row')
         await expect(assetRow).toContainText(ETF_NAME)
-        await assetRow
-            .getByRole('button', { name: `Delete: ${ETF_NAME}` })
-            .click()
+        const removeAsset = assetRow.getByRole('button')
+        await expect(removeAsset).toHaveAccessibleName(`Delete: ${ETF_NAME}`)
+        await removeAsset.click()
+        await expect(removeAsset).toHaveText('Delete?')
+        await expect(assetRow).toHaveCount(1)
+        await removeAsset.click()
         await expect(assetRow).toHaveCount(0)
         await expect(page.getByTestId('asset-goal-bar')).toHaveCount(0)
 
-        await page.getByTestId('goal-delete').click()
+        const deleteGoal = page.getByTestId('goal-delete')
+        await deleteGoal.click()
+        await expect(deleteGoal).toHaveText('Delete?')
+        await deleteGoal.click()
         await expect(page.getByTestId('goal-editor')).toHaveCount(0)
         await expect(categoryButton).not.toContainText('%')
         await expect(categoryButton).toHaveAttribute('data-active', 'false')
@@ -203,6 +228,7 @@ test.describe('Investment goals', () => {
         await expect(categoryButton).toContainText('22%')
 
         await categoryButton.click()
+        await page.getByTestId('goal-delete').click()
         await page.getByTestId('goal-delete').click()
         await expect(categoryButton).not.toContainText('%')
     })
