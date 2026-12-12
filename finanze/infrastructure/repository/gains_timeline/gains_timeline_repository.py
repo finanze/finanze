@@ -29,7 +29,6 @@ _AGGREGATED_MARKET_TYPES = {
     ProductType.STOCK_ETF,
     ProductType.FUND,
     ProductType.CRYPTO,
-    ProductType.COMMODITY,
 }
 
 
@@ -456,11 +455,6 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
             if previous is None:
                 merged[key] = valuation
                 continue
-            if valuation.product_type == ProductType.COMMODITY:
-                merged[key] = GainsTimelineSQLRepository._merge_commodity_pieces(
-                    previous, valuation
-                )
-                continue
             merged[key] = replace(
                 previous,
                 market_value=previous.market_value + valuation.market_value,
@@ -472,27 +466,6 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 ),
             )
         return [*remaining, *merged.values()]
-
-    @staticmethod
-    def _merge_commodity_pieces(
-        previous: AssetValuation, valuation: AssetValuation
-    ) -> AssetValuation:
-        """Pieces sharing a metal, name and currency are one holding whose
-        pieces keep their own weight, cost and purchase date."""
-        weight = sum(
-            (lot.weight for lot in (*previous.lots, *valuation.lots)), Dezimal(0)
-        )
-        return replace(
-            previous,
-            market_value=previous.market_value + valuation.market_value,
-            quantity=weight,
-            weight=weight,
-            weight_unit=WeightUnit.TROY_OUNCE,
-            cost_basis=GainsTimelineSQLRepository._sum_optional(
-                previous.cost_basis, valuation.cost_basis
-            ),
-            lots=(*previous.lots, *valuation.lots),
-        )
 
     @staticmethod
     def _commodity_lots(row) -> tuple[CommodityLot, ...]:

@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+from copy import copy
 import logging
 import math
 import time
@@ -31,6 +32,8 @@ from domain.commodity import (
 )
 from domain.dezimal import Dezimal
 from domain.exchange_rate import (
+    FX_HISTORY_BASE,
+    METAL_PRICE_CURRENCIES,
     CurrencyConverter,
     HistoricExchangeRates,
     HistoricMetalRates,
@@ -133,6 +136,8 @@ class _CacheEntry:
     timeline: GainsTimeline
     fx_currencies: frozenset[str]
     fx_version: str
+    # metals whose prices could not be loaded, worth asking for again
+    missing_metals: frozenset[CommodityType] = frozenset()
 
 
 # recorded contributions before conversion, keyed by the currency they were
@@ -141,6 +146,11 @@ _NativeContributions = dict[_AssetIdentity, dict[tuple[str, date], Dezimal]]
 
 # Share of the value whose latest snapshot must be on or after observed_until.
 _OBSERVED_COVERAGE = Dezimal("0.9")
+
+# Before this long ahead of anything recorded, carried-back pieces are kept
+# weekly instead of daily.
+_DAILY_CARRY_BACK = timedelta(days=730)
+_SPARSE_CARRY_BACK_STEP = 7
 
 # How long an unreconciled inflow is still considered money in flight.
 _INFLOW_SETTLE_DAYS = 7
@@ -186,54 +196,30 @@ class _FixedIncomeBackfill:
 
 
 @dataclass(frozen=True)
-class _BackfillLot:
-    """A piece of a commodity holding carried back from its purchase. ``start``
-    is the first day with a metal price, which is the purchase day unless the
-    price history begins later; its cost is still converted at the purchase."""
+class _CommodityBackfill:
+    """A hand-entered commodity piece first saved after it was bought: it is
+    carried back from its purchase and valued each day at that day's metal
+    price, scaled to what it was worth per ounce when first saved, so the
+    saved values take over without a jump. ``start`` is the first day with a
+    price, the purchase day unless the history begins later; its cost is
+    still converted at the purchase."""
 
+    first_day: date
+    valuation: AssetValuation
     start: date
     purchase_date: date
     weight: Dezimal
     cost: Optional[Dezimal]
-
-
-@dataclass(frozen=True)
-class _CommodityBackfill:
-    """A hand-entered commodity holding whose pieces were bought before it was
-    first saved. Each piece is carried back from its purchase and valued each
-    day at that day's metal price, scaled to what the holding was worth per
-    ounce when first saved, so the saved values take over without a jump. The
-    pieces not carried back (no date, a later one, or no price) enter when
-    the holding is first saved, as they always did."""
-
-    first_day: date
-    valuation: AssetValuation
-    lots: tuple[_BackfillLot, ...]
-    # the share of the first saved weight each remaining piece holds, with
-    # its cost when known
-    remaining: tuple[tuple[Dezimal, Optional[Dezimal]], ...]
     metal_rates: HistoricMetalRates
     price_currency: str
     anchor_price: Dezimal
     anchor_unit_value: Dezimal
-
-    @property
-    def start(self) -> date:
-        return min(lot.start for lot in self.lots)
+    # the piece as carried back, with no weight so it is not revalued again
+    carried: AssetValuation
 
     @property
     def end(self) -> date:
         return self.first_day - timedelta(days=1)
-
-    def weight_at(self, day: date, entering_only: bool = False) -> Dezimal:
-        return sum(
-            (
-                lot.weight
-                for lot in self.lots
-                if (lot.start == day if entering_only else lot.start <= day)
-            ),
-            Dezimal(0),
-        )
 
     def unit_value_at(self, day: date) -> Optional[Dezimal]:
         """Value of one troy ounce on ``day`` in ``price_currency``."""
@@ -311,6 +297,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 and cached.expires_at > now
                 and await self._historic_fx_version(cached.fx_currencies)
                 == cached.fx_version
+                and not await self._metal_prices_returned(cached.missing_metals)
             ):
                 return self._slice(cached.timeline, query)
 
@@ -318,6 +305,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 snapshots = await self._port.get_asset_snapshots(
                     query.assets, entity_ids
                 )
+                self._follow_commodity_pieces(snapshots)
                 historic = await self._resolve_historic_rates(
                     snapshots, query, yesterday
                 )
@@ -343,6 +331,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 )
                 if not isinstance(split_ratios, list):
                     split_ratios = []
+                self._follow_commodity_pieces(snapshots)
                 self._route_to_holdings(snapshots, flows, settlements)
                 historic = await self._resolve_historic_rates(
                     snapshots, query, yesterday
@@ -383,12 +372,26 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 and GainsWarning.FX_AT_CURRENT_RATES not in timeline.warnings
             ):
                 timeline.warnings.append(GainsWarning.FX_AT_CURRENT_RATES)
+            missing_metals = frozenset(
+                commodity_type
+                for commodity_type, metal_rates in historic.items()
+                if metal_rates is None
+            )
+            if (
+                missing_metals
+                and GainsWarning.METAL_HISTORY_UNAVAILABLE not in timeline.warnings
+            ):
+                # snapshots before the cutoff kept their stored values
+                timeline.warnings.append(GainsWarning.METAL_HISTORY_UNAVAILABLE)
+                if timeline.quality == GainsQuality.COMPLETE:
+                    timeline.quality = GainsQuality.ESTIMATED
             self._cache[cache_key] = _CacheEntry(
                 data_version=data_version,
                 expires_at=now + self.CACHE_TTL_SECONDS,
                 timeline=timeline,
                 fx_currencies=fx_currencies,
                 fx_version=converter.historic.version() if converter.historic else "",
+                missing_metals=missing_metals,
             )
             return self._slice(timeline, query)
 
@@ -489,6 +492,16 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         )
         currencies = {currency.upper() for currency in currencies}
         base = query.base_currency.upper()
+        if (
+            any(
+                valuation.product_type == ProductType.COMMODITY
+                for snapshot in snapshots
+                for valuation in snapshot.valuations
+            )
+            and (currencies | {base}) - METAL_PRICE_CURRENCIES
+        ):
+            # metals are priced in euros and dollars only
+            currencies.add(FX_HISTORY_BASE)
         fx_currencies = (
             frozenset(currencies | {base}) if currencies - {base} else frozenset()
         )
@@ -505,6 +518,19 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         except Exception:
             self._log.exception("Failed to load historic exchange rates")
             return None
+
+    async def _metal_prices_returned(
+        self, commodity_types: frozenset[CommodityType]
+    ) -> bool:
+        """Whether a metal missing from a cached timeline can be priced now; the
+        provider serves it from memory once loaded, so asking is cheap."""
+        for commodity_type in commodity_types:
+            try:
+                if await self._metal_price_provider.get_price_history(commodity_type):
+                    return True
+            except Exception:
+                self._log.exception("Failed to load the %s history", commodity_type)
+        return False
 
     async def _historic_fx_version(self, currencies: frozenset[str]) -> str:
         # served from the dataset loader's memory, so checking it on a cache hit
@@ -718,18 +744,36 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         days.update(settlement.moment.date() for settlement in settlements)
         for backfill in fixed_income_backfill.values():
             days.update(days_between(backfill.start, backfill.end))
-        for backfill in commodity_backfill.values():
-            days.update(days_between(backfill.start, min(backfill.end, upper)))
         replay_windows, replay_flow_days = self._replay_windows(
             flows, snapshots, query, yesterday, range_from
         )
         days.update(replay_flow_days)
+        # Pieces carried back long before anything else was recorded only move
+        # with the metal price there, so that stretch is kept weekly: the
+        # return compounds the same on the days kept.
+        recorded = [day for day in days if day <= upper]
+        recorded.extend(flow.moment.date() for flow in flows)
+        dense_from = min(recorded) - _DAILY_CARRY_BACK if recorded else None
+        for backfill in commodity_backfill.values():
+            end = min(backfill.end, upper)
+            if dense_from is not None and backfill.start < dense_from:
+                days.update(
+                    days_between(backfill.start, min(end, dense_from))[
+                        ::_SPARSE_CARRY_BACK_STEP
+                    ]
+                )
+                days.update(days_between(dense_from, end))
+            else:
+                days.update(days_between(backfill.start, end))
+            days.add(backfill.start)
         if bounded:
             days = {day for day in days if day >= range_from}
             if days or seed_snapshots or replay_windows:
                 days.add(range_from)
         if days:
-            grid_start = min(days)
+            grid_start = (
+                max(min(days), dense_from) if dense_from is not None else min(days)
+            )
             grid_end = max(days)
             day = grid_start
             while day <= grid_end:
@@ -858,8 +902,14 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             self._apply_fixed_income_backfill(
                 opening_assets, fixed_income_backfill, range_from
             )
+            # a piece bought before the range opens with it, also when the
+            # range starts on the day it was first saved
             self._apply_commodity_backfill(
-                opening_assets, commodity_backfill, range_from, rates
+                opening_assets,
+                commodity_backfill,
+                range_from,
+                rates,
+                through_first_day=True,
             )
             opening_keys = {self._identity_key(identity) for identity in opening_assets}
             for identity, valuation in opening_assets.items():
@@ -899,6 +949,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     opening_values[identity] = value
 
         previous_assets: dict[_AssetIdentity, AssetValuation] = {}
+        opening_backfilled: set[_AssetIdentity] = set()
         previous_asset_values: dict[_AssetIdentity, Dezimal] = dict(opening_values)
         contributions: dict[_AssetIdentity, Dezimal] = defaultdict(lambda: Dezimal(0))
         native_contributions: _NativeContributions = defaultdict(
@@ -917,8 +968,12 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             self._apply_fixed_income_backfill(
                 previous_assets, fixed_income_backfill, range_from
             )
-            self._apply_commodity_backfill(
-                previous_assets, commodity_backfill, range_from, rates
+            opening_backfilled = self._apply_commodity_backfill(
+                previous_assets,
+                commodity_backfill,
+                range_from,
+                rates,
+                through_first_day=True,
             )
             previous_keys = {
                 self._identity_key(identity) for identity in previous_assets
@@ -954,7 +1009,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         transfer_transitions: list[_TransferTransition] = []
         suppressed_transfer_sources: set[_AssetIdentity] = set()
         internal_transfer_targets: set[tuple[str, ProductType, str, str, str]] = set()
-        backfilled_previous: set[_AssetIdentity] = set()
+        backfilled_previous: set[_AssetIdentity] = (
+            opening_backfilled if bounded else set()
+        )
         points: list[GainsTimelinePoint] = []
 
         for day in output_days:
@@ -1693,12 +1750,14 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 unreconciled_flows.pop(identity, None)
 
             for identity, backfill in commodity_backfill.items():
+                if bounded and day == range_from:
+                    # already part of what the range opens with
+                    continue
                 self._record_commodity_backfill_flows(
                     identity,
                     backfill,
                     day,
                     current_values,
-                    identity in backfilled_previous,
                     period_flows,
                     contributions,
                     native_contributions,
@@ -2912,6 +2971,84 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             )
         }
 
+    @staticmethod
+    def _follow_commodity_pieces(snapshots: list[AssetSnapshot]) -> None:
+        """Gives each hand-entered commodity piece an asset key it keeps from
+        one save to the next. Every save stores the pieces anew, so a piece is
+        followed by its metal, name, currency, weight and purchase date, then
+        by fewer of them: a piece renamed, moved to another currency or
+        reweighed is the same piece, one only gone was sold and one only new
+        was bought. Pieces sharing a name get keys of their own."""
+        tiers = (
+            lambda a, b: (
+                a[0] == b[0]
+                and a[1] == b[1]
+                and a[2] == b[2]
+                and a[3] == b[3]
+                and a[4] == b[4]
+            ),
+            lambda a, b: (
+                a[0] == b[0] and a[1] == b[1] and a[2] == b[2] and a[3] == b[3]
+            ),
+            lambda a, b: a[0] == b[0] and a[1] == b[1] and a[3] == b[3],
+            lambda a, b: (
+                a[0] == b[0] and a[3] == b[3] and a[4] is not None and a[4] == b[4]
+            ),
+            lambda a, b: a[0] == b[0] and a[1] == b[1] and a[2] == b[2],
+            lambda a, b: a[0] == b[0] and a[3] == b[3],
+        )
+
+        def traits(valuation: AssetValuation):
+            lot = valuation.lots[0] if valuation.lots else None
+            return (
+                valuation.commodity_type,
+                valuation.asset_key,
+                valuation.currency,
+                valuation.quantity,
+                lot.purchase_date if lot is not None else None,
+            )
+
+        by_holder: dict[str, list[AssetSnapshot]] = defaultdict(list)
+        for snapshot in snapshots:
+            by_holder[snapshot.holder].append(snapshot)
+        for holder_snapshots in by_holder.values():
+            holder_snapshots.sort(key=lambda snapshot: snapshot.moment)
+            used: dict[str, int] = defaultdict(int)
+            previous: list[tuple[str, tuple]] = []
+            for snapshot in holder_snapshots:
+                pieces = [
+                    index
+                    for index, valuation in enumerate(snapshot.valuations)
+                    if valuation.product_type == ProductType.COMMODITY
+                ]
+                if not pieces:
+                    continue
+                current = {
+                    index: traits(snapshot.valuations[index]) for index in pieces
+                }
+                keys: dict[int, str] = {}
+                unmatched = list(previous)
+                for tier in tiers:
+                    for index in pieces:
+                        if index in keys:
+                            continue
+                        for position, (key, before) in enumerate(unmatched):
+                            if tier(before, current[index]):
+                                keys[index] = key
+                                unmatched.pop(position)
+                                break
+                for index in pieces:
+                    if index in keys:
+                        continue
+                    base = current[index][1]
+                    used[base] += 1
+                    keys[index] = base if used[base] == 1 else f"{base}#{used[base]}"
+                for index in pieces:
+                    snapshot.valuations[index] = replace(
+                        snapshot.valuations[index], asset_key=keys[index]
+                    )
+                previous = [(keys[index], current[index]) for index in pieces]
+
     def _commodity_backfill(
         self,
         snapshots: list[AssetSnapshot],
@@ -2920,16 +3057,15 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         historic: _HistoricRates,
         rates: CurrencyConverter,
     ) -> tuple[dict[_AssetIdentity, _CommodityBackfill], bool]:
-        """Commodity holdings to carry back to the purchase of their pieces,
-        and whether one could not be for lack of metal prices. The pieces and
-        their dates are read from the latest save, the weight and value the
-        series hands over to from the first one, scaled to the value it shows
-        there: a first save after the cutoff keeps its stored spot value."""
+        """The pieces to carry back to their purchase, and whether one could
+        not be for lack of metal prices. A piece's purchase date and cost are
+        read from its latest save; its weight and the value the series hands
+        over to, from its first one. Only the piece as first saved is carried
+        back, so a later rename or currency change never doubles it."""
         first_seen: dict[
-            tuple[str, ProductType, str, str, str],
-            tuple[date, _AssetIdentity, AssetValuation],
+            tuple[str, str], tuple[date, _AssetIdentity, AssetValuation]
         ] = {}
-        latest: dict[tuple[str, ProductType, str, str, str], AssetValuation] = {}
+        latest: dict[tuple[str, str], AssetValuation] = {}
         for snapshot in sorted(snapshots, key=lambda item: item.moment):
             if snapshot.holder not in holders:
                 continue
@@ -2940,33 +3076,32 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     )
                 ):
                     continue
-                identity = self._valuation_identity(snapshot.holder, valuation)
-                key = self._identity_key(identity)
+                piece = (snapshot.holder, valuation.asset_key)
                 first_seen.setdefault(
-                    key, (snapshot.moment.date(), identity, valuation)
+                    piece,
+                    (
+                        snapshot.moment.date(),
+                        self._valuation_identity(snapshot.holder, valuation),
+                        valuation,
+                    ),
                 )
-                latest[key] = valuation
+                latest[piece] = valuation
 
         backfills: dict[_AssetIdentity, _CommodityBackfill] = {}
         missing = False
-        for key, (first_day, identity, valuation) in first_seen.items():
-            pieces = latest[key].lots
-            dated = [
-                lot
-                for lot in pieces
-                if lot.purchase_date is not None and lot.purchase_date < first_day
-            ]
-            if not dated:
+        for piece, (first_day, identity, valuation) in first_seen.items():
+            last = latest[piece]
+            purchase_date = last.lots[0].purchase_date if last.lots else None
+            if purchase_date is None or purchase_date >= first_day:
+                continue
+            weight = valuation.quantity
+            if weight is None or weight <= 0:
                 continue
             metal_rates = (
                 historic.get(valuation.commodity_type)
                 if valuation.commodity_type is not None
                 else None
             )
-            first_weight = valuation.quantity
-            latest_weight = sum((lot.weight for lot in pieces), Dezimal(0))
-            if first_weight is None or first_weight <= 0 or latest_weight <= 0:
-                continue
             if metal_rates is None or not metal_rates.prices:
                 missing = True
                 continue
@@ -2975,54 +3110,63 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 native
                 if native in metal_rates.prices
                 else (
-                    "EUR" if "EUR" in metal_rates.prices else metal_rates.currencies[0]
+                    FX_HISTORY_BASE
+                    if FX_HISTORY_BASE in metal_rates.prices
+                    else metal_rates.currencies[0]
                 )
             )
-            anchor_price = metal_rates.price_on(first_day, price_currency)
+            # A save before the cutoff is valued at its day's close, always
+            # published. A later one holds a live price, so the series is
+            # scaled to the last close before it, which no longer changes.
+            anchor_day = (
+                first_day
+                if first_day < COMMODITY_HISTORIC_CUTOFF
+                else first_day - timedelta(days=1)
+            )
+            anchor_price = metal_rates.price_on(anchor_day, price_currency)
             anchor_value = self._commodity_value(
                 valuation, first_day, price_currency, rates, historic
             )
-            if anchor_price is None or anchor_value is None or anchor_value <= 0:
+            start = (
+                purchase_date
+                if metal_rates.price_on(purchase_date, price_currency) is not None
+                else metal_rates.first_priced_day(purchase_date)
+            )
+            if (
+                anchor_price is None
+                or anchor_value is None
+                or anchor_value <= 0
+                or start is None
+                or start >= first_day
+            ):
                 missing = True
                 continue
-
-            # the pieces as saved last, scaled to the weight first saved
-            scale = first_weight / latest_weight
-            lots: list[_BackfillLot] = []
-            remaining: list[tuple[Dezimal, Optional[Dezimal]]] = []
-            for lot in pieces:
-                weight = lot.weight * scale
-                cost = lot.cost_basis * scale if lot.cost_basis is not None else None
-                if lot.purchase_date is not None and lot.purchase_date < first_day:
-                    start = (
-                        lot.purchase_date
-                        if metal_rates.price_on(lot.purchase_date, price_currency)
-                        is not None
-                        else metal_rates.first_priced_day(lot.purchase_date)
-                    )
-                    if start is not None and start < first_day:
-                        lots.append(
-                            _BackfillLot(
-                                start=start,
-                                purchase_date=lot.purchase_date,
-                                weight=weight,
-                                cost=cost,
-                            )
-                        )
-                        continue
-                    missing = True
-                remaining.append((weight / first_weight, cost))
-            if not lots:
-                continue
+            cost = valuation.cost_basis
+            if (
+                last.cost_basis is not None
+                and last.currency == valuation.currency
+                and last.quantity
+            ):
+                cost = last.cost_basis * weight / last.quantity
             backfills[identity] = _CommodityBackfill(
                 first_day=first_day,
                 valuation=valuation,
-                lots=tuple(lots),
-                remaining=tuple(remaining),
+                start=start,
+                purchase_date=purchase_date,
+                weight=weight,
+                cost=cost,
                 metal_rates=metal_rates,
                 price_currency=price_currency,
                 anchor_price=anchor_price,
-                anchor_unit_value=anchor_value / first_weight,
+                anchor_unit_value=anchor_value / weight,
+                carried=replace(
+                    valuation,
+                    quantity=weight,
+                    cost_basis=cost,
+                    weight=None,
+                    weight_unit=None,
+                    lots=(),
+                ),
             )
         return backfills, missing
 
@@ -3031,41 +3175,35 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         backfill: _CommodityBackfill,
         day: date,
         rates: CurrencyConverter,
-        entering_only: bool = False,
+        through_first_day: bool = False,
     ) -> Optional[AssetValuation]:
-        """The holding on ``day`` from the pieces bought by then, valued in its
-        own currency. It carries no weight, so it is not revalued again."""
-        if not backfill.start <= day <= backfill.end:
+        """The piece on ``day``, valued in its own currency. It carries no
+        weight, so it is not revalued again. ``through_first_day`` also covers
+        the first save, which a range starting that day opens with."""
+        end = backfill.first_day if through_first_day else backfill.end
+        if not backfill.start <= day <= end:
             return None
-        weight = backfill.weight_at(day, entering_only)
-        unit_value = backfill.unit_value_at(day)
-        if weight <= 0 or unit_value is None:
+        # on the first save day the range opens with what the save shows
+        unit_value = (
+            backfill.anchor_unit_value
+            if day == backfill.first_day
+            else backfill.unit_value_at(day)
+        )
+        if unit_value is None:
             return None
-        valuation = backfill.valuation
         value = rates.convert(
-            weight * unit_value, backfill.price_currency, valuation.currency, day
+            backfill.weight * unit_value,
+            backfill.price_currency,
+            backfill.valuation.currency,
+            day,
         )
         if value is None:
             return None
-        active = [
-            lot
-            for lot in backfill.lots
-            if (lot.start == day if entering_only else lot.start <= day)
-        ]
-        cost = (
-            sum((lot.cost for lot in active), Dezimal(0))
-            if all(lot.cost is not None for lot in active)
-            else None
-        )
-        return replace(
-            valuation,
-            market_value=value,
-            quantity=weight,
-            cost_basis=cost,
-            weight=None,
-            weight_unit=None,
-            lots=(),
-        )
+        # a copy of a prepared valuation: building one per piece and day is
+        # most of the cost of a long carry-back
+        carried = copy(backfill.carried)
+        carried.market_value = value
+        return carried
 
     @classmethod
     def _apply_commodity_backfill(
@@ -3074,12 +3212,15 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         backfills: dict[_AssetIdentity, _CommodityBackfill],
         day: date,
         rates: CurrencyConverter,
+        through_first_day: bool = False,
     ) -> set[_AssetIdentity]:
         applied: set[_AssetIdentity] = set()
         for identity, backfill in backfills.items():
             if identity in assets:
                 continue
-            valuation = cls._commodity_backfill_valuation(backfill, day, rates)
+            valuation = cls._commodity_backfill_valuation(
+                backfill, day, rates, through_first_day
+            )
             if valuation is not None:
                 assets[identity] = valuation
                 applied.add(identity)
@@ -3091,7 +3232,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         backfill: _CommodityBackfill,
         day: date,
         current_values: dict[_AssetIdentity, Dezimal],
-        backfilled_yesterday: bool,
         period_flows: dict[_AssetIdentity, Dezimal],
         contributions: dict[_AssetIdentity, Dezimal],
         native_contributions: _NativeContributions,
@@ -3099,51 +3239,30 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         rates: CurrencyConverter,
         provenance: set[GainsFlowProvenance],
     ) -> None:
-        """Pieces enter the return at what they are worth on the day they
-        start, and contribute what they cost on the day they were bought (or
-        their worth, without a cost). On the first save, the pieces that were
-        not carried back enter the same way."""
-        if identity not in current_values:
+        """A piece enters the return at what it is worth on the day it starts,
+        and contributes what it cost on the day it was bought (or its worth,
+        without a cost)."""
+        if day != backfill.start or identity not in current_values:
             return
+        flow = current_values[identity]
         native = backfill.valuation.currency
-        entries: list[tuple[Dezimal, Optional[Dezimal], date]] = []
-        if any(lot.start == day for lot in backfill.lots):
-            entering = self._commodity_backfill_valuation(
-                backfill, day, rates, entering_only=True
+        contribution = (
+            self._convert(
+                backfill.cost, native, target_currency, rates, backfill.purchase_date
             )
-            value = (
-                self._convert(
-                    entering.market_value, native, target_currency, rates, day
-                )
-                if entering is not None
-                else None
+            if backfill.cost is not None
+            else None
+        )
+        if contribution is None:
+            contribution = flow
+            native_contributions[identity][(target_currency, day)] += flow
+        else:
+            native_contributions[identity][(native, backfill.purchase_date)] += (
+                backfill.cost
             )
-            if value is not None:
-                weight = backfill.weight_at(day, entering_only=True)
-                entries.extend(
-                    (value * lot.weight / weight, lot.cost, lot.purchase_date)
-                    for lot in backfill.lots
-                    if lot.start == day
-                )
-        if day == backfill.first_day and backfilled_yesterday:
-            value = current_values[identity]
-            entries.extend(
-                (value * share, cost, day) for share, cost in backfill.remaining
-            )
-        for flow, cost, cost_day in entries:
-            contribution = (
-                self._convert(cost, native, target_currency, rates, cost_day)
-                if cost is not None
-                else None
-            )
-            if contribution is None:
-                contribution = flow
-                native_contributions[identity][(target_currency, day)] += flow
-            else:
-                native_contributions[identity][(native, cost_day)] += cost
-            period_flows[identity] += flow
-            contributions[identity] += contribution
-            provenance.add(GainsFlowProvenance.OPENING_BASIS)
+        period_flows[identity] += flow
+        contributions[identity] += contribution
+        provenance.add(GainsFlowProvenance.OPENING_BASIS)
 
     def _split_adjusted_quantity(self, flow: GainsFlow) -> Optional[Dezimal]:
         return self._adjusted_quantity(flow, flow.quantity)
@@ -4825,6 +4944,14 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 price = metal_rates.price_at(day, target_currency)
                 if price is not None:
                     return ounces * price
+                # neither currency is published: through euros at that day's rate
+                price = metal_rates.price_at(day, FX_HISTORY_BASE)
+                if price is not None:
+                    converted = self._convert(
+                        ounces * price, FX_HISTORY_BASE, target_currency, rates, day
+                    )
+                    if converted is not None:
+                        return converted
         return self._convert(
             valuation.market_value, valuation.currency, target_currency, rates, day
         )

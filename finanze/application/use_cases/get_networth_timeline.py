@@ -19,6 +19,7 @@ from domain.commodity import COMMODITY_HISTORIC_CUTOFF, CommodityType, to_troy_o
 from domain.dezimal import Dezimal
 from domain.exchange_rate import (
     FX_HISTORY_BASE,
+    METAL_PRICE_CURRENCIES,
     CurrencyConverter,
     HistoricExchangeRates,
     HistoricMetalRates,
@@ -274,6 +275,16 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         currencies, _ = self._foreign_currencies(
             snapshots, mortgage_refs, target_currency
         )
+        if (
+            any(
+                holding.product_type == ProductType.COMMODITY
+                for snapshot in snapshots
+                for holding in snapshot.holdings
+            )
+            and (currencies | {target_currency.upper()}) - METAL_PRICE_CURRENCIES
+        ):
+            # metals are priced in euros and dollars only
+            currencies.add(FX_HISTORY_BASE)
         if not currencies or self._historic_fx_provider is None:
             return None, "", set()
         wanted = sorted((currencies | {target_currency.upper()}) - {FX_HISTORY_BASE})
@@ -453,6 +464,14 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             price = metal_rates.price_at(day, target_currency)
             if price is not None:
                 return ounces * price
+            # neither currency is published: through euros at that day's rate
+            price = metal_rates.price_at(day, FX_HISTORY_BASE)
+            if price is not None:
+                converted = self._convert(
+                    ounces * price, FX_HISTORY_BASE, target_currency, rates, day
+                )
+                if converted is not None:
+                    return converted
         return self._convert(
             holding.amount,
             holding.currency or target_currency,

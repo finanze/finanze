@@ -17,6 +17,8 @@ class CommodityExchangeRate:
 
 
 METAL_PRICE_MAX_STALENESS_DAYS = 7
+# the currencies the metal price history is published in
+METAL_PRICE_CURRENCIES = frozenset({"EUR", "USD"})
 
 
 @dataclass(frozen=True)

@@ -943,6 +943,36 @@ class TestCommodityRevaluation:
         assert persisted["points"][0].breakdown["COMMODITY"] == Dezimal(2000)
 
     @pytest.mark.asyncio
+    async def test_a_currency_without_metal_prices_goes_through_euros(self):
+        snapshots = [
+            _snapshot(
+                "h1",
+                date(2025, 6, 16),
+                [_commodity("1000", _ONE_TROY_OUNCE_GRAMS, currency="GBP")],
+            )
+        ]
+        historic = _historic([date(2025, 6, 16)], {"EUR": ["2000"], "USD": ["2300"]})
+        fx_history = HistoricExchangeRates(
+            series={
+                "GBP": HistoricExchangeRateSeries(
+                    days=(date(2025, 6, 16),), units_per_eur=(Dezimal("0.85"),)
+                )
+            }
+        )
+        use_case, port = _build(
+            snapshots=snapshots,
+            metal_rates={CommodityType.GOLD: historic},
+            fx_history=fx_history,
+        )
+
+        await use_case.execute(NetworthTimelineQuery(base_currency="GBP"))
+
+        requested = use_case.fx_provider.get_historic_rates.await_args.args[0]
+        assert requested == {"GBP"}
+        points = _persisted(port)["points"]
+        assert points[0].breakdown["COMMODITY"] == Dezimal(1700)
+
+    @pytest.mark.asyncio
     async def test_provider_not_called_for_post_cutoff_snapshots(self):
         snapshots = [
             _snapshot(
