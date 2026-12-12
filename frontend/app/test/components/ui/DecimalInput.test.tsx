@@ -1,10 +1,13 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { DecimalInput } from "@/components/ui/DecimalInput"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const field = () => screen.getByLabelText("amount") as HTMLInputElement
 const stored = () => screen.getByTestId("stored").textContent
@@ -139,10 +142,12 @@ describe("DecimalInput", () => {
     expect(stored()).toBe("1.5")
   })
 
-  it("shows a value set from outside while it has focus", () => {
+  it("shows a value set from outside while it has focus", async () => {
     render(<Plain external={1300} />)
     fireEvent.focus(field())
     typeIn("12")
+    // a click is an event of its own, after the keystroke's
+    await act(() => new Promise(resolve => setTimeout(resolve, 0)))
 
     act(() => screen.getByText("set").click())
 
@@ -157,5 +162,146 @@ describe("DecimalInput", () => {
     fireEvent.blur(field())
 
     expect(field().value).toBe("1.5")
+  })
+})
+
+describe("DecimalInput with callers that rework the value", () => {
+  function shownWhileTyping(texts: string[], after?: () => void) {
+    return texts.map(text => {
+      typeIn(text)
+      after?.()
+      return field().value
+    })
+  }
+
+  it("keeps the text when the parent stores the value a tick later", async () => {
+    vi.useFakeTimers()
+    function Later() {
+      const [value, setValue] = useState<number | null>(null)
+      return (
+        <DecimalInput
+          aria-label="amount"
+          value={value}
+          onValueChange={next => setTimeout(() => setValue(next), 0)}
+        />
+      )
+    }
+    render(<Later />)
+    fireEvent.focus(field())
+
+    const shown: string[] = []
+    for (const text of ["1", "1.", "1.0", "1.05"]) {
+      typeIn(text)
+      await act(async () => {
+        vi.runAllTimers()
+      })
+      shown.push(field().value)
+    }
+
+    expect(shown).toEqual(["1", "1.", "1.0", "1.05"])
+  })
+
+  it("keeps the text when the parent rounds it in an effect", () => {
+    function Rounds() {
+      const [value, setValue] = useState<number | null>(null)
+      useEffect(() => {
+        if (value != null && Math.round(value * 100) / 100 !== value) {
+          setValue(Math.round(value * 100) / 100)
+        }
+      }, [value])
+      return (
+        <DecimalInput
+          aria-label="amount"
+          value={value}
+          onValueChange={setValue}
+        />
+      )
+    }
+    render(<Rounds />)
+    fireEvent.focus(field())
+
+    const texts = ["1", "1.", "1.0", "1.00", "1.005", "1.0051"]
+    expect(shownWhileTyping(texts)).toEqual(texts)
+  })
+
+  it("keeps the text when two linked values recompute each other", () => {
+    function Linked() {
+      const [total, setTotal] = useState<number | null>(null)
+      const [price, setPrice] = useState<number | null>(null)
+      useEffect(() => {
+        if (price != null) setTotal(price * 3)
+      }, [price])
+      useEffect(() => {
+        if (total != null) setPrice(total / 3)
+      }, [total])
+      return (
+        <DecimalInput
+          aria-label="amount"
+          value={price}
+          onValueChange={setPrice}
+        />
+      )
+    }
+    render(<Linked />)
+    fireEvent.focus(field())
+
+    const texts = ["0", "0.", "0.1", "0.10", "0.107"]
+    expect(shownWhileTyping(texts)).toEqual(texts)
+  })
+
+  it("shows a value set from outside after a comma typed over the dot", async () => {
+    function Preset() {
+      const [value, setValue] = useState<number | null>(1.5)
+      return (
+        <>
+          <DecimalInput
+            aria-label="amount"
+            value={value}
+            onValueChange={setValue}
+          />
+          <button type="button" onClick={() => setValue(1300)}>
+            set
+          </button>
+        </>
+      )
+    }
+    render(<Preset />)
+    fireEvent.focus(field())
+    // the text stays 1.5: nothing renders
+    typeIn("1,5")
+    await act(() => new Promise(resolve => setTimeout(resolve, 0)))
+
+    act(() => screen.getByText("set").click())
+
+    expect(field().value).toBe("1300")
+  })
+
+  it("keeps a percentage being typed across unrelated renders", () => {
+    function Rate() {
+      const [rate, setRate] = useState<number | undefined>(0.07)
+      const [, rerender] = useState(0)
+      return (
+        <>
+          <DecimalInput
+            aria-label="amount"
+            value={rate ? rate * 100 : ""}
+            onValueChange={next =>
+              setRate(next == null ? undefined : next / 100)
+            }
+          />
+          <button type="button" onClick={() => rerender(count => count + 1)}>
+            render
+          </button>
+        </>
+      )
+    }
+    render(<Rate />)
+    fireEvent.focus(field())
+
+    const texts = ["7.", "7.1", "7.10", "0.0", "0.07", "0."]
+    const shown = shownWhileTyping(texts, () =>
+      act(() => screen.getByText("render").click()),
+    )
+    expect(shown).toEqual(texts)
   })
 })

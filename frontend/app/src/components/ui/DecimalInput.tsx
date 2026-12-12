@@ -55,9 +55,10 @@ export function DecimalInput({
   const isStringMode = Boolean(onStringChange)
   const [local, setLocal] = useState(() => fmt(value))
   const focused = useRef(false)
-  // set while the render that follows a keystroke is pending: the value it
-  // brings is the echo of the typing, however the parent transforms it
+  // set from a keystroke to the end of its task: the values the parent sets
+  // meanwhile, however it transforms them, are the echo of the typing
   const typing = useRef(false)
+  const typed = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => {
     if (!focused.current) {
@@ -68,9 +69,7 @@ export function DecimalInput({
     if (!typing.current && !isStringMode) setLocal(fmt(value))
   }, [value])
 
-  useEffect(() => {
-    typing.current = false
-  })
+  useEffect(() => () => clearTimeout(typed.current), [])
 
   const input = (
     <Input
@@ -88,7 +87,9 @@ export function DecimalInput({
       }}
       onChange={e => {
         const raw = e.target.value.replace(",", ".")
-        if (!isValid(raw, allowNegative)) return
+        // a keystroke leaving the text as it was (a comma typed over the dot)
+        // renders nothing, so it must not wait for the echo of a render
+        if (!isValid(raw, allowNegative) || raw === local) return
         typing.current = true
         setLocal(raw)
         if (onStringChange) {
@@ -97,6 +98,10 @@ export function DecimalInput({
           const n = parseFloat(raw)
           onValueChange(raw === "" ? null : isNaN(n) ? null : n)
         }
+        clearTimeout(typed.current)
+        typed.current = setTimeout(() => {
+          typing.current = false
+        }, 0)
       }}
       onBlur={e => {
         focused.current = false
