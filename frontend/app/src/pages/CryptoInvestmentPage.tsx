@@ -65,6 +65,7 @@ import {
 } from "lucide-react"
 import { getIconForAssetType } from "@/utils/dashboardUtils"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
+import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import { useNavigate } from "react-router-dom"
 import { MultiSelectOption } from "@/components/ui/MultiSelect"
 import { AnimatePresence, motion } from "framer-motion"
@@ -3104,6 +3105,13 @@ function CryptoInvestmentContent({
               assetId="crypto"
               className="hidden md:inline-flex"
             />
+            {noResults && (
+              <CategoryGoalButton
+                onlyIfSet
+                productType={ProductType.CRYPTO}
+                label={t.common.cryptoInvestments}
+              />
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -3215,6 +3223,16 @@ function CryptoInvestmentContent({
                     onViewChange: () => {},
                     options: [{ value: "asset", label: t.investments.byAsset }],
                   }}
+                  headerAction={
+                    <CategoryGoalButton
+                      filtered={
+                        selectedEntities.length > 0 ||
+                        selectedWalletFilters.length > 0
+                      }
+                      productType={ProductType.CRYPTO}
+                      label={t.common.cryptoInvestments}
+                    />
+                  }
                   badges={[
                     {
                       icon: <Layers className="h-3 w-3" />,

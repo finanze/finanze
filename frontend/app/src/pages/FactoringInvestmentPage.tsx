@@ -32,6 +32,7 @@ import {
 import { ProductType, type FactoringDetail } from "@/types/position"
 import { useEntityImages } from "@/hooks/useEntityImages"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
+import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import {
   ArrowLeft,
   ArrowDownWideNarrow,
@@ -997,6 +998,13 @@ function FactoringViewContent({
                 assetId="factoring"
                 className="hidden md:inline-flex"
               />
+              {sortedDisplayItems.length === 0 && (
+                <CategoryGoalButton
+                  onlyIfSet
+                  productType={ProductType.FACTORING}
+                  label={t.common.factoring}
+                />
+              )}
             </div>
           </div>
           <ManualPositionsControls className="justify-center sm:justify-end" />
@@ -1061,6 +1069,13 @@ function FactoringViewContent({
                         { value: "asset", label: t.investments.byAsset },
                       ],
                     }}
+                    headerAction={
+                      <CategoryGoalButton
+                        filtered={selectedEntities.length > 0}
+                        productType={ProductType.FACTORING}
+                        label={t.common.factoring}
+                      />
+                    }
                     badges={[
                       {
                         icon: <Layers className="h-3 w-3" />,

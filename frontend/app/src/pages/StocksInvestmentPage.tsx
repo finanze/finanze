@@ -48,6 +48,12 @@ import { getIconForAssetType } from "@/utils/dashboardUtils"
 import { getIssuerIconPath } from "@/utils/issuerIcons"
 import { isMostlyWhiteLogo, isMostlyBlackLogo } from "@/utils/iconAnalysis"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
+import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
+import {
+  AssetGoalBar,
+  AssetGoalLink,
+  AssetGoalSummary,
+} from "@/components/goals/AssetGoal"
 import { CopyableValue } from "@/components/ui/CopyableValue"
 import { useNavigate } from "react-router-dom"
 import {
@@ -705,6 +711,13 @@ function StocksViewContent({
                 assetId="stocks-etfs"
                 className="hidden md:inline-flex"
               />
+              {sortedDisplayItems.length === 0 && (
+                <CategoryGoalButton
+                  onlyIfSet
+                  productType={ProductType.STOCK_ETF}
+                  label={t.common.stocksEtfs}
+                />
+              )}
             </div>
           </div>
           <ManualPositionsControls className="justify-center sm:justify-end" />
@@ -791,6 +804,16 @@ function StocksViewContent({
                         { value: "asset", label: t.investments.byAsset },
                       ],
                     }}
+                    headerAction={
+                      <CategoryGoalButton
+                        filtered={
+                          selectedEntities.length > 0 ||
+                          equityTypeFilter !== "all"
+                        }
+                        productType={ProductType.STOCK_ETF}
+                        label={t.common.stocksEtfs}
+                      />
+                    }
                     badges={[
                       {
                         icon: <Layers className="h-3 w-3" />,
@@ -1019,11 +1042,18 @@ function StocksViewContent({
                       }
                     }}
                     className={cn(
-                      "border-l-4 transition-all overflow-hidden",
+                      "relative border-l-4 transition-all overflow-hidden",
                       highlightClass,
                     )}
                     style={{ borderLeftColor: borderColor }}
                   >
+                    {!isExpanded && (
+                      <AssetGoalBar
+                        productType={ProductType.STOCK_ETF}
+                        assetKey={getStockAssetKey(position)}
+                        assetName={position.name}
+                      />
+                    )}
                     <div
                       className="relative flex items-start justify-between gap-3 p-4 cursor-pointer transition-colors hover:bg-accent/40"
                       onClick={e => {
@@ -1303,6 +1333,13 @@ function StocksViewContent({
                                   </div>
                                 </div>
                               </div>
+                              <AssetGoalSummary
+                                title={t.goals.goal}
+                                className="sm:max-w-sm"
+                                productType={ProductType.STOCK_ETF}
+                                assetKey={getStockAssetKey(position)}
+                                assetName={position.name}
+                              />
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                                 {infoSheetUrl && (
                                   <a
@@ -1330,6 +1367,11 @@ function StocksViewContent({
                                     ? t.investments.showAllStocks
                                     : t.investments.viewEvolution}
                                 </button>
+                                <AssetGoalLink
+                                  productType={ProductType.STOCK_ETF}
+                                  assetKey={getStockAssetKey(position)}
+                                  assetName={position.name}
+                                />
                               </div>
                               {showActions && (
                                 <div

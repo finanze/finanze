@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { test } from "../../fixtures/fresh-page";
 import { TEST_PASSWORD } from "../../helpers/constants";
 import { setupCloudMocks, clearCloudMocks } from "../../helpers/cloud-mocks";
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 
 async function fillOrVerifyUsername(page: Page, value: string) {
   const input = page.locator("#restoreUsername");
@@ -236,6 +236,22 @@ test.describe("Cloud Restore - Credentials and Import", () => {
       cloudAuth: "success",
       import: "success",
     });
+    // The worker backend outlives this test: registering restoreuser for real
+    // would replace the next tests' sign up form with its unlock screen
+    const isRegistration = (request: Request) =>
+      request.method() === "POST" &&
+      request.url().endsWith("/api/v1/signup") &&
+      !request.postDataJSON()?.guest;
+    let finishRestore = () => {};
+    const restoreHeld = new Promise<void>((resolve) => {
+      finishRestore = resolve;
+    });
+    await page.route("**/api/v1/signup", async (route) => {
+      if (!isRegistration(route.request())) return route.fallback();
+      await restoreHeld;
+      await route.fulfill({ status: 409, body: "{}" });
+    });
+    const registration = page.waitForRequest(isRegistration);
 
     await page.getByText("Have a Cloud account? Restore your data").click();
     await page.locator('input[type="email"]').waitFor({ timeout: 5_000 });
@@ -248,14 +264,14 @@ test.describe("Cloud Restore - Credentials and Import", () => {
     await fillOrVerifyUsername(page, "restoreuser");
     await page.fill("#encryptionKey", TEST_PASSWORD);
     await page.getByRole("button", { name: "Restore" }).click();
+    await registration;
 
-    await expect(page.getByText("Restoring data...")).toBeVisible({
-      timeout: 10_000,
-    });
+    await expect(page.getByText("Restoring data...")).toBeVisible();
     await expect(
       page.getByText("Please don't close the app during this process"),
     ).toBeVisible();
 
+    finishRestore();
     await clearCloudMocks(page);
   });
 

@@ -25,8 +25,13 @@ interface SliderProps {
   "aria-labelledby"?: string
 }
 
-const POSITION_STEPS = 200
+// Fine pointer resolution so the thumb follows the finger between value steps
+const POSITION_STEPS = 1000
+// Exponential sliders move along the curve by 1/200 of the track per key press
+const KEY_POSITIONS = 5
 const DEFAULT_CURVE = 4
+const INCREASE_KEYS = ["ArrowRight", "ArrowUp", "PageUp"]
+const DECREASE_KEYS = ["ArrowLeft", "ArrowDown", "PageDown"]
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value))
@@ -74,42 +79,61 @@ function Slider({
     )
 
   const toPosition = (v: number) => {
-    if (!exponential) return clamp(v, min, max)
-    const ratio = clamp((v - min) / (max - min), 0, 1)
+    const ratio = max > min ? clamp((v - min) / (max - min), 0, 1) : 0
+    if (!exponential) return ratio * POSITION_STEPS
     return (Math.log1p(ratio * Math.expm1(curve)) / curve) * POSITION_STEPS
   }
 
-  const fromPosition = (position: number) =>
-    exponential
-      ? min +
-        ((max - min) * Math.expm1((curve * position) / POSITION_STEPS)) /
-          Math.expm1(curve)
-      : position
-
-  const current = value ?? null
-  const currentPosition = toPosition(current ?? min)
-
-  const resolve = (position: number) => {
-    const next = snap(fromPosition(position))
-    // The curve is flat near the start, so ensure each move advances at least one step
-    if (
-      exponential &&
-      current !== null &&
-      next === current &&
-      position !== currentPosition
-    ) {
-      return snap(current + Math.sign(position - currentPosition) * step)
-    }
-    return next
+  const fromPosition = (position: number) => {
+    const ratio = position / POSITION_STEPS
+    return exponential
+      ? min + ((max - min) * Math.expm1(curve * ratio)) / Math.expm1(curve)
+      : min + (max - min) * ratio
   }
 
-  const handleChange = ([position]: number[]) => {
-    const next = resolve(position)
+  const current = value ?? null
+  const [dragPosition, setDragPosition] = React.useState<number | null>(null)
+  const dragging = dragPosition !== null
+
+  const handleSlide = ([position]: number[]) => {
+    setDragPosition(position)
+    const next = snap(fromPosition(position))
     if (next !== current) onValueChange(next)
   }
 
-  const handleCommit = ([position]: number[]) => {
-    onValueCommit?.(resolve(position))
+  const handleSlideCommit = ([position]: number[]) => {
+    onValueCommit?.(snap(fromPosition(position)))
+  }
+
+  const stepFrom = (base: number, direction: number) => {
+    if (!exponential) return snap(base + direction * step)
+    const position = clamp(
+      toPosition(base) + direction * KEY_POSITIONS,
+      0,
+      POSITION_STEPS,
+    )
+    const next = snap(fromPosition(position))
+    // The curve is flat near the start, so each key press advances at least one step
+    return next === base ? snap(base + Math.sign(direction) * step) : next
+  }
+
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    const direction = INCREASE_KEYS.includes(event.key)
+      ? 1
+      : DECREASE_KEYS.includes(event.key)
+        ? -1
+        : 0
+    let next: number
+    if (event.key === "Home") next = min
+    else if (event.key === "End") next = max
+    else if (direction !== 0) {
+      const skip = event.key.startsWith("Page") || event.shiftKey ? 10 : 1
+      next = stepFrom(current ?? min, direction * skip)
+    } else return
+    event.preventDefault()
+    if (next === current) return
+    onValueChange(next)
+    onValueCommit?.(next)
   }
 
   const valueText = current === null ? "—" : format(current)
@@ -121,17 +145,30 @@ function Slider({
     <div className={cn("flex items-center gap-3", className)}>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <SliderPrimitive.Root
-          value={[currentPosition]}
-          onValueChange={handleChange}
-          onValueCommit={handleCommit}
-          min={exponential ? 0 : min}
-          max={exponential ? POSITION_STEPS : max}
-          step={exponential ? 1 : step}
+          value={[dragPosition ?? toPosition(current ?? min)]}
+          onValueChange={handleSlide}
+          onValueCommit={handleSlideCommit}
+          onKeyDown={handleKeyDown}
+          onLostPointerCapture={() => setDragPosition(null)}
+          min={0}
+          max={POSITION_STEPS}
+          step={1}
           disabled={disabled}
-          className="relative flex h-6 w-full touch-none select-none items-center data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
+          className={cn(
+            "relative flex h-6 w-full touch-none select-none items-center data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+            // Glide to the snapped value after a drag, a key press or a typed amount
+            !dragging &&
+              "[&>span:nth-child(2)]:transition-[left] [&>span:nth-child(2)]:duration-150 [&>span:nth-child(2)]:ease-out motion-reduce:[&>span:nth-child(2)]:transition-none",
+          )}
         >
           <SliderPrimitive.Track className="relative h-1 w-full grow overflow-hidden rounded-full bg-muted">
-            <SliderPrimitive.Range className="absolute h-full bg-primary" />
+            <SliderPrimitive.Range
+              className={cn(
+                "absolute h-full bg-primary",
+                !dragging &&
+                  "transition-[right] duration-150 ease-out motion-reduce:transition-none",
+              )}
+            />
           </SliderPrimitive.Track>
           <SliderPrimitive.Thumb
             id={id}

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from application.ports.financial_entity_fetcher import FinancialEntityFetcher
+from domain.constants import FIAT_CURRENCIES
 from domain.crypto import CryptoCurrencyType
 from domain.dezimal import Dezimal
 from domain.entity_login import EntityLoginParams, EntityLoginResult
@@ -25,46 +26,6 @@ from domain.native_entities import BINANCE
 from domain.transactions import CryptoCurrencyTx, Transactions, TxType
 from infrastructure.client.entity.exchange.binance.binance_client import BinanceClient
 
-FIAT_CURRENCIES = {
-    "EUR",
-    "USD",
-    "GBP",
-    "JPY",
-    "AUD",
-    "BRL",
-    "CAD",
-    "CHF",
-    "CZK",
-    "DKK",
-    "HKD",
-    "HUF",
-    "IDR",
-    "ILS",
-    "INR",
-    "KRW",
-    "MXN",
-    "MYR",
-    "NOK",
-    "NZD",
-    "PHP",
-    "PKR",
-    "PLN",
-    "RON",
-    "RUB",
-    "SEK",
-    "SGD",
-    "THB",
-    "TRY",
-    "TWD",
-    "UAH",
-    "ZAR",
-    "ARS",
-    "COP",
-    "NGN",
-    "BRL",
-    "KES",
-    "VND",
-}
 
 EXCLUDED_ASSETS = {
     "LDUSDT",
