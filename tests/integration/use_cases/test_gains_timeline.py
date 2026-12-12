@@ -2685,6 +2685,28 @@ class TestCommodityPurchaseDate:
         assert timeline.warnings == []
 
     @pytest.mark.asyncio
+    async def test_a_piece_first_saved_today_shows_its_history(self, setup):
+        repository, conn = setup
+        today = datetime.now(tzlocal()).date()
+        self._save(conn, today, [("Coin", "3000", "2100", self.BOUGHT)])
+
+        timeline = await self._run(repository)
+
+        assert timeline.points[0].date == self.BOUGHT
+        assert timeline.points[-1].date == today - timedelta(days=1)
+        assert timeline.points[-1].metrics.net_contributions == Dezimal(2100)
+
+    @pytest.mark.asyncio
+    async def test_a_range_ending_before_the_first_save_stops_there(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", self.BOUGHT)])
+
+        timeline = await self._run(repository, to_date=date(2026, 5, 29))
+
+        assert timeline.points[0].date == self.BOUGHT
+        assert timeline.points[-1].date == date(2026, 5, 29)
+
+    @pytest.mark.asyncio
     async def test_a_weekend_purchase_uses_the_last_close(self, setup):
         repository, conn = setup
         saturday = date(2026, 3, 7)

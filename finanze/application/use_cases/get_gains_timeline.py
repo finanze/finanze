@@ -679,24 +679,18 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             ),
         )
 
-        reconstructed_holders = {
-            snapshot.holder
-            for snapshot in snapshots
-            if snapshot.source in _RECONSTRUCTED_HOLDING_SOURCES
-            or (
-                snapshot.valuations
-                and all(
-                    valuation.product_type in _HAND_ENTERED_PRODUCT_TYPES
-                    for valuation in snapshot.valuations
-                )
-            )
-        }
+        reconstructed_holders = self._hand_kept_holders(snapshots)
         self._reconstructed_holders = frozenset(reconstructed_holders)
         fixed_income_backfill = self._fixed_income_backfill(
             snapshots, flows, reconstructed_holders, query
         )
         commodity_backfill, metal_history_missing = self._commodity_backfill(
-            all_snapshots, upper, reconstructed_holders, query, historic, rates
+            all_snapshots,
+            # a piece first saved after the range still carries back into it
+            self._hand_kept_holders(all_snapshots),
+            query,
+            historic,
+            rates,
         )
 
         seed_snapshots: dict[str, AssetSnapshot] = {}
@@ -719,7 +713,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         for backfill in fixed_income_backfill.values():
             days.update(days_between(backfill.start, backfill.end))
         for backfill in commodity_backfill.values():
-            days.update(days_between(backfill.start, backfill.end))
+            days.update(days_between(backfill.start, min(backfill.end, upper)))
         replay_windows, replay_flow_days = self._replay_windows(
             flows, snapshots, query, yesterday, range_from
         )
@@ -2897,10 +2891,24 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 applied.add(identity)
         return applied
 
+    @staticmethod
+    def _hand_kept_holders(snapshots: list[AssetSnapshot]) -> set[str]:
+        return {
+            snapshot.holder
+            for snapshot in snapshots
+            if snapshot.source in _RECONSTRUCTED_HOLDING_SOURCES
+            or (
+                snapshot.valuations
+                and all(
+                    valuation.product_type in _HAND_ENTERED_PRODUCT_TYPES
+                    for valuation in snapshot.valuations
+                )
+            )
+        }
+
     def _commodity_backfill(
         self,
         snapshots: list[AssetSnapshot],
-        upper: date,
         holders: set[str],
         query: GainsTimelineQuery,
         historic: _HistoricRates,
@@ -2935,8 +2943,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         backfills: dict[_AssetIdentity, _CommodityBackfill] = {}
         missing = False
         for key, (first_day, identity, valuation) in first_seen.items():
-            if first_day > upper:
-                continue
             pieces = latest[key].lots
             dated = [
                 lot
