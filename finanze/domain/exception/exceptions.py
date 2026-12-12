@@ -391,3 +391,17 @@ class InstrumentProviderUnavailable(Exception):
     """Raised when a price provider failed, so a missing quote proves nothing"""
 
     pass
+
+
+class GoalNotFound(Exception):
+    pass
+
+
+class GoalAlreadyExists(Exception):
+    pass
+
+
+class InvalidGoal(Exception):
+    def __init__(self, details: str):
+        self.details = details
+        super().__init__(details)

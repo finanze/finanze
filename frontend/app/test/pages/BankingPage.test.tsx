@@ -77,6 +77,24 @@ vi.mock("@/context/AppContext", () => ({
   useAppContext: () => state,
 }))
 
+vi.mock("@/context/GoalsContext", () => ({
+  useGoals: () => ({
+    goals: [],
+    loaded: true,
+    ensureLoaded: vi.fn(),
+    saveGoal: vi.fn(),
+    removeGoal: vi.fn(),
+    getProgress: () => undefined,
+    getAssetProgress: () => [],
+    getCategoryValue: () => 0,
+    getAssetValue: () => null,
+  }),
+}))
+
+vi.mock("@/context/DataDisplayModeContext", () => ({
+  useDataDisplayMode: () => ({ mode: "NONE" }),
+}))
+
 vi.mock("@/components/manual/ManualPositionsManager", async () => {
   const { createContext, useContext } = await import("react")
   const AssetContext = createContext<ManualPositionAsset>("bankAccounts")

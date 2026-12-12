@@ -11,6 +11,11 @@ import { EntityStatus, EntityType } from "@/types"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
 import { usePinnedShortcuts } from "@/context/PinnedShortcutsContext"
 import { getEntitiesWithProductType } from "@/utils/financialDataUtils"
+import {
+  CategoryGoalBar,
+  CategoryGoalPercent,
+} from "@/components/goals/CategoryGoal"
+import { GOAL_PRODUCT_TYPES } from "@/utils/goalProgress"
 
 export default function InvestmentsPage() {
   const { t } = useI18n()
@@ -184,7 +189,7 @@ export default function InvestmentsPage() {
               className={`absolute top-0 right-0 transition-opacity ${
                 route.pinned
                   ? "opacity-100"
-                  : "opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                  : "opacity-100 md:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 md:group-hover:opacity-100"
               }`}
             >
               <div className="h-9 w-9 rounded-full flex items-center justify-center">
@@ -200,8 +205,16 @@ export default function InvestmentsPage() {
               </div>
             </div>
             <div
-              className={`flex items-center justify-center px-4 py-6 ${route.color}`}
+              className={`relative flex items-center justify-center px-4 py-6 ${route.color}`}
             >
+              {route.productType &&
+                GOAL_PRODUCT_TYPES.has(route.productType) && (
+                  <CategoryGoalPercent
+                    productType={route.productType}
+                    label={route.label}
+                    className="absolute left-2.5 top-2.5 opacity-80"
+                  />
+                )}
               <div className={route.isDisabled ? "opacity-50" : ""}>
                 {route.icon}
               </div>
@@ -211,6 +224,12 @@ export default function InvestmentsPage() {
                 {route.label}
               </h3>
             </div>
+            {route.productType && GOAL_PRODUCT_TYPES.has(route.productType) && (
+              <CategoryGoalBar
+                productType={route.productType}
+                label={route.label}
+              />
+            )}
           </Card>
         ))}
       </div>

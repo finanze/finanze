@@ -298,6 +298,11 @@ class LazyComponents:
         from application.use_cases.delete_real_estate import DeleteRealEstateImpl
         from application.use_cases.calculate_loan import CalculateLoanImpl
         from application.use_cases.calculate_savings import CalculateSavingsImpl
+        from application.use_cases.get_goals import GetGoalsImpl
+        from application.use_cases.create_goal import CreateGoalImpl
+        from application.use_cases.update_goal import UpdateGoalImpl
+        from application.use_cases.delete_goal import DeleteGoalImpl
+        from infrastructure.repository.goals.goal_repository import GoalRepository
         from application.use_cases.get_euribor_rates import GetEuriborRatesImpl
         from application.use_cases.forecast import ForecastImpl
         from application.use_cases.update_contributions import UpdateContributionsImpl
@@ -693,6 +698,12 @@ class LazyComponents:
         self.calc_loan = CalculateLoanImpl(d.loan_calculator)
         self.calc_savings = CalculateSavingsImpl()
         self.get_euribor = GetEuriborRatesImpl(ECBClient())
+
+        goal_repo = GoalRepository(client=db_client)
+        self.get_goals = GetGoalsImpl(goal_repo, d.tx_repo, d.entity_repo, d.ex_storage)
+        self.create_goal = CreateGoalImpl(goal_repo)
+        self.update_goal = UpdateGoalImpl(goal_repo)
+        self.delete_goal = DeleteGoalImpl(goal_repo)
 
         self.forecast = ForecastImpl(
             d.position_repo,

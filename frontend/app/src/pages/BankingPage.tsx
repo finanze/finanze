@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button"
 import { Badge } from "@/components/ui/Badge"
 import { InvestmentFilters } from "@/components/InvestmentFilters"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
+import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import {
   ManualPositionsManager,
   useManualPositions,
@@ -1085,6 +1086,13 @@ export default function BankingPage() {
                   assetId="banking"
                   className="hidden md:inline-flex"
                 />
+                {accountsSummary.count === 0 && (
+                  <CategoryGoalButton
+                    onlyIfSet
+                    productType={ProductType.ACCOUNT}
+                    label={t.banking.title}
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -1112,12 +1120,19 @@ export default function BankingPage() {
       <motion.div variants={fadeListItem}>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           {accountsSummary.count > 0 && (
-            <Card className="p-4">
+            <Card className="group/goal p-4">
               <div className="mb-2 flex items-center gap-2">
                 <Wallet className="h-5 w-5 text-blue-500" />
                 <span className="text-sm font-medium text-muted-foreground">
                   {t.banking.totalBalance}
                 </span>
+                <CategoryGoalButton
+                  filtered={selectedEntities.length > 0}
+                  productType={ProductType.ACCOUNT}
+                  label={t.banking.title}
+                  nameOnHover
+                  className="ml-auto"
+                />
               </div>
               <div className="text-2xl font-bold">
                 <Sensitive>

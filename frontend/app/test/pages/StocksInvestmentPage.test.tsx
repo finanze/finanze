@@ -67,6 +67,20 @@ vi.mock("@/context/AppContext", () => ({
   useAppContext: () => state,
 }))
 
+vi.mock("@/context/GoalsContext", () => ({
+  useGoals: () => ({
+    goals: [],
+    loaded: true,
+    ensureLoaded: vi.fn(),
+    saveGoal: vi.fn(),
+    removeGoal: vi.fn(),
+    getProgress: () => undefined,
+    getAssetProgress: () => [],
+    getCategoryValue: () => 0,
+    getAssetValue: () => null,
+  }),
+}))
+
 vi.mock("@/components/manual/ManualPositionsManager", () => ({
   ManualPositionsManager: ({ children }: { children: ReactNode }) => (
     <>{children}</>

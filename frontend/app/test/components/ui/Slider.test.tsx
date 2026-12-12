@@ -97,4 +97,41 @@ describe("Slider", () => {
     const nearTop = Number(thumb().getAttribute("aria-valuenow"))
     expect(1000000 - nearTop).toBeGreaterThan(10000)
   })
+
+  it("follows the pointer between steps and glides to the value on release", () => {
+    const capture = {
+      setPointerCapture: Element.prototype.setPointerCapture,
+      hasPointerCapture: Element.prototype.hasPointerCapture,
+      releasePointerCapture: Element.prototype.releasePointerCapture,
+    }
+    Element.prototype.setPointerCapture = vi.fn()
+    Element.prototype.hasPointerCapture = () => true
+    Element.prototype.releasePointerCapture = vi.fn()
+    try {
+      render(
+        <form>
+          <Harness initial={2} min={0} max={10} step={1} />
+        </form>,
+      )
+      const root = thumb().closest(".touch-none") as HTMLElement
+      root.getBoundingClientRect = () =>
+        ({ left: 0, width: 100, top: 0, height: 24 }) as DOMRect
+      const handle = root.children[1] as HTMLElement
+      expect(handle).toContainElement(thumb())
+      expect(root.className).toContain("transition-[left]")
+
+      fireEvent.pointerDown(root, { pointerId: 1, clientX: 30 })
+      fireEvent.pointerMove(root, { pointerId: 1, clientX: 51.3 })
+      expect(handle.style.left).toContain("51.3%")
+      expect(thumb()).toHaveAttribute("aria-valuenow", "5")
+      expect(root.className).not.toContain("transition-[left]")
+
+      fireEvent.pointerUp(root, { pointerId: 1, clientX: 51.3 })
+      fireEvent(root, new Event("lostpointercapture", { bubbles: true }))
+      expect(handle.style.left).toContain("50%")
+      expect(root.className).toContain("transition-[left]")
+    } finally {
+      Object.assign(Element.prototype, capture)
+    }
+  })
 })
