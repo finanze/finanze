@@ -4,6 +4,7 @@ import { Target } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { DatePicker } from "@/components/ui/DatePicker"
 import { DecimalInput } from "@/components/ui/DecimalInput"
+import { Slider } from "@/components/ui/Slider"
 import { useAppContext } from "@/context/AppContext"
 import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
 import { useGoals } from "@/context/GoalsContext"
@@ -15,6 +16,7 @@ import { GoalMetric, type GoalRequest } from "@/types/goal"
 import type { ProductType } from "@/types/position"
 import {
   CONTRIBUTED_GOAL_PRODUCT_TYPES,
+  goalAmountSliderRange,
   suggestGoalAmounts,
   type GoalProgress,
 } from "@/utils/goalProgress"
@@ -29,6 +31,7 @@ interface GoalEditorProps {
   assetName?: string | null
   label: string
   note?: string
+  touch?: boolean
   onDone: () => void
 }
 
@@ -42,6 +45,7 @@ export function GoalEditor({
   assetName,
   label,
   note,
+  touch = false,
   onDone,
 }: GoalEditorProps) {
   const { t, locale } = useI18n()
@@ -85,6 +89,7 @@ export function GoalEditor({
     currentValue === null || mode === DataDisplayMode.PRIVATE
       ? []
       : suggestGoalAmounts(currentValue)
+  const typedAmount = amount === "" ? null : Number(amount)
 
   const selectMetric = (next: GoalMetric) => {
     setMetric(next)
@@ -252,7 +257,22 @@ export function GoalEditor({
           autoComplete="off"
           data-testid="goal-amount-input"
         />
-        {suggestions.length > 0 && (
+        {suggestions.length > 0 && touch && (
+          <Slider
+            value={Number.isFinite(typedAmount) ? typedAmount : null}
+            onValueChange={value => {
+              setAmount(String(value))
+              setError(null)
+            }}
+            {...goalAmountSliderRange(suggestions)}
+            scale="exponential"
+            unit={currency}
+            showValue={false}
+            aria-label={t.goals.targetAmount}
+            className="pt-1"
+          />
+        )}
+        {suggestions.length > 0 && !touch && (
           <div className="flex flex-wrap gap-1 pt-0.5">
             {suggestions.map(suggestion => (
               <button

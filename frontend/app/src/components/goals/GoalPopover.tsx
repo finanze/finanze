@@ -40,6 +40,7 @@ export function GoalPopover({
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const narrow = matches(NARROW_QUERY)
+  const touch = matches("(pointer: coarse)")
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -51,7 +52,7 @@ export function GoalPopover({
         data-no-expand
         onOpenAutoFocus={event => {
           // Focusing the amount on touch screens pops the keyboard over the popover
-          if (matches("(pointer: coarse)")) event.preventDefault()
+          if (touch) event.preventDefault()
         }}
       >
         {open && <BackButtonClose onClose={close} />}
@@ -61,6 +62,7 @@ export function GoalPopover({
           assetName={assetName}
           label={label}
           note={note}
+          touch={touch}
           onDone={close}
         />
         {footer}

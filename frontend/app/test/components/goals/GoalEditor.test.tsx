@@ -166,6 +166,27 @@ describe("GoalEditor", () => {
     expect(state.saveGoal.mock.calls[0][0].target_amount).toBe(40000)
   })
 
+  it("offers a slider instead of the milestones on touch screens", async () => {
+    renderEditor({ touch: true })
+    expect(screen.queryByRole("button", { name: /40K/ })).toBeNull()
+
+    const slider = screen.getByRole("slider", { name: en.goals.targetAmount })
+    expect(slider).toHaveAttribute("aria-valuemax", "300000")
+    fireEvent.keyDown(slider, { key: "End" })
+    expect(amountInput()).toHaveValue("300000")
+    fireEvent.keyDown(slider, { key: "ArrowLeft" })
+    save()
+
+    await waitFor(() => expect(state.saveGoal).toHaveBeenCalled())
+    expect(state.saveGoal.mock.calls[0][0].target_amount).toBeLessThan(300000)
+  })
+
+  it("keeps the milestones without a slider on pointer screens", () => {
+    renderEditor()
+    expect(screen.getByRole("button", { name: /40K/ })).toBeInTheDocument()
+    expect(screen.queryByRole("slider")).toBeNull()
+  })
+
   it("creates an asset contribution goal with its period", async () => {
     renderEditor({ assetKey: "IE00B4L5Y983", assetName: "World fund" })
 

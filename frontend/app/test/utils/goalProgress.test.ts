@@ -10,6 +10,7 @@ import {
 import {
   computeGoalProgress,
   createGoalValues,
+  goalAmountSliderRange,
   goalScopeKey,
   suggestGoalAmounts,
   type GoalValues,
@@ -312,5 +313,20 @@ describe("suggestGoalAmounts", () => {
     expect(suggestGoalAmounts(0)).toEqual([1000, 5000, 10000])
     expect(suggestGoalAmounts(-50)).toEqual([1000, 5000, 10000])
     expect(suggestGoalAmounts(Number.NaN)).toEqual([1000, 5000, 10000])
+  })
+})
+
+describe("goalAmountSliderRange", () => {
+  it("reaches four times the last milestone in round steps", () => {
+    expect(goalAmountSliderRange([1500, 2000, 2500])).toEqual({
+      min: 100,
+      max: 10000,
+      step: 100,
+    })
+    expect(goalAmountSliderRange([40000, 50000, 75000])).toEqual({
+      min: 1000,
+      max: 300000,
+      step: 1000,
+    })
   })
 })

@@ -271,5 +271,12 @@ export function suggestGoalAmounts(current: number, count = 3): number[] {
   return suggestions
 }
 
+// Touch screens get a slider in place of the suggestions, reaching well past the last one
+export function goalAmountSliderRange(suggestions: number[]) {
+  const max = suggestions[suggestions.length - 1] * 4
+  const step = 10 ** Math.max(Math.floor(Math.log10(max)) - 2, 0)
+  return { min: step, max, step }
+}
+
 export const monthsFromDays = (days: number): number =>
   Math.max(Math.round(days / DAYS_PER_MONTH), 1)
