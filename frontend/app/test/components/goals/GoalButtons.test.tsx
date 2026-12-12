@@ -13,7 +13,11 @@ import {
 } from "@/components/goals/CategoryGoalButton"
 import { CategoryGoalPercent } from "@/components/goals/CategoryGoal"
 import { GoalSummary } from "@/components/goals/GoalSummary"
-import { goalPercent } from "@/components/goals/goalText"
+import {
+  goalDetails,
+  goalPercent,
+  goalTimeLeft,
+} from "@/components/goals/goalText"
 import en from "@/i18n/locales/en.json"
 import { GoalMetric, type Goal } from "@/types/goal"
 import { ProductType } from "@/types/position"
@@ -136,14 +140,83 @@ describe("goalPercent", () => {
   })
 })
 
+describe("goalTimeLeft", () => {
+  const timeLeft = (daysLeft: number) =>
+    goalTimeLeft(progress({ daysLeft }), en)
+
+  it("counts days until the months round to two", () => {
+    expect(timeLeft(0)).toBe(en.goals.dueToday)
+    expect(timeLeft(1)).toBe(en.goals.dayLeft)
+    expect(timeLeft(44)).toBe("44 days left")
+    expect(timeLeft(45)).toBe("45 days left")
+    expect(timeLeft(46)).toBe("2 months left")
+    expect(timeLeft(365)).toBe("12 months left")
+  })
+
+  it("says nothing once reached and flags a missed deadline", () => {
+    expect(
+      goalTimeLeft(progress({ daysLeft: 10, reached: true }), en),
+    ).toBeNull()
+    expect(goalTimeLeft(progress({ daysLeft: -3, overdue: true }), en)).toBe(
+      en.goals.overdue,
+    )
+  })
+})
+
+describe("goalDetails", () => {
+  it("shows the start day as picked, whatever the time zone", () => {
+    const timeZone = process.env.TZ
+    process.env.TZ = "America/New_York"
+    try {
+      const details = goalDetails(
+        progress({
+          goal: goal({
+            metric: GoalMetric.CONTRIBUTED,
+            start_date: "2026-01-01",
+          }),
+        }),
+        en,
+        "en-US",
+      )
+
+      expect(details.at(-1)?.text).toContain("Jan 1, 2026")
+    } finally {
+      process.env.TZ = timeZone
+    }
+  })
+})
+
 describe("CategoryGoalButton", () => {
-  it("shows only the target icon until a goal exists", () => {
+  it("shows the target icon, named only on wide screens, until a goal exists", () => {
     renderCategory()
 
     const button = screen.getByTestId("category-goal-button")
     expect(button).toHaveAttribute("data-active", "false")
-    expect(button).toHaveAccessibleName(en.goals.setGoal)
-    expect(button).toHaveTextContent("")
+    expect(button).toHaveAccessibleName(`${en.goals.setGoal}: Stocks`)
+    expect(button).toHaveTextContent(en.goals.goal)
+    expect(screen.getByText(en.goals.goal)).toHaveClass("hidden", "md:inline")
+  })
+
+  it("names the bare target only on hover in small spots", () => {
+    renderCategory({ nameOnHover: true })
+
+    const word = screen.getByText(en.goals.goal)
+    expect(word).not.toHaveClass("md:inline")
+    expect(word).toHaveClass(
+      "md:group-hover/goal:inline",
+      "md:group-data-[state=open]/goal:inline",
+    )
+  })
+
+  it("names the bare target after the goals it holds", () => {
+    state.assetProgress = [
+      progress({ goal: goal({ id: "asset", asset_key: "GOLD" }) }),
+    ]
+    renderCategory()
+
+    expect(screen.getByTestId("category-goal-button")).toHaveTextContent(
+      en.goals.goals,
+    )
   })
 
   it("shows the progress of the category goal", () => {
@@ -153,6 +226,17 @@ describe("CategoryGoalButton", () => {
     const button = screen.getByTestId("category-goal-button")
     expect(button).toHaveAttribute("data-active", "true")
     expect(button).toHaveTextContent("62%")
+    expect(button).toHaveAccessibleName(`${en.goals.goals}: Stocks, 62%`)
+  })
+
+  it("keeps the progress out of the name in private mode", () => {
+    state.progress = progress()
+    state.displayMode = "PRIVATE"
+    renderCategory()
+
+    expect(screen.getByTestId("category-goal-button")).toHaveAccessibleName(
+      `${en.goals.goals}: Stocks`,
+    )
   })
 
   it("draws a progress ring except in private mode", () => {
@@ -227,6 +311,21 @@ describe("CategoryGoalButton", () => {
     expect(documentClick).toHaveBeenCalledTimes(1)
   })
 
+  it("names a metal goal in the current language, not the saved one", async () => {
+    state.assetProgress = [
+      progress({
+        goal: goal({ id: "gold", asset_key: "GOLD", asset_name: "Oro" }),
+      }),
+    ]
+    renderCategory({ productType: ProductType.COMMODITY })
+
+    fireEvent.click(screen.getByTestId("category-goal-button"))
+
+    const row = await screen.findByTestId("goal-asset-row")
+    expect(row).toHaveTextContent(en.enums.commodityType.GOLD)
+    expect(row).not.toHaveTextContent("Oro")
+  })
+
   it("deletes an asset goal only after confirming", async () => {
     state.progress = progress()
     state.assetProgress = [
@@ -265,6 +364,26 @@ describe("AssetGoalButton", () => {
     expect(screen.queryByTestId("asset-goal-button")).toBeNull()
   })
 
+  it("offers a new goal where the heading is the asset itself", async () => {
+    render(
+      <AssetGoalButton
+        productType={ProductType.COMMODITY}
+        assetKey="GOLD"
+        label="Gold"
+        onlyIfSet={false}
+      />,
+    )
+
+    const button = screen.getByTestId("asset-goal-button")
+    expect(button).toHaveAttribute("data-active", "false")
+    expect(button).toHaveAccessibleName(`${en.goals.setGoal}: Gold`)
+
+    fireEvent.click(button)
+    expect(
+      await screen.findByLabelText(en.goals.targetAmount),
+    ).toBeInTheDocument()
+  })
+
   it("reflects an existing asset goal", () => {
     state.progress = progress({
       goal: goal({ asset_key: "GOLD", asset_name: "Gold" }),
@@ -277,7 +396,30 @@ describe("AssetGoalButton", () => {
       />,
     )
 
-    expect(screen.getByTestId("asset-goal-button")).toHaveTextContent("62%")
+    const button = screen.getByTestId("asset-goal-button")
+    expect(button).toHaveTextContent("62%")
+    expect(button).toHaveAccessibleName(`${en.goals.goal}: Gold, 62%`)
+  })
+
+  it("keeps only the ring on narrow screens when compact", () => {
+    state.progress = progress({
+      goal: goal({ asset_key: "GOLD", asset_name: "Gold" }),
+    })
+    render(
+      <AssetGoalButton
+        productType={ProductType.COMMODITY}
+        assetKey="GOLD"
+        label="Gold"
+        compact
+      />,
+    )
+
+    const button = screen.getByTestId("asset-goal-button")
+    expect(screen.getByTestId("goal-ring")).toBeInTheDocument()
+    expect(
+      screen.getByText("62%").closest("span.max-md\\:hidden"),
+    ).not.toBeNull()
+    expect(button).toHaveClass("max-md:px-0")
   })
 })
 

@@ -162,7 +162,7 @@ async def test_get_goals_skips_transactions_when_only_value_goals_exist():
 
 
 @pytest.mark.asyncio
-async def test_get_goals_loads_transactions_once_from_the_earliest_start_date():
+async def test_get_goals_loads_transactions_once_from_the_eve_of_the_earliest_start():
     goals = AsyncMock(spec=GoalPort)
     goals.get_all.return_value = [
         _goal(id=uuid4(), metric=GoalMetric.CONTRIBUTED, start_date=date(2026, 3, 1)),
@@ -180,7 +180,7 @@ async def test_get_goals_loads_transactions_once_from_the_earliest_start_date():
 
     txs.get_all.assert_awaited_once_with(
         excluded_entities=[],
-        from_date=date(2025, 1, 1),
+        from_date=date(2024, 12, 31),
         product_types=[ProductType.CRYPTO, ProductType.FUND],
     )
     assert [goal.contributed for goal in result] == [Dezimal(0), Dezimal(0), None]

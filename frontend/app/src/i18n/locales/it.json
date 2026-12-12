@@ -1977,7 +1977,6 @@
     "daysLeft": "Mancano {count} giorni",
     "dayLeft": "Manca 1 giorno",
     "monthsLeft": "Mancano {count} mesi",
-    "monthLeft": "Manca 1 mese",
     "dueToday": "Scade oggi",
     "overdue": "Scadenza superata",
     "perMonth": "≈ {amount}/mese",

@@ -133,11 +133,15 @@ export function createGoalValues(
 
   return {
     category(productType) {
+      // Derivatives stay out, as in the totals of each asset page
       categories ??= new Map(
         getAssetDistribution(
           positionsData,
           baseCurrency,
           exchangeRates ?? {},
+          undefined,
+          undefined,
+          false,
         ).map(item => [item.type, item.value]),
       )
       return categories.get(DISTRIBUTION_TYPES[productType] ?? productType) ?? 0
@@ -182,7 +186,7 @@ export interface GoalProgress {
   overdue: boolean
 }
 
-const parseDay = (value: string): Date => {
+export const parseDay = (value: string): Date => {
   const [year, month, day] = value.slice(0, 10).split("-").map(Number)
   return new Date(year, month - 1, day)
 }
@@ -257,6 +261,8 @@ export function suggestGoalAmounts(current: number, count = 3): number[] {
     return EMPTY_SUGGESTIONS.slice(0, count)
   }
   const floor = current * 1.05
+  // Smaller holdings would get milestones of a few cents or units
+  if (floor < 10) return EMPTY_SUGGESTIONS.slice(0, count)
   const suggestions: number[] = []
   let magnitude = 10 ** Math.floor(Math.log10(floor))
   while (suggestions.length < count) {
@@ -280,3 +286,7 @@ export function goalAmountSliderRange(suggestions: number[]) {
 
 export const monthsFromDays = (days: number): number =>
   Math.max(Math.round(days / DAYS_PER_MONTH), 1)
+
+// Whole percent reached, immune to ratios like 0.29 landing a hair under 29
+export const percentFromRatio = (ratio: number): number =>
+  Math.floor(ratio * 100 + 1e-9)

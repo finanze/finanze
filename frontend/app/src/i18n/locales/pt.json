@@ -1954,7 +1954,6 @@
     "daysLeft": "Faltam {count} dias",
     "dayLeft": "Falta 1 dia",
     "monthsLeft": "Faltam {count} meses",
-    "monthLeft": "Falta 1 mês",
     "dueToday": "Termina hoje",
     "overdue": "Data limite ultrapassada",
     "perMonth": "≈ {amount}/mês",
