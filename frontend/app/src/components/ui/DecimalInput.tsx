@@ -57,7 +57,16 @@ export function DecimalInput({
   const focused = useRef(false)
 
   useEffect(() => {
-    if (!focused.current) setLocal(fmt(value))
+    if (!focused.current) {
+      setLocal(fmt(value))
+      return
+    }
+    if (isStringMode) return
+    // a value set from outside while focused, not the one being typed, shows
+    const typed = parseFloat(local)
+    if ((Number.isNaN(typed) ? null : typed) !== (value ?? null)) {
+      setLocal(fmt(value))
+    }
   }, [value])
 
   const input = (
