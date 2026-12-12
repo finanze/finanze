@@ -6,7 +6,10 @@ from unittest.mock import AsyncMock
 import pytest
 
 from application.ports.networth_timeline_port import NetworthTimelinePort
-from application.use_cases.get_networth_timeline import GetNetworthTimelineImpl
+from application.use_cases.get_networth_timeline import (
+    _METAL_DATASET,
+    GetNetworthTimelineImpl,
+)
 from domain.commodity import COMMODITY_HISTORIC_CUTOFF, CommodityType, WeightUnit
 from domain.dezimal import Dezimal
 from domain.exchange_rate import (
@@ -851,10 +854,16 @@ class TestCommodityRevaluation:
 
     @pytest.mark.asyncio
     async def test_provider_not_called_when_memo_current(self):
+        # a later save ends the days the first one follows the prices
         snapshots = [
             _snapshot(
                 "h1", date(2025, 6, 15), [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)]
-            )
+            ),
+            _snapshot(
+                "h1",
+                COMMODITY_HISTORIC_CUTOFF + timedelta(days=10),
+                [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)],
+            ),
         ]
         historic = _historic(
             [date(2025, 6, 15), COMMODITY_HISTORIC_CUTOFF - timedelta(days=1)],
@@ -874,7 +883,42 @@ class TestCommodityRevaluation:
         port2.persist.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_days_memoized_from_the_legacy_files_are_recomputed_once(self):
+    async def test_a_save_before_the_cutoff_follows_the_prices_until_the_next(self):
+        after = COMMODITY_HISTORIC_CUTOFF + timedelta(days=10)
+        snapshots = [
+            _snapshot(
+                "h1", date(2025, 6, 15), [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)]
+            ),
+            _snapshot("h1", after, [_commodity("2500", _ONE_TROY_OUNCE_GRAMS)]),
+        ]
+        historic = _historic(
+            [
+                date(2025, 6, 15),
+                COMMODITY_HISTORIC_CUTOFF + timedelta(days=3),
+                after,
+                after + timedelta(days=3),
+            ],
+            {"EUR": ["2000", "2300", "2400", "2600"]},
+        )
+        use_case, port = _build(
+            snapshots=snapshots, metal_rates={CommodityType.GOLD: historic}
+        )
+
+        await use_case.execute(NetworthTimelineQuery())
+
+        points = {p.date: p for p in _persisted(port)["points"]}
+        held = COMMODITY_HISTORIC_CUTOFF + timedelta(days=3)
+        assert points[held].breakdown["COMMODITY"] == Dezimal(2300)
+        assert points[after].breakdown["COMMODITY"] == Dezimal(2500)
+        if after + timedelta(days=3) in points:
+            assert points[after + timedelta(days=3)].breakdown["COMMODITY"] == Dezimal(
+                2500
+            )
+
+    @pytest.mark.asyncio
+    async def test_a_memo_still_on_a_save_before_the_cutoff_is_not_recomputed(
+        self,
+    ):
         snapshots = [
             _snapshot(
                 "h1", date(2025, 6, 15), [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)]
@@ -887,12 +931,42 @@ class TestCommodityRevaluation:
         metal_rates = {CommodityType.GOLD: historic}
         use_case, port = _build(snapshots=snapshots, metal_rates=metal_rates)
         await use_case.execute(NetworthTimelineQuery())
+        state = _persisted(port)["state"]
+
+        use_case2, port2 = _build(
+            snapshots=snapshots, state=state, metal_rates=metal_rates
+        )
+        await use_case2.execute(NetworthTimelineQuery())
+
+        # the newest prices may still apply, so they are read, but nothing new
+        # comes from them
+        port2.persist.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_days_memoized_from_the_legacy_files_are_recomputed_once(self):
+        snapshots = [
+            _snapshot(
+                "h1", date(2025, 6, 15), [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)]
+            ),
+            _snapshot(
+                "h1",
+                COMMODITY_HISTORIC_CUTOFF + timedelta(days=10),
+                [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)],
+            ),
+        ]
+        historic = _historic(
+            [date(2025, 6, 15), COMMODITY_HISTORIC_CUTOFF - timedelta(days=1)],
+            {"EUR": ["2000", "2100"]},
+        )
+        metal_rates = {CommodityType.GOLD: historic}
+        use_case, port = _build(snapshots=snapshots, metal_rates=metal_rates)
+        await use_case.execute(NetworthTimelineQuery())
         current = _persisted(port)["state"]
-        assert current.inputs_signature.endswith("|GOLD:metals-v1")
+        assert current.inputs_signature.endswith(f"|GOLD:{_METAL_DATASET}")
         # a memo complete with the legacy rates/metals prices, before upgrading
         legacy = NetworthTimelineState(
             inputs_signature=current.inputs_signature.replace(
-                "GOLD:metals-v1", "GOLD:present"
+                f"GOLD:{_METAL_DATASET}", "GOLD:present"
             ),
             last_computed_date=current.last_computed_date,
         )
@@ -1044,7 +1118,11 @@ class TestCommodityRevaluation:
         points = {p.date: p for p in _persisted(port)["points"]}
         assert points[date(2025, 6, 20)].breakdown["COMMODITY"] == Dezimal(2100)
         assert points[date(2025, 6, 22)].breakdown == {}
-        assert points[date(2025, 6, 25)].breakdown == {}
+        assert all(
+            point.breakdown == {}
+            for day, point in points.items()
+            if day >= date(2025, 6, 22)
+        )
 
 
 class TestRealEstateCache:

@@ -2353,36 +2353,55 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         historic: _HistoricRates,
         yesterday: date,
     ) -> set[date]:
-        first_days: dict[CommodityType, date] = {}
+        """The trading days on which a snapshot saved before the cutoff is
+        held, which it is until the holder saves again."""
+        windows: dict[CommodityType, list[tuple[date, date]]] = defaultdict(list)
+        by_holder: dict[str, list[AssetSnapshot]] = defaultdict(list)
         for snapshot in snapshots:
-            snapshot_day = snapshot.moment.date()
-            if snapshot_day >= COMMODITY_HISTORIC_CUTOFF:
-                continue
-            for valuation in snapshot.valuations:
-                if (
-                    not self._is_historically_revaluable(valuation)
-                    or not self._matches(
-                        valuation.product_type,
-                        valuation.asset_key,
-                        assets,
-                        valuation.portfolio_name,
-                        valuation.equity_type,
-                        valuation.wallet_id,
-                    )
-                    or historic.get(valuation.commodity_type) is None
-                ):
+            by_holder[snapshot.holder].append(snapshot)
+        for holder_snapshots in by_holder.values():
+            holder_snapshots.sort(key=lambda snapshot: snapshot.moment)
+            for index, snapshot in enumerate(holder_snapshots):
+                snapshot_day = snapshot.moment.date()
+                if snapshot_day >= COMMODITY_HISTORIC_CUTOFF:
                     continue
-                current_first = first_days.get(valuation.commodity_type)
-                if current_first is None or snapshot_day < current_first:
-                    first_days[valuation.commodity_type] = snapshot_day
+                end = yesterday
+                if index + 1 < len(holder_snapshots):
+                    end = min(
+                        end,
+                        holder_snapshots[index + 1].moment.date() - timedelta(days=1),
+                    )
+                if snapshot.holder_deleted_at is not None:
+                    end = min(end, snapshot.holder_deleted_at - timedelta(days=1))
+                for valuation in snapshot.valuations:
+                    if (
+                        self._is_historically_revaluable(valuation)
+                        and self._matches(
+                            valuation.product_type,
+                            valuation.asset_key,
+                            assets,
+                            valuation.portfolio_name,
+                            valuation.equity_type,
+                            valuation.wallet_id,
+                        )
+                        and historic.get(valuation.commodity_type) is not None
+                    ):
+                        windows[valuation.commodity_type].append((snapshot_day, end))
 
-        upper = min(yesterday, COMMODITY_HISTORIC_CUTOFF - timedelta(days=1))
-        return {
-            day
-            for commodity_type, first_day in first_days.items()
-            for day in historic[commodity_type].days
-            if first_day <= day <= upper
-        }
+        days: set[date] = set()
+        for commodity_type, spans in windows.items():
+            spans.sort()
+            merged: list[list[date]] = []
+            for start, end in spans:
+                if merged and start <= merged[-1][1] + timedelta(days=1):
+                    merged[-1][1] = max(merged[-1][1], end)
+                else:
+                    merged.append([start, end])
+            for start, end in merged:
+                days.update(
+                    day for day in historic[commodity_type].days if start <= day <= end
+                )
+        return days
 
     @staticmethod
     def _is_historically_revaluable(valuation: AssetValuation) -> bool:
@@ -3101,6 +3120,15 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 used.update(pieces_by_key)
                 followed.append((snapshot, pieces_by_key))
             self._read_commodity_restructures(holder, followed)
+        for snapshot in snapshots:
+            if snapshot.moment.date() >= COMMODITY_HISTORIC_CUTOFF:
+                continue
+            snapshot.valuations = [
+                replace(valuation, priced_from_history=True)
+                if self._is_historically_revaluable(valuation)
+                else valuation
+                for valuation in snapshot.valuations
+            ]
 
     @staticmethod
     def _piece_lineage(valuation: AssetValuation, fallback: str) -> str:
@@ -5326,7 +5354,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
     ) -> Optional[Dezimal]:
         if self._is_historically_revaluable(valuation):
             metal_rates = historic.get(valuation.commodity_type)
-            if metal_rates is not None and day < COMMODITY_HISTORIC_CUTOFF:
+            if metal_rates is not None and (
+                day < COMMODITY_HISTORIC_CUTOFF or valuation.priced_from_history
+            ):
                 ounces = to_troy_ounces(valuation.weight, valuation.weight_unit)
                 native_currency = valuation.currency
                 if native_currency and native_currency != target_currency:

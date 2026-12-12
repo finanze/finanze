@@ -2977,10 +2977,11 @@ class TestCommodityPurchaseDate:
         assert by_day[date(2026, 5, 9)].value == _METAL_EUR[date(2026, 5, 8)]
 
     @pytest.mark.asyncio
-    async def test_undated_pieces_are_revalued_before_the_cutoff_only(self, setup):
+    async def test_a_save_before_the_cutoff_follows_prices_until_the_next(self, setup):
         repository, conn = setup
         self._save(conn, date(2026, 3, 2), [("Coin", "2500", "2100", None)])
         self._save(conn, date(2026, 9, 1), [("Coin", "3000", "2100", None)])
+        self._save(conn, date(2026, 10, 1), [("Coin", "3050", "2100", None)])
 
         timeline = await self._run(repository)
         by_day = self._by_day(timeline)
@@ -2988,9 +2989,14 @@ class TestCommodityPurchaseDate:
         assert timeline.points[0].date == date(2026, 3, 2)
         assert by_day[date(2026, 3, 10)].value == _METAL_EUR[date(2026, 3, 10)]
         assert by_day[date(2026, 3, 14)].value == _METAL_EUR[date(2026, 3, 13)]
-        # from the cutoff on the stored value holds until the next save
-        assert by_day[date(2026, 6, 15)].value == by_day[date(2026, 8, 31)].value
+        # still the March save after the cutoff: no fall back to its old value
+        for day in (date(2026, 6, 12), date(2026, 6, 15), date(2026, 8, 31)):
+            assert by_day[day].value == _metal_close(day)
+        assert date(2026, 7, 15) in by_day
+        # a save after the cutoff keeps its stored value until the next
         assert by_day[date(2026, 9, 1)].value == Dezimal(3000)
+        assert by_day[date(2026, 9, 30)].value == Dezimal(3000)
+        assert by_day[date(2026, 10, 1)].value == Dezimal(3050)
 
     @pytest.mark.asyncio
     async def test_a_range_opens_with_the_carried_value(self, setup):

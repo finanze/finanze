@@ -42,7 +42,9 @@ _DEBT_TYPES = {ProductType.CARD, ProductType.LOAN, ProductType.CREDIT}
 
 _CALC_VERSION = "4"
 # the metal prices pre-cutoff commodity snapshots are revalued with
-_METAL_DATASET = "metals-v1"
+# names the dataset and how it is applied, so memoized days are recomputed once
+# when either changes
+_METAL_DATASET = "metals-v1-held"
 
 _HistoricRates = dict[CommodityType, Optional[HistoricMetalRates]]
 
@@ -373,7 +375,10 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         # The tag names the dataset, so days memoized from another one are
         # recomputed once.
         complete_part = ",".join(f"{t.value}:{_METAL_DATASET}" for t in types)
-        upper = min(yesterday, COMMODITY_HISTORIC_CUTOFF - timedelta(days=1))
+        upper = max(
+            (end for _, end, _ in self._revaluation_windows(snapshots, yesterday)),
+            default=yesterday,
+        )
         if (
             not force
             and state.inputs_signature == f"{base_signature}|{complete_part}"
@@ -411,34 +416,54 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             and historic.get(holding.commodity_type) is not None
         )
 
+    @staticmethod
+    def _revaluation_windows(
+        snapshots: list[PositionSnapshot], yesterday: date
+    ) -> list[tuple[date, date, PositionSnapshot]]:
+        """Each snapshot saved before the cutoff with metal in it, and the days
+        it is held: until its holder saves again."""
+        by_holder: dict[str, list[PositionSnapshot]] = {}
+        for snapshot in snapshots:
+            by_holder.setdefault(snapshot.holder, []).append(snapshot)
+        windows: list[tuple[date, date, PositionSnapshot]] = []
+        for holder_snapshots in by_holder.values():
+            holder_snapshots.sort(key=lambda snapshot: snapshot.moment)
+            for index, snapshot in enumerate(holder_snapshots):
+                start = snapshot.moment.date()
+                if start >= COMMODITY_HISTORIC_CUTOFF or not any(
+                    holding.product_type == ProductType.COMMODITY
+                    and holding.commodity_type is not None
+                    for holding in snapshot.holdings
+                ):
+                    continue
+                end = yesterday
+                if index + 1 < len(holder_snapshots):
+                    end = min(
+                        end,
+                        holder_snapshots[index + 1].moment.date() - timedelta(days=1),
+                    )
+                if snapshot.holder_deleted_at is not None:
+                    end = min(end, snapshot.holder_deleted_at - timedelta(days=1))
+                if end >= start:
+                    windows.append((start, end, snapshot))
+        return windows
+
     def _commodity_days(
         self,
         snapshots: list[PositionSnapshot],
         historic: _HistoricRates,
         yesterday: date,
     ) -> set[date]:
-        first: Optional[date] = None
-        types: set[CommodityType] = set()
-        for snapshot in snapshots:
-            revaluable = [
-                h for h in snapshot.holdings if self._is_revaluable(h, historic)
-            ]
-            if not revaluable:
-                continue
-            day = snapshot.moment.date()
-            if first is None or day < first:
-                first = day
-            types.update(h.commodity_type for h in revaluable)
-        if first is None:
-            return set()
-
-        upper = min(yesterday, COMMODITY_HISTORIC_CUTOFF - timedelta(days=1))
         days: set[date] = set()
-        for commodity_type in types:
-            rates = historic.get(commodity_type)
-            if rates is None:
-                continue
-            days.update(d for d in rates.days if first <= d <= upper)
+        for start, end, snapshot in self._revaluation_windows(snapshots, yesterday):
+            for commodity_type in {
+                h.commodity_type
+                for h in snapshot.holdings
+                if self._is_revaluable(h, historic)
+            }:
+                days.update(
+                    d for d in historic[commodity_type].days if start <= d <= end
+                )
         return days
 
     def _commodity_value_at(
@@ -448,9 +473,13 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         historic: _HistoricRates,
         target_currency: str,
         rates: CurrencyConverter,
+        saved_before_cutoff: bool = False,
     ) -> Optional[Dezimal]:
         metal_rates = historic.get(holding.commodity_type)
-        if metal_rates is not None and day < COMMODITY_HISTORIC_CUTOFF:
+        # a snapshot saved before the cutoff follows the prices while it is held
+        if metal_rates is not None and (
+            day < COMMODITY_HISTORIC_CUTOFF or saved_before_cutoff
+        ):
             ounces = to_troy_ounces(holding.weight, holding.weight_unit)
             native = holding.currency
             if native and native != target_currency:
@@ -557,7 +586,12 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
                     )
                 for holding in revaluable_of[key]:
                     value = self._commodity_value_at(
-                        holding, day, historic, target_currency, rates
+                        holding,
+                        day,
+                        historic,
+                        target_currency,
+                        rates,
+                        snapshot.moment.date() < COMMODITY_HISTORIC_CUTOFF,
                     )
                     if value is None:
                         continue

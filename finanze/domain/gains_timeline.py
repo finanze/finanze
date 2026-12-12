@@ -161,6 +161,9 @@ class AssetValuation:
     weight_unit: Optional[WeightUnit] = None
     wallet_id: Optional[UUID] = None
     lots: tuple[CommodityLot, ...] = ()
+    # saved before the commodity cutoff: priced from the metal history on
+    # every day it is held, also after the cutoff until the next save
+    priced_from_history: bool = False
 
 
 @dataclass
