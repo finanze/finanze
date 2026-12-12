@@ -12,6 +12,7 @@ from domain.fetch_record import DataSource
 from domain.gains_timeline import (
     AssetSnapshot,
     AssetValuation,
+    CommodityLot,
     GainsAssetFilter,
     GainsFlow,
     GainsSplit,
@@ -28,6 +29,7 @@ _AGGREGATED_MARKET_TYPES = {
     ProductType.STOCK_ETF,
     ProductType.FUND,
     ProductType.CRYPTO,
+    ProductType.COMMODITY,
 }
 
 
@@ -414,6 +416,7 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                     if row["weight_unit"] is not None
                     else None,
                     wallet_id=wallet_id,
+                    lots=self._commodity_lots(row),
                 )
             )
         return {
@@ -453,6 +456,11 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
             if previous is None:
                 merged[key] = valuation
                 continue
+            if valuation.product_type == ProductType.COMMODITY:
+                merged[key] = GainsTimelineSQLRepository._merge_commodity_pieces(
+                    previous, valuation
+                )
+                continue
             merged[key] = replace(
                 previous,
                 market_value=previous.market_value + valuation.market_value,
@@ -464,6 +472,44 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 ),
             )
         return [*remaining, *merged.values()]
+
+    @staticmethod
+    def _merge_commodity_pieces(
+        previous: AssetValuation, valuation: AssetValuation
+    ) -> AssetValuation:
+        """Pieces sharing a metal, name and currency are one holding whose
+        pieces keep their own weight, cost and purchase date."""
+        weight = sum(
+            (lot.weight for lot in (*previous.lots, *valuation.lots)), Dezimal(0)
+        )
+        return replace(
+            previous,
+            market_value=previous.market_value + valuation.market_value,
+            quantity=weight,
+            weight=weight,
+            weight_unit=WeightUnit.TROY_OUNCE,
+            cost_basis=GainsTimelineSQLRepository._sum_optional(
+                previous.cost_basis, valuation.cost_basis
+            ),
+            lots=(*previous.lots, *valuation.lots),
+        )
+
+    @staticmethod
+    def _commodity_lots(row) -> tuple[CommodityLot, ...]:
+        if row["product_type"] != ProductType.COMMODITY.value:
+            return ()
+        return (
+            CommodityLot(
+                weight=to_troy_ounces(
+                    Dezimal(row["weight"]), WeightUnit(row["weight_unit"])
+                ),
+                market_value=Dezimal(row["market_value"]),
+                cost_basis=Dezimal(row["cost_basis"])
+                if row["cost_basis"] is not None
+                else None,
+                purchase_date=_parse_date(row["purchase_date"]),
+            ),
+        )
 
     @staticmethod
     def _sum_optional(

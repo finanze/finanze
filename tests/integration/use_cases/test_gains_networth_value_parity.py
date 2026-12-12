@@ -112,7 +112,8 @@ _SCHEMA = """
         market_value TEXT,
         amount TEXT,
         unit TEXT,
-        initial_investment TEXT
+        initial_investment TEXT,
+        purchase_date DATE
     );
     CREATE TABLE deposit_positions (
         id CHAR(36) PRIMARY KEY,

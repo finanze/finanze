@@ -74,7 +74,7 @@ _SCHEMA = """
     CREATE TABLE commodity_positions (
         id CHAR(36) PRIMARY KEY, global_position_id CHAR(36), name TEXT, type TEXT,
         currency CHAR(3), market_value TEXT, amount TEXT, unit TEXT,
-        initial_investment TEXT
+        initial_investment TEXT, purchase_date DATE
     );
     CREATE TABLE deposit_positions (
         id CHAR(36) PRIMARY KEY, global_position_id CHAR(36), name TEXT,
@@ -2576,3 +2576,335 @@ class TestBoundedRangeAfterAPendingTrade:
         assert full.quality == GainsQuality.COMPLETE
         _assert_bounded_slice_of_full(full, bounded, date(2025, 3, 13))
         assert bounded.points[-1].metrics.gain == Dezimal("13.32")
+
+
+def _weekdays(start: date, end: date) -> list[date]:
+    days = []
+    day = start
+    while day <= end:
+        if day.weekday() < 5:
+            days.append(day)
+        day += timedelta(days=1)
+    return days
+
+
+_METAL_DAYS = _weekdays(date(2026, 2, 2), date(2026, 12, 11))
+_METAL_EUR = {day: Dezimal(2000 + 10 * index) for index, day in enumerate(_METAL_DAYS)}
+
+
+def _metal_history(types=(CommodityType.GOLD,)):
+    rates = HistoricMetalRates(
+        unit=WeightUnit.TROY_OUNCE,
+        days=tuple(_METAL_DAYS),
+        prices={
+            "EUR": tuple(_METAL_EUR[day] for day in _METAL_DAYS),
+            "USD": tuple(_METAL_EUR[day] * Dezimal("1.1") for day in _METAL_DAYS),
+        },
+    )
+    provider = AsyncMock()
+    provider.get_partial_historic_rates.side_effect = lambda commodity_type, **_: (
+        rates if commodity_type in types else None
+    )
+    return provider
+
+
+class TestCommodityPurchaseDate:
+    """A hand-entered piece with a purchase date is carried back to it."""
+
+    ENTITY = uuid4()
+    SAVED = date(2026, 9, 1)  # a Tuesday, after the historic cutoff
+    BOUGHT = date(2026, 3, 2)
+
+    @staticmethod
+    def _save(conn, day, pieces):
+        position_id = _insert_position(conn, TestCommodityPurchaseDate.ENTITY, day)
+        for piece in pieces:
+            name, value, cost, purchase_date = piece[:4]
+            amount = piece[4] if len(piece) > 4 else "1"
+            currency = piece[5] if len(piece) > 5 else "EUR"
+            conn.execute(
+                "INSERT INTO commodity_positions "
+                "(id, global_position_id, name, type, currency, market_value, amount, unit, initial_investment, purchase_date) "
+                "VALUES (?, ?, ?, 'GOLD', ?, ?, ?, 'TROY_OUNCE', ?, ?)",
+                (
+                    str(uuid4()),
+                    position_id,
+                    name,
+                    currency,
+                    value,
+                    amount,
+                    cost,
+                    purchase_date.isoformat() if purchase_date else None,
+                ),
+            )
+        conn.commit()
+
+    async def _run(self, repository, metal=None, exchange_rates=None, **query):
+        use_case = _use_case(repository, metal=metal or _metal_history())
+        if exchange_rates is not None:
+            use_case._exchange_rate_storage.get.return_value = exchange_rates
+        return await use_case.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.COMMODITY)],
+                entities=[self.ENTITY],
+                **query,
+            )
+        )
+
+    @staticmethod
+    def _by_day(timeline):
+        return {point.date: point.metrics for point in timeline.points}
+
+    def _carried(self, value, day, saved=None):
+        return Dezimal(value) * _METAL_EUR[day] / _METAL_EUR[saved or self.SAVED]
+
+    @pytest.mark.asyncio
+    async def test_starts_on_the_purchase_and_hands_over_without_a_jump(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", self.BOUGHT)])
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+
+        first = timeline.points[0]
+        assert first.date == self.BOUGHT
+        assert first.metrics.value == self._carried(3000, self.BOUGHT)
+        assert first.metrics.net_contributions == Dezimal(2100)
+        assert first.metrics.period_return == Dezimal(0)
+        day_before = self.SAVED - timedelta(days=1)
+        assert by_day[day_before].value == self._carried(3000, day_before)
+        saved = by_day[self.SAVED]
+        assert saved.value == Dezimal(3000)
+        assert saved.net_contributions == Dezimal(2100)
+        # only the purchase ever entered the return: the handover adds nothing
+        assert saved.net_return_flows == first.metrics.value
+        assert round(saved.index / Dezimal(100), 12) == round(
+            Dezimal(3000) / first.metrics.value, 12
+        )
+        assert timeline.quality == GainsQuality.COMPLETE
+        assert timeline.warnings == []
+
+    @pytest.mark.asyncio
+    async def test_a_weekend_purchase_uses_the_last_close(self, setup):
+        repository, conn = setup
+        saturday = date(2026, 3, 7)
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", saturday)])
+
+        timeline = await self._run(repository)
+
+        assert timeline.points[0].date == saturday
+        assert timeline.points[0].metrics.value == self._carried(3000, date(2026, 3, 6))
+
+    @pytest.mark.asyncio
+    async def test_without_an_investment_the_value_is_contributed(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", None, self.BOUGHT)])
+
+        timeline = await self._run(repository)
+
+        first = timeline.points[0].metrics
+        assert timeline.points[0].date == self.BOUGHT
+        assert first.net_contributions == first.value
+        assert self._by_day(timeline)[self.SAVED].net_contributions == first.value
+
+    @pytest.mark.asyncio
+    async def test_a_purchase_before_the_history_starts_on_its_first_price(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "1500", date(2025, 6, 2))])
+
+        timeline = await self._run(repository)
+
+        first = timeline.points[0]
+        assert first.date == _METAL_DAYS[0]
+        assert first.metrics.value == self._carried(3000, _METAL_DAYS[0])
+        assert first.metrics.net_contributions == Dezimal(1500)
+        assert first.metrics.period_return == Dezimal(0)
+
+    @pytest.mark.asyncio
+    async def test_without_metal_history_it_behaves_as_before_and_warns(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", self.BOUGHT)])
+        offline = _metal_history(types=())
+
+        timeline = await self._run(repository, metal=offline)
+
+        first = timeline.points[0]
+        assert first.date == self.SAVED
+        assert first.metrics.value == Dezimal(3000)
+        assert first.metrics.net_contributions == Dezimal(2100)
+        assert GainsWarning.METAL_HISTORY_UNAVAILABLE in timeline.warnings
+        assert timeline.quality == GainsQuality.ESTIMATED
+
+    @pytest.mark.asyncio
+    async def test_a_piece_without_a_date_is_unchanged(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", None)])
+
+        timeline = await self._run(repository)
+
+        assert timeline.points[0].date == self.SAVED
+        assert timeline.points[0].metrics.net_contributions == Dezimal(2100)
+        assert timeline.points[0].metrics.net_return_flows == Dezimal(3000)
+        assert timeline.warnings == []
+
+    @pytest.mark.asyncio
+    async def test_a_date_added_later_carries_the_piece_back(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", None, None)])
+        self._save(conn, date(2026, 10, 1), [("Coin", "3100", "2100", self.BOUGHT)])
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+
+        assert timeline.points[0].date == self.BOUGHT
+        assert timeline.points[0].metrics.value == self._carried(3000, self.BOUGHT)
+        assert by_day[self.SAVED].value == Dezimal(3000)
+        assert by_day[date(2026, 10, 1)].net_contributions == Dezimal(2100)
+        assert timeline.points[-1].metrics.net_contributions == Dezimal(2100)
+
+    @pytest.mark.asyncio
+    async def test_a_date_after_the_first_save_is_ignored(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", date(2026, 10, 1))])
+
+        timeline = await self._run(repository)
+
+        assert timeline.points[0].date == self.SAVED
+        assert timeline.points[0].metrics.net_contributions == Dezimal(2100)
+
+    @pytest.mark.asyncio
+    async def test_a_removed_date_stops_carrying_the_piece_back(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", self.BOUGHT)])
+        self._save(conn, date(2026, 10, 1), [("Coin", "3100", "2100", None)])
+
+        timeline = await self._run(repository)
+
+        assert timeline.points[0].date == self.SAVED
+
+    @pytest.mark.asyncio
+    async def test_a_changed_date_moves_the_start(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", self.BOUGHT)])
+        self._save(
+            conn, date(2026, 10, 1), [("Coin", "3100", "2100", date(2026, 5, 4))]
+        )
+
+        timeline = await self._run(repository)
+
+        assert timeline.points[0].date == date(2026, 5, 4)
+
+    @pytest.mark.asyncio
+    async def test_weight_added_later_enters_when_saved(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", self.BOUGHT)])
+        self._save(
+            conn,
+            date(2026, 10, 1),
+            [("Coin", "6200", "4400", self.BOUGHT, "2")],
+        )
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+
+        first = timeline.points[0]
+        assert first.date == self.BOUGHT
+        # one ounce from the purchase, with its share of the latest cost
+        assert first.metrics.value == self._carried(3000, self.BOUGHT)
+        assert first.metrics.net_contributions == Dezimal(2200)
+        assert by_day[self.SAVED].value == Dezimal(3000)
+        assert by_day[date(2026, 10, 1)].value == Dezimal(6200)
+        assert by_day[date(2026, 10, 1)].net_contributions > Dezimal(2200)
+
+    @pytest.mark.asyncio
+    async def test_pieces_sharing_a_name_keep_their_own_dates(self, setup):
+        repository, conn = setup
+        later = date(2026, 6, 1)
+        self._save(
+            conn,
+            self.SAVED,
+            [
+                ("Coin", "3000", "2100", self.BOUGHT),
+                ("Coin", "3000", "2300", later),
+            ],
+        )
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+
+        assert timeline.points[0].date == self.BOUGHT
+        assert timeline.points[0].metrics.value == self._carried(3000, self.BOUGHT)
+        assert by_day[later].value == self._carried(6000, later)
+        assert by_day[later].net_contributions == Dezimal(4400)
+        # the new piece enters at its worth: only the price moved the return
+        held = self._carried(3000, later - timedelta(days=3))
+        entering = self._carried(3000, later)
+        assert (
+            by_day[later].period_return == Dezimal(2) * entering / (held + entering) - 1
+        )
+        assert by_day[self.SAVED].value == Dezimal(6000)
+        assert by_day[self.SAVED].net_contributions == Dezimal(4400)
+
+    @pytest.mark.asyncio
+    async def test_an_undated_piece_sharing_the_name_enters_when_saved(self, setup):
+        repository, conn = setup
+        self._save(
+            conn,
+            self.SAVED,
+            [("Coin", "3000", "2100", self.BOUGHT), ("Coin", "3000", "2900", None)],
+        )
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+
+        assert timeline.points[0].metrics.value == self._carried(3000, self.BOUGHT)
+        saved = by_day[self.SAVED]
+        assert saved.value == Dezimal(6000)
+        assert saved.net_contributions == Dezimal(5000)
+        held = self._carried(3000, self.SAVED - timedelta(days=1))
+        assert saved.period_return == Dezimal(6000) / (held + Dezimal(3000)) - 1
+
+    @pytest.mark.asyncio
+    async def test_a_piece_in_another_currency_is_priced_through_eur(self, setup):
+        repository, conn = setup
+        self._save(
+            conn,
+            self.SAVED,
+            [("Coin", "2400", "1600", self.BOUGHT, "1", "GBP")],
+        )
+        rates = {
+            "EUR": {"GBP": Dezimal("0.8")},
+            "GBP": {"EUR": Dezimal("1.25")},
+        }
+
+        timeline = await self._run(repository, exchange_rates=rates)
+
+        first = timeline.points[0].metrics
+        assert timeline.points[0].date == self.BOUGHT
+        assert first.value == self._carried(3000, self.BOUGHT)
+        assert first.net_contributions == Dezimal(2000)
+        assert self._by_day(timeline)[self.SAVED].value == Dezimal(3000)
+
+    @pytest.mark.asyncio
+    async def test_a_piece_saved_before_the_cutoff_follows_the_history(self, setup):
+        repository, conn = setup
+        saved = date(2026, 5, 5)
+        self._save(conn, saved, [("Coin", "9999", "2100", self.BOUGHT)])
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+
+        assert by_day[self.BOUGHT].value == _METAL_EUR[self.BOUGHT]
+        assert by_day[saved].value == _METAL_EUR[saved]
+
+    @pytest.mark.asyncio
+    async def test_a_range_opens_with_the_carried_value(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", self.BOUGHT)])
+        opening = date(2026, 7, 1)
+
+        timeline = await self._run(repository, from_date=opening)
+
+        assert timeline.points[0].date == opening
+        assert timeline.opening_value == self._carried(3000, opening)
+        assert timeline.points[-1].metrics.net_contributions == Dezimal(0)
