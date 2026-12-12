@@ -10,8 +10,18 @@ from domain.exception.exceptions import (
     EntityNotFound,
 )
 from domain.global_position import UpdatePositionRequest, CryptoEntityDetails
+from domain.manual_holdings import InvalidManualTrade
 from domain.use_cases.update_position import UpdatePosition
-from infrastructure.controller.mappers.manual_position_mapper import map_manual_products
+from infrastructure.controller.mappers.manual_position_mapper import (
+    map_manual_entry_options,
+    map_manual_products,
+)
+from infrastructure.controller.mappers.transaction_mapper import (
+    map_manual_transaction_changes,
+)
+from infrastructure.controller.routes.manual_holding_errors import (
+    invalid_manual_trade_response,
+)
 
 
 async def update_position(update_position_uc: UpdatePosition):
@@ -24,6 +34,7 @@ async def update_position(update_position_uc: UpdatePosition):
     try:
         raw_products = body.get("products", {})
         products = map_manual_products(raw_products)
+        entry_options = map_manual_entry_options(raw_products)
         entity_id = None
         entity_id_raw = body.get("entity_id")
         if entity_id_raw:
@@ -33,6 +44,14 @@ async def update_position(update_position_uc: UpdatePosition):
             raise MissingFieldsError(["entity_id", "new_entity_name"])
         new_entity_icon_url = body.get("new_entity_icon_url")
         raw_net_crypto_entity_details = body.get("net_crypto_entity_details")
+        discard_transactions_of = [
+            UUID(str(entry_id))
+            for entry_id in body.get("discard_transactions_of") or []
+        ]
+        entries_added_by_mistake = [
+            UUID(str(entry_id))
+            for entry_id in body.get("entries_added_by_mistake") or []
+        ]
         net_crypto_entity_details = None
         if raw_net_crypto_entity_details:
             net_crypto_entity_details = CryptoEntityDetails(
@@ -51,17 +70,27 @@ async def update_position(update_position_uc: UpdatePosition):
         new_entity_icon_url=new_entity_icon_url,
         net_crypto_entity_details=net_crypto_entity_details,
         create_investment_txs=bool(body.get("create_investment_txs", True)),
+        discard_transactions_of=discard_transactions_of,
+        entries_added_by_mistake=entries_added_by_mistake,
+        entry_options=entry_options,
     )
     try:
-        await update_position_uc.execute(req)
+        result = await update_position_uc.execute(req)
     except EntityNameAlreadyExists as e:
         return jsonify({"code": "CONFLICT", "message": str(e)}), 409
     except EntityNotFound:
         return jsonify({"code": "NOT_FOUND", "message": "Entity not found"}), 404
+    except InvalidManualTrade as e:
+        return invalid_manual_trade_response(e)
     except (RelatedAccountNotFound, RelatedFundPortfolioNotFound) as e:
         return (
             jsonify({"code": "INVALID_REQUEST", "message": str(e)}),
             400,
         )
 
-    return "", 204
+    return jsonify(
+        {
+            "entity_id": str(result.entity_id),
+            "transactions": map_manual_transaction_changes(result.transactions),
+        }
+    ), 200

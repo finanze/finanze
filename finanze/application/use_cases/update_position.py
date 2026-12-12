@@ -1,8 +1,8 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Set
-from uuid import UUID, uuid4
+from typing import Any, Callable, Optional, Set
+from uuid import uuid4
 
 from dateutil.tz import tzlocal
 
@@ -13,7 +13,9 @@ from application.ports.entity_port import EntityPort
 from application.ports.position_port import PositionPort
 from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
+from application.use_cases.manual_deposit_common import ManualDepositLedger
 from application.use_cases.manual_historic_common import ManualHistoricWriter
+from application.use_cases.manual_holdings_common import ManualHoldingLedger
 from application.use_cases.manual_position_snapshot import (
     ManualPositionSnapshotWriter,
 )
@@ -32,9 +34,11 @@ from domain.fetch_record import DataSource
 from domain.global_position import (
     AccountType,
     GlobalPosition,
+    ManualTransactionChanges,
     PositionQueryRequest,
     ProductType,
     UpdatePositionRequest,
+    UpdatePositionResult,
 )
 from domain.use_cases.update_position import UpdatePosition
 from domain.virtual_data import VirtualDataSource
@@ -51,6 +55,8 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         virtual_import_registry: VirtualImportRegistry,
         snapshot_writer: ManualPositionSnapshotWriter,
         historic_writer: ManualHistoricWriter,
+        deposit_ledger: ManualDepositLedger,
+        holding_ledger: Optional[ManualHoldingLedger] = None,
     ):
         AtomicUCMixin.__init__(self, transaction_handler_port)
         self._entity_port = entity_port
@@ -60,6 +66,8 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         self._virtual_import_registry = virtual_import_registry
         self._snapshot_writer = snapshot_writer
         self._historic_writer = historic_writer
+        self._deposit_ledger = deposit_ledger
+        self._holding_ledger = holding_ledger
 
         self._log = logging.getLogger(__name__)
 
@@ -440,7 +448,7 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
 
                 asset.crypto_asset = asset_details
 
-    async def execute(self, request: UpdatePositionRequest) -> UUID:
+    async def execute(self, request: UpdatePositionRequest) -> UpdatePositionResult:
         if request.entity_id:
             entity = await self._entity_port.get_by_id(request.entity_id)
             if entity is None:
@@ -503,8 +511,52 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         await self._prepare_relationship_mappings(entity, base_position, request)
         await self._process_crypto_assets_in_position(base_position)
 
-        await self._snapshot_writer.write(entity, base_position)
-        await self._historic_writer.sync_position(
-            entity, base_position, create_investment_txs=request.create_investment_txs
+        deposit_edits, removed_deposits = (
+            ManualDepositLedger.pair_edits(prior_position, base_position)
+            if ProductType.DEPOSIT in request.products
+            else ([], [])
         )
-        return entity.id
+        creates_transactions = self._transaction_choice(request)
+        holding_changes = (
+            await self._holding_ledger.prepare(
+                entity, prior_position, request, creates_transactions
+            )
+            if self._holding_ledger is not None
+            else None
+        )
+        await self._snapshot_writer.write(entity, base_position)
+        changes = ManualTransactionChanges.empty()
+        created = await self._historic_writer.sync_position(
+            entity, base_position, create_investment_txs=creates_transactions
+        )
+        changes.created.extend(tx.id for tx in created)
+        changes.extend(
+            await self._deposit_ledger.sync(
+                entity,
+                deposit_edits,
+                removed_deposits,
+                create_investment_txs=creates_transactions,
+                discard_transactions_of=set(request.discard_transactions_of),
+                added_by_mistake=set(request.entries_added_by_mistake),
+            )
+        )
+        if holding_changes is not None:
+            changes.extend(await self._holding_ledger.apply(entity, holding_changes))
+        return UpdatePositionResult(entity_id=entity.id, transactions=changes)
+
+    @staticmethod
+    def _transaction_choice(request: UpdatePositionRequest) -> Callable[[Any], bool]:
+        """Whether each saved entry records the transactions it implies: the
+        request wide flag, narrowed by the choice sent with each entry."""
+        declined: set[int] = set()
+        for product_type, container in request.products.items():
+            entries = getattr(container, "entries", None) or []
+            for index, entry in enumerate(entries):
+                options = request.options_for(product_type, index)
+                if options is not None and not options.create_transactions:
+                    declined.add(id(entry))
+
+        def creates_transactions(entry) -> bool:
+            return request.create_investment_txs and id(entry) not in declined
+
+        return creates_transactions

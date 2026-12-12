@@ -162,7 +162,7 @@ class TestCreateNewEntity:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
         entity_port.insert.assert_awaited_once()
         inserted_entity = entity_port.insert.await_args[0][0]
         assert inserted_entity.name == "My Manual Bank"
@@ -213,7 +213,7 @@ class TestCreateAccountPositionAndRead:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         position_port.save.assert_awaited_once()
         saved_position = position_port.save.await_args[0][0]
@@ -265,7 +265,7 @@ class TestCreateStockPositionAndRead:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         position_port.save.assert_awaited_once()
         manual_position_data_port.save.assert_awaited_once()
@@ -316,7 +316,7 @@ class TestCoexistenceWithRealData:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         saved_manual_position = position_port.save.await_args[0][0]
         real_position = _make_real_position(real_entity)
@@ -367,7 +367,7 @@ class TestCoexistenceWithRealData:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         saved_manual = position_port.save.await_args[0][0]
         real_position = _make_real_position(entity)
@@ -446,7 +446,7 @@ class TestUpdateExistingPositionAndRead:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         position_port.delete_by_id.assert_awaited_once_with(old_position_id)
         position_port.save.assert_awaited_once()
@@ -538,7 +538,7 @@ class TestUpdateExistingPositionAndRead:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         saved_position = position_port.save.await_args[0][0]
 
@@ -630,7 +630,7 @@ class TestNewDayImport:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         position_port.delete_by_id.assert_not_awaited()
         position_port.save.assert_awaited_once()
@@ -674,7 +674,7 @@ class TestMultipleProductTypesAndRead:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         saved_position = position_port.save.await_args[0][0]
         assert ProductType.ACCOUNT in saved_position.products
@@ -760,7 +760,7 @@ class TestSharedPositionDeletionGuard:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         position_port.delete_by_id.assert_not_awaited()
         position_port.save.assert_awaited_once()
@@ -825,7 +825,7 @@ class TestSharedPositionDeletionGuard:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         position_port.delete_by_id.assert_awaited_once_with(old_position_id)
         position_port.save.assert_awaited_once()
@@ -892,7 +892,7 @@ class TestManualDataCleanup:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         manual_position_data_port.delete_by_position_id.assert_awaited_once_with(
             old_position_id
@@ -957,7 +957,7 @@ class TestManualDataCleanup:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         manual_position_data_port.delete_by_position_id.assert_awaited_once_with(
             old_position_id
@@ -987,7 +987,7 @@ class TestManualDataCleanup:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         manual_position_data_port.delete_by_position_id.assert_not_awaited()
 
@@ -1043,7 +1043,7 @@ class TestLoanPositionSaveAndRead:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         position_port.save.assert_awaited_once()
         saved = position_port.save.await_args[0][0]
@@ -1090,7 +1090,7 @@ class TestCreateCreditPositionAndRead:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         position_port.save.assert_awaited_once()
         saved_position = position_port.save.await_args[0][0]
@@ -1152,7 +1152,7 @@ class TestCreateCreditPositionAndRead:
                 },
             },
         )
-        assert response.status_code == 204
+        assert response.status_code == 200
 
         saved_position = position_port.save.await_args[0][0]
         credit = saved_position.products[ProductType.CREDIT].entries[0]

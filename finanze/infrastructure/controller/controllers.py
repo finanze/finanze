@@ -48,6 +48,7 @@ from domain.use_cases.get_backups import GetBackups
 from domain.use_cases.get_cloud_auth import GetCloudAuth
 from domain.use_cases.get_contributions import GetContributions
 from domain.use_cases.get_crypto_asset_details import GetCryptoAssetDetails
+from domain.use_cases.get_benchmark_history import GetBenchmarkHistory
 from domain.use_cases.get_euribor_rates import GetEuriborRates
 from domain.use_cases.get_exchange_rates import GetExchangeRates
 from domain.use_cases.get_external_integrations import GetExternalIntegrations
@@ -58,10 +59,21 @@ from domain.use_cases.get_mcp_config import GetMcpConfig
 from domain.use_cases.update_mcp_config import UpdateMcpConfig
 from domain.use_cases.regenerate_mcp_token import RegenerateMcpToken
 from domain.use_cases.get_instrument_info import GetInstrumentInfo
+from domain.use_cases.get_instrument_price import GetInstrumentPrice
 from domain.use_cases.get_instruments import GetInstruments
 from domain.use_cases.get_money_events import GetMoneyEvents
 from domain.use_cases.partial_amortize_manual_investment import (
     PartialAmortizeManualInvestment,
+)
+from domain.use_cases.get_manual_deposit_transactions import (
+    GetManualDepositTransactions,
+)
+from domain.use_cases.settle_manual_deposit import SettleManualDeposit
+from domain.use_cases.trade_manual_position import TradeManualPosition
+from domain.use_cases.get_manual_holding_lots import GetManualHoldingLots
+from domain.use_cases.complete_manual_history import CompleteManualHistory
+from domain.use_cases.get_manual_holding_transactions import (
+    GetManualHoldingTransactions,
 )
 from domain.use_cases.settle_manual_investment import SettleManualInvestment
 from domain.use_cases.unsettle_manual_investment import (
@@ -216,6 +228,18 @@ from infrastructure.controller.routes.delete_external_entity import (
 from infrastructure.controller.routes.delete_manual_transaction import (
     delete_manual_transaction,
 )
+from infrastructure.controller.routes.get_manual_deposit_transactions import (
+    get_manual_deposit_transactions,
+)
+from infrastructure.controller.routes.settle_manual_deposit import (
+    settle_manual_deposit,
+)
+from infrastructure.controller.routes.manual_holdings import (
+    complete_manual_history,
+    get_manual_holding_lots,
+    get_manual_holding_transactions,
+    trade_manual_position,
+)
 from infrastructure.controller.routes.settle_manual_investment import (
     settle_manual_investment,
 )
@@ -239,6 +263,7 @@ from infrastructure.controller.routes.disconnect_external_integration import (
     disconnect_external_integration,
 )
 from infrastructure.controller.routes.exchange_rates import exchange_rates
+from infrastructure.controller.routes.benchmark_history import benchmark_history
 from infrastructure.controller.routes.get_euribor_rates import get_euribor_rates
 from infrastructure.controller.routes.export_file import export_file
 from infrastructure.controller.routes.export_sheets import export_sheets
@@ -287,6 +312,7 @@ from infrastructure.controller.routes.import_backup import import_backup
 from infrastructure.controller.routes.import_file import import_file_route
 from infrastructure.controller.routes.import_sheets import import_sheets
 from infrastructure.controller.routes.instrument_details import instrument_details
+from infrastructure.controller.routes.instrument_price import instrument_price
 from infrastructure.controller.routes.instruments import instruments
 from infrastructure.controller.routes.list_real_estate import list_real_estate
 from infrastructure.controller.routes.logout import logout
@@ -456,6 +482,14 @@ async def register_routes(
     create_goal_uc: CreateGoal,
     update_goal_uc: UpdateGoal,
     delete_goal_uc: DeleteGoal,
+    settle_manual_deposit_uc: SettleManualDeposit,
+    get_manual_deposit_transactions_uc: GetManualDepositTransactions,
+    trade_manual_position_uc: TradeManualPosition,
+    get_manual_holding_lots_uc: GetManualHoldingLots,
+    complete_manual_history_uc: CompleteManualHistory,
+    get_manual_holding_transactions_uc: GetManualHoldingTransactions,
+    get_instrument_price_uc: GetInstrumentPrice,
+    get_benchmark_history_uc: GetBenchmarkHistory,
 ):
     @app.route("/api/v1/login", methods=["POST"])
     async def user_login_route():
@@ -815,6 +849,32 @@ async def register_routes(
     async def settle_manual_investment_route():
         return await settle_manual_investment(settle_manual_investment_uc)
 
+    @app.route("/api/v1/data/manual/deposits/settle", methods=["POST"])
+    async def settle_manual_deposit_route():
+        return await settle_manual_deposit(settle_manual_deposit_uc)
+
+    @app.route("/api/v1/data/manual/deposits/<entry_id>/transactions", methods=["GET"])
+    async def get_manual_deposit_transactions_route(entry_id: str):
+        return await get_manual_deposit_transactions(
+            get_manual_deposit_transactions_uc, entry_id
+        )
+
+    @app.route("/api/v1/data/manual/holdings/trade", methods=["POST"])
+    async def trade_manual_position_route():
+        return await trade_manual_position(trade_manual_position_uc)
+
+    @app.route("/api/v1/data/manual/holdings/<entry_id>/lots", methods=["GET"])
+    async def get_manual_holding_lots_route(entry_id: str):
+        return await get_manual_holding_lots(get_manual_holding_lots_uc, entry_id)
+
+    @app.route("/api/v1/data/manual/holdings/history", methods=["POST"])
+    async def complete_manual_history_route():
+        return await complete_manual_history(complete_manual_history_uc)
+
+    @app.route("/api/v1/data/manual/holdings/transactions", methods=["GET"])
+    async def get_manual_holding_transactions_route():
+        return await get_manual_holding_transactions(get_manual_holding_transactions_uc)
+
     @app.route("/api/v1/data/manual/investments/amortize", methods=["POST"])
     async def partial_amortize_manual_investment_route():
         return await partial_amortize_manual_investment(
@@ -871,6 +931,10 @@ async def register_routes(
     async def delete_goal_route(goal_id: str):
         return await delete_goal(delete_goal_uc, goal_id)
 
+    @app.route("/api/v1/benchmarks/<benchmark_id>/history", methods=["GET"])
+    async def benchmark_history_route(benchmark_id: str):
+        return await benchmark_history(get_benchmark_history_uc, benchmark_id)
+
     @app.route("/api/v1/assets/instruments", methods=["GET"])
     async def instruments_route():
         return await instruments(get_instruments_uc)
@@ -878,6 +942,10 @@ async def register_routes(
     @app.route("/api/v1/assets/instruments/details", methods=["GET"])
     async def instrument_details_route():
         return await instrument_details(get_instrument_info_uc)
+
+    @app.route("/api/v1/assets/instruments/price", methods=["GET"])
+    async def instrument_price_route():
+        return await instrument_price(get_instrument_price_uc)
 
     @app.route("/api/v1/assets/crypto", methods=["GET"])
     async def crypto_assets_route():

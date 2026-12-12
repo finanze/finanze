@@ -10,8 +10,12 @@ from application.use_cases.get_gains_timeline import GetGainsTimelineImpl
 from application.use_cases.get_networth_timeline import GetNetworthTimelineImpl
 from domain.commodity import CommodityType, WeightUnit
 from domain.dezimal import Dezimal
-from domain.exchange_rate import HistoricMetalRates
-from domain.gains_timeline import GainsAssetFilter, GainsTimelineQuery
+from domain.exchange_rate import (
+    HistoricExchangeRates,
+    HistoricExchangeRateSeries,
+    HistoricMetalRates,
+)
+from domain.gains_timeline import GainsAssetFilter, GainsTimelineQuery, GainsWarning
 from domain.global_position import EquityType, ProductType
 from domain.networth_timeline import NetworthTimelineQuery
 from infrastructure.repository.db.client import DBClient
@@ -370,7 +374,9 @@ def _insert_empty_import(connection, import_id, day, source):
     )
 
 
-def _use_cases(gains_repository, networth_repository, rates, metal_rates=None):
+def _use_cases(
+    gains_repository, networth_repository, rates, metal_rates=None, fx_history=None
+):
     entity_port = AsyncMock()
     entity_port.get_disabled_entities.return_value = []
     entity_port.get_all.return_value = []
@@ -389,12 +395,18 @@ def _use_cases(gains_repository, networth_repository, rates, metal_rates=None):
     real_estate_port = AsyncMock()
     real_estate_port.get_all.return_value = []
 
+    fx_provider = None
+    if fx_history is not None:
+        fx_provider = AsyncMock()
+        fx_provider.get_historic_rates.return_value = fx_history
+
     return (
         GetGainsTimelineImpl(
             gains_repository,
             exchange_rate_storage,
             entity_port,
             metal_price_provider,
+            historic_exchange_rate_provider=fx_provider,
         ),
         GetNetworthTimelineImpl(
             networth_repository,
@@ -402,7 +414,27 @@ def _use_cases(gains_repository, networth_repository, rates, metal_rates=None):
             entity_port,
             real_estate_port,
             metal_price_provider,
+            historic_exchange_rate_provider=fx_provider,
         ),
+    )
+
+
+def _usd_history(overrides: dict[date, str]) -> HistoricExchangeRates:
+    days = []
+    day = date(2025, 1, 2)
+    while day < date.today():
+        if day.weekday() < 5:
+            days.append(day)
+        day += timedelta(days=1)
+    return HistoricExchangeRates(
+        series={
+            "USD": HistoricExchangeRateSeries(
+                days=tuple(days),
+                units_per_eur=tuple(
+                    Dezimal(overrides.get(day, "1.25")) for day in days
+                ),
+            )
+        }
     )
 
 
@@ -546,6 +578,76 @@ class TestGainsNetworthValueParity:
         networth_by_day = {point.date: point for point in networth_timeline.points}
         assert gains_by_day[empty_day].metrics.value == Dezimal(0)
         assert networth_by_day[empty_day].total == Dezimal(0)
+
+    @pytest.mark.asyncio
+    async def test_fund_value_matches_across_manual_entities_and_removal(self, setup):
+        connection, gains_repository, networth_repository = setup
+        kept_entity_id = uuid4()
+        removed_entity_id = uuid4()
+        first_day = date(2025, 1, 1)
+        second_day = date(2025, 1, 2)
+        kept_position_id = str(uuid4())
+        removed_position_id = str(uuid4())
+        for entity_id, position_id, market_value in (
+            (kept_entity_id, kept_position_id, "125"),
+            (removed_entity_id, removed_position_id, "250"),
+        ):
+            connection.execute(
+                "INSERT INTO global_positions (id, entity_id, date, source, entity_account_id) "
+                "VALUES (?, ?, ?, 'MANUAL', NULL)",
+                (position_id, str(entity_id), f"{first_day.isoformat()}T12:00:00"),
+            )
+            _insert_supported_position(
+                connection, ProductType.FUND, position_id, market_value
+            )
+        first_import = uuid4()
+        _insert_import(
+            connection,
+            first_import,
+            kept_position_id,
+            kept_entity_id,
+            first_day,
+            "MANUAL",
+        )
+        _insert_import(
+            connection,
+            first_import,
+            removed_position_id,
+            removed_entity_id,
+            first_day,
+            "MANUAL",
+        )
+        _insert_import(
+            connection, uuid4(), kept_position_id, kept_entity_id, second_day, "MANUAL"
+        )
+        connection.execute(
+            "INSERT INTO sys_config (key, value) VALUES ('last_update', 'version-1')"
+        )
+        connection.commit()
+
+        gains, networth = _use_cases(
+            gains_repository,
+            networth_repository,
+            {"EUR": {"USD": Dezimal("1.25")}},
+        )
+
+        gains_timeline = await gains.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.FUND)],
+                entities=[kept_entity_id, removed_entity_id],
+            )
+        )
+        networth_timeline = await networth.execute(NetworthTimelineQuery())
+
+        gains_by_day = {point.date: point for point in gains_timeline.points}
+        networth_by_day = {point.date: point for point in networth_timeline.points}
+        assert gains_by_day[first_day].breakdown["FUND"].value == Dezimal(300)
+        assert gains_by_day[second_day].breakdown["FUND"].value == Dezimal(100)
+        for day in (first_day, second_day):
+            assert (
+                _displayed(gains_by_day[day].breakdown["FUND"].value)
+                == (networth_by_day[day].breakdown["FUND"])
+            )
 
     @pytest.mark.asyncio
     async def test_fund_value_matches_after_holder_deletion(self, setup):
@@ -767,3 +869,119 @@ class TestGainsNetworthValueParity:
 
         assert income_fund + growth_fund == broad_fund
         assert stocks + etfs == broad_equity
+
+
+class TestHistoricExchangeRates:
+    @staticmethod
+    def _seed_usd_stock(connection):
+        entity_id = uuid4()
+        _insert_supported_position(
+            connection,
+            ProductType.STOCK_ETF,
+            _insert_position(connection, entity_id, date(2025, 1, 2)),
+            "125",
+        )
+        _insert_supported_position(
+            connection,
+            ProductType.STOCK_ETF,
+            _insert_position(connection, entity_id, date(2025, 1, 8)),
+            "250",
+        )
+        connection.execute(
+            "INSERT INTO sys_config (key, value) VALUES ('last_update', 'version-1')"
+        )
+        connection.commit()
+        return entity_id
+
+    @pytest.mark.asyncio
+    async def test_values_use_each_day_rate_and_match_networth(self, setup):
+        connection, gains_repository, networth_repository = setup
+        entity_id = self._seed_usd_stock(connection)
+        gains, networth = _use_cases(
+            gains_repository,
+            networth_repository,
+            {"EUR": {"USD": Dezimal("1.25")}},
+            fx_history=_usd_history(
+                {date(2025, 1, 3): "1.00", date(2025, 1, 6): "2.00"}
+            ),
+        )
+
+        gains_timeline = await gains.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.STOCK_ETF)],
+                entities=[entity_id],
+            )
+        )
+        networth_timeline = await networth.execute(NetworthTimelineQuery())
+
+        gains_by_day = {point.date: point for point in gains_timeline.points}
+        networth_by_day = {point.date: point for point in networth_timeline.points}
+        expected = {
+            date(2025, 1, 2): Dezimal(100),
+            date(2025, 1, 3): Dezimal(125),
+            date(2025, 1, 4): Dezimal(125),
+            date(2025, 1, 6): Dezimal("62.5"),
+            date(2025, 1, 7): Dezimal(100),
+            date(2025, 1, 8): Dezimal(200),
+        }
+        for day, value in expected.items():
+            assert gains_by_day[day].metrics.value == value
+        # net worth moves with the rate between snapshots, not only on them
+        assert {date(2025, 1, 3), date(2025, 1, 6), date(2025, 1, 7)} <= set(
+            networth_by_day
+        )
+        for day, point in networth_by_day.items():
+            assert (
+                _displayed(gains_by_day[day].metrics.value)
+                == (point.breakdown["STOCK_ETF"])
+            )
+        assert GainsWarning.FX_AT_CURRENT_RATES not in gains_timeline.warnings
+        # FX moves are returns, not contributions
+        assert gains_by_day[date(2025, 1, 6)].metrics.net_contributions == (
+            gains_by_day[date(2025, 1, 2)].metrics.net_contributions
+        )
+
+    @pytest.mark.asyncio
+    async def test_without_history_conversions_are_flagged(self, setup):
+        connection, gains_repository, networth_repository = setup
+        entity_id = self._seed_usd_stock(connection)
+        gains, networth = _use_cases(
+            gains_repository,
+            networth_repository,
+            {"EUR": {"USD": Dezimal("1.25")}},
+        )
+
+        gains_timeline = await gains.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.STOCK_ETF)],
+                entities=[entity_id],
+            )
+        )
+        networth_timeline = await networth.execute(NetworthTimelineQuery())
+
+        assert GainsWarning.FX_AT_CURRENT_RATES in gains_timeline.warnings
+        assert {point.date for point in networth_timeline.points} == {
+            date(2025, 1, 2),
+            date(2025, 1, 8),
+        }
+
+    @pytest.mark.asyncio
+    async def test_positions_in_base_currency_are_not_flagged(self, setup):
+        connection, gains_repository, _ = setup
+        entity_id = self._seed_usd_stock(connection)
+        gains, _ = _use_cases(
+            gains_repository,
+            None,
+            {"EUR": {"USD": Dezimal("1.25")}},
+        )
+
+        gains_timeline = await gains.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.STOCK_ETF)],
+                entities=[entity_id],
+                base_currency="USD",
+            )
+        )
+
+        assert gains_timeline.points
+        assert GainsWarning.FX_AT_CURRENT_RATES not in gains_timeline.warnings

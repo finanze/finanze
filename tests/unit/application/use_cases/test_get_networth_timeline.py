@@ -9,7 +9,12 @@ from application.ports.networth_timeline_port import NetworthTimelinePort
 from application.use_cases.get_networth_timeline import GetNetworthTimelineImpl
 from domain.commodity import COMMODITY_HISTORIC_CUTOFF, CommodityType, WeightUnit
 from domain.dezimal import Dezimal
-from domain.exchange_rate import HistoricMetalRates
+from domain.exchange_rate import (
+    CurrencyConverter,
+    HistoricExchangeRates,
+    HistoricExchangeRateSeries,
+    HistoricMetalRates,
+)
 from domain.global_position import ProductType
 from domain.networth_timeline import (
     HoldingValuation,
@@ -130,6 +135,7 @@ def _build(
     mortgages=None,
     points=None,
     metal_rates=None,
+    fx_history=None,
 ):
     port = AsyncMock(spec=NetworthTimelinePort)
     port.get_state.return_value = state or NetworthTimelineState()
@@ -154,7 +160,18 @@ def _build(
             metal_rates.get(commodity)
         )
 
-    use_case = GetNetworthTimelineImpl(port, exchange, entity, real_estate_port, metal)
+    fx = AsyncMock()
+    fx.get_historic_rates.return_value = fx_history
+
+    use_case = GetNetworthTimelineImpl(
+        port,
+        exchange,
+        entity,
+        real_estate_port,
+        metal,
+        historic_exchange_rate_provider=fx,
+    )
+    use_case.fx_provider = fx
     return use_case, port
 
 
@@ -278,7 +295,9 @@ class TestCompute:
         )
         use_case, _ = _build()
 
-        breakpoints = use_case._build_value_breakpoints(real_estate, "EUR", {})
+        breakpoints = use_case._build_value_breakpoints(
+            real_estate, "EUR", CurrencyConverter({})
+        )
 
         # Single fixed breakpoint at the purchase date using the estimated value.
         assert breakpoints == [(date(2025, 8, 7), Dezimal(190000))]
@@ -313,7 +332,9 @@ class TestCompute:
         )
         use_case, _ = _build()
 
-        breakpoints = use_case._build_value_breakpoints(real_estate, "EUR", {})
+        breakpoints = use_case._build_value_breakpoints(
+            real_estate, "EUR", CurrencyConverter({})
+        )
 
         # Purchase price anchors the purchase date, then market-value valuations
         # override the value over time (non-market valuations are ignored).
@@ -515,7 +536,8 @@ class TestControlFlow:
         ]
         signature = GetNetworthTimelineImpl._signature("EUR", [], set(), snapshots)
         state = NetworthTimelineState(
-            inputs_signature=signature, last_computed_date=date(2025, 1, 1)
+            inputs_signature=f"{signature}|fx:PUSD:missing",
+            last_computed_date=date(2025, 1, 1),
         )
         use_case, port = _build(snapshots=snapshots, state=state)
 
@@ -724,7 +746,7 @@ class TestCommodityRevaluation:
             COMMODITY_HISTORIC_CUTOFF,
             {CommodityType.GOLD: historic},
             "EUR",
-            {},
+            CurrencyConverter({}),
         )
 
         assert value == Dezimal(1000)
@@ -974,3 +996,252 @@ class TestRealEstateCache:
 
         assert use_case._re_series_cache is None
         port.get_mortgage_valuations.assert_not_awaited()
+
+
+def _usd_history(values: dict[date, str]) -> HistoricExchangeRates:
+    days = sorted(values)
+    return HistoricExchangeRates(
+        series={
+            "USD": HistoricExchangeRateSeries(
+                days=tuple(days),
+                units_per_eur=tuple(Dezimal(values[day]) for day in days),
+            )
+        }
+    )
+
+
+class TestHistoricExchangeRates:
+    _SNAPSHOTS = [
+        _snapshot(
+            "h1",
+            date(2025, 1, 2),
+            [_holding("ACCOUNT", "100"), _holding("STOCK_ETF", "125", "USD")],
+        ),
+        _snapshot("h1", date(2025, 1, 7), [_holding("ACCOUNT", "100")]),
+    ]
+
+    @pytest.mark.asyncio
+    async def test_foreign_holdings_follow_each_day_rate_while_held(self):
+        history = _usd_history(
+            {
+                date(2025, 1, 2): "1.25",
+                date(2025, 1, 3): "1.00",
+                date(2025, 1, 6): "2.00",
+                date(2025, 1, 8): "1.10",
+            }
+        )
+        use_case, port = _build(
+            snapshots=self._SNAPSHOTS,
+            rates={"EUR": {"USD": Dezimal("1.25")}},
+            fx_history=history,
+        )
+
+        await use_case.execute(NetworthTimelineQuery())
+
+        use_case.fx_provider.get_historic_rates.assert_awaited_once_with({"USD"})
+        points = {point.date: point for point in _persisted(port)["points"]}
+        # the USD position is sold by 7 Jan, so 8 Jan adds no exchange-rate day
+        assert set(points) == {
+            date(2025, 1, 2),
+            date(2025, 1, 3),
+            date(2025, 1, 6),
+            date(2025, 1, 7),
+        }
+        assert points[date(2025, 1, 2)].breakdown["STOCK_ETF"] == Dezimal(100)
+        assert points[date(2025, 1, 3)].breakdown["STOCK_ETF"] == Dezimal(125)
+        assert points[date(2025, 1, 6)].breakdown["STOCK_ETF"] == Dezimal("62.5")
+        assert points[date(2025, 1, 6)].breakdown["ACCOUNT"] == Dezimal(100)
+        assert "STOCK_ETF" not in points[date(2025, 1, 7)].breakdown
+
+    @pytest.mark.asyncio
+    async def test_euro_only_holdings_skip_history(self):
+        use_case, _ = _build(
+            snapshots=[_snapshot("h1", date(2025, 1, 2), [_holding("ACCOUNT", "1")])],
+        )
+
+        await use_case.execute(NetworthTimelineQuery())
+
+        use_case.fx_provider.get_historic_rates.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_usd_base_requests_its_own_series(self):
+        use_case, _ = _build(
+            snapshots=[_snapshot("h1", date(2025, 1, 2), [_holding("ACCOUNT", "1")])],
+            rates={"USD": {"EUR": Dezimal("0.8")}},
+            fx_history=_usd_history({date(2025, 1, 2): "1.25"}),
+        )
+
+        await use_case.execute(NetworthTimelineQuery(base_currency="USD"))
+
+        use_case.fx_provider.get_historic_rates.assert_awaited_once_with({"USD"})
+
+    @pytest.mark.asyncio
+    async def test_history_appearing_wipes_memo(self):
+        offline, port = _build(
+            snapshots=self._SNAPSHOTS,
+            rates={"EUR": {"USD": Dezimal("1.25")}},
+        )
+        await offline.execute(NetworthTimelineQuery())
+        offline_state = _persisted(port)["state"]
+        assert _persisted(port)["points"][0].breakdown["STOCK_ETF"] == Dezimal(100)
+
+        online, port2 = _build(
+            snapshots=self._SNAPSHOTS,
+            rates={"EUR": {"USD": Dezimal("1.25")}},
+            state=offline_state,
+            fx_history=_usd_history({date(2025, 1, 2): "2.50"}),
+        )
+        await online.execute(NetworthTimelineQuery())
+
+        persisted = _persisted(port2)
+        assert persisted["wipe"] is True
+        assert persisted["points"][0].breakdown["STOCK_ETF"] == Dezimal(50)
+
+    @pytest.mark.asyncio
+    async def test_provider_failure_falls_back_to_current_rates(self):
+        use_case, port = _build(
+            snapshots=self._SNAPSHOTS,
+            rates={"EUR": {"USD": Dezimal("1.25")}},
+        )
+        use_case.fx_provider.get_historic_rates.side_effect = RuntimeError("boom")
+
+        await use_case.execute(NetworthTimelineQuery())
+
+        points = _persisted(port)["points"]
+        assert [point.date for point in points] == [date(2025, 1, 2), date(2025, 1, 7)]
+        assert points[0].breakdown["STOCK_ETF"] == Dezimal(100)
+
+    @pytest.mark.asyncio
+    async def test_point_valued_before_its_rate_is_published_is_recomputed(self):
+        yesterday = date.today() - timedelta(days=1)
+        published = yesterday - timedelta(days=3)
+        snapshots = [
+            _snapshot("h1", published, [_holding("STOCK_ETF", "100", "USD")]),
+            _snapshot("h1", yesterday, [_holding("STOCK_ETF", "100", "USD")]),
+        ]
+        provisional, port = _build(
+            snapshots=snapshots,
+            rates={"EUR": {"USD": Dezimal("1")}},
+            fx_history=_usd_history({published: "1.00"}),
+        )
+        await provisional.execute(NetworthTimelineQuery())
+        first = _persisted(port)
+        assert {point.date: point.total for point in first["points"]}[
+            yesterday
+        ] == Dezimal(100)
+        assert first["state"].last_computed_date < yesterday
+
+        corrected, port2 = _build(
+            snapshots=snapshots,
+            rates={"EUR": {"USD": Dezimal("1")}},
+            state=first["state"],
+            fx_history=_usd_history({published: "1.00", yesterday: "2.00"}),
+        )
+        await corrected.execute(NetworthTimelineQuery())
+
+        second = _persisted(port2)
+        assert second["wipe"] is False
+        assert [(point.date, point.total) for point in second["points"]] == [
+            (yesterday, Dezimal(50))
+        ]
+        assert second["state"].last_computed_date == yesterday
+
+    @pytest.mark.asyncio
+    async def test_rates_complete_through_the_weekend_are_not_recomputed(self):
+        snapshots = [
+            _snapshot("h1", date(2025, 1, 2), [_holding("STOCK_ETF", "125", "USD")]),
+            _snapshot("h1", date(2025, 1, 5), [_holding("STOCK_ETF", "130", "USD")]),
+        ]
+        # Friday 3 Jan is the last rate, so Sunday 5 Jan is already final
+        history = _usd_history({date(2025, 1, 2): "1.25", date(2025, 1, 3): "1.30"})
+        first_run, port = _build(
+            snapshots=snapshots,
+            rates={"EUR": {"USD": Dezimal("1.25")}},
+            fx_history=history,
+        )
+        await first_run.execute(NetworthTimelineQuery())
+        state = _persisted(port)["state"]
+        assert state.last_computed_date == date(2025, 1, 5)
+
+        next_run, port2 = _build(
+            snapshots=snapshots,
+            rates={"EUR": {"USD": Dezimal("1.25")}},
+            state=state,
+            fx_history=history,
+        )
+        await next_run.execute(NetworthTimelineQuery())
+
+        port2.persist.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "ended, last_computed", [(True, date(2025, 1, 7)), (False, date(2025, 1, 2))]
+    )
+    async def test_only_published_series_hold_the_memo_back(self, ended, last_computed):
+        history = HistoricExchangeRates(
+            series={
+                "USD": HistoricExchangeRateSeries(
+                    days=(date(2025, 1, 2),),
+                    units_per_eur=(Dezimal("1.25"),),
+                    ended=ended,
+                )
+            }
+        )
+        use_case, port = _build(
+            snapshots=self._SNAPSHOTS,
+            rates={"EUR": {"USD": Dezimal("1.25")}},
+            fx_history=history,
+        )
+
+        await use_case.execute(NetworthTimelineQuery())
+
+        assert _persisted(port)["state"].last_computed_date == last_computed
+
+    def test_carry_forward_since_builds_only_later_points(self):
+        snapshots = [
+            _snapshot(
+                "h1",
+                date(2025, 1, 2),
+                [
+                    _holding("STOCK_ETF", "100", "USD"),
+                    _holding("STOCK_ETF", "25", "USD"),
+                    _holding("CARD", "50", "USD"),
+                ],
+            ),
+        ]
+        history = _usd_history(
+            {
+                date(2025, 1, 2): "1.25",
+                date(2025, 1, 3): "1.00",
+                date(2025, 1, 6): "2.00",
+            }
+        )
+        use_case, _ = _build()
+        rates = CurrencyConverter({"EUR": {"USD": Dezimal("1.25")}}, history)
+        days = {date(2025, 1, 3), date(2025, 1, 6)}
+
+        full = use_case._carry_forward(
+            snapshots, set(), "EUR", rates, date(2025, 1, 6), {}, days
+        )
+        tail = use_case._carry_forward(
+            snapshots,
+            set(),
+            "EUR",
+            rates,
+            date(2025, 1, 6),
+            {},
+            days,
+            since=date(2025, 1, 3),
+        )
+
+        assert [point.date for point in full] == [
+            date(2025, 1, 2),
+            date(2025, 1, 3),
+            date(2025, 1, 6),
+        ]
+        assert full[0].breakdown == {"STOCK_ETF": Dezimal(100), "CARD": Dezimal(-40)}
+        assert tail == full[2:]
+        assert tail[0].breakdown == {
+            "STOCK_ETF": Dezimal("62.5"),
+            "CARD": Dezimal(-25),
+        }

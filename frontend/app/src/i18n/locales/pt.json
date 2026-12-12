@@ -1845,6 +1845,18 @@
       "1M": "1M",
       "1W": "1S",
       "YTD": "Ano atual"
+    },
+    "view": "Vista",
+    "views": {
+      "networth": "Património",
+      "returns": "Rendibilidade"
+    },
+    "returns": {
+      "loading": "A carregar a rendibilidade",
+      "error": "Não foi possível carregar a rendibilidade dos seus investimentos",
+      "retry": "Tentar novamente",
+      "noData": "Ainda não há histórico de rendibilidade das suas ações e fundos",
+      "scope": "Rendibilidade ponderada pelo tempo das suas ações, ETF e fundos"
     }
   },
   "evolutionChart": {
@@ -1878,7 +1890,46 @@
       "REPLAYED_POSITIONS": "Algumas posições foram reconstruídas a partir de transações.",
       "INFERRED_FLOWS": "Alguns movimentos foram deduzidos de alterações na quantidade ou no custo, pelo que as contribuições e os retornos são estimativas.",
       "ORPHAN_SELLS": "Algumas vendas não têm uma compra correspondente e foram excluídas do ganho, pelo que o histórico da posição está incompleto.",
-      "PARTIAL_COST_BASIS": "Algumas posições não têm custo registado, pelo que o ganho abrange apenas as restantes."
+      "PARTIAL_COST_BASIS": "Algumas posições não têm custo registado, pelo que o ganho abrange apenas as restantes.",
+      "FX_AT_CURRENT_RATES": "Algumas posições noutra moeda foram convertidas à taxa de câmbio atual, pelo que os seus valores passados ignoram as variações cambiais. Isto pode enviesar a comparação com um índice na sua moeda base."
+    }
+  },
+  "benchmarks": {
+    "names": {
+      "SP500": "S&P 500",
+      "MSCI_WORLD": "MSCI World",
+      "GOLD": "Ouro"
+    },
+    "compare": "Comparar",
+    "compareWith": "Comparar com",
+    "versus": "vs {benchmark}",
+    "none": "Nenhum",
+    "you": "Você",
+    "yourInvestments": "Os seus investimentos",
+    "difference": "Diferença",
+    "percentagePoints": "{value} p.p.",
+    "yourValue": "O seu valor",
+    "sameMoneyIn": "Mesmo dinheiro em {benchmark}",
+    "whatIf": "Mesmo dinheiro em {benchmark}: {whatIf} face aos seus {value}",
+    "since": "desde {date}",
+    "until": "até {date}",
+    "loading": "A carregar {benchmark}",
+    "error": "Não foi possível carregar os dados de {benchmark}",
+    "unavailable": "Os dados de {benchmark} não estão disponíveis neste momento. Verifique a sua ligação e tente novamente.",
+    "noOverlap": "Sem dados de {benchmark} para este período",
+    "unobserved": "Os seus investimentos não são atualizados desde {date}; atualize-os para comparar este período",
+    "retry": "Tentar novamente",
+    "staleShort": "Dados a {date}",
+    "info": {
+      "title": "Sobre esta comparação",
+      "proxy": "{benchmark} é acompanhado através de {proxy} ({isin}), um produto cotado de acumulação: o seu preço já inclui os dividendos reinvestidos, quando existem, e os custos correntes.",
+      "currency": "Ambas as rendibilidades são expressas em {currency}, a sua moeda base.",
+      "lag": "Os dados de mercado podem ter um dia de atraso.",
+      "method": "A sua rendibilidade é ponderada pelo tempo, pelo que as entradas e saídas de dinheiro não a distorcem. O valor com o «mesmo dinheiro» replica as suas entradas e saídas no índice de referência.",
+      "start": "A comparação começa a {date}, o primeiro dia com dados para ambos.",
+      "end": "A comparação termina a {date}, o último dia com dados de {benchmark}; os dias seguintes serão comparados quando forem publicados.",
+      "endData": "A comparação termina a {date}: a maior parte dos seus investimentos não foi atualizada desde então, e a partir daí só se repetiria o seu último valor. Atualize as suas entidades para a prolongar.",
+      "stale": "Não foi possível atualizar o índice de referência, pelo que mostra dados a {date}."
     }
   },
   "goals": {
@@ -2498,6 +2549,16 @@
       "more": "mais",
       "listView": "Lista",
       "calendarView": "Calendário"
+    },
+    "idFilter": {
+      "title": "Transações selecionadas",
+      "description": "Só são apresentadas as transações que acabou de registar ou atualizar.",
+      "clear": "Ver todas"
+    },
+    "holdingFilter": {
+      "title": "Transações de {name}",
+      "description": "Apenas as transações registadas à mão para esta posição.",
+      "clear": "Mostrar todas"
     }
   },
   "labels": {
@@ -3901,6 +3962,50 @@
           "interestRate": "Taxa de juro",
           "creation": "Data de início",
           "maturity": "Vencimento"
+        },
+        "createInvestmentTxsInfo": "Quando ativado, o montante do depósito é registado como uma transação de investimento na respetiva data de início, para que a rentabilidade conte a partir do dia em que investiu.",
+        "matured": "Vencido",
+        "maturesToday": "Vence hoje",
+        "settleUnavailable": "Guarde ou descarte as alterações pendentes para o poder liquidar.",
+        "settle": {
+          "title": "Liquidar depósito",
+          "principal": "Capital",
+          "rate": "Taxa",
+          "maturity": "Vencimento",
+          "payoutDate": "Data de pagamento",
+          "payoutLateSingle": "Pago 1 dia após o vencimento.",
+          "payoutLatePlural": "Pago {days} dias após o vencimento.",
+          "payoutEarly": "Antes do vencimento: mobilização antecipada.",
+          "interests": "Juros brutos",
+          "interestsHint": "Segundo o contrato, para {days} dias: {amount}",
+          "interestsReset": "Usar este montante",
+          "retentions": "Retenção na fonte",
+          "retentionsHint": "{percent} dos juros",
+          "net": "Vai receber",
+          "netBreakdown": "{principal} de capital + {interest} de juros líquidos",
+          "createInvestmentTx": "Registar também o investimento inicial ({date})",
+          "createInvestmentTxHint": "Este depósito não tem transação de investimento. Sem ela, a rentabilidade começa no dia em que o adicionou.",
+          "confirm": "Liquidar",
+          "success": "Depósito liquidado",
+          "error": "Não foi possível liquidar o depósito",
+          "validation": {
+            "payoutRequired": "Indique a data de pagamento.",
+            "payoutBeforeCreation": "A data de pagamento não pode ser anterior ao início do depósito.",
+            "payoutInFuture": "A data de pagamento não pode ser posterior a hoje.",
+            "retentionsAboveInterest": "A retenção não pode ser superior aos juros."
+          }
+        },
+        "delete": {
+          "title": "O que aconteceu a este depósito?",
+          "matured": "Venceu ou mobilizei-o",
+          "maturedDescription": "Liquide-o: são registados o reembolso do capital e os juros recebidos.",
+          "saveChangesFirst": "Guarde ou descarte as alterações pendentes para o poder liquidar.",
+          "mistake": "Adicionei-o por engano",
+          "mistakeDescription": "É removido das suas posições e do respetivo histórico.",
+          "deleteTransactionsSingle": "Eliminar também a respetiva transação",
+          "deleteTransactionsPlural": "Eliminar também as respetivas {count} transações",
+          "keepTransactionsWarning": "Ficarão em Transações sem nenhum depósito associado.",
+          "confirm": "Eliminar depósito"
         }
       },
       "factoring": {
@@ -3958,7 +4063,159 @@
       },
       "toasts": {
         "saveSuccess": "Posições manuais guardadas com sucesso.",
-        "saveError": "Não foi possível guardar as posições manuais. Tente novamente."
+        "saveError": "Não foi possível guardar as posições manuais. Tente novamente.",
+        "transactionsCreated": {
+          "single": "1 transação registada",
+          "plural": "{count} transações registadas"
+        },
+        "transactionsUpdated": {
+          "single": "1 transação atualizada",
+          "plural": "{count} transações atualizadas"
+        },
+        "transactionsDeleted": {
+          "single": "1 transação eliminada",
+          "plural": "{count} transações eliminadas"
+        },
+        "viewTransactions": "Ver transações"
+      },
+      "holdings": {
+        "actions": {
+          "buy": "Comprar mais",
+          "sell": "Vender",
+          "history": "Completar histórico",
+          "transactionsSingle": "1 transação",
+          "transactionsPlural": "{count} transações",
+          "noTransactions": "Sem transações"
+        },
+        "trade": {
+          "buyTitle": "Comprar mais",
+          "sellTitle": "Vender",
+          "held": "{shares} unidades em carteira",
+          "shares": "Unidades",
+          "amount": "Montante",
+          "price": "Preço por unidade",
+          "date": "Data",
+          "today": "Hoje",
+          "fees": "Comissões",
+          "addFees": "Adicionar comissões",
+          "sellAll": "Todas",
+          "datesAfter": "As operações têm de ter data posterior a {date}, quando esta posição foi guardada pela primeira vez.",
+          "buySummary": "Vai ter {shares} unidades, com {invested} investidos a um preço médio de {price}.",
+          "sellGain": "Ganho realizado",
+          "sellCost": "Estas unidades custaram {cost}, a começar pelas mais antigas, e rendem {proceeds}.",
+          "sellLeft": "Ficam {shares} unidades, com {invested} investidos.",
+          "closes": "Vende todas as unidades e a posição é fechada.",
+          "marketValue": "Valor de mercado depois: {value}",
+          "working": "A calcular…",
+          "confirmBuy": "Registar compra",
+          "confirmSell": "Registar venda",
+          "error": "Não foi possível guardar a operação.",
+          "saveFirst": "Guarde ou descarte primeiro as alterações.",
+          "bought": "Compra registada",
+          "sold": "Venda registada"
+        },
+        "errors": {
+          "generic": "Esta operação não pode ser registada.",
+          "NOT_POSITIVE": "As unidades têm de ser mais de zero, e o preço e as comissões não podem ser negativos.",
+          "IN_FUTURE": "A data não pode ser posterior a hoje.",
+          "BEFORE_FIRST_RECORD": "As operações que alteram esta posição têm de ter data posterior a {date}, quando foi guardada pela primeira vez. Adicione compras anteriores com Completar histórico.",
+          "SALE_BEFORE_FIRST_RECORD": "Uma venda não pode ser anterior a {date}, quando esta posição foi guardada pela primeira vez.",
+          "UNCONFIRMED": "Nenhuma posição guardada mostra a operação de {date}, por isso os seus ganhos nunca poderiam ser contados. Faça com que altere também a posição (Comprar mais, Vender ou «Atualizar também») ou date-a do dia em que o número de unidades mudou.",
+          "BEFORE_EARLIER_HOLDING": "Esta entidade teve este ativo até {date}, por isso as compras têm de ser posteriores.",
+          "MORE_THAN_HELD": "Só tem {limit} unidades.",
+          "PURCHASES_EXCEED_SHARES": "As compras somam mais do que as {limit} unidades da posição.",
+          "OUTSIDE_HISTORY": "Nenhuma posição guardada pode mostrar uma compra em {date}.",
+          "EXCEEDS_HISTORY": "As compras até {date} podem explicar no máximo {limit} unidades.",
+          "NOT_HELD": "Esta posição já não existe."
+        },
+        "purchases": {
+          "date": "Data de compra",
+          "today": "Hoje",
+          "clear": "Limpar data",
+          "noDateHint": "Sem data não é registada nenhuma compra e a rentabilidade conta a partir de hoje.",
+          "oneDateHint": "Regista uma compra de todas as unidades ao preço médio.",
+          "addAnother": "Adicionar outra compra",
+          "title": "Compras",
+          "shares": "Unidades",
+          "price": "Preço",
+          "amount": "Montante",
+          "fees": "Comissões",
+          "remove": "Remover compra",
+          "totals": "{shares} unidades · {invested} investidos · preço médio {price}",
+          "holdMore": "Tenho mais unidades do que estas",
+          "explained": "{explained} de {shares} unidades explicadas por estas compras",
+          "unexplainedHint": "O resto conta a partir de hoje, ao custo que a posição lhe dá.",
+          "exceeds": "Estas compras somam mais unidades do que a posição tem.",
+          "costDiffers": "Estas compras custaram {purchases}; a posição indica {invested}.",
+          "invalidLot": "Cada compra precisa de data, unidades e preço.",
+          "fromPurchases": "Das suas compras"
+        },
+        "shareChange": {
+          "increase": "+{shares} unidades: compra",
+          "decrease": "−{shares} unidades: venda",
+          "on": "em",
+          "at": "a",
+          "fees": "comissões",
+          "correction": "É uma correção",
+          "trade": "Foi uma operação",
+          "correctionHint": "Só muda o número; não é registada nenhuma transação.",
+          "buyResult": "O investido passa a {invested}, preço médio {price}.",
+          "sellResult": "Ganho realizado {gain}; ficam {invested} investidos."
+        },
+        "history": {
+          "title": "Completar histórico",
+          "description": "Adicione as compras das unidades que já tem, para que os ganhos de {name} contem desde que as comprou.",
+          "opening": "As compras até {date} podem explicar até {shares} unidades.",
+          "later": "Entre {after} e {until} a posição cresceu {shares} unidades.",
+          "nothing": "Todas as unidades já estão explicadas pelas suas transações.",
+          "limit": "As compras posteriores só podem explicar aumentos que as posições guardadas mostrem. Registe novas operações com Comprar mais ou Vender.",
+          "updateCost": "Fixar também o investido em {amount}, o custo destas compras (agora {current})",
+          "confirm": "Registar compras",
+          "recorded": "Compras registadas",
+          "error": "Não foi possível registar as compras.",
+          "existing": "{explained} de {shares} unidades estão explicadas pelas suas transações."
+        },
+        "delete": {
+          "title": "O que aconteceu?",
+          "sold": "Vendi-a",
+          "soldDescription": "Regista a venda das {shares} unidades, com o seu ganho, e fecha a posição.",
+          "mistake": "Adicionei-a por engano",
+          "mistakeDescription": "Remove-a do histórico, como se nunca tivesse sido adicionada.",
+          "deleteTransactionsSingle": "Eliminar também a sua transação",
+          "deleteTransactionsPlural": "Eliminar também as suas {count} transações",
+          "keepTransactionsWarning": "Manter transações de um ativo que já não tem torna os seus ganhos pouco fiáveis.",
+          "confirmSale": "Registar venda",
+          "confirmDelete": "Eliminar",
+          "saveChangesFirst": "Guarde ou descarte primeiro as alterações."
+        },
+        "transactions": {
+          "adjustEdit": "Alterar também {name} em {shares} unidades",
+          "adjustDelete": "Retirar também {shares} unidades de {name}",
+          "adjustDeleteSale": "Devolver também {shares} unidades a {name}",
+          "adjustHint": "Mantém a posição gerida à mão de acordo com as suas transações.",
+          "costFollows": "As alterações de preço, comissões e data também atualizam o custo de {name}.",
+          "updatePosition": "Atualizar também {name}",
+          "updatePositionBuy": "Soma estas unidades à posição gerida à mão.",
+          "updatePositionSell": "Retira estas unidades da posição gerida à mão."
+        },
+        "units": {
+          "stock": {
+            "label": "Unidades",
+            "one": "unidade",
+            "other": "unidades"
+          },
+          "fund": {
+            "label": "Unidades",
+            "one": "unidade",
+            "other": "unidades"
+          }
+        },
+        "price": {
+          "lookingUp": "A procurar o fecho…",
+          "closeOn": "Fecho de {date}",
+          "use": "Usar {price}",
+          "farFromClose": "Longe do fecho de {date}"
+        }
       }
     }
   },

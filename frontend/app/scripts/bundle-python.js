@@ -210,6 +210,14 @@ const LAZY_PATTERNS = [
   "finanze/infrastructure/controller/routes/create_goal.py",
   "finanze/infrastructure/controller/routes/update_goal.py",
   "finanze/infrastructure/controller/routes/delete_goal.py",
+  // Benchmarks (lazy)
+  "finanze/domain/benchmark.py",
+  "finanze/domain/use_cases/get_benchmark_history.py",
+  "finanze/application/ports/benchmark_data_provider.py",
+  "finanze/application/use_cases/get_benchmark_history.py",
+  "finanze/infrastructure/client/benchmark/",
+  "finanze/infrastructure/client/dataset/",
+  "finanze/infrastructure/controller/routes/benchmark_history.py",
   // Use cases (original 9)
   "finanze/application/use_cases/add_entity_credentials.py",
   "finanze/application/use_cases/connect_crypto_wallet.py",
@@ -385,6 +393,20 @@ const LAZY_PATTERNS = [
   "finanze/application/use_cases/restore_recurring_movement.py",
   "finanze/infrastructure/controller/routes/ignore_recurring_movement.py",
   "finanze/infrastructure/controller/routes/restore_recurring_movement.py",
+  // Saved share counts, splits and price history that hand-kept stocks and
+  // funds follow; the background worker loads them too for the gains timeline
+  "finanze/domain/gains_timeline.py",
+  "finanze/application/ports/gains_timeline_port.py",
+  "finanze/application/ports/instrument_history_provider.py",
+  "finanze/application/ports/instrument_price_history_port.py",
+  "finanze/infrastructure/repository/gains_timeline/",
+  "finanze/infrastructure/repository/instrument_history/",
+  // The price of an instrument on a day, from the same history cache
+  "finanze/application/use_cases/instrument_history_common.py",
+  "finanze/domain/instrument_price.py",
+  "finanze/domain/use_cases/get_instrument_price.py",
+  "finanze/application/use_cases/get_instrument_price.py",
+  "finanze/infrastructure/controller/routes/instrument_price.py",
 ]
 
 // Background worker (worker 2) module set. This list is ADDITIVE/independent of
@@ -419,6 +441,10 @@ const BACKGROUND_PATTERNS = [
   "finanze/domain/networth_timeline.py",
   "finanze/domain/gains_timeline.py",
   "finanze/domain/instrument_history.py",
+  "finanze/domain/manual_entry_options.py",
+  "finanze/domain/manual_deposit.py",
+  "finanze/domain/trade_matching.py",
+  "finanze/domain/money.py",
   "finanze/domain/platform.py",
   "finanze/domain/position_aggregation.py",
   "finanze/domain/profitability.py",
@@ -460,6 +486,7 @@ const BACKGROUND_PATTERNS = [
   "finanze/application/use_cases/update_tracked_loans.py",
   "finanze/application/use_cases/get_networth_timeline.py",
   "finanze/application/use_cases/get_gains_timeline.py",
+  "finanze/application/use_cases/instrument_history_common.py",
   "finanze/application/use_cases/manual_position_snapshot.py",
   "finanze/application/use_cases/position_snapshot_ids.py",
   "finanze/infrastructure/repository/db/",
@@ -477,6 +504,9 @@ const BACKGROUND_PATTERNS = [
   "finanze/infrastructure/calculations/",
   "finanze/infrastructure/client/instrument/",
   "finanze/infrastructure/client/rates/metal/historic_metal_price_client.py",
+  "finanze/application/ports/historic_exchange_rate_provider.py",
+  "finanze/infrastructure/client/rates/fx/",
+  "finanze/infrastructure/client/dataset/",
   "finanze/infrastructure/client/http/",
   "finanze/infrastructure/file_storage/preference_exchange_storage.py",
   "finanze/infrastructure/telemetry/",
@@ -487,14 +517,8 @@ const BACKGROUND_PATTERNS = [
 const BACKGROUND_ONLY_PATTERNS = [
   "init_background.py",
   "finanze/app_background.py",
-  "finanze/domain/gains_timeline.py",
   "finanze/domain/use_cases/get_gains_timeline.py",
-  "finanze/application/ports/gains_timeline_port.py",
-  "finanze/application/ports/instrument_history_provider.py",
-  "finanze/application/ports/instrument_price_history_port.py",
   "finanze/application/use_cases/get_gains_timeline.py",
-  "finanze/infrastructure/repository/gains_timeline/",
-  "finanze/infrastructure/repository/instrument_history/",
   "finanze/infrastructure/controller/routes/gains_timeline.py",
 ]
 

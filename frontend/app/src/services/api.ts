@@ -86,7 +86,20 @@ import {
   EntitiesPosition,
   PositionQueryRequest,
   ProductType,
+  ManualDepositTransaction,
+  SettleManualDepositRequest,
+  SettleManualDepositResponse,
+  TradeManualPositionRequest,
+  TradeManualPositionResponse,
+  ManualHoldingLots,
+  CompleteManualHistoryRequest,
+  CompleteManualHistoryResponse,
+  ManualHoldingTransactions,
+  InstrumentPriceQuery,
+  InstrumentPriceSuggestion,
+  HoldingProductType,
   UpdatePositionRequest,
+  UpdatePositionResponse,
 } from "../types/position"
 import type {
   Historic,
@@ -101,6 +114,11 @@ import type {
 } from "../types/networthTimeline"
 import type { GainsTimeline, GainsTimelineQuery } from "../types/gainsTimeline"
 import type { Goal, GoalRequest } from "../types/goal"
+import type {
+  BenchmarkCurrency,
+  BenchmarkHistory,
+  BenchmarkId,
+} from "../types/benchmark"
 import {
   TransactionQueryRequest,
   TransactionsResult,
@@ -463,6 +481,8 @@ export async function getTransactions(
     if (queryParams.search?.trim()) {
       params.append("search", queryParams.search.trim())
     }
+    queryParams.ids?.forEach(id => params.append("id", id))
+    if (queryParams.holding) params.append("holding", queryParams.holding)
   }
 
   const queryString = params.toString() ? `?${params.toString()}` : ""
@@ -771,8 +791,59 @@ export async function getEuriborRates(): Promise<EuriborHistory> {
 
 export async function saveManualPositions(
   request: UpdatePositionRequest,
-): Promise<void> {
+): Promise<UpdatePositionResponse> {
   return (await getApiClient()).post("/data/manual/positions", request)
+}
+
+export async function settleManualDeposit(
+  request: SettleManualDepositRequest,
+): Promise<SettleManualDepositResponse> {
+  return (await getApiClient()).post("/data/manual/deposits/settle", request)
+}
+
+export async function getManualDepositTransactions(
+  entityId: string,
+  entryId: string,
+): Promise<{ transactions: ManualDepositTransaction[] }> {
+  const params = new URLSearchParams({ entity_id: entityId })
+  return (await getApiClient()).get(
+    `/data/manual/deposits/${entryId}/transactions?${params.toString()}`,
+  )
+}
+
+export async function tradeManualPosition(
+  request: TradeManualPositionRequest,
+): Promise<TradeManualPositionResponse> {
+  return (await getApiClient()).post("/data/manual/holdings/trade", request)
+}
+
+export async function getManualHoldingLots(
+  entityId: string,
+  productType: HoldingProductType,
+  entryId: string,
+): Promise<ManualHoldingLots> {
+  const params = new URLSearchParams({
+    entity_id: entityId,
+    product_type: productType,
+  })
+  return (await getApiClient()).get(
+    `/data/manual/holdings/${entryId}/lots?${params.toString()}`,
+  )
+}
+
+export async function completeManualHistory(
+  request: CompleteManualHistoryRequest,
+): Promise<CompleteManualHistoryResponse> {
+  return (await getApiClient()).post("/data/manual/holdings/history", request)
+}
+
+export async function getManualHoldingTransactions(
+  productType: HoldingProductType,
+): Promise<{ holdings: ManualHoldingTransactions[] }> {
+  const params = new URLSearchParams({ product_type: productType })
+  return (await getApiClient()).get(
+    `/data/manual/holdings/transactions?${params.toString()}`,
+  )
 }
 
 export async function updateQuotesManualPositions(): Promise<UpdateTrackedResult> {
@@ -806,8 +877,17 @@ export async function updateManualTransaction(
   return (await getApiClient()).put(`/data/manual/transactions/${id}`, request)
 }
 
-export async function deleteManualTransaction(id: string): Promise<void> {
-  return (await getApiClient()).delete(`/data/manual/transactions/${id}`)
+export async function deleteManualTransaction(
+  id: string,
+  options?: { adjustPosition?: boolean },
+): Promise<void> {
+  const query =
+    options?.adjustPosition === undefined
+      ? ""
+      : `?adjust_position=${options.adjustPosition ? "true" : "false"}`
+  return (await getApiClient()).delete(
+    `/data/manual/transactions/${id}${query}`,
+  )
 }
 
 export async function getForecast(
@@ -1165,6 +1245,26 @@ export async function getInstrumentDetails(
   )
 }
 
+/** The close of an instrument on a day, or null when no trustworthy one is
+ * known. */
+export async function getInstrumentPrice(
+  query: InstrumentPriceQuery,
+): Promise<InstrumentPriceSuggestion | null> {
+  const params = new URLSearchParams({
+    product_type: query.product_type,
+    date: query.date,
+    currency: query.currency,
+  })
+  if (query.isin) params.append("isin", query.isin)
+  if (query.ticker) params.append("ticker", query.ticker)
+  if (query.name) params.append("name", query.name)
+  if (query.equity_type) params.append("equity_type", query.equity_type)
+  const response: { suggestion: InstrumentPriceSuggestion | null } = await (
+    await getApiClient()
+  ).get(`/assets/instruments/price?${params.toString()}`)
+  return response.suggestion ?? null
+}
+
 export async function getMoneyEvents(
   query: MoneyEventQuery,
 ): Promise<MoneyEvents> {
@@ -1267,6 +1367,22 @@ export async function updateGoal(
 
 export async function deleteGoal(goalId: string): Promise<void> {
   return (await getApiClient()).delete(`/goals/${goalId}`)
+}
+
+export async function getBenchmarkHistory(
+  id: BenchmarkId,
+  currency: BenchmarkCurrency,
+  fromDate?: string,
+  toDate?: string,
+): Promise<BenchmarkHistory> {
+  const params = new URLSearchParams()
+  params.append("currency", currency)
+  if (fromDate) params.append("from_date", fromDate)
+  if (toDate) params.append("to_date", toDate)
+
+  return (await getApiClient()).get(
+    `/benchmarks/${encodeURIComponent(id)}/history?${params.toString()}`,
+  )
 }
 
 export async function calculateSavings(

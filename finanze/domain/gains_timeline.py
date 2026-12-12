@@ -6,6 +6,7 @@ from uuid import UUID
 
 from domain.commodity import CommodityType, WeightUnit
 from domain.dezimal import Dezimal
+from domain.fetch_record import DataSource
 from domain.global_position import EquityType, ProductType
 from domain.transactions import TxType
 from pydantic.dataclasses import dataclass
@@ -67,6 +68,7 @@ class GainsWarning(str, Enum):
     INFERRED_FLOWS = "INFERRED_FLOWS"
     ORPHAN_SELLS = "ORPHAN_SELLS"
     PARTIAL_COST_BASIS = "PARTIAL_COST_BASIS"
+    FX_AT_CURRENT_RATES = "FX_AT_CURRENT_RATES"
 
 
 class GainsNotApplicableReason(str, Enum):
@@ -151,6 +153,8 @@ class AssetSnapshot:
     moment: datetime
     valuations: list[AssetValuation] = field(default_factory=list)
     holder_deleted_at: Optional[date] = None
+    entity_id: Optional[str] = None
+    source: Optional[DataSource] = None
 
 
 @dataclass
@@ -173,6 +177,8 @@ class GainsFlow:
     wallet_id: Optional[UUID] = None
     name: Optional[str] = None
     related_portfolios: list[str] = field(default_factory=list)
+    entity_id: Optional[str] = None
+    source: Optional[DataSource] = None
 
 
 @dataclass
@@ -191,6 +197,8 @@ class GainsSettlement:
     moment: datetime
     net_proceeds: Dezimal
     currency: str
+    entity_id: Optional[str] = None
+    source: Optional[DataSource] = None
 
 
 @dataclass
@@ -201,6 +209,10 @@ class GainsMetrics:
     gain: Optional[Dezimal] = None
     period_return: Optional[Dezimal] = None
     index: Optional[Dezimal] = None
+    # cumulative money in (positive) and out counted by period_return and index;
+    # unlike net_contributions, a holding first recorded without trades enters
+    # at its market value instead of its cost
+    net_return_flows: Optional[Dezimal] = None
 
 
 @dataclass
@@ -224,3 +236,4 @@ class GainsTimeline:
     opening_value: Optional[Dezimal] = None
     warnings: list[GainsWarning] = field(default_factory=list)
     not_applicable_reasons: list[GainsNotApplicableReason] = field(default_factory=list)
+    observed_until: Optional[date] = None

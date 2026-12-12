@@ -80,6 +80,7 @@ class TestMcpAccess:
             "save_manual_position",
             "save_contribution",
             "settle_manual_investment",
+            "settle_manual_deposit",
             "amortize_manual_investment",
             "unsettle_manual_investment",
         ):

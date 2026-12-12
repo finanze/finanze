@@ -104,6 +104,12 @@ class MobileBackgroundApp:
         from infrastructure.client.rates.metal.historic_metal_price_client import (
             HistoricMetalPriceClient,
         )
+        from infrastructure.client.rates.fx.historic_exchange_rate_client import (
+            HistoricExchangeRateClient,
+        )
+        from infrastructure.client.dataset.mobile_static_dataset_store import (
+            MobileStaticDatasetStore,
+        )
         from infrastructure.repository.db.transaction_handler import TransactionHandler
         from infrastructure.calculations.loan_calculator import LoanCalculator
         from finanze.build_config import INCLUDE_CONNECTIONS
@@ -143,6 +149,9 @@ class MobileBackgroundApp:
             )
         )
         historic_metal_client = HistoricMetalPriceClient()
+        historic_fx_client = HistoricExchangeRateClient(
+            store=MobileStaticDatasetStore("fx")
+        )
 
         ex_provider = StorageBackedExchangeRateProvider(self.ex_storage)
 
@@ -181,6 +190,7 @@ class MobileBackgroundApp:
             entity_repo,
             re_repo,
             historic_metal_client,
+            historic_exchange_rate_provider=historic_fx_client,
         )
         self.get_gains_timeline_uc = GetGainsTimelineImpl(
             gains_timeline_repo,
@@ -189,6 +199,7 @@ class MobileBackgroundApp:
             historic_metal_client,
             inst_provider,
             instrument_history_repo,
+            historic_exchange_rate_provider=historic_fx_client,
         )
 
         await self.ex_storage.initialize()
@@ -397,6 +408,7 @@ class MobileBackgroundApp:
                 "gain": number(metrics.gain),
                 "period_return": number(metrics.period_return),
                 "index": number(metrics.index),
+                "net_return_flows": number(metrics.net_return_flows),
             }
 
         return {
@@ -415,6 +427,9 @@ class MobileBackgroundApp:
                 float(result.opening_value)
                 if result.opening_value is not None
                 else None
+            ),
+            "observed_until": (
+                result.observed_until.isoformat() if result.observed_until else None
             ),
             "warnings": [warning.value for warning in result.warnings],
             "not_applicable_reasons": [

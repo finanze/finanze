@@ -1869,6 +1869,18 @@
       "1M": "1M",
       "1W": "1W",
       "YTD": "YTD"
+    },
+    "view": "View",
+    "views": {
+      "networth": "Net worth",
+      "returns": "Returns"
+    },
+    "returns": {
+      "loading": "Loading returns",
+      "error": "Could not load the returns of your investments",
+      "retry": "Retry",
+      "noData": "No return history for your stocks and funds yet",
+      "scope": "Time-weighted return of your stocks, ETFs and funds"
     }
   },
   "evolutionChart": {
@@ -1902,7 +1914,46 @@
       "REPLAYED_POSITIONS": "Some positions were rebuilt from transactions.",
       "INFERRED_FLOWS": "Some movements were deduced from changes in quantity or cost, so contributions and returns are estimates.",
       "ORPHAN_SELLS": "Some sales have no matching purchase and were left out of the gain, so the position history is incomplete.",
-      "PARTIAL_COST_BASIS": "Some positions have no recorded cost, so the gain only covers those that do."
+      "PARTIAL_COST_BASIS": "Some positions have no recorded cost, so the gain only covers those that do.",
+      "FX_AT_CURRENT_RATES": "Some positions in another currency were converted at today's exchange rate, so their past values ignore currency moves. This can bias the comparison with a benchmark in your base currency."
+    }
+  },
+  "benchmarks": {
+    "names": {
+      "SP500": "S&P 500",
+      "MSCI_WORLD": "MSCI World",
+      "GOLD": "Gold"
+    },
+    "compare": "Compare",
+    "compareWith": "Compare with",
+    "versus": "vs {benchmark}",
+    "none": "None",
+    "you": "You",
+    "yourInvestments": "Your investments",
+    "difference": "Difference",
+    "percentagePoints": "{value} pp",
+    "yourValue": "Your value",
+    "sameMoneyIn": "Same money in {benchmark}",
+    "whatIf": "Same money in {benchmark}: {whatIf} vs your {value}",
+    "since": "from {date}",
+    "until": "until {date}",
+    "loading": "Loading {benchmark}",
+    "error": "Could not load {benchmark} data",
+    "unavailable": "{benchmark} data is not available right now. Check your connection and try again.",
+    "noOverlap": "No {benchmark} data for this period",
+    "unobserved": "Your investments haven't been updated since {date}; update them to compare this period",
+    "retry": "Retry",
+    "staleShort": "Data as of {date}",
+    "info": {
+      "title": "About this comparison",
+      "proxy": "{benchmark} is tracked through {proxy} ({isin}), an accumulating exchange-traded product: its price already includes reinvested dividends, where applicable, and its running costs.",
+      "currency": "Both returns are expressed in {currency}, your base currency.",
+      "lag": "Market data may lag by one day.",
+      "method": "Your return is time-weighted, so contributions and withdrawals do not distort it. The \"same money\" value replays your contributions and withdrawals into the benchmark.",
+      "start": "The comparison starts on {date}, the first day with data for both.",
+      "end": "The comparison ends on {date}, the last day with {benchmark} data; later days will be compared once they are published.",
+      "endData": "The comparison ends on {date}: most of your investments haven't been updated since then, so after that day only their last value would be repeated. Update your entities to extend it.",
+      "stale": "The benchmark could not be refreshed, so it shows data as of {date}."
     }
   },
   "goals": {
@@ -2522,6 +2573,16 @@
       "more": "more",
       "listView": "List",
       "calendarView": "Calendar"
+    },
+    "idFilter": {
+      "title": "Selected transactions",
+      "description": "Showing only the transactions you just recorded or updated.",
+      "clear": "Show all"
+    },
+    "holdingFilter": {
+      "title": "Transactions of {name}",
+      "description": "Only the transactions recorded by hand for this position.",
+      "clear": "Show all"
     }
   },
   "labels": {
@@ -3974,6 +4035,50 @@
           "interestRate": "Interest rate",
           "creation": "Start date",
           "maturity": "Maturity"
+        },
+        "createInvestmentTxsInfo": "When enabled, the deposit amount is recorded as an investment transaction on its start date, so its returns count from the day you invested.",
+        "matured": "Matured",
+        "maturesToday": "Matures today",
+        "settleUnavailable": "Save or discard your pending changes to settle it.",
+        "settle": {
+          "title": "Settle deposit",
+          "principal": "Principal",
+          "rate": "Rate",
+          "maturity": "Maturity",
+          "payoutDate": "Payout date",
+          "payoutLateSingle": "Paid out 1 day after maturity.",
+          "payoutLatePlural": "Paid out {days} days after maturity.",
+          "payoutEarly": "Before maturity: early cancellation.",
+          "interests": "Gross interest",
+          "interestsHint": "Contractual for {days} days: {amount}",
+          "interestsReset": "Use this amount",
+          "retentions": "Withholding tax",
+          "retentionsHint": "{percent} of the interest",
+          "net": "You receive",
+          "netBreakdown": "{principal} principal + {interest} net interest",
+          "createInvestmentTx": "Also record the initial investment ({date})",
+          "createInvestmentTxHint": "This deposit has no investment transaction. Without it, its returns start on the day you added it.",
+          "confirm": "Settle",
+          "success": "Deposit settled",
+          "error": "The deposit could not be settled",
+          "validation": {
+            "payoutRequired": "Enter the payout date.",
+            "payoutBeforeCreation": "The payout date cannot be before the deposit started.",
+            "payoutInFuture": "The payout date cannot be later than today.",
+            "retentionsAboveInterest": "The withholding cannot exceed the interest."
+          }
+        },
+        "delete": {
+          "title": "What happened to this deposit?",
+          "matured": "It matured or I cancelled it",
+          "maturedDescription": "Settle it: the principal repayment and the interest received are recorded.",
+          "saveChangesFirst": "Save or discard your pending changes to settle it.",
+          "mistake": "I added it by mistake",
+          "mistakeDescription": "It is removed from your positions and their history.",
+          "deleteTransactionsSingle": "Also delete its transaction",
+          "deleteTransactionsPlural": "Also delete its {count} transactions",
+          "keepTransactionsWarning": "They will stay in Transactions with no deposit.",
+          "confirm": "Delete deposit"
         }
       },
       "factoring": {
@@ -4031,7 +4136,159 @@
       },
       "toasts": {
         "saveSuccess": "Manual positions saved successfully.",
-        "saveError": "We couldn't save manual positions. Try again."
+        "saveError": "We couldn't save manual positions. Try again.",
+        "transactionsCreated": {
+          "single": "1 transaction recorded",
+          "plural": "{count} transactions recorded"
+        },
+        "transactionsUpdated": {
+          "single": "1 transaction updated",
+          "plural": "{count} transactions updated"
+        },
+        "transactionsDeleted": {
+          "single": "1 transaction deleted",
+          "plural": "{count} transactions deleted"
+        },
+        "viewTransactions": "View transactions"
+      },
+      "holdings": {
+        "actions": {
+          "buy": "Buy more",
+          "sell": "Sell",
+          "history": "Complete history",
+          "transactionsSingle": "1 transaction",
+          "transactionsPlural": "{count} transactions",
+          "noTransactions": "No transactions"
+        },
+        "trade": {
+          "buyTitle": "Buy more",
+          "sellTitle": "Sell",
+          "held": "{shares} shares held",
+          "shares": "Shares",
+          "amount": "Amount",
+          "price": "Price per share",
+          "date": "Date",
+          "today": "Today",
+          "fees": "Fees",
+          "addFees": "Add fees",
+          "sellAll": "All",
+          "datesAfter": "Trades have to be dated after {date}, when this position was first saved.",
+          "buySummary": "You will hold {shares} shares, {invested} invested at an average of {price}.",
+          "sellGain": "Realised gain",
+          "sellCost": "These shares cost {cost}, the oldest first, and bring in {proceeds}.",
+          "sellLeft": "{shares} shares left, {invested} invested.",
+          "closes": "This sells every share and closes the position.",
+          "marketValue": "Market value after: {value}",
+          "working": "Working it out…",
+          "confirmBuy": "Record purchase",
+          "confirmSell": "Record sale",
+          "error": "The trade could not be saved.",
+          "saveFirst": "Save or discard your changes first.",
+          "bought": "Purchase recorded",
+          "sold": "Sale recorded"
+        },
+        "errors": {
+          "generic": "This trade cannot be recorded.",
+          "NOT_POSITIVE": "Shares have to be more than zero, and price and fees cannot be negative.",
+          "IN_FUTURE": "The date cannot be after today.",
+          "BEFORE_FIRST_RECORD": "Trades that change this position have to be dated after {date}, when it was first saved. Add older purchases with Complete history.",
+          "SALE_BEFORE_FIRST_RECORD": "A sale cannot be dated before {date}, when this position was first saved.",
+          "UNCONFIRMED": "No saved position shows the trade of {date}, so its gains could never be counted. Let it change the position too (Buy more, Sell or “Also update”), or date it when the number of shares changed.",
+          "BEFORE_EARLIER_HOLDING": "This entity held this asset until {date}, so purchases have to be dated after that.",
+          "MORE_THAN_HELD": "You only hold {limit} shares.",
+          "PURCHASES_EXCEED_SHARES": "The purchases add up to more than the {limit} shares of the position.",
+          "OUTSIDE_HISTORY": "No saved position can show a purchase on {date}.",
+          "EXCEEDS_HISTORY": "Purchases up to {date} can explain at most {limit} shares.",
+          "NOT_HELD": "This position is no longer held."
+        },
+        "purchases": {
+          "date": "Purchase date",
+          "today": "Today",
+          "clear": "Clear date",
+          "noDateHint": "Without a date no purchase is recorded and its return counts from today.",
+          "oneDateHint": "Records one purchase of all the shares at the average price.",
+          "addAnother": "Add another purchase",
+          "title": "Purchases",
+          "shares": "Shares",
+          "price": "Price",
+          "amount": "Amount",
+          "fees": "Fees",
+          "remove": "Remove purchase",
+          "totals": "{shares} shares · {invested} invested · average {price}",
+          "holdMore": "I hold more shares than these",
+          "explained": "{explained} of {shares} shares explained by these purchases",
+          "unexplainedHint": "The rest counts from today, at the cost the position gives it.",
+          "exceeds": "These purchases add up to more shares than the position holds.",
+          "costDiffers": "These purchases cost {purchases}; the position says {invested}.",
+          "invalidLot": "Each purchase needs a date, shares and a price.",
+          "fromPurchases": "From your purchases"
+        },
+        "shareChange": {
+          "increase": "+{shares} shares: purchase",
+          "decrease": "−{shares} shares: sale",
+          "on": "on",
+          "at": "at",
+          "fees": "fees",
+          "correction": "It's a correction",
+          "trade": "It was a trade",
+          "correctionHint": "Only the count changes; no transaction is recorded.",
+          "buyResult": "Invested becomes {invested}, average {price}.",
+          "sellResult": "Realised gain {gain}; {invested} stays invested."
+        },
+        "history": {
+          "title": "Complete history",
+          "description": "Add the purchases behind the shares you already hold, so the gains of {name} count from when you bought them.",
+          "opening": "Purchases up to {date} can explain up to {shares} shares.",
+          "later": "Between {after} and {until} the position grew by {shares} shares.",
+          "nothing": "Every share is already explained by its transactions.",
+          "limit": "Later purchases can only explain increases the saved positions show. Record new trades with Buy more or Sell.",
+          "updateCost": "Also set the invested amount to {amount}, what these purchases cost (now {current})",
+          "confirm": "Record purchases",
+          "recorded": "Purchases recorded",
+          "error": "The purchases could not be recorded.",
+          "existing": "{explained} of {shares} shares are explained by its transactions."
+        },
+        "delete": {
+          "title": "What happened?",
+          "sold": "I sold it",
+          "soldDescription": "Records the sale of all {shares} shares, with its gain, and closes the position.",
+          "mistake": "I added it by mistake",
+          "mistakeDescription": "Removes it from the history, as if it had never been added.",
+          "deleteTransactionsSingle": "Also delete its transaction",
+          "deleteTransactionsPlural": "Also delete its {count} transactions",
+          "keepTransactionsWarning": "Transactions kept for an asset that is no longer held make its gains unreliable.",
+          "confirmSale": "Record sale",
+          "confirmDelete": "Delete",
+          "saveChangesFirst": "Save or discard your changes first."
+        },
+        "transactions": {
+          "adjustEdit": "Also change {name} by {shares} shares",
+          "adjustDelete": "Also take {shares} shares off {name}",
+          "adjustDeleteSale": "Also put {shares} shares back into {name}",
+          "adjustHint": "Keeps the position you track by hand matching its transactions.",
+          "costFollows": "Price, fee and date changes also update what {name} cost.",
+          "updatePosition": "Also update {name}",
+          "updatePositionBuy": "Adds these shares to the position you track by hand.",
+          "updatePositionSell": "Takes these shares off the position you track by hand."
+        },
+        "units": {
+          "stock": {
+            "label": "Shares",
+            "one": "share",
+            "other": "shares"
+          },
+          "fund": {
+            "label": "Shares",
+            "one": "share",
+            "other": "shares"
+          }
+        },
+        "price": {
+          "lookingUp": "Looking up the close…",
+          "closeOn": "Close on {date}",
+          "use": "Use {price}",
+          "farFromClose": "Far from the close on {date}"
+        }
       }
     }
   },

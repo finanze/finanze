@@ -1848,6 +1848,18 @@
       "1M": "1M",
       "1W": "1S",
       "YTD": "Année"
+    },
+    "view": "Vue",
+    "views": {
+      "networth": "Patrimoine",
+      "returns": "Rendement"
+    },
+    "returns": {
+      "loading": "Chargement du rendement",
+      "error": "Impossible de charger le rendement de vos investissements",
+      "retry": "Réessayer",
+      "noData": "Pas encore d'historique de rendement pour vos actions et fonds",
+      "scope": "Rendement pondéré dans le temps de vos actions, ETF et fonds"
     }
   },
   "evolutionChart": {
@@ -1881,7 +1893,46 @@
       "REPLAYED_POSITIONS": "Certaines positions ont été reconstituées à partir des transactions.",
       "INFERRED_FLOWS": "Certains mouvements ont été déduits des variations de quantité ou de coût ; les contributions et rendements sont donc estimés.",
       "ORPHAN_SELLS": "Certaines ventes n'ont pas d'achat correspondant et ont été exclues du gain ; l'historique de la position est donc incomplet.",
-      "PARTIAL_COST_BASIS": "Certaines positions n'ont pas de coût enregistré ; le gain ne couvre donc que les autres."
+      "PARTIAL_COST_BASIS": "Certaines positions n'ont pas de coût enregistré ; le gain ne couvre donc que les autres.",
+      "FX_AT_CURRENT_RATES": "Certaines positions dans une autre devise ont été converties au taux de change du jour ; leurs valeurs passées ignorent donc les variations de change. Cela peut fausser la comparaison avec un indice exprimé dans votre devise de base."
+    }
+  },
+  "benchmarks": {
+    "names": {
+      "SP500": "S&P 500",
+      "MSCI_WORLD": "MSCI World",
+      "GOLD": "Or"
+    },
+    "compare": "Comparer",
+    "compareWith": "Comparer avec",
+    "versus": "vs {benchmark}",
+    "none": "Aucun",
+    "you": "Vous",
+    "yourInvestments": "Vos investissements",
+    "difference": "Écart",
+    "percentagePoints": "{value} pts",
+    "yourValue": "Votre valeur",
+    "sameMoneyIn": "Même somme dans {benchmark}",
+    "whatIf": "Même somme dans {benchmark} : {whatIf} contre vos {value}",
+    "since": "depuis le {date}",
+    "until": "jusqu'au {date}",
+    "loading": "Chargement de {benchmark}",
+    "error": "Impossible de charger les données de {benchmark}",
+    "unavailable": "Les données de {benchmark} ne sont pas disponibles pour le moment. Vérifiez votre connexion et réessayez.",
+    "noOverlap": "Aucune donnée de {benchmark} pour cette période",
+    "unobserved": "Vos investissements n'ont pas été mis à jour depuis le {date} ; mettez-les à jour pour comparer cette période",
+    "retry": "Réessayer",
+    "staleShort": "Données au {date}",
+    "info": {
+      "title": "À propos de cette comparaison",
+      "proxy": "{benchmark} est suivi via {proxy} ({isin}), un produit coté de capitalisation : son prix inclut déjà les dividendes réinvestis, le cas échéant, et ses frais courants.",
+      "currency": "Les deux rendements sont exprimés en {currency}, votre devise de base.",
+      "lag": "Les données de marché peuvent avoir un jour de retard.",
+      "method": "Votre rendement est pondéré dans le temps : les apports et les retraits ne le faussent pas. La valeur « même somme » rejoue vos apports et vos retraits dans l'indice de référence.",
+      "start": "La comparaison commence le {date}, premier jour avec des données pour les deux.",
+      "end": "La comparaison s'arrête le {date}, dernier jour avec des données pour {benchmark} ; les jours suivants seront comparés dès leur publication.",
+      "endData": "La comparaison s'arrête le {date} : la plupart de vos investissements n'ont pas été mis à jour depuis, et après ce jour seule leur dernière valeur serait répétée. Mettez à jour vos entités pour la prolonger.",
+      "stale": "L'indice de référence n'a pas pu être actualisé ; il affiche les données au {date}."
     }
   },
   "goals": {
@@ -2501,6 +2552,16 @@
       "more": "de plus",
       "listView": "Liste",
       "calendarView": "Calendrier"
+    },
+    "idFilter": {
+      "title": "Transactions sélectionnées",
+      "description": "Seules les transactions que vous venez d'enregistrer ou de mettre à jour sont affichées.",
+      "clear": "Tout afficher"
+    },
+    "holdingFilter": {
+      "title": "Transactions de {name}",
+      "description": "Uniquement les transactions saisies à la main pour cette position.",
+      "clear": "Tout afficher"
     }
   },
   "labels": {
@@ -3898,6 +3959,50 @@
           "interestRate": "Taux d'intérêt",
           "creation": "Date de début",
           "maturity": "Échéance"
+        },
+        "createInvestmentTxsInfo": "Lorsque cette option est activée, le montant du dépôt est enregistré comme une transaction d'investissement à sa date de début, afin que son rendement compte depuis le jour où vous avez investi.",
+        "matured": "Échu",
+        "maturesToday": "Arrive à échéance aujourd'hui",
+        "settleUnavailable": "Enregistrez ou abandonnez vos modifications en attente pour pouvoir le liquider.",
+        "settle": {
+          "title": "Liquider le dépôt",
+          "principal": "Capital",
+          "rate": "Taux",
+          "maturity": "Échéance",
+          "payoutDate": "Date de versement",
+          "payoutLateSingle": "Versé 1 jour après l'échéance.",
+          "payoutLatePlural": "Versé {days} jours après l'échéance.",
+          "payoutEarly": "Avant l'échéance : résiliation anticipée.",
+          "interests": "Intérêts bruts",
+          "interestsHint": "Selon le contrat pour {days} jours : {amount}",
+          "interestsReset": "Utiliser ce montant",
+          "retentions": "Prélèvement à la source",
+          "retentionsHint": "{percent} des intérêts",
+          "net": "Vous recevez",
+          "netBreakdown": "{principal} de capital + {interest} d'intérêts nets",
+          "createInvestmentTx": "Enregistrer aussi l'investissement initial ({date})",
+          "createInvestmentTxHint": "Ce dépôt n'a pas de transaction d'investissement. Sans elle, son rendement commence le jour où vous l'avez ajouté.",
+          "confirm": "Liquider",
+          "success": "Dépôt liquidé",
+          "error": "Impossible de liquider le dépôt",
+          "validation": {
+            "payoutRequired": "Indiquez la date de versement.",
+            "payoutBeforeCreation": "La date de versement ne peut pas être antérieure au début du dépôt.",
+            "payoutInFuture": "La date de versement ne peut pas être postérieure à aujourd'hui.",
+            "retentionsAboveInterest": "Le prélèvement ne peut pas dépasser les intérêts."
+          }
+        },
+        "delete": {
+          "title": "Que s'est-il passé avec ce dépôt ?",
+          "matured": "Il est arrivé à échéance ou je l'ai résilié",
+          "maturedDescription": "Liquidez-le : le remboursement du capital et les intérêts perçus sont enregistrés.",
+          "saveChangesFirst": "Enregistrez ou abandonnez vos modifications en attente pour pouvoir le liquider.",
+          "mistake": "Je l'ai ajouté par erreur",
+          "mistakeDescription": "Il est retiré de vos positions et de leur historique.",
+          "deleteTransactionsSingle": "Supprimer aussi sa transaction",
+          "deleteTransactionsPlural": "Supprimer aussi ses {count} transactions",
+          "keepTransactionsWarning": "Elles resteront dans Transactions sans dépôt associé.",
+          "confirm": "Supprimer le dépôt"
         }
       },
       "factoring": {
@@ -3955,7 +4060,159 @@
       },
       "toasts": {
         "saveSuccess": "Positions manuelles enregistrées avec succès.",
-        "saveError": "Impossible d'enregistrer les positions manuelles. Veuillez réessayer."
+        "saveError": "Impossible d'enregistrer les positions manuelles. Veuillez réessayer.",
+        "transactionsCreated": {
+          "single": "1 transaction enregistrée",
+          "plural": "{count} transactions enregistrées"
+        },
+        "transactionsUpdated": {
+          "single": "1 transaction mise à jour",
+          "plural": "{count} transactions mises à jour"
+        },
+        "transactionsDeleted": {
+          "single": "1 transaction supprimée",
+          "plural": "{count} transactions supprimées"
+        },
+        "viewTransactions": "Voir les transactions"
+      },
+      "holdings": {
+        "actions": {
+          "buy": "Acheter plus",
+          "sell": "Vendre",
+          "history": "Compléter l'historique",
+          "transactionsSingle": "1 transaction",
+          "transactionsPlural": "{count} transactions",
+          "noTransactions": "Aucune transaction"
+        },
+        "trade": {
+          "buyTitle": "Acheter plus",
+          "sellTitle": "Vendre",
+          "held": "{shares} parts détenues",
+          "shares": "Parts",
+          "amount": "Montant",
+          "price": "Prix par part",
+          "date": "Date",
+          "today": "Aujourd'hui",
+          "fees": "Frais",
+          "addFees": "Ajouter des frais",
+          "sellAll": "Tout",
+          "datesAfter": "Les opérations doivent être datées après le {date}, date du premier enregistrement de cette position.",
+          "buySummary": "Vous détiendrez {shares} parts, {invested} investis à un prix moyen de {price}.",
+          "sellGain": "Plus-value réalisée",
+          "sellCost": "Ces parts ont coûté {cost}, les plus anciennes d'abord, et rapportent {proceeds}.",
+          "sellLeft": "Il reste {shares} parts, {invested} investis.",
+          "closes": "Vous vendez toutes les parts et la position est clôturée.",
+          "marketValue": "Valeur de marché ensuite : {value}",
+          "working": "Calcul en cours…",
+          "confirmBuy": "Enregistrer l'achat",
+          "confirmSell": "Enregistrer la vente",
+          "error": "L'opération n'a pas pu être enregistrée.",
+          "saveFirst": "Enregistrez ou annulez d'abord vos modifications.",
+          "bought": "Achat enregistré",
+          "sold": "Vente enregistrée"
+        },
+        "errors": {
+          "generic": "Cette opération ne peut pas être enregistrée.",
+          "NOT_POSITIVE": "Le nombre de parts doit être supérieur à zéro, et le prix et les frais ne peuvent pas être négatifs.",
+          "IN_FUTURE": "La date ne peut pas être postérieure à aujourd'hui.",
+          "BEFORE_FIRST_RECORD": "Les opérations qui modifient cette position doivent être datées après le {date}, date de son premier enregistrement. Ajoutez les achats plus anciens avec Compléter l'historique.",
+          "SALE_BEFORE_FIRST_RECORD": "Une vente ne peut pas être antérieure au {date}, date du premier enregistrement de cette position.",
+          "UNCONFIRMED": "Aucune position enregistrée ne reflète l'opération du {date}, ses gains ne pourraient donc jamais être comptés. Faites-lui aussi modifier la position (Acheter plus, Vendre ou « Mettre aussi à jour »), ou datez-la du jour où le nombre de parts a changé.",
+          "BEFORE_EARLIER_HOLDING": "Cet établissement a détenu cet actif jusqu'au {date}, les achats doivent donc être postérieurs.",
+          "MORE_THAN_HELD": "Vous ne détenez que {limit} parts.",
+          "PURCHASES_EXCEED_SHARES": "Les achats dépassent les {limit} parts de la position.",
+          "OUTSIDE_HISTORY": "Aucune position enregistrée ne peut refléter un achat le {date}.",
+          "EXCEEDS_HISTORY": "Les achats jusqu'au {date} peuvent expliquer au plus {limit} parts.",
+          "NOT_HELD": "Cette position n'est plus détenue."
+        },
+        "purchases": {
+          "date": "Date d'achat",
+          "today": "Aujourd'hui",
+          "clear": "Effacer la date",
+          "noDateHint": "Sans date, aucun achat n'est enregistré et son rendement compte à partir d'aujourd'hui.",
+          "oneDateHint": "Enregistre un achat de toutes les parts au prix moyen.",
+          "addAnother": "Ajouter un autre achat",
+          "title": "Achats",
+          "shares": "Parts",
+          "price": "Prix",
+          "amount": "Montant",
+          "fees": "Frais",
+          "remove": "Retirer l'achat",
+          "totals": "{shares} parts · {invested} investis · prix moyen {price}",
+          "holdMore": "Je détiens plus de parts que cela",
+          "explained": "{explained} parts sur {shares} expliquées par ces achats",
+          "unexplainedHint": "Le reste compte à partir d'aujourd'hui, au coût que lui donne la position.",
+          "exceeds": "Ces achats dépassent le nombre de parts de la position.",
+          "costDiffers": "Ces achats ont coûté {purchases} ; la position indique {invested}.",
+          "invalidLot": "Chaque achat doit avoir une date, un nombre de parts et un prix.",
+          "fromPurchases": "D'après vos achats"
+        },
+        "shareChange": {
+          "increase": "+{shares} parts : achat",
+          "decrease": "−{shares} parts : vente",
+          "on": "le",
+          "at": "à",
+          "fees": "frais",
+          "correction": "C'est une correction",
+          "trade": "C'était une opération",
+          "correctionHint": "Seul le nombre change ; aucune transaction n'est enregistrée.",
+          "buyResult": "L'investi passe à {invested}, prix moyen {price}.",
+          "sellResult": "Plus-value réalisée {gain} ; {invested} restent investis."
+        },
+        "history": {
+          "title": "Compléter l'historique",
+          "description": "Ajoutez les achats des parts que vous détenez déjà, pour que les gains de {name} comptent depuis leur achat.",
+          "opening": "Les achats jusqu'au {date} peuvent expliquer jusqu'à {shares} parts.",
+          "later": "Entre le {after} et le {until}, la position a augmenté de {shares} parts.",
+          "nothing": "Toutes les parts sont déjà expliquées par leurs transactions.",
+          "limit": "Les achats ultérieurs ne peuvent expliquer que les hausses visibles dans les positions enregistrées. Enregistrez les nouvelles opérations avec Acheter plus ou Vendre.",
+          "updateCost": "Fixer aussi le montant investi à {amount}, le coût de ces achats (actuellement {current})",
+          "confirm": "Enregistrer les achats",
+          "recorded": "Achats enregistrés",
+          "error": "Les achats n'ont pas pu être enregistrés.",
+          "existing": "{explained} parts sur {shares} sont expliquées par ses transactions."
+        },
+        "delete": {
+          "title": "Que s'est-il passé ?",
+          "sold": "Je l'ai vendue",
+          "soldDescription": "Enregistre la vente des {shares} parts, avec sa plus-value, et clôture la position.",
+          "mistake": "Je l'ai ajoutée par erreur",
+          "mistakeDescription": "La retire de l'historique, comme si elle n'avait jamais été ajoutée.",
+          "deleteTransactionsSingle": "Supprimer aussi sa transaction",
+          "deleteTransactionsPlural": "Supprimer aussi ses {count} transactions",
+          "keepTransactionsWarning": "Conserver les transactions d'un actif qui n'est plus détenu rend ses gains peu fiables.",
+          "confirmSale": "Enregistrer la vente",
+          "confirmDelete": "Supprimer",
+          "saveChangesFirst": "Enregistrez ou annulez d'abord vos modifications."
+        },
+        "transactions": {
+          "adjustEdit": "Modifier aussi {name} de {shares} parts",
+          "adjustDelete": "Retirer aussi {shares} parts de {name}",
+          "adjustDeleteSale": "Remettre aussi {shares} parts dans {name}",
+          "adjustHint": "Garde la position suivie à la main en accord avec ses transactions.",
+          "costFollows": "Les changements de prix, de frais et de date mettent aussi à jour le coût de {name}.",
+          "updatePosition": "Mettre aussi à jour {name}",
+          "updatePositionBuy": "Ajoute ces parts à la position suivie à la main.",
+          "updatePositionSell": "Retire ces parts de la position suivie à la main."
+        },
+        "units": {
+          "stock": {
+            "label": "Parts",
+            "one": "part",
+            "other": "parts"
+          },
+          "fund": {
+            "label": "Parts",
+            "one": "part",
+            "other": "parts"
+          }
+        },
+        "price": {
+          "lookingUp": "Recherche de la clôture…",
+          "closeOn": "Clôture du {date}",
+          "use": "Utiliser {price}",
+          "farFromClose": "Loin de la clôture du {date}"
+        }
       }
     }
   },

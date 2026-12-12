@@ -162,6 +162,7 @@ from application.use_cases.get_crypto_wallet_addresses import (
 from application.use_cases.fetch_crypto_data import FetchCryptoDataImpl
 from application.use_cases.manual_account_balance import ManualAccountBalanceUpdater
 from application.use_cases.manual_position_snapshot import ManualPositionSnapshotWriter
+from application.use_cases.manual_deposit_common import ManualDepositLedger
 from application.use_cases.manual_historic_common import ManualHistoricWriter
 from application.use_cases.update_position import UpdatePositionImpl
 from application.use_cases.add_manual_transaction import AddManualTransactionImpl
@@ -426,6 +427,9 @@ async def app(tmp_path):
         virtual_import_registry=virtual_import_registry,
         snapshot_writer=manual_position_snapshot_writer,
         historic_writer=manual_historic_writer,
+        deposit_ledger=ManualDepositLedger(
+            transaction_port, virtual_import_registry, position_port=position_port
+        ),
     )
     add_manual_transaction_uc = AddManualTransactionImpl(
         entity_port,

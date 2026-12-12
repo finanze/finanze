@@ -50,6 +50,35 @@ export const formatPercentage = (value: number, locale: string): string => {
   }).format(value / 100)
 }
 
+export const formatSignedPercent = (
+  fraction: number,
+  locale: string,
+  fractionDigits = 1,
+): string =>
+  new Intl.NumberFormat(locale, {
+    style: "percent",
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+    signDisplay: "exceptZero",
+  }).format(fraction)
+
+export const formatPercentTick = (fraction: number, locale: string): string =>
+  new Intl.NumberFormat(locale, {
+    style: "percent",
+    maximumFractionDigits: 1,
+  }).format(fraction)
+
+export const formatSignedNumber = (
+  value: number,
+  locale: string,
+  fractionDigits = 1,
+): string =>
+  new Intl.NumberFormat(locale, {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+    signDisplay: "exceptZero",
+  }).format(value)
+
 // Lowercases a label so it can be used mid-sentence. German capitalizes nouns,
 // so labels keep their casing there.
 export const lowercaseLabel = (label: string, locale?: string): string =>

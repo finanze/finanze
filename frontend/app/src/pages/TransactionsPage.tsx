@@ -31,6 +31,7 @@ import { Card } from "@/components/ui/Card"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Button } from "@/components/ui/Button"
 import { Label } from "@/components/ui/Label"
+import { Switch } from "@/components/ui/Switch"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import {
   MultiSelect,
@@ -86,6 +87,13 @@ import {
   type ManualTransactionSubmitResult,
 } from "@/components/transactions/ManualTransactionDialog"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
+import {
+  findManualHolding,
+  invalidTradeMessage,
+  invalidTradeOf,
+  unitWords,
+  withUnits,
+} from "@/components/manual/holdings/holdingUtils"
 import { TransactionsCalendarView } from "@/components/transactions/TransactionsCalendarView"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
@@ -146,19 +154,28 @@ interface TransactionFilters {
   excluded_labels: string[]
   unlabeled: boolean
   search: string
+  ids: string[]
+  holding: string
+  holding_name: string
 }
 
 type TransactionItem = TransactionsResult["transactions"][number]
 
-const toQueryFilters = ({ scope, ...filters }: TransactionFilters) => ({
-  ...filters,
-  product_types:
-    scope === "account"
-      ? [ProductType.ACCOUNT]
-      : scope === "investment" && filters.product_types.length === 0
-        ? INVESTMENT_PRODUCT_TYPES
-        : filters.product_types,
-})
+const toQueryFilters = ({ scope, ...filters }: TransactionFilters) => {
+  // the holding's name only labels the filter
+  const query: Partial<TransactionFilters> = { ...filters }
+  delete query.holding_name
+  return {
+    ...query,
+    holding: filters.holding || undefined,
+    product_types:
+      scope === "account"
+        ? [ProductType.ACCOUNT]
+        : scope === "investment" && filters.product_types.length === 0
+          ? INVESTMENT_PRODUCT_TYPES
+          : filters.product_types,
+  }
+}
 
 const TX_ACTION_CLASS =
   "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -265,7 +282,7 @@ export default function TransactionsPage() {
     exchangeRates,
     updateEntityVirtualFeatures,
   } = useAppContext()
-  const { refreshData } = useFinancialData()
+  const { refreshData, refreshEntity, positionsData } = useFinancialData()
   const refreshGoalContributions = useRefreshGoalContributions()
   const location = useLocation()
   const navigateRouter = useNavigate()
@@ -343,8 +360,13 @@ export default function TransactionsPage() {
       excluded_labels: params.getAll("exclude_label"),
       unlabeled: params.get("unlabeled") === "true",
       search: params.get("search") ?? "",
+      ids: params.getAll("id"),
+      holding: params.get("holding") ?? "",
+      holding_name: params.get("holding_name") ?? "",
     }
   })
+  const idsSignature = `${filters.ids.join(",")}|${filters.holding}`
+  const previousIdsSignatureRef = useRef(idsSignature)
 
   const { refreshLabels } = useLabels()
   const [labelsTx, setLabelsTx] = useState<LabelableTx | null>(null)
@@ -356,6 +378,24 @@ export default function TransactionsPage() {
     useState<TransactionItem | null>(null)
   const [isSubmittingTransaction, setIsSubmittingTransaction] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<TransactionItem | null>(null)
+  const [adjustDeletedHolding, setAdjustDeletedHolding] = useState(true)
+  // the hand-kept stock or fund a manual buy or sale being deleted belongs to
+  const deleteHolding = useMemo(
+    () =>
+      deleteTarget &&
+      deleteTarget.source === DataSource.MANUAL &&
+      (deleteTarget.type === TxType.BUY || deleteTarget.type === TxType.SELL)
+        ? findManualHolding(
+            positionsData,
+            deleteTarget.entity.id,
+            deleteTarget.product_type,
+            deleteTarget.isin,
+            deleteTarget.ticker,
+            deleteTarget.name,
+          )
+        : null,
+    [deleteTarget, positionsData],
+  )
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isDeletingTransaction, setIsDeletingTransaction] = useState(false)
 
@@ -566,6 +606,41 @@ export default function TransactionsPage() {
     }
   }, [filters.historic_entry_id])
 
+  useEffect(() => {
+    if (previousIdsSignatureRef.current === idsSignature) return
+    previousIdsSignatureRef.current = idsSignature
+    fetchTransactions(1, true)
+  }, [idsSignature])
+
+  const clearIdFilter = useCallback(() => {
+    const params = new URLSearchParams(location.search)
+    // the holding link also picked its entity; showing all drops both
+    const fromHolding = params.has("holding")
+    setFilters(prev =>
+      prev.ids.length === 0 && !prev.holding
+        ? prev
+        : {
+            ...prev,
+            ids: [],
+            holding: "",
+            holding_name: "",
+            entities: fromHolding ? [] : prev.entities,
+          },
+    )
+    params.delete("id")
+    params.delete("holding")
+    params.delete("holding_name")
+    if (fromHolding) params.delete("entity")
+    const searchString = params.toString()
+    navigateRouter(
+      {
+        pathname: location.pathname,
+        search: searchString ? `?${searchString}` : "",
+      },
+      { replace: true, state: location.state },
+    )
+  }, [location.pathname, location.search, location.state, navigateRouter])
+
   const handleFilterChange = (key: keyof TransactionFilters, value: any) => {
     setFilters(prev => ({
       ...prev,
@@ -632,6 +707,7 @@ export default function TransactionsPage() {
 
   const handleClearFilters = () => {
     clearHistoricFilter()
+    clearIdFilter()
     setFilters({
       scope: "all",
       entities: [],
@@ -644,6 +720,9 @@ export default function TransactionsPage() {
       excluded_labels: [],
       unlabeled: false,
       search: "",
+      ids: [],
+      holding: "",
+      holding_name: "",
     })
     if (viewMode === "calendar") {
       fetchCalendarTransactions(calendarMonth, calendarYear, true)
@@ -822,6 +901,7 @@ export default function TransactionsPage() {
 
   const handleRequestDelete = (tx: TransactionItem) => {
     setDeleteTarget(tx)
+    setAdjustDeletedHolding(true)
     setIsDeleteDialogOpen(true)
   }
 
@@ -842,6 +922,15 @@ export default function TransactionsPage() {
           ? result.payload[0]
           : result.payload
         await updateManualTransaction(result.transactionId, payload)
+        if (payload.adjust_position !== undefined) {
+          void refreshEntity(payload.entity_id)
+        } else if (
+          payload.product_type === ProductType.STOCK_ETF ||
+          payload.product_type === ProductType.FUND
+        ) {
+          // price, fee and date changes can move what the holding cost
+          void refreshEntity(payload.entity_id)
+        }
         showToast(t.transactions.form.updateSuccess, "success")
       } else {
         await createManualTransaction(result.payload)
@@ -862,6 +951,8 @@ export default function TransactionsPage() {
         )
         if (hasBalanceUpdate) {
           void refreshData()
+        } else if (payloads.some(item => item.update_position)) {
+          entityIds.forEach(entityId => void refreshEntity(entityId))
         }
       }
 
@@ -879,7 +970,27 @@ export default function TransactionsPage() {
       }
     } catch (error) {
       console.error("Error saving manual transaction:", error)
-      showToast(t.transactions.form.submitError, "error")
+      const invalid = invalidTradeOf(error)
+      showToast(
+        invalid
+          ? invalidTradeMessage(
+              invalid,
+              t.management.manualPositions.holdings.errors as Record<
+                string,
+                string
+              >,
+              locale,
+              value => value.toLocaleString(locale),
+              unitWords(
+                t.management.manualPositions.holdings.units,
+                (Array.isArray(result.payload)
+                  ? result.payload[0]?.product_type
+                  : result.payload.product_type) ?? ProductType.STOCK_ETF,
+              ),
+            )
+          : t.transactions.form.submitError,
+        "error",
+      )
     } finally {
       setIsSubmittingTransaction(false)
     }
@@ -890,7 +1001,13 @@ export default function TransactionsPage() {
     setIsDeletingTransaction(true)
     const targetId = deleteTarget.id
     try {
-      await deleteManualTransaction(targetId)
+      await deleteManualTransaction(
+        targetId,
+        deleteHolding ? { adjustPosition: adjustDeletedHolding } : undefined,
+      )
+      if (deleteHolding && adjustDeletedHolding && deleteTarget) {
+        void refreshEntity(deleteTarget.entity.id)
+      }
       refreshGoalContributions?.()
       showToast(t.transactions.form.deleteSuccess, "success")
       setIsDeleteDialogOpen(false)
@@ -2114,6 +2231,56 @@ export default function TransactionsPage() {
           </div>
         )}
 
+        {filters.holding && (
+          <div
+            className="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 p-4 text-blue-700 dark:border-blue-500/40 dark:bg-blue-900/20 dark:text-blue-200 sm:flex-row sm:items-center sm:justify-between"
+            data-testid="transactions-holding-filter"
+          >
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">
+                {t.transactions.holdingFilter.title.replace(
+                  "{name}",
+                  filters.holding_name ||
+                    filters.holding.slice(filters.holding.indexOf(":") + 1),
+                )}
+              </p>
+              <p className="text-xs">
+                {t.transactions.holdingFilter.description}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start sm:self-auto"
+              onClick={clearIdFilter}
+            >
+              {t.transactions.holdingFilter.clear}
+            </Button>
+          </div>
+        )}
+
+        {filters.ids.length > 0 && (
+          <div
+            className="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 p-4 text-blue-700 dark:border-blue-500/40 dark:bg-blue-900/20 dark:text-blue-200 sm:flex-row sm:items-center sm:justify-between"
+            data-testid="transactions-id-filter"
+          >
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">
+                {t.transactions.idFilter.title}
+              </p>
+              <p className="text-xs">{t.transactions.idFilter.description}</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start sm:self-auto"
+              onClick={clearIdFilter}
+            >
+              {t.transactions.idFilter.clear}
+            </Button>
+          </div>
+        )}
+
         {viewMode === "calendar" && (
           <TransactionsCalendarView
             transactions={calendarTransactions}
@@ -2676,6 +2843,53 @@ export default function TransactionsPage() {
         onCancel={handleCancelDelete}
         isLoading={isDeletingTransaction}
         warning={t.transactions.deleteManualTransactionWarning}
+        details={
+          deleteHolding && deleteTarget ? (
+            <div
+              className="mb-3 flex items-start gap-3 rounded-md border border-border p-3"
+              data-testid="delete-tx-holding"
+            >
+              <Switch
+                id="delete-tx-follow-holding"
+                data-testid="delete-tx-follow-holding"
+                checked={adjustDeletedHolding}
+                onCheckedChange={setAdjustDeletedHolding}
+                disabled={isDeletingTransaction}
+              />
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="delete-tx-follow-holding"
+                  className="cursor-pointer text-sm"
+                >
+                  {withUnits(
+                    deleteTarget.type === TxType.SELL
+                      ? t.management.manualPositions.holdings.transactions
+                          .adjustDeleteSale
+                      : t.management.manualPositions.holdings.transactions
+                          .adjustDelete,
+                    unitWords(
+                      t.management.manualPositions.holdings.units,
+                      deleteTarget.product_type,
+                    ),
+                  )
+                    .replace("{name}", deleteHolding.name)
+                    .replace(
+                      "{shares}",
+                      Number(deleteTarget.shares ?? 0).toLocaleString(locale, {
+                        maximumFractionDigits: 6,
+                      }),
+                    )}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {
+                    t.management.manualPositions.holdings.transactions
+                      .adjustHint
+                  }
+                </p>
+              </div>
+            </div>
+          ) : undefined
+        }
       />
 
       <TransactionLabelsDialog

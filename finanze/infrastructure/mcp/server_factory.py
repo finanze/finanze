@@ -20,6 +20,7 @@ from infrastructure.mcp.tools import (
     historic,
     integrations,
     labeling,
+    manual_holdings,
     manual_positions,
     market,
     positions,
@@ -33,6 +34,7 @@ MCP_PATH = "/mcp"
 _MODULES = [
     positions,
     manual_positions,
+    manual_holdings,
     contributions,
     historic,
     transactions,

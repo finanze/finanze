@@ -199,6 +199,12 @@ class ManualInvestmentNotFound(Exception):
         super().__init__(f"Manual investment not found: {entry_id}")
 
 
+class InvalidDepositSettlement(Exception):
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(f"Invalid deposit settlement: {reason}")
+
+
 class ManualHistoricEntryNotFound(Exception):
     def __init__(self, entry_id):
         super().__init__(f"Manual historic entry not found: {entry_id}")
@@ -405,3 +411,9 @@ class InvalidGoal(Exception):
     def __init__(self, details: str):
         self.details = details
         super().__init__(details)
+
+
+class BenchmarkHistoryUnavailable(Exception):
+    """Raised when no benchmark data could be loaded, neither cached nor remote"""
+
+    pass

@@ -138,6 +138,12 @@ class LazyComponents:
             TemplateRepository,
         )
         from infrastructure.client.interests.ecb_client import ECBClient
+        from infrastructure.client.benchmark.benchmark_dataset_client import (
+            BenchmarkDatasetClient,
+        )
+        from infrastructure.client.dataset.mobile_static_dataset_store import (
+            MobileStaticDatasetStore,
+        )
         from infrastructure.client.ai.openai.openai_client import OpenAIClient
         from infrastructure.client.ai.anthropic.anthropic_client import (
             AnthropicClient,
@@ -303,6 +309,9 @@ class LazyComponents:
         from application.use_cases.update_goal import UpdateGoalImpl
         from application.use_cases.delete_goal import DeleteGoalImpl
         from infrastructure.repository.goals.goal_repository import GoalRepository
+        from application.use_cases.get_benchmark_history import (
+            GetBenchmarkHistoryImpl,
+        )
         from application.use_cases.get_euribor_rates import GetEuriborRatesImpl
         from application.use_cases.forecast import ForecastImpl
         from application.use_cases.update_contributions import UpdateContributionsImpl
@@ -314,6 +323,35 @@ class LazyComponents:
             ManualPositionSnapshotWriter,
         )
         from application.use_cases.manual_historic_common import ManualHistoricWriter
+        from application.use_cases.manual_deposit_common import ManualDepositLedger
+        from application.use_cases.manual_holdings_common import ManualHoldingLedger
+        from application.use_cases.trade_manual_position import (
+            TradeManualPositionImpl,
+        )
+        from application.use_cases.get_manual_holding_lots import (
+            GetManualHoldingLotsImpl,
+        )
+        from application.use_cases.complete_manual_history import (
+            CompleteManualHistoryImpl,
+        )
+        from application.use_cases.get_manual_holding_transactions import (
+            GetManualHoldingTransactionsImpl,
+        )
+        from infrastructure.repository.gains_timeline.gains_timeline_repository import (
+            GainsTimelineSQLRepository,
+        )
+        from infrastructure.repository.instrument_history.instrument_price_history_repository import (
+            InstrumentPriceHistorySQLRepository,
+        )
+        from application.use_cases.settle_manual_deposit import (
+            SettleManualDepositImpl,
+        )
+        from application.use_cases.get_manual_deposit_transactions import (
+            GetManualDepositTransactionsImpl,
+        )
+        from infrastructure.repository.networth_timeline.networth_timeline_repository import (
+            NetworthTimelineSQLRepository,
+        )
         from application.use_cases.add_manual_transaction import (
             AddManualTransactionImpl,
         )
@@ -338,6 +376,13 @@ class LazyComponents:
         from application.use_cases.get_historic import GetHistoricImpl
         from application.use_cases.get_instruments import GetInstrumentsImpl
         from application.use_cases.get_instrument_info import GetInstrumentInfoImpl
+        from application.use_cases.get_instrument_price import GetInstrumentPriceImpl
+        from infrastructure.client.instrument.instrument_provider_adapter import (
+            InstrumentProviderAdapter,
+        )
+        from infrastructure.client.rates.fx.historic_exchange_rate_client import (
+            HistoricExchangeRateClient,
+        )
         from application.use_cases.search_crypto_assets import SearchCryptoAssetsImpl
         from application.use_cases.get_crypto_asset_details import (
             GetCryptoAssetDetailsImpl,
@@ -698,6 +743,9 @@ class LazyComponents:
         self.calc_loan = CalculateLoanImpl(d.loan_calculator)
         self.calc_savings = CalculateSavingsImpl()
         self.get_euribor = GetEuriborRatesImpl(ECBClient())
+        self.get_benchmark_history = GetBenchmarkHistoryImpl(
+            BenchmarkDatasetClient(store=MobileStaticDatasetStore("benchmarks"))
+        )
 
         goal_repo = GoalRepository(client=db_client)
         self.get_goals = GetGoalsImpl(goal_repo, d.tx_repo, d.entity_repo, d.ex_storage)
@@ -734,6 +782,23 @@ class LazyComponents:
             transaction_port=d.tx_repo,
             virtual_import_registry=d.virtual_repo,
         )
+        networth_timeline_repo = NetworthTimelineSQLRepository(client=db_client)
+        manual_deposit_ledger = ManualDepositLedger(
+            d.tx_repo,
+            d.virtual_repo,
+            position_port=d.position_repo,
+            networth_timeline_port=networth_timeline_repo,
+        )
+        manual_holding_ledger = ManualHoldingLedger(
+            d.tx_repo,
+            GainsTimelineSQLRepository(client=db_client),
+            d.virtual_repo,
+            d.position_repo,
+            instrument_price_history=InstrumentPriceHistorySQLRepository(
+                client=db_client
+            ),
+            networth_timeline_port=networth_timeline_repo,
+        )
         self.up_pos = UpdatePositionImpl(
             d.entity_repo,
             d.position_repo,
@@ -743,6 +808,32 @@ class LazyComponents:
             d.virtual_repo,
             manual_position_snapshot_writer,
             manual_historic_writer,
+            manual_deposit_ledger,
+            manual_holding_ledger,
+        )
+        self.trade_manual_position = TradeManualPositionImpl(
+            manual_holding_ledger, self.up_pos, d.tx_handler
+        )
+        self.get_manual_holding_lots = GetManualHoldingLotsImpl(manual_holding_ledger)
+        self.complete_manual_history = CompleteManualHistoryImpl(
+            manual_holding_ledger, self.up_pos, d.tx_handler
+        )
+        self.get_manual_holding_txs = GetManualHoldingTransactionsImpl(
+            d.tx_repo, d.virtual_repo, d.position_repo, manual_holding_ledger
+        )
+        self.settle_manual_deposit = SettleManualDepositImpl(
+            d.entity_repo,
+            d.position_repo,
+            d.tx_repo,
+            d.virtual_repo,
+            manual_position_snapshot_writer,
+            d.tx_handler,
+            manual_deposit_ledger,
+        )
+        self.get_manual_deposit_txs = GetManualDepositTransactionsImpl(
+            d.position_repo,
+            d.virtual_repo,
+            manual_deposit_ledger,
         )
         self.settle_pending = SettlePendingFlowImpl(
             d.pending_repo,
@@ -759,6 +850,8 @@ class LazyComponents:
             tx_label_repo,
             transaction_labeler,
             manual_account_balance_updater,
+            manual_holding_ledger,
+            self.up_pos,
         )
         self.up_manual_tx = UpdateManualTransactionImpl(
             d.entity_repo,
@@ -768,9 +861,15 @@ class LazyComponents:
             label_repo,
             tx_label_repo,
             transaction_labeler,
+            manual_holding_ledger,
+            self.up_pos,
         )
         self.del_manual_tx = DeleteManualTransactionImpl(
-            d.tx_repo, d.virtual_repo, d.tx_handler
+            d.tx_repo,
+            d.virtual_repo,
+            d.tx_handler,
+            manual_holding_ledger,
+            self.up_pos,
         )
         self.settle_manual_inv = SettleManualInvestmentImpl(
             d.entity_repo,
@@ -808,6 +907,15 @@ class LazyComponents:
         self.get_historic = GetHistoricImpl(historic_repo, d.entity_repo)
         self.get_instruments = GetInstrumentsImpl(d.inst_provider)
         self.get_inst_info = GetInstrumentInfoImpl(d.inst_provider)
+        # the background worker's gains timeline fills the same price cache, so
+        # prices come from the same history providers, justETF included
+        self.get_instrument_price = GetInstrumentPriceImpl(
+            InstrumentProviderAdapter(enabled_clients=["yf", "finect", "jeh"]),
+            InstrumentPriceHistorySQLRepository(client=db_client),
+            d.inst_provider,
+            HistoricExchangeRateClient(store=MobileStaticDatasetStore("fx")),
+            GainsTimelineSQLRepository(client=db_client),
+        )
         self.search_crypto = SearchCryptoAssetsImpl(d.crypto_info)
         self.get_crypto_details = GetCryptoAssetDetailsImpl(
             d.crypto_info, d.entity_repo

@@ -1869,6 +1869,18 @@
       "1M": "1M",
       "1W": "1W",
       "YTD": "YTD"
+    },
+    "view": "Ansicht",
+    "views": {
+      "networth": "Vermögen",
+      "returns": "Rendite"
+    },
+    "returns": {
+      "loading": "Rendite wird geladen",
+      "error": "Die Rendite deiner Anlagen konnte nicht geladen werden",
+      "retry": "Erneut versuchen",
+      "noData": "Noch kein Renditeverlauf für deine Aktien und Fonds",
+      "scope": "Zeitgewichtete Rendite deiner Aktien, ETFs und Fonds"
     }
   },
   "evolutionChart": {
@@ -1902,7 +1914,46 @@
       "REPLAYED_POSITIONS": "Einige Positionen wurden aus Transaktionen rekonstruiert.",
       "INFERRED_FLOWS": "Einige Bewegungen wurden aus Änderungen der Stückzahl oder der Kosten abgeleitet, daher sind Einzahlungen und Renditen Schätzwerte.",
       "ORPHAN_SELLS": "Zu einigen Verkäufen gibt es keinen passenden Kauf, sie wurden beim Gewinn nicht berücksichtigt. Der Positionsverlauf ist daher unvollständig.",
-      "PARTIAL_COST_BASIS": "Für einige Positionen sind keine Kosten erfasst, daher umfasst der Gewinn nur die Positionen mit erfassten Kosten."
+      "PARTIAL_COST_BASIS": "Für einige Positionen sind keine Kosten erfasst, daher umfasst der Gewinn nur die Positionen mit erfassten Kosten.",
+      "FX_AT_CURRENT_RATES": "Einige Positionen in einer anderen Währung wurden zum heutigen Wechselkurs umgerechnet, daher berücksichtigen ihre früheren Werte keine Währungsschwankungen. Das kann den Vergleich mit einer Benchmark in deiner Basiswährung verzerren."
+    }
+  },
+  "benchmarks": {
+    "names": {
+      "SP500": "S&P 500",
+      "MSCI_WORLD": "MSCI World",
+      "GOLD": "Gold"
+    },
+    "compare": "Vergleichen",
+    "compareWith": "Vergleichen mit",
+    "versus": "vs. {benchmark}",
+    "none": "Keine",
+    "you": "Du",
+    "yourInvestments": "Deine Anlagen",
+    "difference": "Differenz",
+    "percentagePoints": "{value} Pp.",
+    "yourValue": "Dein Wert",
+    "sameMoneyIn": "Gleiches Geld in {benchmark}",
+    "whatIf": "Gleiches Geld in {benchmark}: {whatIf} statt deiner {value}",
+    "since": "ab {date}",
+    "until": "bis {date}",
+    "loading": "{benchmark} wird geladen",
+    "error": "{benchmark}-Daten konnten nicht geladen werden",
+    "unavailable": "{benchmark}-Daten sind gerade nicht verfügbar. Prüfe deine Verbindung und versuche es erneut.",
+    "noOverlap": "Keine {benchmark}-Daten für diesen Zeitraum",
+    "unobserved": "Deine Anlagen wurden seit dem {date} nicht aktualisiert; aktualisiere sie, um diesen Zeitraum zu vergleichen",
+    "retry": "Erneut versuchen",
+    "staleShort": "Daten vom {date}",
+    "info": {
+      "title": "Über diesen Vergleich",
+      "proxy": "{benchmark} wird über {proxy} ({isin}) abgebildet, ein thesaurierendes börsengehandeltes Produkt: Sein Kurs enthält bereits reinvestierte Dividenden, sofern vorhanden, und seine laufenden Kosten.",
+      "currency": "Beide Renditen werden in {currency}, deiner Basiswährung, angegeben.",
+      "lag": "Marktdaten können einen Tag verzögert sein.",
+      "method": "Deine Rendite ist zeitgewichtet, daher verzerren Einzahlungen und Entnahmen sie nicht. Der Wert mit „gleichem Geld“ bildet deine Einzahlungen und Entnahmen in der Benchmark nach.",
+      "start": "Der Vergleich beginnt am {date}, dem ersten Tag mit Daten für beide.",
+      "end": "Der Vergleich endet am {date}, dem letzten Tag mit Daten für {benchmark}; spätere Tage werden verglichen, sobald sie veröffentlicht sind.",
+      "endData": "Der Vergleich endet am {date}: Der Großteil deiner Anlagen wurde seitdem nicht aktualisiert, danach würde nur ihr letzter Wert wiederholt. Aktualisiere deine Konten, um ihn zu verlängern.",
+      "stale": "Die Benchmark konnte nicht aktualisiert werden und zeigt daher Daten vom {date}."
     }
   },
   "goals": {
@@ -2522,6 +2573,16 @@
       "more": "weitere",
       "listView": "Liste",
       "calendarView": "Kalender"
+    },
+    "idFilter": {
+      "title": "Ausgewählte Transaktionen",
+      "description": "Es werden nur die Transaktionen angezeigt, die du gerade erfasst oder aktualisiert hast.",
+      "clear": "Alle anzeigen"
+    },
+    "holdingFilter": {
+      "title": "Transaktionen von {name}",
+      "description": "Nur die manuell erfassten Transaktionen dieser Position.",
+      "clear": "Alle anzeigen"
     }
   },
   "labels": {
@@ -3974,6 +4035,50 @@
           "interestRate": "Zinssatz",
           "creation": "Startdatum",
           "maturity": "Fälligkeit"
+        },
+        "createInvestmentTxsInfo": "Wenn aktiviert, wird der Betrag der Einlage als Investitionstransaktion zu ihrem Startdatum erfasst, damit die Rendite ab dem Tag der Anlage zählt.",
+        "matured": "Fällig",
+        "maturesToday": "Heute fällig",
+        "settleUnavailable": "Speichere oder verwirf deine ausstehenden Änderungen, um sie abzurechnen.",
+        "settle": {
+          "title": "Einlage abrechnen",
+          "principal": "Kapital",
+          "rate": "Zinssatz",
+          "maturity": "Fälligkeit",
+          "payoutDate": "Auszahlungsdatum",
+          "payoutLateSingle": "1 Tag nach Fälligkeit ausgezahlt.",
+          "payoutLatePlural": "{days} Tage nach Fälligkeit ausgezahlt.",
+          "payoutEarly": "Vor Fälligkeit: vorzeitige Kündigung.",
+          "interests": "Bruttozinsen",
+          "interestsHint": "Laut Vertrag für {days} Tage: {amount}",
+          "interestsReset": "Diesen Betrag verwenden",
+          "retentions": "Quellensteuer",
+          "retentionsHint": "{percent} der Zinsen",
+          "net": "Du erhältst",
+          "netBreakdown": "{principal} Kapital + {interest} Nettozinsen",
+          "createInvestmentTx": "Auch die Anfangsinvestition erfassen ({date})",
+          "createInvestmentTxHint": "Diese Einlage hat keine Investitionstransaktion. Ohne sie beginnt die Rendite an dem Tag, an dem du sie hinzugefügt hast.",
+          "confirm": "Abrechnen",
+          "success": "Einlage abgerechnet",
+          "error": "Die Einlage konnte nicht abgerechnet werden",
+          "validation": {
+            "payoutRequired": "Gib das Auszahlungsdatum an.",
+            "payoutBeforeCreation": "Das Auszahlungsdatum darf nicht vor dem Beginn der Einlage liegen.",
+            "payoutInFuture": "Das Auszahlungsdatum darf nicht nach heute liegen.",
+            "retentionsAboveInterest": "Die Quellensteuer darf die Zinsen nicht übersteigen."
+          }
+        },
+        "delete": {
+          "title": "Was ist mit dieser Einlage passiert?",
+          "matured": "Sie ist fällig oder ich habe sie gekündigt",
+          "maturedDescription": "Rechne sie ab: Die Rückzahlung des Kapitals und die erhaltenen Zinsen werden erfasst.",
+          "saveChangesFirst": "Speichere oder verwirf deine ausstehenden Änderungen, um sie abzurechnen.",
+          "mistake": "Ich habe sie versehentlich hinzugefügt",
+          "mistakeDescription": "Sie wird aus deinen Positionen und ihrem Verlauf entfernt.",
+          "deleteTransactionsSingle": "Auch ihre Transaktion löschen",
+          "deleteTransactionsPlural": "Auch ihre {count} Transaktionen löschen",
+          "keepTransactionsWarning": "Sie bleiben ohne zugehörige Einlage unter Transaktionen.",
+          "confirm": "Einlage löschen"
         }
       },
       "factoring": {
@@ -4031,7 +4136,159 @@
       },
       "toasts": {
         "saveSuccess": "Manuelle Positionen erfolgreich gespeichert.",
-        "saveError": "Die manuellen Positionen konnten nicht gespeichert werden. Versuche es erneut."
+        "saveError": "Die manuellen Positionen konnten nicht gespeichert werden. Versuche es erneut.",
+        "transactionsCreated": {
+          "single": "1 Transaktion erfasst",
+          "plural": "{count} Transaktionen erfasst"
+        },
+        "transactionsUpdated": {
+          "single": "1 Transaktion aktualisiert",
+          "plural": "{count} Transaktionen aktualisiert"
+        },
+        "transactionsDeleted": {
+          "single": "1 Transaktion gelöscht",
+          "plural": "{count} Transaktionen gelöscht"
+        },
+        "viewTransactions": "Transaktionen ansehen"
+      },
+      "holdings": {
+        "actions": {
+          "buy": "Nachkaufen",
+          "sell": "Verkaufen",
+          "history": "Historie ergänzen",
+          "transactionsSingle": "1 Transaktion",
+          "transactionsPlural": "{count} Transaktionen",
+          "noTransactions": "Keine Transaktionen"
+        },
+        "trade": {
+          "buyTitle": "Nachkaufen",
+          "sellTitle": "Verkaufen",
+          "held": "{shares} Anteile im Bestand",
+          "shares": "Anteile",
+          "amount": "Betrag",
+          "price": "Preis pro Anteil",
+          "date": "Datum",
+          "today": "Heute",
+          "fees": "Gebühren",
+          "addFees": "Gebühren hinzufügen",
+          "sellAll": "Alle",
+          "datesAfter": "Transaktionen müssen nach dem {date} datiert sein, als diese Position zum ersten Mal gespeichert wurde.",
+          "buySummary": "Du hältst dann {shares} Anteile, {invested} investiert zu einem Durchschnittspreis von {price}.",
+          "sellGain": "Realisierter Gewinn",
+          "sellCost": "Diese Anteile kosteten {cost}, die ältesten zuerst, und bringen {proceeds} ein.",
+          "sellLeft": "Es bleiben {shares} Anteile, {invested} investiert.",
+          "closes": "Damit verkaufst du alle Anteile und die Position wird geschlossen.",
+          "marketValue": "Marktwert danach: {value}",
+          "working": "Wird berechnet…",
+          "confirmBuy": "Kauf erfassen",
+          "confirmSell": "Verkauf erfassen",
+          "error": "Die Transaktion konnte nicht gespeichert werden.",
+          "saveFirst": "Speichere oder verwirf zuerst deine Änderungen.",
+          "bought": "Kauf erfasst",
+          "sold": "Verkauf erfasst"
+        },
+        "errors": {
+          "generic": "Diese Transaktion kann nicht erfasst werden.",
+          "NOT_POSITIVE": "Die Anteile müssen größer als null sein, Preis und Gebühren dürfen nicht negativ sein.",
+          "IN_FUTURE": "Das Datum darf nicht nach heute liegen.",
+          "BEFORE_FIRST_RECORD": "Transaktionen, die diese Position ändern, müssen nach dem {date} datiert sein, als sie zum ersten Mal gespeichert wurde. Ältere Käufe fügst du über „Historie ergänzen“ hinzu.",
+          "SALE_BEFORE_FIRST_RECORD": "Ein Verkauf kann nicht vor dem {date} liegen, als diese Position zum ersten Mal gespeichert wurde.",
+          "UNCONFIRMED": "Keine gespeicherte Position zeigt die Transaktion vom {date}, daher könnten ihre Gewinne nie gezählt werden. Lass sie auch die Position ändern („Nachkaufen“, „Verkaufen“ oder „Auch aktualisieren“) oder datiere sie auf den Tag, an dem sich die Anzahl der Anteile geändert hat.",
+          "BEFORE_EARLIER_HOLDING": "Diese Institution hielt den Wert bis zum {date}, Käufe müssen also danach liegen.",
+          "MORE_THAN_HELD": "Du hältst nur {limit} Anteile.",
+          "PURCHASES_EXCEED_SHARES": "Die Käufe ergeben mehr als die {limit} Anteile der Position.",
+          "OUTSIDE_HISTORY": "Keine gespeicherte Position kann einen Kauf am {date} zeigen.",
+          "EXCEEDS_HISTORY": "Käufe bis zum {date} können höchstens {limit} Anteile erklären.",
+          "NOT_HELD": "Diese Position wird nicht mehr gehalten."
+        },
+        "purchases": {
+          "date": "Kaufdatum",
+          "today": "Heute",
+          "clear": "Datum entfernen",
+          "noDateHint": "Ohne Datum wird kein Kauf erfasst und die Rendite zählt ab heute.",
+          "oneDateHint": "Erfasst einen Kauf aller Anteile zum Durchschnittspreis.",
+          "addAnother": "Weiteren Kauf hinzufügen",
+          "title": "Käufe",
+          "shares": "Anteile",
+          "price": "Preis",
+          "amount": "Betrag",
+          "fees": "Gebühren",
+          "remove": "Kauf entfernen",
+          "totals": "{shares} Anteile · {invested} investiert · Durchschnitt {price}",
+          "holdMore": "Ich halte mehr Anteile als diese",
+          "explained": "{explained} von {shares} Anteilen durch diese Käufe erklärt",
+          "unexplainedHint": "Der Rest zählt ab heute, zu den Kosten, die die Position dafür ergibt.",
+          "exceeds": "Diese Käufe ergeben mehr Anteile, als die Position hält.",
+          "costDiffers": "Diese Käufe kosteten {purchases}; die Position nennt {invested}.",
+          "invalidLot": "Jeder Kauf braucht Datum, Anteile und Preis.",
+          "fromPurchases": "Aus deinen Käufen"
+        },
+        "shareChange": {
+          "increase": "+{shares} Anteile: Kauf",
+          "decrease": "−{shares} Anteile: Verkauf",
+          "on": "am",
+          "at": "zu",
+          "fees": "Gebühren",
+          "correction": "Es ist eine Korrektur",
+          "trade": "Es war eine Transaktion",
+          "correctionHint": "Nur die Anzahl ändert sich; es wird keine Transaktion erfasst.",
+          "buyResult": "Investiert werden {invested}, Durchschnitt {price}.",
+          "sellResult": "Realisierter Gewinn {gain}; {invested} bleiben investiert."
+        },
+        "history": {
+          "title": "Historie ergänzen",
+          "description": "Füge die Käufe hinter deinen Anteilen hinzu, damit die Gewinne von {name} ab dem Kauf zählen.",
+          "opening": "Käufe bis zum {date} können bis zu {shares} Anteile erklären.",
+          "later": "Zwischen dem {after} und dem {until} ist die Position um {shares} Anteile gewachsen.",
+          "nothing": "Alle Anteile sind bereits durch ihre Transaktionen erklärt.",
+          "limit": "Spätere Käufe können nur Zuwächse erklären, die die gespeicherten Positionen zeigen. Neue Transaktionen erfasst du mit „Nachkaufen“ oder „Verkaufen“.",
+          "updateCost": "Den investierten Betrag auch auf {amount} setzen, was diese Käufe kosteten (jetzt {current})",
+          "confirm": "Käufe erfassen",
+          "recorded": "Käufe erfasst",
+          "error": "Die Käufe konnten nicht erfasst werden.",
+          "existing": "{explained} von {shares} Anteilen sind durch ihre Transaktionen erklärt."
+        },
+        "delete": {
+          "title": "Was ist passiert?",
+          "sold": "Ich habe sie verkauft",
+          "soldDescription": "Erfasst den Verkauf aller {shares} Anteile mit Gewinn und schließt die Position.",
+          "mistake": "Ich habe sie versehentlich hinzugefügt",
+          "mistakeDescription": "Entfernt sie aus der Historie, als wäre sie nie hinzugefügt worden.",
+          "deleteTransactionsSingle": "Auch ihre Transaktion löschen",
+          "deleteTransactionsPlural": "Auch ihre {count} Transaktionen löschen",
+          "keepTransactionsWarning": "Behaltene Transaktionen eines Werts, der nicht mehr gehalten wird, machen seine Gewinne unzuverlässig.",
+          "confirmSale": "Verkauf erfassen",
+          "confirmDelete": "Löschen",
+          "saveChangesFirst": "Speichere oder verwirf zuerst deine Änderungen."
+        },
+        "transactions": {
+          "adjustEdit": "{name} auch um {shares} Anteile ändern",
+          "adjustDelete": "Auch {shares} Anteile von {name} abziehen",
+          "adjustDeleteSale": "Auch {shares} Anteile wieder zu {name} hinzufügen",
+          "adjustHint": "Hält die manuell geführte Position im Einklang mit ihren Transaktionen.",
+          "costFollows": "Änderungen an Preis, Gebühren und Datum aktualisieren auch, was {name} gekostet hat.",
+          "updatePosition": "Auch {name} aktualisieren",
+          "updatePositionBuy": "Fügt diese Anteile der manuell geführten Position hinzu.",
+          "updatePositionSell": "Zieht diese Anteile von der manuell geführten Position ab."
+        },
+        "units": {
+          "stock": {
+            "label": "Anteile",
+            "one": "Anteil",
+            "other": "Anteile"
+          },
+          "fund": {
+            "label": "Anteile",
+            "one": "Anteil",
+            "other": "Anteile"
+          }
+        },
+        "price": {
+          "lookingUp": "Schlusskurs wird gesucht…",
+          "closeOn": "Schlusskurs vom {date}",
+          "use": "{price} übernehmen",
+          "farFromClose": "Weit vom Schlusskurs vom {date} entfernt"
+        }
       }
     }
   },

@@ -29,6 +29,7 @@ export type GainsWarning =
   | "INFERRED_FLOWS"
   | "ORPHAN_SELLS"
   | "PARTIAL_COST_BASIS"
+  | "FX_AT_CURRENT_RATES"
 
 export type GainsNotApplicableReason = "IRR_UNVALUED_FLOWS" | "NO_COST_BASIS"
 
@@ -47,6 +48,9 @@ export interface GainsMetrics {
   gain: number | null
   period_return: number | null
   index: number | null
+  /** Money in and out as counted by `period_return` and `index`: a holding first
+   * recorded without trades enters at market value, unlike in `net_contributions`. */
+  net_return_flows?: number | null
 }
 
 export interface GainsTimelinePoint extends GainsMetrics {
@@ -66,6 +70,7 @@ export interface GainsTimeline {
   opening_value: number | null
   warnings: GainsWarning[]
   not_applicable_reasons: GainsNotApplicableReason[]
+  observed_until?: string | null
   points: GainsTimelinePoint[]
 }
 

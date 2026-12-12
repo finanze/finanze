@@ -15,6 +15,7 @@ from application.ports.position_port import PositionPort
 from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
 from application.use_cases.manual_position_snapshot import ManualPositionSnapshotWriter
+from application.use_cases.manual_deposit_common import ManualDepositLedger
 from application.use_cases.manual_historic_common import ManualHistoricWriter
 from application.use_cases.update_position import UpdatePositionImpl
 from domain.crypto import CryptoAsset, CryptoAssetDetails, CryptoCurrencyType
@@ -118,6 +119,7 @@ def _build_use_case():
         virtual_registry,
         snapshot_writer,
         historic_writer,
+        ManualDepositLedger(AsyncMock(), virtual_registry),
     )
     return (
         uc,
@@ -432,7 +434,7 @@ class TestReturnedEntityId:
 
         result = await uc.execute(_make_request(entity.id, products={}))
 
-        assert result == entity.id
+        assert result.entity_id == entity.id
 
     @pytest.mark.asyncio
     async def test_returns_created_entity_id(self):
@@ -445,7 +447,7 @@ class TestReturnedEntityId:
 
         inserted = entity_port.insert.await_args.args[0]
         assert inserted.name == "New Bank"
-        assert result == inserted.id
+        assert result.entity_id == inserted.id
 
 
 # ---------------------------------------------------------------------------
@@ -727,6 +729,7 @@ def _build_crypto_use_case():
         virtual_registry,
         snapshot_writer,
         historic_writer,
+        ManualDepositLedger(AsyncMock(), virtual_registry),
     )
     return uc, crypto_registry, crypto_info
 

@@ -130,6 +130,8 @@ export type ManualSavePayloadByEntity = Map<
     isNewEntity: boolean
     newEntityName?: string | null
     newEntityIconUrl?: string | null
+    discardTransactionsOf?: string[]
+    entriesAddedByMistake?: string[]
     netCryptoEntityDetails?: {
       provider_asset_id: string
       provider: string
