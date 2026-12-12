@@ -28,6 +28,7 @@ def _empty_payload() -> dict:
         "xirr": None,
         "annualized_xirr": None,
         "opening_value": None,
+        "observed_until": None,
         "warnings": [],
         "not_applicable_reasons": [],
         "points": [],
@@ -72,6 +73,7 @@ async def test_parses_asset_filter_and_serializes_gains_timeline():
         "xirr": None,
         "annualized_xirr": None,
         "opening_value": None,
+        "observed_until": None,
         "warnings": [],
         "not_applicable_reasons": [],
         "points": [

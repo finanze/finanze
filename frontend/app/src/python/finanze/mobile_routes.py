@@ -462,6 +462,13 @@ def setup_lazy_routes(router: "Router", lazy: "LazyComponents") -> None:
             "delete_goal",
             lz.delete_goal,
         ),
+        (
+            "GET",
+            "/api/v1/benchmarks/<benchmark_id>/history",
+            "benchmark_history",
+            "benchmark_history",
+            lz.get_benchmark_history,
+        ),
         ("POST", "/api/v1/forecast", "forecast", "forecast", lz.forecast),
         (
             "POST",

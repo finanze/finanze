@@ -1868,6 +1868,18 @@
       "1M": "1M",
       "1W": "1S",
       "YTD": "YTD"
+    },
+    "view": "Vista",
+    "views": {
+      "networth": "Patrimonio",
+      "returns": "Rendimento"
+    },
+    "returns": {
+      "loading": "Caricamento del rendimento",
+      "error": "Impossibile caricare il rendimento dei tuoi investimenti",
+      "retry": "Riprova",
+      "noData": "Ancora nessuno storico di rendimento per le tue azioni e i tuoi fondi",
+      "scope": "Rendimento ponderato nel tempo delle tue azioni, ETF e fondi"
     }
   },
   "evolutionChart": {
@@ -1901,7 +1913,46 @@
       "REPLAYED_POSITIONS": "Alcune posizioni sono state ricostruite dalle transazioni.",
       "INFERRED_FLOWS": "Alcuni movimenti sono stati dedotti da variazioni di quantità o costo, quindi versamenti e rendimenti sono stime.",
       "ORPHAN_SELLS": "Alcune vendite non hanno un acquisto corrispondente e sono state escluse dal guadagno, quindi lo storico della posizione è incompleto.",
-      "PARTIAL_COST_BASIS": "Alcune posizioni non hanno un costo registrato, quindi il guadagno copre solo quelle che ce l'hanno."
+      "PARTIAL_COST_BASIS": "Alcune posizioni non hanno un costo registrato, quindi il guadagno copre solo quelle che ce l'hanno.",
+      "FX_AT_CURRENT_RATES": "Alcune posizioni in un'altra valuta sono state convertite al tasso di cambio odierno, quindi i loro valori passati ignorano le variazioni valutarie. Questo può falsare il confronto con un benchmark nella tua valuta di base."
+    }
+  },
+  "benchmarks": {
+    "names": {
+      "SP500": "S&P 500",
+      "MSCI_WORLD": "MSCI World",
+      "GOLD": "Oro"
+    },
+    "compare": "Confronta",
+    "compareWith": "Confronta con",
+    "versus": "vs {benchmark}",
+    "none": "Nessuno",
+    "you": "Tu",
+    "yourInvestments": "I tuoi investimenti",
+    "difference": "Differenza",
+    "percentagePoints": "{value} p.p.",
+    "yourValue": "Il tuo valore",
+    "sameMoneyIn": "Stessi soldi in {benchmark}",
+    "whatIf": "Stessi soldi in {benchmark}: {whatIf} contro i tuoi {value}",
+    "since": "dal {date}",
+    "until": "fino al {date}",
+    "loading": "Caricamento di {benchmark}",
+    "error": "Impossibile caricare i dati di {benchmark}",
+    "unavailable": "I dati di {benchmark} non sono disponibili al momento. Controlla la connessione e riprova.",
+    "noOverlap": "Nessun dato di {benchmark} per questo periodo",
+    "unobserved": "I tuoi investimenti non sono aggiornati dal {date}; aggiornali per confrontare questo periodo",
+    "retry": "Riprova",
+    "staleShort": "Dati al {date}",
+    "info": {
+      "title": "Informazioni su questo confronto",
+      "proxy": "{benchmark} è replicato tramite {proxy} ({isin}), un prodotto quotato ad accumulazione: il suo prezzo include già i dividendi reinvestiti, ove presenti, e i costi correnti.",
+      "currency": "Entrambi i rendimenti sono espressi in {currency}, la tua valuta di base.",
+      "lag": "I dati di mercato possono avere un giorno di ritardo.",
+      "method": "Il tuo rendimento è ponderato nel tempo, quindi versamenti e prelievi non lo distorcono. Il valore con gli «stessi soldi» replica i tuoi versamenti e prelievi nel benchmark.",
+      "start": "Il confronto inizia il {date}, il primo giorno con dati per entrambi.",
+      "end": "Il confronto termina il {date}, l'ultimo giorno con dati per {benchmark}; i giorni successivi saranno confrontati appena pubblicati.",
+      "endData": "Il confronto termina il {date}: la maggior parte dei tuoi investimenti non è stata aggiornata da allora, e dopo quel giorno si ripeterebbe solo il loro ultimo valore. Aggiorna le tue entità per estenderlo.",
+      "stale": "Non è stato possibile aggiornare il benchmark, quindi mostra i dati al {date}."
     }
   },
   "goals": {

@@ -101,6 +101,11 @@ import type {
 } from "../types/networthTimeline"
 import type { GainsTimeline, GainsTimelineQuery } from "../types/gainsTimeline"
 import type { Goal, GoalRequest } from "../types/goal"
+import type {
+  BenchmarkCurrency,
+  BenchmarkHistory,
+  BenchmarkId,
+} from "../types/benchmark"
 import {
   TransactionQueryRequest,
   TransactionsResult,
@@ -1267,6 +1272,22 @@ export async function updateGoal(
 
 export async function deleteGoal(goalId: string): Promise<void> {
   return (await getApiClient()).delete(`/goals/${goalId}`)
+}
+
+export async function getBenchmarkHistory(
+  id: BenchmarkId,
+  currency: BenchmarkCurrency,
+  fromDate?: string,
+  toDate?: string,
+): Promise<BenchmarkHistory> {
+  const params = new URLSearchParams()
+  params.append("currency", currency)
+  if (fromDate) params.append("from_date", fromDate)
+  if (toDate) params.append("to_date", toDate)
+
+  return (await getApiClient()).get(
+    `/benchmarks/${encodeURIComponent(id)}/history?${params.toString()}`,
+  )
 }
 
 export async function calculateSavings(

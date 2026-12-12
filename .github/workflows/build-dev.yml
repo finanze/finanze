@@ -745,12 +745,15 @@ jobs:
             done
           else
             echo "Creating 'next' pre-release"
+            NOTES=$(printf '%s\n\n%s' \
+              "Rolling pre-release automatically built from the latest \`develop\` commit. Not intended for production use." \
+              "🍏 **iOS beta:** [Join on TestFlight](https://testflight.apple.com/join/HzSvR6pd)")
             gh release create next \
               --prerelease \
               --latest=false \
               --target "$GITHUB_SHA" \
               --title "$TITLE" \
-              --notes "Rolling pre-release automatically built from the latest \`develop\` commit. Not intended for production use."
+              --notes "$NOTES"
           fi
           gh release upload next dist/* --clobber
 

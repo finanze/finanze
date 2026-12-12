@@ -1845,6 +1845,18 @@
       "1M": "1M",
       "1W": "1S",
       "YTD": "Ano atual"
+    },
+    "view": "Vista",
+    "views": {
+      "networth": "Património",
+      "returns": "Rendibilidade"
+    },
+    "returns": {
+      "loading": "A carregar a rendibilidade",
+      "error": "Não foi possível carregar a rendibilidade dos seus investimentos",
+      "retry": "Tentar novamente",
+      "noData": "Ainda não há histórico de rendibilidade das suas ações e fundos",
+      "scope": "Rendibilidade ponderada pelo tempo das suas ações, ETF e fundos"
     }
   },
   "evolutionChart": {
@@ -1878,7 +1890,46 @@
       "REPLAYED_POSITIONS": "Algumas posições foram reconstruídas a partir de transações.",
       "INFERRED_FLOWS": "Alguns movimentos foram deduzidos de alterações na quantidade ou no custo, pelo que as contribuições e os retornos são estimativas.",
       "ORPHAN_SELLS": "Algumas vendas não têm uma compra correspondente e foram excluídas do ganho, pelo que o histórico da posição está incompleto.",
-      "PARTIAL_COST_BASIS": "Algumas posições não têm custo registado, pelo que o ganho abrange apenas as restantes."
+      "PARTIAL_COST_BASIS": "Algumas posições não têm custo registado, pelo que o ganho abrange apenas as restantes.",
+      "FX_AT_CURRENT_RATES": "Algumas posições noutra moeda foram convertidas à taxa de câmbio atual, pelo que os seus valores passados ignoram as variações cambiais. Isto pode enviesar a comparação com um índice na sua moeda base."
+    }
+  },
+  "benchmarks": {
+    "names": {
+      "SP500": "S&P 500",
+      "MSCI_WORLD": "MSCI World",
+      "GOLD": "Ouro"
+    },
+    "compare": "Comparar",
+    "compareWith": "Comparar com",
+    "versus": "vs {benchmark}",
+    "none": "Nenhum",
+    "you": "Você",
+    "yourInvestments": "Os seus investimentos",
+    "difference": "Diferença",
+    "percentagePoints": "{value} p.p.",
+    "yourValue": "O seu valor",
+    "sameMoneyIn": "Mesmo dinheiro em {benchmark}",
+    "whatIf": "Mesmo dinheiro em {benchmark}: {whatIf} face aos seus {value}",
+    "since": "desde {date}",
+    "until": "até {date}",
+    "loading": "A carregar {benchmark}",
+    "error": "Não foi possível carregar os dados de {benchmark}",
+    "unavailable": "Os dados de {benchmark} não estão disponíveis neste momento. Verifique a sua ligação e tente novamente.",
+    "noOverlap": "Sem dados de {benchmark} para este período",
+    "unobserved": "Os seus investimentos não são atualizados desde {date}; atualize-os para comparar este período",
+    "retry": "Tentar novamente",
+    "staleShort": "Dados a {date}",
+    "info": {
+      "title": "Sobre esta comparação",
+      "proxy": "{benchmark} é acompanhado através de {proxy} ({isin}), um produto cotado de acumulação: o seu preço já inclui os dividendos reinvestidos, quando existem, e os custos correntes.",
+      "currency": "Ambas as rendibilidades são expressas em {currency}, a sua moeda base.",
+      "lag": "Os dados de mercado podem ter um dia de atraso.",
+      "method": "A sua rendibilidade é ponderada pelo tempo, pelo que as entradas e saídas de dinheiro não a distorcem. O valor com o «mesmo dinheiro» replica as suas entradas e saídas no índice de referência.",
+      "start": "A comparação começa a {date}, o primeiro dia com dados para ambos.",
+      "end": "A comparação termina a {date}, o último dia com dados de {benchmark}; os dias seguintes serão comparados quando forem publicados.",
+      "endData": "A comparação termina a {date}: a maior parte dos seus investimentos não foi atualizada desde então, e a partir daí só se repetiria o seu último valor. Atualize as suas entidades para a prolongar.",
+      "stale": "Não foi possível atualizar o índice de referência, pelo que mostra dados a {date}."
     }
   },
   "goals": {

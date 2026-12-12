@@ -135,6 +135,9 @@ async def gains_timeline(get_gains_timeline_uc: GetGainsTimeline):
             "xirr": result.xirr,
             "annualized_xirr": result.annualized_xirr,
             "opening_value": result.opening_value,
+            "observed_until": (
+                result.observed_until.isoformat() if result.observed_until else None
+            ),
             "warnings": [warning.value for warning in result.warnings],
             "not_applicable_reasons": [
                 reason.value for reason in result.not_applicable_reasons

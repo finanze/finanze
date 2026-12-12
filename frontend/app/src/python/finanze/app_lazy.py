@@ -138,6 +138,12 @@ class LazyComponents:
             TemplateRepository,
         )
         from infrastructure.client.interests.ecb_client import ECBClient
+        from infrastructure.client.benchmark.benchmark_dataset_client import (
+            BenchmarkDatasetClient,
+        )
+        from infrastructure.client.dataset.mobile_static_dataset_store import (
+            MobileStaticDatasetStore,
+        )
         from infrastructure.client.ai.openai.openai_client import OpenAIClient
         from infrastructure.client.ai.anthropic.anthropic_client import (
             AnthropicClient,
@@ -303,6 +309,9 @@ class LazyComponents:
         from application.use_cases.update_goal import UpdateGoalImpl
         from application.use_cases.delete_goal import DeleteGoalImpl
         from infrastructure.repository.goals.goal_repository import GoalRepository
+        from application.use_cases.get_benchmark_history import (
+            GetBenchmarkHistoryImpl,
+        )
         from application.use_cases.get_euribor_rates import GetEuriborRatesImpl
         from application.use_cases.forecast import ForecastImpl
         from application.use_cases.update_contributions import UpdateContributionsImpl
@@ -698,6 +707,9 @@ class LazyComponents:
         self.calc_loan = CalculateLoanImpl(d.loan_calculator)
         self.calc_savings = CalculateSavingsImpl()
         self.get_euribor = GetEuriborRatesImpl(ECBClient())
+        self.get_benchmark_history = GetBenchmarkHistoryImpl(
+            BenchmarkDatasetClient(store=MobileStaticDatasetStore("benchmarks"))
+        )
 
         goal_repo = GoalRepository(client=db_client)
         self.get_goals = GetGoalsImpl(goal_repo, d.tx_repo, d.entity_repo, d.ex_storage)
