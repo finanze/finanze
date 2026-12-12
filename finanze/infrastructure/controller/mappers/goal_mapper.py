@@ -7,17 +7,17 @@ from domain.global_position import ProductType
 from domain.goal import Goal, GoalMetric
 
 
-def _optional_str(value) -> Optional[str]:
+def _optional_str(value, field: str) -> Optional[str]:
     if value is None:
         return None
-    value = str(value).strip()
-    return value or None
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be a string")
+    return value.strip() or None
 
 
-def _optional_date(value) -> Optional[date]:
-    if not value:
-        return None
-    return date.fromisoformat(str(value)[:10])
+def _optional_date(value, field: str) -> Optional[date]:
+    text = _optional_str(value, field)
+    return date.fromisoformat(text[:10]) if text else None
 
 
 def _amount(value) -> Dezimal:
@@ -44,8 +44,8 @@ def map_goal(body: dict, goal_id: Optional[UUID] = None) -> Goal:
         target_amount=_amount(body.get("target_amount")),
         currency=_currency(body.get("currency")),
         metric=GoalMetric(body.get("metric") or GoalMetric.VALUE),
-        asset_key=_optional_str(body.get("asset_key")),
-        asset_name=_optional_str(body.get("asset_name")),
-        start_date=_optional_date(body.get("start_date")),
-        target_date=_optional_date(body.get("target_date")),
+        asset_key=_optional_str(body.get("asset_key"), "asset_key"),
+        asset_name=_optional_str(body.get("asset_name"), "asset_name"),
+        start_date=_optional_date(body.get("start_date"), "start_date"),
+        target_date=_optional_date(body.get("target_date"), "target_date"),
     )

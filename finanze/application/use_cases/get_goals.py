@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from application.ports.entity_port import EntityPort
 from application.ports.exchange_rate_storage import ExchangeRateStorage
 from application.ports.goal_port import GoalPort
@@ -33,7 +35,8 @@ class GetGoalsImpl(GetGoals):
         disabled = [e.id for e in await self._entity_port.get_disabled_entities()]
         txs = await self._transaction_port.get_all(
             excluded_entities=disabled,
-            from_date=min(goal.start_date for goal in tracked),
+            # Transactions stored in another offset can fall on the eve of the local day
+            from_date=min(goal.start_date for goal in tracked) - timedelta(days=1),
             product_types=sorted(
                 {goal.product_type for goal in tracked}, key=lambda t: t.value
             ),

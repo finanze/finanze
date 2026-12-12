@@ -255,7 +255,10 @@ async def test_duplicate_scope_is_rejected(ctx):
         {"currency": None},
         {"metric": "SOMETHING"},
         {"target_date": "31/12/2030"},
+        {"target_date": 20301231},
         {"start_date": "not-a-date"},
+        {"asset_key": ["IE00B4L5Y983"]},
+        {"asset_key": "IE00B4L5Y983", "asset_name": {"name": "World"}},
     ],
 )
 async def test_malformed_goal_requests_are_rejected(ctx, body):
@@ -280,6 +283,7 @@ async def test_goal_request_must_be_a_json_object(ctx):
     [
         {"target_amount": 0},
         {"target_amount": -10},
+        {"target_amount": "1e400"},
         {"currency": "EURO"},
         {"product_type": "LOAN"},
         {"product_type": "DEPOSIT", "asset_key": "Deposit 1"},
