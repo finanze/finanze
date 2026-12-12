@@ -4333,7 +4333,10 @@
       "retirementModeInfo": "A contribuição será calculada com base nos objetivos de reforma"
     }
   },
-  "datePicker": { "selectYear": "Selecionar ano" },
+  "datePicker": {
+    "selectYear": "Selecionar ano",
+    "selectMonth": "Selecionar mês"
+  },
   "realEstate": {
     "title": "Imobiliário",
     "linkedToPosition": "Associado a empréstimo",

@@ -4330,7 +4330,10 @@
       "retirementModeInfo": "La contribution sera calculée en fonction des objectifs de retraite"
     }
   },
-  "datePicker": { "selectYear": "Sélectionner l'année" },
+  "datePicker": {
+    "selectYear": "Sélectionner l'année",
+    "selectMonth": "Sélectionner le mois"
+  },
   "realEstate": {
     "title": "Immobilier",
     "linkedToPosition": "Lié à un prêt",

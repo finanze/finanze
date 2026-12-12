@@ -4400,7 +4400,8 @@
     }
   },
   "datePicker": {
-    "selectYear": "Seleziona Anno"
+    "selectYear": "Seleziona Anno",
+    "selectMonth": "Seleziona Mese"
   },
   "realEstate": {
     "title": "Immobiliare",

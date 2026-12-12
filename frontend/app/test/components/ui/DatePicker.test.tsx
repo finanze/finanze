@@ -1,6 +1,6 @@
 import { useEffect } from "react"
-import { describe, expect, it, vi } from "vitest"
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 
 import { DatePicker } from "@/components/ui/DatePicker"
 import {
@@ -49,6 +49,8 @@ describe("DatePicker", () => {
 })
 
 describe("DatePicker limits", () => {
+  afterEach(cleanup)
+
   it("opens on demand and never offers a day after the latest one", async () => {
     const onChange = vi.fn()
     render(
@@ -85,5 +87,49 @@ describe("DatePicker limits", () => {
     expect(screen.getByRole("button", { name: "1990" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "2026" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "2027" })).toBeNull()
+  })
+
+  it("reaches a far month through its year, then its month", async () => {
+    const onChange = vi.fn()
+    render(
+      <ModalRegistryProvider>
+        <DatePicker
+          value=""
+          onChange={onChange}
+          maxDate="2026-03-10"
+          fromYear={1990}
+          defaultOpen
+        />
+      </ModalRegistryProvider>,
+    )
+
+    fireEvent.click(await screen.findByText("March 2026"))
+    fireEvent.click(screen.getByRole("button", { name: "2023" }))
+
+    const months = screen.getByTestId("date-picker-months")
+    expect(months).toHaveTextContent("Select Month · 2023")
+    fireEvent.click(screen.getByRole("button", { name: "Mar" }))
+    expect(screen.getByText("March 2023")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: /March 14th, 2023/ }))
+    expect(onChange).toHaveBeenCalledWith("2023-03-14")
+  })
+
+  it("never offers a month after the latest day", async () => {
+    render(
+      <ModalRegistryProvider>
+        <DatePicker value="" maxDate="2026-03-10" fromYear={1990} defaultOpen />
+      </ModalRegistryProvider>,
+    )
+
+    fireEvent.click(await screen.findByText("March 2026"))
+    fireEvent.click(screen.getByRole("button", { name: "2026" }))
+
+    expect(screen.getByRole("button", { name: "Mar" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Apr" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Dec" })).toBeDisabled()
+
+    // the year can still be changed from the month step
+    fireEvent.click(screen.getByText("Select Month · 2026"))
+    expect(screen.getByRole("button", { name: "1990" })).toBeInTheDocument()
   })
 })

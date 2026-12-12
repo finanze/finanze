@@ -134,8 +134,7 @@ function ordinal(day: number): string {
     return `${day}${['th', 'st', 'nd', 'rd'][day % 10] ?? 'th'}`
 }
 
-/** Picks a day in the open calendar: through the year list, then month by
- * month back to it. */
+/** Picks a day in the open calendar: its year, its month, then the day. */
 async function pickDate(page: Page, isoDate: string) {
     const [year, month, day] = isoDate.split('-').map(Number)
     const calendar = page.getByRole('dialog').last()
@@ -144,15 +143,15 @@ async function pickDate(page: Page, isoDate: string) {
         .first()
         .click()
     await calendar.getByRole('button', { name: String(year), exact: true }).click()
-    const target = `${MONTHS[month - 1]} ${year}`
-    for (let step = 0; step < 12; step++) {
-        const caption = await calendar
-            .getByText(/^[A-Z][a-z]+ \d{4}$/)
-            .first()
-            .textContent()
-        if (caption === target) break
-        await calendar.getByRole('button', { name: /previous month/i }).click()
-    }
+    await calendar
+        .getByRole('button', {
+            name: MONTHS[month - 1].slice(0, 3),
+            exact: true,
+        })
+        .click()
+    await expect(
+        calendar.getByText(`${MONTHS[month - 1]} ${year}`),
+    ).toBeVisible()
     await calendar
         .getByRole('button', {
             name: new RegExp(`${MONTHS[month - 1]} ${ordinal(day)}, ${year}`),

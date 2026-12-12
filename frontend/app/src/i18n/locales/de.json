@@ -4407,7 +4407,8 @@
     }
   },
   "datePicker": {
-    "selectYear": "Jahr auswählen"
+    "selectYear": "Jahr auswählen",
+    "selectMonth": "Monat auswählen"
   },
   "realEstate": {
     "title": "Immobilien",

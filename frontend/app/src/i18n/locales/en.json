@@ -4407,7 +4407,8 @@
     }
   },
   "datePicker": {
-    "selectYear": "Select Year"
+    "selectYear": "Select Year",
+    "selectMonth": "Select Month"
   },
   "realEstate": {
     "title": "Real Estate",

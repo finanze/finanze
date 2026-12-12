@@ -89,7 +89,12 @@ function DatePicker({
     const now = new Date()
     return lastMonth && now > lastMonth ? lastMonth : now
   })
-  const [showYearPicker, setShowYearPicker] = React.useState(false)
+  // a far date is reached by its year, then its month, then its day
+  const [step, setStep] = React.useState<"days" | "years" | "months">("days")
+  const [pickedYear, setPickedYear] = React.useState(() =>
+    new Date().getFullYear(),
+  )
+  const selectedYearRef = React.useRef<HTMLButtonElement>(null)
   const dragX = useMotionValue(0)
   const gridRef = React.useRef<HTMLTableElement>(null)
   const swipe = React.useRef<SwipeState | null>(null)
@@ -143,11 +148,20 @@ function DatePicker({
   }
 
   const handleYearSelect = (year: number) => {
-    const newDate = new Date(currentMonth)
-    newDate.setFullYear(year)
-    setCurrentMonth(lastMonth && newDate > lastMonth ? lastMonth : newDate)
-    setShowYearPicker(false)
+    setPickedYear(year)
+    setStep("months")
   }
+
+  const handleMonthSelect = (month: number) => {
+    const newDate = new Date(pickedYear, month, 1)
+    setCurrentMonth(lastMonth && newDate > lastMonth ? lastMonth : newDate)
+    setStep("days")
+  }
+
+  React.useEffect(() => {
+    if (step === "years")
+      selectedYearRef.current?.scrollIntoView?.({ block: "center" })
+  }, [step])
 
   const slideMonth = async (step: number, width: number) => {
     if (lastMonth && step > 0 && addMonths(currentMonth, step) > lastMonth) {
@@ -266,7 +280,7 @@ function DatePicker({
           onTouchEnd={handleSwipeEnd}
           onTouchCancel={handleSwipeCancel}
         >
-          {showYearPicker ? (
+          {step === "years" ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-medium">
@@ -275,26 +289,68 @@ function DatePicker({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setShowYearPicker(false)}
+                  onClick={() => setStep("days")}
                   className="h-6 w-6 p-0"
                 >
                   <XIcon className="h-4 w-4" />
                 </Button>
               </div>
               <div className="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto">
-                {generateYearRange().map(year => (
-                  <Button
-                    key={year}
-                    variant={
-                      year === currentMonth.getFullYear() ? "default" : "ghost"
-                    }
-                    size="sm"
-                    onClick={() => handleYearSelect(year)}
-                    className="h-8 text-sm"
-                  >
-                    {year}
-                  </Button>
-                ))}
+                {generateYearRange().map(year => {
+                  const isCurrent = year === currentMonth.getFullYear()
+                  return (
+                    <Button
+                      key={year}
+                      ref={isCurrent ? selectedYearRef : undefined}
+                      variant={isCurrent ? "default" : "ghost"}
+                      size="sm"
+                      onClick={() => handleYearSelect(year)}
+                      className="h-8 text-sm"
+                    >
+                      {year}
+                    </Button>
+                  )
+                })}
+              </div>
+            </div>
+          ) : step === "months" ? (
+            <div className="space-y-2" data-testid="date-picker-months">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  className="rounded px-1 text-sm font-medium hover:bg-muted"
+                  onClick={() => setStep("years")}
+                >
+                  {t.datePicker.selectMonth} · {pickedYear}
+                </button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setStep("days")}
+                  className="h-6 w-6 p-0"
+                >
+                  <XIcon className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {Array.from({ length: 12 }, (_, month) => {
+                  const first = new Date(pickedYear, month, 1)
+                  const isCurrent =
+                    pickedYear === currentMonth.getFullYear() &&
+                    month === currentMonth.getMonth()
+                  return (
+                    <Button
+                      key={month}
+                      variant={isCurrent ? "default" : "ghost"}
+                      size="sm"
+                      disabled={Boolean(lastMonth && first > lastMonth)}
+                      onClick={() => handleMonthSelect(month)}
+                      className="h-9 text-sm capitalize"
+                    >
+                      {format(first, "LLL", { locale: dateLocale })}
+                    </Button>
+                  )
+                })}
               </div>
             </div>
           ) : (
@@ -331,7 +387,7 @@ function DatePicker({
                 CaptionLabel: ({ children, ...props }) => (
                   <span
                     {...props}
-                    onClick={() => setShowYearPicker(true)}
+                    onClick={() => setStep("years")}
                     className="cursor-pointer hover:bg-muted rounded px-2 py-1 transition-colors"
                   >
                     {children}
