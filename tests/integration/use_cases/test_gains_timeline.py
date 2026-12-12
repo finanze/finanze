@@ -3312,7 +3312,9 @@ class TestCommodityPurchaseDate:
         )
 
 
-def _piece(name, value, cost, purchase_date=None, amount="1", key=None):
+def _piece(
+    name, value, cost, purchase_date=None, amount="1", key=None, unit="TROY_OUNCE"
+):
     return {
         "name": name,
         "value": value,
@@ -3320,6 +3322,7 @@ def _piece(name, value, cost, purchase_date=None, amount="1", key=None):
         "purchase_date": purchase_date,
         "amount": amount,
         "key": key,
+        "unit": unit,
     }
 
 
@@ -3339,13 +3342,14 @@ class TestCommodityPieceIdentity:
                 "INSERT INTO commodity_positions "
                 "(id, global_position_id, name, type, currency, market_value, amount, "
                 "unit, initial_investment, purchase_date, piece_key) "
-                "VALUES (?, ?, ?, 'GOLD', 'EUR', ?, ?, 'TROY_OUNCE', ?, ?, ?)",
+                "VALUES (?, ?, ?, 'GOLD', 'EUR', ?, ?, ?, ?, ?, ?)",
                 (
                     str(uuid4()),
                     position_id,
                     piece["name"],
                     piece["value"],
                     piece["amount"],
+                    piece["unit"],
                     piece["cost"],
                     piece["purchase_date"].isoformat()
                     if piece["purchase_date"]
@@ -3421,6 +3425,136 @@ class TestCommodityPieceIdentity:
         assert timeline.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
+    async def test_a_split_in_two_stages_never_holds_more_than_was_entered(self, setup):
+        repository, conn = setup
+        self._save(
+            conn, self.FIRST, [_piece("Bars", "30000", "20000", None, "10", "k")]
+        )
+        halves = [
+            _piece("Bar", "15500", "10000", date(2026, 3, 2), "5", "a"),
+            _piece("Bar", "15500", "10000", None, "5", "b"),
+        ]
+        self._save(conn, date(2026, 8, 3), halves)
+        self._save(
+            conn,
+            self.SECOND,
+            [halves[0]]
+            + [
+                _piece("Coin", "3100", "2000", date(2026, 4, 1 + day), "1", f"c{day}")
+                for day in range(5)
+            ],
+        )
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+
+        for day, held in ((date(2026, 3, 2), 5), (date(2026, 4, 5), 10)):
+            ounces = self._ounces(by_day[day], day, Dezimal(3000), self.FIRST)
+            assert round(ounces, 9) == held, day
+        assert by_day[self.FIRST].value == Dezimal(30000)
+        assert by_day[self.SECOND].value == Dezimal(31000)
+        assert max(
+            round(self._ounces(point.metrics, point.date, Dezimal(3000), self.FIRST), 9)
+            for point in timeline.points
+            if point.date < self.FIRST
+        ) == Dezimal(10)
+        assert timeline.quality == GainsQuality.COMPLETE
+
+    @pytest.mark.asyncio
+    async def test_a_piece_weighing_less_later_is_carried_back_at_that_weight(
+        self, setup
+    ):
+        repository, conn = setup
+        self._save(
+            conn,
+            self.FIRST,
+            [_piece("Bar", "6000", "4000", date(2026, 3, 2), "2", "a")],
+        )
+        self._save(
+            conn,
+            self.SECOND,
+            [_piece("Bar", "3100", "2000", date(2026, 3, 2), "1", "a")],
+        )
+
+        by_day = self._by_day(await self._run(repository))
+
+        # what was bought then is at most what it weighs now
+        ounces = self._ounces(
+            by_day[date(2026, 3, 2)], date(2026, 3, 2), Dezimal(3000), self.FIRST
+        )
+        assert round(ounces, 9) == 1
+        assert by_day[date(2026, 3, 2)].net_contributions == Dezimal(2000)
+
+    @pytest.mark.asyncio
+    async def test_grams_split_in_halves_book_nothing(self, setup):
+        repository, conn = setup
+        self._save(
+            conn, self.FIRST, [_piece("Bar", "8000", "7000", None, "250", "k", "GRAM")]
+        )
+        self._save(
+            conn,
+            self.SECOND,
+            [
+                _piece("Half", "4000", "3500", None, "125", "a", "GRAM"),
+                _piece("Half", "4000", "3500", None, "125", "b", "GRAM"),
+            ],
+        )
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+        day_before = self.SECOND - timedelta(days=1)
+
+        assert by_day[self.SECOND].net_contributions == Dezimal(7000)
+        assert (
+            by_day[self.SECOND].net_return_flows == by_day[day_before].net_return_flows
+        )
+        assert timeline.quality == GainsQuality.COMPLETE
+
+    @pytest.mark.asyncio
+    async def test_a_later_addition_bought_before_the_first_save_counts_from_then(
+        self, setup
+    ):
+        repository, conn = setup
+        coin = _piece("Coin", "3000", "2000", date(2026, 5, 4), key="a")
+        self._save(conn, self.FIRST, [coin])
+        self._save(
+            conn,
+            self.SECOND,
+            [coin, _piece("Maple", "3100", "1800", date(2026, 3, 2), key="b")],
+        )
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+
+        assert timeline.points[0].date == date(2026, 3, 2)
+        assert by_day[date(2026, 3, 2)].net_contributions == Dezimal(1800)
+        assert by_day[date(2026, 5, 4)].net_contributions == Dezimal(3800)
+        assert by_day[self.SECOND].net_contributions == Dezimal(3800)
+        assert timeline.quality == GainsQuality.COMPLETE
+
+    @pytest.mark.asyncio
+    async def test_a_legacy_coin_renamed_twice_between_refreshes_books_nothing(
+        self, setup
+    ):
+        repository, conn = setup
+        # saved before keys existed: every refresh writes new rows
+        for day, name in (
+            (self.FIRST, "Coin"),
+            (date(2026, 7, 15), "Coin"),
+            (date(2026, 8, 3), "Old coin"),
+            (date(2026, 8, 17), "Old coin"),
+            (self.SECOND, "Krugerrand"),
+        ):
+            self._save(conn, day, [_piece(name, "3000", "1300")])
+
+        timeline = await self._run(repository)
+
+        assert {point.metrics.net_contributions for point in timeline.points} == {
+            Dezimal(1300)
+        }
+        assert timeline.quality == GainsQuality.COMPLETE
+
+    @pytest.mark.asyncio
     async def test_a_merge_moves_the_weight_without_selling(self, setup):
         repository, conn = setup
         self._save(
@@ -3478,23 +3612,24 @@ class TestCommodityPieceIdentity:
         assert timeline.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
-    async def test_an_undated_replacement_takes_over_the_piece(self, setup):
+    async def test_a_replacement_of_the_same_weight_books_nothing(self, setup):
         repository, conn = setup
         self._save(conn, self.FIRST, [_piece("Maple", "3000", "1500", key="a")])
         self._save(conn, self.SECOND, [_piece("Britannia", "3100", "3150", key="b")])
 
         timeline = await self._run(repository)
         by_day = self._by_day(timeline)
+        day_before = self.SECOND - timedelta(days=1)
 
-        assert by_day[self.FIRST].net_contributions == Dezimal(3150)
-        assert by_day[self.SECOND].net_contributions == Dezimal(3150)
+        assert by_day[self.SECOND].net_contributions == Dezimal(1500)
         assert (
-            by_day[self.SECOND].net_return_flows == by_day[self.FIRST].net_return_flows
+            by_day[self.SECOND].net_return_flows == by_day[day_before].net_return_flows
         )
+        assert by_day[self.SECOND].value == Dezimal(3100)
         assert timeline.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
-    async def test_a_replacement_bought_later_keeps_the_history_and_money(self, setup):
+    async def test_a_replacement_bought_later_keeps_the_first_history(self, setup):
         repository, conn = setup
         self._save(
             conn,
@@ -3512,14 +3647,13 @@ class TestCommodityPieceIdentity:
         day_before = self.SECOND - timedelta(days=1)
 
         assert timeline.points[0].date == date(2026, 3, 2)
-        assert by_day[day_before].net_contributions == Dezimal(1500)
-        # the contributions follow the entries, the swap is no flow
-        assert by_day[self.SECOND].net_contributions == Dezimal(3150)
+        assert by_day[date(2026, 3, 2)].net_contributions == Dezimal(1500)
+        assert by_day[self.SECOND].net_contributions == Dezimal(1500)
         assert (
             by_day[self.SECOND].net_return_flows == by_day[day_before].net_return_flows
         )
         assert by_day[self.SECOND].value == Dezimal(3100)
-        assert timeline.quality == GainsQuality.ESTIMATED
+        assert timeline.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
     async def test_a_reweigh_with_a_dated_addition_carries_the_addition(self, setup):
@@ -3676,14 +3810,15 @@ class TestCommodityPieceIdentity:
         assert timeline.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
-    async def test_ambiguous_legacy_rows_move_weight_without_a_sale(self, setup):
+    async def test_ambiguous_legacy_rows_move_no_money(self, setup):
         repository, conn = setup
         self._save(
             conn,
             self.FIRST,
             [_piece("Coin", "3000", "2000"), _piece("Coin", "3000", "1000")],
         )
-        # both twins edited: nothing tells which row became which
+        # both twins edited: nothing tells which row became which, so both are
+        # first seen here; the dated one still explains the first save
         self._save(
             conn,
             self.SECOND,
@@ -3697,12 +3832,17 @@ class TestCommodityPieceIdentity:
         by_day = self._by_day(timeline)
         day_before = self.SECOND - timedelta(days=1)
 
-        assert timeline.points[0].date == self.FIRST
-        assert by_day[self.SECOND].net_contributions == Dezimal(3100)
+        assert timeline.points[0].date == date(2026, 3, 2)
+        assert by_day[date(2026, 3, 2)].net_contributions == Dezimal(2000)
+        assert (
+            by_day[self.SECOND].net_contributions
+            == by_day[day_before].net_contributions
+        )
         assert (
             by_day[self.SECOND].net_return_flows == by_day[day_before].net_return_flows
         )
         assert by_day[self.SECOND].value == Dezimal(6200)
+        assert timeline.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
     async def test_keyed_twins_read_like_pieces_with_their_own_names(self, setup):

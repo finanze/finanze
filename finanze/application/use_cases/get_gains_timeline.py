@@ -128,8 +128,8 @@ _AssetIdentity = tuple[str, ProductType, str, str, str, str, str]
 _InstrumentKey = tuple[ProductType, str]
 _PriceHistory = dict[_InstrumentKey, dict[date, Dezimal]]
 _HistoricRates = dict[CommodityType, Optional[HistoricMetalRates]]
-# between a commodity's name and the piece it is, in its asset key
-_PIECE_KEY_SEPARATOR = "\u001f"
+# after the metal in a metal group's asset key, which no name can hold
+_METAL_GROUP_SEPARATOR = "\u001f"
 
 
 @dataclass(frozen=True)
@@ -198,56 +198,238 @@ class _FixedIncomeBackfill:
         return replace(self.valuation, market_value=principal, cost_basis=principal)
 
 
-@dataclass(frozen=True)
-class _CommodityBackfill:
-    """A hand-entered commodity piece first saved after it was bought: it is
-    carried back from its purchase and valued each day at that day's metal
-    price, scaled to what it was worth per ounce when first saved, so the
-    saved values take over without a jump. ``start`` is the first day with a
-    price, the purchase day unless the history begins later; its cost is
-    still converted at the purchase."""
+# A metal holding moving by less than this many troy ounces (about 3 mg) is
+# the same weight saved again: never a purchase nor a sale.
+_METAL_WEIGHT_TOLERANCE = Dezimal("0.0001")
+# Hand-entered pieces are held as one holding per metal and currency: what the
+# saves show, and what is carried back from purchases saved later.
+_HELD_METAL = "held"
+_CARRIED_METAL = "carried"
 
-    first_day: date
-    valuation: AssetValuation
-    start: date
-    purchase_date: date
+
+@dataclass(frozen=True)
+class _LotTerms:
+    """A piece as last saved, which is what its carry-back reads."""
+
     weight: Dezimal
     cost: Optional[Dezimal]
-    metal_rates: HistoricMetalRates
-    price_currency: str
-    anchor_price: Dezimal
-    anchor_unit_value: Dezimal
-    # the piece as carried back, with no weight so it is not revalued again
-    carried: AssetValuation
-
-    @property
-    def end(self) -> date:
-        return self.first_day - timedelta(days=1)
-
-    def unit_value_at(self, day: date) -> Optional[Dezimal]:
-        """Value of one troy ounce on ``day`` in ``price_currency``."""
-        price = self.metal_rates.price_at(day, self.price_currency)
-        if price is None:
-            return None
-        return self.anchor_unit_value * price / self.anchor_price
+    purchase_date: Optional[date]
+    # the first day with a metal price from the purchase on, if any
+    start: Optional[date] = None
+    # first saved in another metal or currency: never carried back again
+    continued: bool = False
 
 
 @dataclass(frozen=True)
-class _CommodityTransfer:
-    """A save that moved weight between pieces of one metal and currency in a
-    way their history could not take over: the moved weight is neither sold
-    nor bought, and only ``sold`` (removed beyond what was added) leaves."""
+class _CarriedLot:
+    lineage: str
+    purchase_date: date
+    start: date
+    # the save that holds it from then on
+    slot: date
+    weight: Dezimal
+    cost: Optional[Dezimal]
 
-    # piece before the save -> (weight moved out of it, weight it held)
-    sources: dict[_AssetIdentity, tuple[Dezimal, Dezimal]]
-    added: list[_AssetIdentity]
-    # piece that grew -> (weight added to it, weight it holds now)
-    grown: dict[_AssetIdentity, tuple[Dezimal, Dezimal]]
-    sold: Dezimal
 
-    @property
-    def identities(self) -> set[_AssetIdentity]:
-        return set(self.sources) | set(self.added) | set(self.grown)
+@dataclass(frozen=True)
+class _LotSchedule:
+    carried: tuple[_CarriedLot, ...]
+    # save day -> weight carried back from it
+    carried_into: dict[date, Dezimal]
+    # save day -> the pieces explaining what it adds beyond the weight carried
+    # back, as (weight, cost per troy ounce or None when only its worth is
+    # known); the weights share out whatever the save adds
+    purchases: dict[date, tuple[tuple[Dezimal, Optional[Dezimal]], ...]]
+
+
+def schedule_commodity_lots(
+    saves: list[tuple[date, dict[str, tuple[Dezimal, Optional[Dezimal]]]]],
+    terms: dict[str, _LotTerms],
+    carriable: set[date],
+) -> _LotSchedule:
+    """Which purchases each save of one metal and currency is carried back to.
+
+    ``saves`` holds, in order, each save's weight (troy ounces) and cost per
+    piece;
+    ``terms`` each piece as last saved; ``carriable`` the saves a carried
+    value can be anchored to. Every net increase of the total weight is a slot
+    of that weight: weight is only ever carried back from a slot and never
+    beyond it, so the history holds no weight that was not entered. A dated
+    piece first seen in a save fills that save's slot first, back to its first
+    priced day, up to the smaller of its first and last saved weight; what
+    finds no room there may fill what is still unexplained in earlier slots
+    saved after its purchase, earliest purchase first. What stays unexplained
+    appears on its save day, costing what the pieces explaining it cost as
+    saved then: a new piece its cost, a grown one what its cost grew by, and
+    either its worth when that is unknown."""
+    tolerance = _METAL_WEIGHT_TOLERANCE
+    room: dict[date, Dezimal] = {}
+    # save day -> piece -> (weight it adds, cost per troy ounce of it)
+    increases: dict[date, dict[str, tuple[Dezimal, Optional[Dezimal]]]] = {}
+    first_seen: dict[str, tuple[date, Dezimal]] = {}
+    previous: dict[str, tuple[Dezimal, Optional[Dezimal]]] = {}
+    previous_total = Dezimal(0)
+    for day, pieces in saves:
+        total = sum((weight for weight, _ in pieces.values()), Dezimal(0))
+        for lineage, (weight, _) in pieces.items():
+            first_seen.setdefault(lineage, (day, weight))
+        if total > previous_total:
+            room[day] = total - previous_total
+            added: dict[str, tuple[Dezimal, Optional[Dezimal]]] = {}
+            for lineage, (weight, cost) in pieces.items():
+                before, before_cost = previous.get(lineage, (Dezimal(0), None))
+                if weight <= before:
+                    continue
+                lot = terms.get(lineage)
+                if lineage not in previous:
+                    per_ounce = (
+                        cost / weight
+                        if cost is not None
+                        and weight > 0
+                        and not (lot is not None and lot.continued)
+                        else None
+                    )
+                else:
+                    per_ounce = (
+                        (cost - before_cost) / (weight - before)
+                        if cost is not None
+                        and before_cost is not None
+                        and cost > before_cost
+                        else None
+                    )
+                added[lineage] = (weight - before, per_ounce)
+            increases[day] = added
+        previous, previous_total = pieces, total
+
+    capacity: dict[str, Dezimal] = {}
+    for lineage, (own, weight) in first_seen.items():
+        lot = terms.get(lineage)
+        if (
+            lot is not None
+            and not lot.continued
+            and lot.purchase_date is not None
+            and lot.start is not None
+        ):
+            capacity[lineage] = min(weight, lot.weight)
+    by_purchase = sorted(
+        capacity, key=lambda lineage: (terms[lineage].purchase_date, lineage)
+    )
+    carried: list[_CarriedLot] = []
+    used: dict[str, Dezimal] = defaultdict(lambda: Dezimal(0))
+
+    def place(lineage: str, slot: date) -> None:
+        lot = terms[lineage]
+        if slot not in room or slot not in carriable or lot.start >= slot:
+            return
+        amount = min(capacity[lineage] - used[lineage], room[slot])
+        if amount <= tolerance:
+            return
+        used[lineage] += amount
+        room[slot] -= amount
+        carried.append(
+            _CarriedLot(
+                lineage=lineage,
+                purchase_date=lot.purchase_date,
+                start=lot.start,
+                slot=slot,
+                weight=amount,
+                cost=lot.cost * amount / lot.weight
+                if lot.cost is not None and lot.weight > 0
+                else None,
+            )
+        )
+
+    for lineage in by_purchase:
+        place(lineage, first_seen[lineage][0])
+    slots = sorted(room)
+    for lineage in by_purchase:
+        own = first_seen[lineage][0]
+        for slot in slots:
+            if slot >= own:
+                break
+            place(lineage, slot)
+
+    carried_into: dict[date, Dezimal] = defaultdict(lambda: Dezimal(0))
+    for lot in carried:
+        carried_into[lot.slot] += lot.weight
+    purchases: dict[date, tuple[tuple[Dezimal, Optional[Dezimal]], ...]] = {}
+    for slot in slots:
+        remaining = room[slot]
+        if remaining <= tolerance:
+            continue
+        explainers: list[tuple[Dezimal, Optional[Dezimal]]] = []
+        for lineage, (increase, per_ounce) in increases[slot].items():
+            if first_seen[lineage][0] == slot:
+                increase -= used.get(lineage, Dezimal(0))
+            if increase > tolerance:
+                explainers.append((increase, per_ounce))
+        rest = remaining - sum((weight for weight, _ in explainers), Dezimal(0))
+        if rest > tolerance:
+            explainers.append((rest, None))
+        purchases[slot] = tuple(explainers)
+    return _LotSchedule(
+        carried=tuple(carried),
+        carried_into=dict(carried_into),
+        purchases=purchases,
+    )
+
+
+@dataclass
+class _MetalGroup:
+    """One metal and currency of a holder, read from its saves."""
+
+    commodity_type: CommodityType
+    currency: str
+    carried_identity: _AssetIdentity
+    # each save day's weight and cost per piece, the day's last save only
+    saves: list[tuple[date, dict[str, tuple[Dezimal, Optional[Dezimal]]]]] = field(
+        default_factory=list
+    )
+    # each piece as last saved
+    terms: dict[str, _LotTerms] = field(default_factory=dict)
+    # the grouped holding each save shows
+    held: dict[date, AssetValuation] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class _MetalCarry:
+    """A metal group's carried-back purchases and what its saves add."""
+
+    identity: _AssetIdentity
+    currency: str
+    lots: tuple[_CarriedLot, ...]
+    # save day -> (metal price, value of a troy ounce) it is anchored to
+    anchors: dict[date, tuple[Dezimal, Dezimal]]
+    price_currency: str
+    metal_rates: Optional[HistoricMetalRates]
+    carried_into: dict[date, Dezimal]
+    purchases: dict[date, tuple[tuple[Dezimal, Optional[Dezimal]], ...]]
+    template: AssetValuation
+
+    def lot_value(
+        self,
+        lot: _CarriedLot,
+        day: date,
+        rates: CurrencyConverter,
+        through_slot: bool = False,
+    ) -> Optional[Dezimal]:
+        """The lot on ``day`` in the group's currency; ``through_slot`` also
+        covers its save day, valued as saved, which a range opening that day
+        starts with."""
+        end = lot.slot if through_slot else lot.slot - timedelta(days=1)
+        if not lot.start <= day <= end or self.metal_rates is None:
+            return None
+        anchor_price, anchor_value = self.anchors[lot.slot]
+        if day == lot.slot:
+            unit_value = anchor_value
+        else:
+            price = self.metal_rates.price_at(day, self.price_currency)
+            if price is None:
+                return None
+            unit_value = anchor_value * price / anchor_price
+        return rates.convert(
+            lot.weight * unit_value, self.price_currency, self.currency, day
+        )
 
 
 @dataclass
@@ -297,10 +479,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         self._splits_by_key: dict[_InstrumentKey, dict[date, Dezimal]] = {}
         # holders kept by hand in the calculation under way
         self._reconstructed_holders: frozenset[str] = frozenset()
-        # commodity pieces read by the calculation under way
-        self._commodity_transfers: dict[date, list[_CommodityTransfer]] = {}
-        self._uncarried_pieces: set[tuple[str, str]] = set()
-        self._inherited_purchase_dates: dict[tuple[str, str], date] = {}
+        # hand-entered metal groups read by the calculation under way
+        self._metal_groups: dict[_AssetIdentity, _MetalGroup] = {}
         self._log = logging.getLogger(__name__)
 
     async def execute(self, query: GainsTimelineQuery) -> GainsTimeline:
@@ -330,7 +510,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 snapshots = await self._port.get_asset_snapshots(
                     query.assets, entity_ids
                 )
-                self._follow_commodity_pieces(snapshots)
+                self._group_commodities(snapshots, query)
                 historic = await self._resolve_historic_rates(
                     snapshots, query, yesterday
                 )
@@ -356,7 +536,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 )
                 if not isinstance(split_ratios, list):
                     split_ratios = []
-                self._follow_commodity_pieces(snapshots)
+                self._group_commodities(snapshots, query)
                 self._route_to_holdings(snapshots, flows, settlements)
                 historic = await self._resolve_historic_rates(
                     snapshots, query, yesterday
@@ -709,7 +889,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         history_by_key = history_by_key or {}
         unvalued_transfer_in_ids = unvalued_transfer_in_ids or set()
         unvalued_transfer_out_ids = unvalued_transfer_out_ids or set()
-        all_snapshots = snapshots
 
         next_snapshots: dict[str, AssetSnapshot] = {}
         for snapshot in snapshots:
@@ -759,14 +938,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         fixed_income_backfill = self._fixed_income_backfill(
             snapshots, flows, reconstructed_holders, query
         )
-        commodity_backfill, metal_history_missing = self._commodity_backfill(
-            all_snapshots,
-            # a piece first saved after the range still carries back into it
-            self._hand_kept_holders(all_snapshots),
-            query,
-            historic,
-            rates,
-        )
+        # a piece first saved after the range still carries back into it
+        commodity_carry, metal_history_missing = self._commodity_carry(historic, rates)
 
         seed_snapshots: dict[str, AssetSnapshot] = {}
         snapshots_by_day: dict[date, list[AssetSnapshot]] = defaultdict(list)
@@ -797,24 +970,24 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         recorded = [day for day in days if day <= upper]
         recorded.extend(flow.moment.date() for flow in flows)
         dense_from = min(recorded) - _DAILY_CARRY_BACK if recorded else None
-        for backfill in commodity_backfill.values():
-            end = min(backfill.end, upper)
-            if dense_from is not None and backfill.start < dense_from:
+        carried_lots = [lot for carry in commodity_carry.values() for lot in carry.lots]
+        first_start = min((lot.start for lot in carried_lots), default=None)
+        for lot in carried_lots:
+            end = min(lot.slot - timedelta(days=1), upper)
+            if dense_from is not None and lot.start < dense_from:
                 days.update(
-                    days_between(backfill.start, min(end, dense_from))[
+                    days_between(lot.start, min(end, dense_from))[
                         ::_SPARSE_CARRY_BACK_STEP
                     ]
                 )
                 days.update(days_between(dense_from, end))
                 # the day before a purchase closes the earlier pieces' stretch,
                 # so the money it brings never dilutes their return
-                if backfill.start > min(
-                    other.start for other in commodity_backfill.values()
-                ):
-                    days.add(backfill.start - timedelta(days=1))
+                if lot.start > first_start:
+                    days.add(lot.start - timedelta(days=1))
             else:
-                days.update(days_between(backfill.start, end))
-            days.add(backfill.start)
+                days.update(days_between(lot.start, end))
+            days.add(lot.start)
         if bounded:
             days = {day for day in days if day >= range_from}
             if days or seed_snapshots or replay_windows:
@@ -953,12 +1126,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             )
             # a piece bought before the range opens with it, also when the
             # range starts on the day it was first saved
-            self._apply_commodity_backfill(
-                opening_assets,
-                commodity_backfill,
-                range_from,
-                rates,
-                through_first_day=True,
+            self._apply_commodity_carry(
+                opening_assets, commodity_carry, range_from, rates, through_slot=True
             )
             opening_keys = {self._identity_key(identity) for identity in opening_assets}
             for identity, valuation in opening_assets.items():
@@ -1016,12 +1185,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             self._apply_fixed_income_backfill(
                 previous_assets, fixed_income_backfill, range_from
             )
-            self._apply_commodity_backfill(
-                previous_assets,
-                commodity_backfill,
-                range_from,
-                rates,
-                through_first_day=True,
+            self._apply_commodity_carry(
+                previous_assets, commodity_carry, range_from, rates, through_slot=True
             )
             previous_keys = {
                 self._identity_key(identity) for identity in previous_assets
@@ -1057,7 +1222,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         transfer_transitions: list[_TransferTransition] = []
         suppressed_transfer_sources: set[_AssetIdentity] = set()
         internal_transfer_targets: set[tuple[str, ProductType, str, str, str]] = set()
-        backfilled_previous: set[_AssetIdentity] = set()
         points: list[GainsTimelinePoint] = []
 
         for day in output_days:
@@ -1278,9 +1442,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             backfilled_today = self._apply_fixed_income_backfill(
                 current_assets, fixed_income_backfill, day
             )
-            backfilled_today |= self._apply_commodity_backfill(
-                current_assets, commodity_backfill, day, rates
-            )
+            self._apply_commodity_carry(current_assets, commodity_carry, day, rates)
             settled_replay: set[_AssetIdentity] = set()
             if settlement_identities:
                 settled_keys = {
@@ -1434,10 +1596,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 is not None
             }
 
-            transfers = self._commodity_transfers.get(day, [])
-            transfer_identities = {
-                identity for transfer in transfers for identity in transfer.identities
-            }
             changed_identities = set(settlement_identities)
             for holder in changed_holders:
                 changed_identities.update(
@@ -1502,17 +1660,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             for identity in transfer_reconciliation_identities:
                 unreconciled_flows.pop(identity, None)
             for identity in changed_identities:
-                if identity in transfer_identities:
-                    # weight moved between pieces, booked below
-                    unreconciled_flows.pop(identity, None)
-                    continue
-                if identity in backfilled_today or (
-                    identity in backfilled_previous
-                    and self._same_quantity(
-                        previous_assets.get(identity), current_assets.get(identity)
-                    )
-                ):
-                    # the carried-back holding already explains the snapshot
+                if identity in backfilled_today or self._is_metal_group(identity):
+                    # the carried-back holding already explains the snapshot, and
+                    # a metal group's moves are booked below
                     unreconciled_flows.pop(identity, None)
                     continue
                 if identity in replay_handover:
@@ -1808,38 +1958,32 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         provenance.add(inferred_provenance)
                 unreconciled_flows.pop(identity, None)
 
-            for transfer in transfers:
-                self._record_commodity_transfer(
-                    transfer,
-                    day,
-                    previous_assets,
-                    previous_asset_values,
-                    current_assets,
-                    current_values,
-                    period_flows,
-                    contributions,
-                    native_contributions,
-                    query.base_currency,
-                    rates,
-                    provenance,
-                )
-
-            for identity, backfill in commodity_backfill.items():
-                if bounded and day == range_from:
-                    # already part of what the range opens with
-                    continue
-                self._record_commodity_backfill_flows(
+            self._record_metal_moves(
+                day,
+                commodity_carry,
+                previous_assets,
+                current_assets,
+                current_values,
+                lambda identity, valuation: self._valuation_value(
                     identity,
-                    backfill,
+                    valuation,
                     day,
-                    current_values,
-                    period_flows,
-                    contributions,
-                    native_contributions,
+                    query.accrue_fixed_income,
                     query.base_currency,
                     rates,
-                    provenance,
-                )
+                    known_fixed_income_interest_payments,
+                    recognized_fixed_income_interest_days,
+                    historic,
+                ),
+                period_flows,
+                contributions,
+                native_contributions,
+                query.base_currency,
+                rates,
+                provenance,
+                # what the range opens with is already part of its opening
+                opening_day=bounded and day == range_from,
+            )
 
             for identity, value in period_flows.items():
                 pending_period_flows[identity] += value
@@ -1876,7 +2020,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 )
             )
             last_snapshot_days.update(observed_snapshot_days_today)
-            backfilled_previous = backfilled_today
             if not should_emit:
                 previous_assets = current_assets
                 previous_asset_values = current_values
@@ -3065,70 +3208,418 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             )
         }
 
-    def _follow_commodity_pieces(self, snapshots: list[AssetSnapshot]) -> None:
-        """Gives each hand-entered commodity piece an asset key it keeps from
-        one save to the next, then reads the saves that restructure pieces.
+    def _group_commodities(
+        self, snapshots: list[AssetSnapshot], query: GainsTimelineQuery
+    ) -> None:
+        """Holds the hand-entered pieces the query selects as one holding per
+        metal and currency in each save, and reads each group's saves.
 
-        A piece is followed by the key it was saved with: the page echoes the
-        piece an entry was edited from, so any edit continues it, and a key
-        with nothing in common is a piece removed and another added. Rows
-        saved before keys existed stand for themselves by their row id and
-        are paired with the previous save only when that pairing is unique
-        both ways; anything ambiguous is a removal and an addition. A save
-        without pieces ends them all."""
-        self._commodity_transfers = {}
-        self._uncarried_pieces = set()
-        self._inherited_purchase_dates = {}
+        Pieces are only told apart to know when each was first and last saved,
+        which is all a purchase date needs. A piece is followed by the key it
+        was saved with; rows saved before keys existed stand for themselves by
+        their row id and pair with the previous save only when that pairing is
+        unique both ways. A piece not followed is only seen first later, which
+        never adds weight nor money."""
+        self._metal_groups = {}
         by_holder: dict[str, list[AssetSnapshot]] = defaultdict(list)
         for snapshot in snapshots:
             by_holder[snapshot.holder].append(snapshot)
         for holder, holder_snapshots in by_holder.items():
             holder_snapshots.sort(key=lambda snapshot: snapshot.moment)
             previous: list[tuple[str, str, AssetValuation]] = []
-            followed: list[tuple[AssetSnapshot, dict[str, AssetValuation]]] = []
-            # a piece that ended never comes back under the same key, even if
-            # a later row carries its key again
-            used: set[str] = set()
+            by_day: dict[date, dict[tuple, dict[str, AssetValuation]]] = {}
             for position, snapshot in enumerate(holder_snapshots):
                 pieces = [
-                    index
-                    for index, valuation in enumerate(snapshot.valuations)
+                    valuation
+                    for valuation in snapshot.valuations
                     if valuation.product_type == ProductType.COMMODITY
+                    and valuation.commodity_type is not None
+                    and valuation.quantity is not None
+                    and self._matches(
+                        valuation.product_type,
+                        valuation.asset_key,
+                        query.assets,
+                        valuation.portfolio_name,
+                        valuation.equity_type,
+                        valuation.wallet_id,
+                    )
                 ]
-                if not pieces:
+                if not any(
+                    valuation.product_type == ProductType.COMMODITY
+                    for valuation in snapshot.valuations
+                ):
+                    by_day[snapshot.moment.date()] = {}
                     previous = []
-                    followed.append((snapshot, {}))
                     continue
-                keys = self._match_commodity_pieces(
-                    [snapshot.valuations[index] for index in pieces], previous
-                )
+                matched = self._match_commodity_pieces(pieces, previous)
                 current: list[tuple[str, str, AssetValuation]] = []
-                pieces_by_key: dict[str, AssetValuation] = {}
-                for offset, index in enumerate(pieces):
-                    valuation = snapshot.valuations[index]
-                    lineage = self._piece_lineage(valuation, f"{position}:{index}")
-                    key = keys[offset]
-                    if key is None:
-                        key = f"{valuation.asset_key}{_PIECE_KEY_SEPARATOR}{lineage}"
-                        if key in used or key in pieces_by_key:
-                            key = f"{key}{_PIECE_KEY_SEPARATOR}{position}:{index}"
-                    valuation = replace(valuation, asset_key=key)
-                    snapshot.valuations[index] = valuation
-                    current.append((key, lineage, valuation))
-                    pieces_by_key[key] = valuation
+                groups: dict[tuple, dict[str, AssetValuation]] = defaultdict(dict)
+                for offset, valuation in enumerate(pieces):
+                    lineage = matched[offset] or f"{position}:{offset}"
+                    current.append(
+                        (lineage, self._piece_lineage(valuation, lineage), valuation)
+                    )
+                    groups[(valuation.commodity_type, valuation.currency)][lineage] = (
+                        valuation
+                    )
                 previous = current
-                used.update(pieces_by_key)
-                followed.append((snapshot, pieces_by_key))
-            self._read_commodity_restructures(holder, followed)
-        for snapshot in snapshots:
-            if snapshot.moment.date() >= COMMODITY_HISTORIC_CUTOFF:
+                by_day[snapshot.moment.date()] = groups
+                saved_before_cutoff = snapshot.moment.date() < COMMODITY_HISTORIC_CUTOFF
+                snapshot.valuations = [
+                    valuation
+                    for valuation in snapshot.valuations
+                    if valuation.product_type != ProductType.COMMODITY
+                ] + [
+                    self._held_metal(
+                        commodity_type, currency, members, saved_before_cutoff
+                    )
+                    for (commodity_type, currency), members in groups.items()
+                ]
+
+            days = sorted(by_day)
+            holder_groups: dict[tuple, _MetalGroup] = {}
+            # the metal and currency each piece was first saved in
+            origin: dict[str, tuple] = {}
+            for day in days:
+                for key, members in by_day[day].items():
+                    commodity_type, currency = key
+                    held = self._held_metal(
+                        commodity_type,
+                        currency,
+                        members,
+                        day < COMMODITY_HISTORIC_CUTOFF,
+                    )
+                    identity = self._valuation_identity(holder, held)
+                    group = holder_groups.get(key)
+                    if group is None:
+                        carried_key = (
+                            f"{commodity_type.value}{_METAL_GROUP_SEPARATOR}"
+                            f"{_CARRIED_METAL}"
+                        )
+                        group = _MetalGroup(
+                            commodity_type=commodity_type,
+                            currency=currency,
+                            carried_identity=(
+                                *identity[:2],
+                                carried_key,
+                                *identity[3:],
+                            ),
+                            # the holder's saves before the metal appeared
+                            saves=[(earlier, {}) for earlier in days if earlier < day],
+                        )
+                        holder_groups[key] = group
+                        self._metal_groups[identity] = group
+                    group.held[day] = held
+                    for lineage, valuation in members.items():
+                        lot = valuation.lots[0] if valuation.lots else None
+                        group.terms[lineage] = _LotTerms(
+                            weight=self._ounces(valuation),
+                            cost=valuation.cost_basis,
+                            purchase_date=lot.purchase_date if lot else None,
+                            continued=origin.setdefault(lineage, key) != key,
+                        )
+                for key, group in holder_groups.items():
+                    members = by_day[day].get(key, {})
+                    group.saves.append(
+                        (
+                            day,
+                            {
+                                lineage: (self._ounces(valuation), valuation.cost_basis)
+                                for lineage, valuation in members.items()
+                            },
+                        )
+                    )
+
+    @staticmethod
+    def _ounces(valuation: AssetValuation) -> Dezimal:
+        return valuation.quantity or Dezimal(0)
+
+    @classmethod
+    def _held_metal(
+        cls,
+        commodity_type: CommodityType,
+        currency: str,
+        members: dict[str, AssetValuation],
+        saved_before_cutoff: bool,
+    ) -> AssetValuation:
+        pieces = list(members.values())
+        weight = sum((cls._ounces(piece) for piece in pieces), Dezimal(0))
+        costs = [piece.cost_basis for piece in pieces if piece.cost_basis is not None]
+        return AssetValuation(
+            product_type=ProductType.COMMODITY,
+            asset_key=f"{commodity_type.value}{_METAL_GROUP_SEPARATOR}{_HELD_METAL}",
+            currency=currency,
+            market_value=sum((piece.market_value for piece in pieces), Dezimal(0)),
+            quantity=weight,
+            cost_basis=sum(costs, Dezimal(0)) if costs else None,
+            commodity_type=commodity_type,
+            weight=weight,
+            weight_unit=WeightUnit.TROY_OUNCE,
+            lots=tuple(lot for piece in pieces for lot in piece.lots),
+            priced_from_history=saved_before_cutoff,
+        )
+
+    @staticmethod
+    def _is_metal_group(identity: _AssetIdentity) -> bool:
+        return (
+            identity[1] == ProductType.COMMODITY
+            and _METAL_GROUP_SEPARATOR in identity[2]
+        )
+
+    def _commodity_carry(
+        self,
+        historic: _HistoricRates,
+        rates: CurrencyConverter,
+    ) -> tuple[dict[_AssetIdentity, _MetalCarry], bool]:
+        """Each metal group's schedule of carried-back purchases, and whether
+        a dated piece could not be carried back for lack of metal prices."""
+        carries: dict[_AssetIdentity, _MetalCarry] = {}
+        missing = False
+        for identity, group in self._metal_groups.items():
+            first_seen: dict[str, date] = {}
+            for day, weights in group.saves:
+                for lineage in weights:
+                    first_seen.setdefault(lineage, day)
+            dated = {
+                lineage
+                for lineage, lot in group.terms.items()
+                if lot.purchase_date is not None
+                and lot.purchase_date < first_seen.get(lineage, date.max)
+            }
+            metal_rates = historic.get(group.commodity_type)
+            if not metal_rates or not metal_rates.prices:
+                metal_rates = None
+            native = group.currency.upper()
+            price_currency = native
+            anchors: dict[date, tuple[Dezimal, Dezimal]] = {}
+            terms = dict(group.terms)
+            if metal_rates is not None:
+                if native not in metal_rates.prices:
+                    price_currency = (
+                        FX_HISTORY_BASE
+                        if FX_HISTORY_BASE in metal_rates.prices
+                        else metal_rates.currencies[0]
+                    )
+                # A save before the cutoff is valued at its day's close, always
+                # published. A later one holds a live price, so what is carried
+                # back is scaled to the last close before it, which no longer
+                # changes.
+                for day, held in group.held.items():
+                    weight = held.quantity or Dezimal(0)
+                    if weight <= 0:
+                        continue
+                    anchor_day = (
+                        day
+                        if day < COMMODITY_HISTORIC_CUTOFF
+                        else day - timedelta(days=1)
+                    )
+                    anchor_price = metal_rates.price_on(anchor_day, price_currency)
+                    anchor_value = self._commodity_value(
+                        held, day, price_currency, rates, historic
+                    )
+                    if anchor_price and anchor_value is not None and anchor_value > 0:
+                        anchors[day] = (anchor_price, anchor_value / weight)
+                for lineage in dated:
+                    lot = terms[lineage]
+                    start = (
+                        lot.purchase_date
+                        if metal_rates.price_on(lot.purchase_date, price_currency)
+                        is not None
+                        else metal_rates.first_priced_day(lot.purchase_date)
+                    )
+                    terms[lineage] = replace(lot, start=start)
+                    if start is None or start >= first_seen[lineage]:
+                        missing = True
+            elif dated:
+                missing = True
+            schedule = schedule_commodity_lots(group.saves, terms, set(anchors))
+            carries[identity] = _MetalCarry(
+                identity=group.carried_identity,
+                currency=group.currency,
+                lots=schedule.carried,
+                anchors=anchors,
+                price_currency=price_currency,
+                metal_rates=metal_rates,
+                carried_into=schedule.carried_into,
+                purchases=schedule.purchases,
+                template=AssetValuation(
+                    product_type=ProductType.COMMODITY,
+                    asset_key=group.carried_identity[2],
+                    currency=group.currency,
+                    market_value=Dezimal(0),
+                    commodity_type=group.commodity_type,
+                ),
+            )
+        return carries, missing
+
+    @staticmethod
+    def _apply_commodity_carry(
+        assets: dict[_AssetIdentity, AssetValuation],
+        carries: dict[_AssetIdentity, _MetalCarry],
+        day: date,
+        rates: CurrencyConverter,
+        through_slot: bool = False,
+    ) -> None:
+        """Adds each group's purchases carried back over ``day``, valued in its
+        own currency. They carry no weight, so they are not revalued again."""
+        for carry in carries.values():
+            value = Dezimal(0)
+            weight = Dezimal(0)
+            cost: Optional[Dezimal] = Dezimal(0)
+            held = False
+            for lot in carry.lots:
+                lot_value = carry.lot_value(lot, day, rates, through_slot)
+                if lot_value is None:
+                    continue
+                held = True
+                value += lot_value
+                weight += lot.weight
+                cost = (
+                    cost + lot.cost
+                    if cost is not None and lot.cost is not None
+                    else None
+                )
+            if not held:
                 continue
-            snapshot.valuations = [
-                replace(valuation, priced_from_history=True)
-                if self._is_historically_revaluable(valuation)
-                else valuation
-                for valuation in snapshot.valuations
-            ]
+            # a copy of a prepared valuation: building one per day is most of
+            # the cost of a long carry-back
+            carried = copy(carry.template)
+            carried.market_value = value
+            carried.quantity = weight
+            carried.cost_basis = cost
+            assets[carry.identity] = carried
+
+    def _record_metal_moves(
+        self,
+        day: date,
+        carries: dict[_AssetIdentity, _MetalCarry],
+        previous_assets: dict[_AssetIdentity, AssetValuation],
+        current_assets: dict[_AssetIdentity, AssetValuation],
+        current_values: dict[_AssetIdentity, Dezimal],
+        value_on_day,
+        period_flows: dict[_AssetIdentity, Dezimal],
+        contributions: dict[_AssetIdentity, Dezimal],
+        native_contributions: _NativeContributions,
+        target_currency: str,
+        rates: CurrencyConverter,
+        provenance: set[GainsFlowProvenance],
+        opening_day: bool,
+    ) -> None:
+        """Books what moved a metal group on ``day``. A carried purchase
+        enters at what it is worth when it starts and contributes its cost on
+        the day it was bought. A save books only its change in total weight
+        beyond what was carried back to it: an increase is bought at what it
+        is worth, contributing what the pieces explaining it cost, and a
+        decrease is sold at what it is worth. Whatever happened to names,
+        keys, dates, costs or the number of pieces, the same weight books
+        nothing."""
+        if not opening_day:
+            for carry in carries.values():
+                for lot in carry.lots:
+                    if lot.start != day:
+                        continue
+                    native_value = carry.lot_value(lot, day, rates)
+                    value = (
+                        self._convert(
+                            native_value, carry.currency, target_currency, rates, day
+                        )
+                        if native_value is not None
+                        else None
+                    )
+                    if value is None:
+                        continue
+                    contribution = (
+                        self._convert(
+                            lot.cost,
+                            carry.currency,
+                            target_currency,
+                            rates,
+                            lot.purchase_date,
+                        )
+                        if lot.cost is not None
+                        else None
+                    )
+                    if contribution is None:
+                        contribution = value
+                        native_contributions[carry.identity][
+                            (target_currency, day)
+                        ] += value
+                    else:
+                        native_contributions[carry.identity][
+                            (carry.currency, lot.purchase_date)
+                        ] += lot.cost
+                    period_flows[carry.identity] += value
+                    contributions[carry.identity] += contribution
+                    provenance.add(GainsFlowProvenance.OPENING_BASIS)
+
+        held_identities = {
+            identity
+            for identity in (*previous_assets, *current_assets)
+            if self._is_metal_group(identity) and identity[2].endswith(_HELD_METAL)
+        }
+        for identity in held_identities:
+            before = previous_assets.get(identity)
+            after = current_assets.get(identity)
+            weight_before = before.quantity if before is not None else Dezimal(0)
+            weight_after = after.quantity if after is not None else Dezimal(0)
+            carry = carries.get(identity)
+            carried = carry.carried_into.get(day, Dezimal(0)) if carry else Dezimal(0)
+            moved = (weight_after or Dezimal(0)) - (weight_before or Dezimal(0))
+            if moved > 0:
+                moved -= min(carried, moved)
+            if abs(moved) <= _METAL_WEIGHT_TOLERANCE:
+                continue
+            if weight_after and identity in current_values:
+                unit_value = current_values[identity] / weight_after
+            elif before is not None and weight_before:
+                worth = value_on_day(identity, before)
+                if worth is None:
+                    provenance.add(GainsFlowProvenance.UNKNOWN)
+                    continue
+                unit_value = worth / weight_before
+            else:
+                provenance.add(GainsFlowProvenance.UNKNOWN)
+                continue
+            flow = moved * unit_value
+            if moved < 0:
+                period_flows[identity] += flow
+                contributions[identity] += flow
+                native_contributions[identity][(target_currency, day)] += flow
+                provenance.add(GainsFlowProvenance.QUANTITY_RESIDUAL)
+                continue
+            costs = carry.purchases.get(day) if carry else None
+            scheduled = (
+                sum((weight for weight, _ in costs), Dezimal(0))
+                if costs
+                else Dezimal(0)
+            )
+            # weight with only its worth known, and the cost of the rest
+            at_worth = moved
+            native_cost = Dezimal(0)
+            if scheduled > 0:
+                at_worth = Dezimal(0)
+                for weight, per_ounce in costs:
+                    share = weight * moved / scheduled
+                    if per_ounce is None:
+                        at_worth += share
+                    else:
+                        native_cost += share * per_ounce
+            cost = (
+                self._convert(native_cost, identity[3], target_currency, rates, day)
+                if native_cost
+                else Dezimal(0)
+            )
+            if cost is None:
+                at_worth, cost, native_cost = moved, Dezimal(0), Dezimal(0)
+            worth = at_worth * unit_value
+            contribution = cost + worth
+            if native_cost:
+                native_contributions[identity][(identity[3], day)] += native_cost
+            if worth:
+                native_contributions[identity][(target_currency, day)] += worth
+            period_flows[identity] += flow
+            contributions[identity] += contribution
+            provenance.add(GainsFlowProvenance.OPENING_BASIS)
 
     @staticmethod
     def _piece_lineage(valuation: AssetValuation, fallback: str) -> str:
@@ -3156,541 +3647,55 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 keys[offset] = key
                 claimed.add(key)
 
-        # rows without a key: only a pairing unique in both directions
-        def group(valuation: AssetValuation):
-            return (
-                valuation.commodity_type,
-                valuation.asset_key.split(_PIECE_KEY_SEPARATOR, 1)[0],
-            )
-
+        # a row without a key pairs when the pairing by name is unique in both
+        # directions; then any row pairs with an identical one of the same
+        # metal, whatever its name (the same list saved again with new keys or
+        # none, as an update or a tool may), which never moves any weight
         def traits(valuation: AssetValuation):
             lot = valuation.lots[0] if valuation.lots else None
             return (
+                valuation.commodity_type,
                 valuation.currency,
                 valuation.quantity,
                 valuation.cost_basis,
                 lot.purchase_date if lot is not None else None,
             )
 
-        legacy = [
-            offset
-            for offset, valuation in enumerate(pieces)
-            if keys[offset] is None
-            and not (valuation.lots and valuation.lots[0].piece_key)
-        ]
-        candidates = [
-            (key, valuation) for key, _, valuation in previous if key not in claimed
-        ]
-        groups: dict[tuple, tuple[list[int], list[tuple[str, AssetValuation]]]] = (
-            defaultdict(lambda: ([], []))
+        by_name: dict[tuple, tuple[list[int], list[str]]] = defaultdict(
+            lambda: ([], [])
         )
-        for offset in legacy:
-            groups[group(pieces[offset])][0].append(offset)
-        for key, valuation in candidates:
-            groups[group(valuation)][1].append((key, valuation))
-        for offsets, before in groups.values():
-            if len(offsets) == 1 and len(before) == 1:
-                keys[offsets[0]] = before[0][0]
+        for offset, valuation in enumerate(pieces):
+            if keys[offset] is None:
+                by_name[(valuation.commodity_type, valuation.asset_key)][0].append(
+                    offset
+                )
+        for key, _, valuation in previous:
+            if key not in claimed:
+                by_name[(valuation.commodity_type, valuation.asset_key)][1].append(key)
+        for offsets, before in by_name.values():
+            offset = offsets[0] if len(offsets) == 1 else None
+            if (
+                offset is not None
+                and len(before) == 1
+                and not (pieces[offset].lots and pieces[offset].lots[0].piece_key)
+            ):
+                keys[offset] = before[0]
+                claimed.add(before[0])
+        remaining = [
+            (key, traits(valuation))
+            for key, _, valuation in previous
+            if key not in claimed
+        ]
+        for offset, valuation in enumerate(pieces):
+            if keys[offset] is not None:
                 continue
-            remaining = list(before)
-            for offset in offsets:
-                for position, (key, valuation) in enumerate(remaining):
-                    if traits(valuation) == traits(pieces[offset]):
-                        keys[offset] = key
-                        remaining.pop(position)
-                        break
+            wanted = traits(valuation)
+            for position, (key, seen) in enumerate(remaining):
+                if seen == wanted:
+                    keys[offset] = key
+                    remaining.pop(position)
+                    break
         return keys
-
-    def _read_commodity_restructures(
-        self,
-        holder: str,
-        followed: list[tuple[AssetSnapshot, dict[str, AssetValuation]]],
-    ) -> None:
-        """A save that, for one metal and currency, removes or shrinks pieces
-        and adds others without the total weight going up moves that weight
-        between pieces: it is neither sold nor bought.
-
-        With one source piece that held the same weight since it was first
-        saved, and new pieces bought before that (or undated, which then
-        take its date), the new pieces take over its history: the earlier
-        saves are read as holding them, so they carry back from its first
-        save. Any other such save keeps the money right without carrying the
-        new pieces back: on that day the moved weight books no return flow
-        and the contributions move from the old pieces' costs to the new
-        ones'."""
-        for position in range(1, len(followed)):
-            before = followed[position - 1][1]
-            snapshot, after = followed[position]
-            if not before or not after:
-                continue
-            groups: dict[tuple, tuple[dict, dict]] = defaultdict(lambda: ({}, {}))
-            for key, valuation in before.items():
-                groups[(valuation.commodity_type, valuation.currency)][0][key] = (
-                    valuation
-                )
-            for key, valuation in after.items():
-                groups[(valuation.commodity_type, valuation.currency)][1][key] = (
-                    valuation
-                )
-            for old, new in groups.values():
-                sources = {
-                    key: (valuation.quantity or Dezimal(0))
-                    - ((new[key].quantity or Dezimal(0)) if key in new else Dezimal(0))
-                    for key, valuation in old.items()
-                    if key not in new
-                    or (new[key].quantity or Dezimal(0))
-                    < (valuation.quantity or Dezimal(0))
-                }
-                added = {
-                    key: valuation.quantity or Dezimal(0)
-                    for key, valuation in new.items()
-                    if key not in old
-                }
-                grown = {
-                    key: (valuation.quantity or Dezimal(0))
-                    - (old[key].quantity or Dezimal(0))
-                    for key, valuation in new.items()
-                    if key in old
-                    and (valuation.quantity or Dezimal(0))
-                    > (old[key].quantity or Dezimal(0))
-                }
-                moved_out = sum(sources.values(), Dezimal(0))
-                moved_in = sum(added.values(), Dezimal(0)) + sum(
-                    grown.values(), Dezimal(0)
-                )
-                if not added or moved_out <= 0 or moved_in > moved_out:
-                    continue
-                if (
-                    not grown
-                    and len(sources) == 1
-                    and self._take_over_history(
-                        holder, followed, position, next(iter(sources)), added, new
-                    )
-                ):
-                    continue
-                transfer = _CommodityTransfer(
-                    sources={
-                        self._valuation_identity(holder, old[key]): (
-                            moved,
-                            old[key].quantity or Dezimal(0),
-                        )
-                        for key, moved in sources.items()
-                    },
-                    added=[self._valuation_identity(holder, new[key]) for key in added],
-                    grown={
-                        self._valuation_identity(holder, new[key]): (
-                            grown_by,
-                            new[key].quantity or Dezimal(0),
-                        )
-                        for key, grown_by in grown.items()
-                    },
-                    sold=moved_out - moved_in,
-                )
-                self._commodity_transfers.setdefault(snapshot.moment.date(), []).append(
-                    transfer
-                )
-                self._uncarried_pieces.update((holder, key) for key in added)
-
-    def _take_over_history(
-        self,
-        holder: str,
-        followed: list[tuple[AssetSnapshot, dict[str, AssetValuation]]],
-        position: int,
-        source: str,
-        added: dict[str, Dezimal],
-        new: dict[str, AssetValuation],
-    ) -> bool:
-        """Reads the saves before ``position`` as holding the added pieces in
-        place of the source's weight they came from, when that is clean."""
-        earlier = [
-            (index, pieces[source])
-            for index, (_, pieces) in enumerate(followed[:position])
-            if source in pieces
-        ]
-        # the source must run unbroken up to the restructure
-        if not earlier or earlier[-1][0] != position - 1:
-            return False
-        if [index for index, _ in earlier] != list(range(earlier[0][0], position)):
-            return False
-        weight = earlier[0][1].quantity
-        if not weight or any(piece.quantity != weight for _, piece in earlier):
-            return False
-        first_day = followed[earlier[0][0]][0].moment.date()
-        source_lot = earlier[-1][1].lots[0] if earlier[-1][1].lots else None
-        source_date = source_lot.purchase_date if source_lot else None
-        for key in added:
-            lot = new[key].lots[0] if new[key].lots else None
-            bought = lot.purchase_date if lot is not None else None
-            if bought is not None and bought >= first_day:
-                return False
-        moved = sum(added.values(), Dezimal(0))
-        remainder = weight - moved
-        for index, piece in earlier:
-            snapshot = followed[index][0]
-            replacement: list[AssetValuation] = []
-            if remainder > 0:
-                replacement.append(
-                    replace(
-                        piece,
-                        quantity=remainder,
-                        weight=remainder,
-                        weight_unit=WeightUnit.TROY_OUNCE,
-                        market_value=piece.market_value * (remainder / weight),
-                        cost_basis=piece.cost_basis * (remainder / weight)
-                        if piece.cost_basis is not None
-                        else None,
-                    )
-                )
-            for key, amount in added.items():
-                replacement.append(
-                    replace(
-                        new[key],
-                        quantity=amount,
-                        weight=amount,
-                        weight_unit=WeightUnit.TROY_OUNCE,
-                        market_value=piece.market_value * (amount / weight),
-                    )
-                )
-            snapshot.valuations[:] = [
-                valuation
-                for valuation in snapshot.valuations
-                if valuation.asset_key != source
-            ] + replacement
-        for key in added:
-            lot = new[key].lots[0] if new[key].lots else None
-            if (lot is None or lot.purchase_date is None) and source_date:
-                self._inherited_purchase_dates[(holder, key)] = source_date
-        return True
-
-    def _commodity_backfill(
-        self,
-        snapshots: list[AssetSnapshot],
-        holders: set[str],
-        query: GainsTimelineQuery,
-        historic: _HistoricRates,
-        rates: CurrencyConverter,
-    ) -> tuple[dict[_AssetIdentity, _CommodityBackfill], bool]:
-        """The pieces to carry back to their purchase, and whether one could
-        not be for lack of metal prices. A piece's purchase date and cost are
-        read from its latest save; its weight and the value the series hands
-        over to, from its first one. Only the piece as first saved is carried
-        back, so a later rename or currency change never doubles it."""
-        first_seen: dict[
-            tuple[str, str], tuple[date, _AssetIdentity, AssetValuation]
-        ] = {}
-        latest: dict[tuple[str, str], AssetValuation] = {}
-        for snapshot in sorted(snapshots, key=lambda item: item.moment):
-            if snapshot.holder not in holders:
-                continue
-            for valuation in snapshot.valuations:
-                if valuation.product_type != ProductType.COMMODITY or not (
-                    self._matches(
-                        valuation.product_type, valuation.asset_key, query.assets
-                    )
-                ):
-                    continue
-                piece = (snapshot.holder, valuation.asset_key)
-                first_seen.setdefault(
-                    piece,
-                    (
-                        snapshot.moment.date(),
-                        self._valuation_identity(snapshot.holder, valuation),
-                        valuation,
-                    ),
-                )
-                latest[piece] = valuation
-
-        backfills: dict[_AssetIdentity, _CommodityBackfill] = {}
-        missing = False
-        for piece, (first_day, identity, valuation) in first_seen.items():
-            if piece in self._uncarried_pieces:
-                continue
-            last = latest[piece]
-            purchase_date = (
-                last.lots[0].purchase_date if last.lots else None
-            ) or self._inherited_purchase_dates.get(piece)
-            if purchase_date is None or purchase_date >= first_day:
-                continue
-            weight = valuation.quantity
-            if weight is None or weight <= 0:
-                continue
-            metal_rates = (
-                historic.get(valuation.commodity_type)
-                if valuation.commodity_type is not None
-                else None
-            )
-            if metal_rates is None or not metal_rates.prices:
-                missing = True
-                continue
-            native = valuation.currency.upper()
-            price_currency = (
-                native
-                if native in metal_rates.prices
-                else (
-                    FX_HISTORY_BASE
-                    if FX_HISTORY_BASE in metal_rates.prices
-                    else metal_rates.currencies[0]
-                )
-            )
-            # A save before the cutoff is valued at its day's close, always
-            # published. A later one holds a live price, so the series is
-            # scaled to the last close before it, which no longer changes.
-            anchor_day = (
-                first_day
-                if first_day < COMMODITY_HISTORIC_CUTOFF
-                else first_day - timedelta(days=1)
-            )
-            anchor_price = metal_rates.price_on(anchor_day, price_currency)
-            anchor_value = self._commodity_value(
-                valuation, first_day, price_currency, rates, historic
-            )
-            start = (
-                purchase_date
-                if metal_rates.price_on(purchase_date, price_currency) is not None
-                else metal_rates.first_priced_day(purchase_date)
-            )
-            if (
-                anchor_price is None
-                or anchor_value is None
-                or anchor_value <= 0
-                or start is None
-                or start >= first_day
-            ):
-                missing = True
-                continue
-            # what was bought then is at most what the piece weighs now: weight
-            # added since enters when it was saved
-            carried = (
-                min(weight, last.quantity)
-                if last.currency == valuation.currency and last.quantity
-                else weight
-            )
-            cost = (
-                valuation.cost_basis * carried / weight
-                if valuation.cost_basis is not None
-                else None
-            )
-            if (
-                last.cost_basis is not None
-                and last.currency == valuation.currency
-                and last.quantity
-            ):
-                cost = last.cost_basis * carried / last.quantity
-            backfills[identity] = _CommodityBackfill(
-                first_day=first_day,
-                valuation=valuation,
-                start=start,
-                purchase_date=purchase_date,
-                weight=carried,
-                cost=cost,
-                metal_rates=metal_rates,
-                price_currency=price_currency,
-                anchor_price=anchor_price,
-                anchor_unit_value=anchor_value / weight,
-                carried=replace(
-                    valuation,
-                    quantity=carried,
-                    cost_basis=cost,
-                    weight=None,
-                    weight_unit=None,
-                    lots=(),
-                ),
-            )
-        return backfills, missing
-
-    @staticmethod
-    def _commodity_backfill_valuation(
-        backfill: _CommodityBackfill,
-        day: date,
-        rates: CurrencyConverter,
-        through_first_day: bool = False,
-    ) -> Optional[AssetValuation]:
-        """The piece on ``day``, valued in its own currency. It carries no
-        weight, so it is not revalued again. ``through_first_day`` also covers
-        the first save, which a range starting that day opens with."""
-        end = backfill.first_day if through_first_day else backfill.end
-        if not backfill.start <= day <= end:
-            return None
-        # on the first save day the range opens with what the save shows
-        unit_value = (
-            backfill.anchor_unit_value
-            if day == backfill.first_day
-            else backfill.unit_value_at(day)
-        )
-        if unit_value is None:
-            return None
-        value = rates.convert(
-            backfill.weight * unit_value,
-            backfill.price_currency,
-            backfill.valuation.currency,
-            day,
-        )
-        if value is None:
-            return None
-        # a copy of a prepared valuation: building one per piece and day is
-        # most of the cost of a long carry-back
-        carried = copy(backfill.carried)
-        carried.market_value = value
-        return carried
-
-    @classmethod
-    def _apply_commodity_backfill(
-        cls,
-        assets: dict[_AssetIdentity, AssetValuation],
-        backfills: dict[_AssetIdentity, _CommodityBackfill],
-        day: date,
-        rates: CurrencyConverter,
-        through_first_day: bool = False,
-    ) -> set[_AssetIdentity]:
-        applied: set[_AssetIdentity] = set()
-        for identity, backfill in backfills.items():
-            if identity in assets:
-                continue
-            valuation = cls._commodity_backfill_valuation(
-                backfill, day, rates, through_first_day
-            )
-            if valuation is not None:
-                assets[identity] = valuation
-                applied.add(identity)
-        return applied
-
-    @staticmethod
-    def _same_quantity(
-        before: Optional[AssetValuation], after: Optional[AssetValuation]
-    ) -> bool:
-        return (
-            before is not None
-            and after is not None
-            and before.quantity is not None
-            and before.quantity == after.quantity
-        )
-
-    def _record_commodity_transfer(
-        self,
-        transfer: _CommodityTransfer,
-        day: date,
-        previous_assets: dict[_AssetIdentity, AssetValuation],
-        previous_values: dict[_AssetIdentity, Dezimal],
-        current_assets: dict[_AssetIdentity, AssetValuation],
-        current_values: dict[_AssetIdentity, Dezimal],
-        period_flows: dict[_AssetIdentity, Dezimal],
-        contributions: dict[_AssetIdentity, Dezimal],
-        native_contributions: _NativeContributions,
-        target_currency: str,
-        rates: CurrencyConverter,
-        provenance: set[GainsFlowProvenance],
-    ) -> None:
-        """Weight moved between pieces: no return flow for it, only for what
-        left beyond what was added; the contributions follow the pieces,
-        from the old ones' costs to the new ones'."""
-
-        def cost_or_value(
-            valuation: Optional[AssetValuation], value: Optional[Dezimal]
-        ) -> Dezimal:
-            if valuation is not None and valuation.cost_basis is not None:
-                converted = self._convert(
-                    valuation.cost_basis,
-                    valuation.currency,
-                    target_currency,
-                    rates,
-                    day,
-                )
-                if converted is not None:
-                    return converted
-            return value or Dezimal(0)
-
-        contribution = Dezimal(0)
-        for identity, (moved, held) in transfer.sources.items():
-            if held <= 0:
-                continue
-            contribution -= (
-                cost_or_value(
-                    previous_assets.get(identity), previous_values.get(identity)
-                )
-                * moved
-                / held
-            )
-        for identity in transfer.added:
-            contribution += cost_or_value(
-                current_assets.get(identity), current_values.get(identity)
-            )
-        for identity, (grown_by, holds) in transfer.grown.items():
-            if holds > 0:
-                contribution += (
-                    current_values.get(identity, Dezimal(0)) * grown_by / holds
-                )
-        weight = sum(
-            (
-                current_assets[identity].quantity or Dezimal(0)
-                for identity in transfer.identities
-                if identity in current_assets
-            ),
-            Dezimal(0),
-        )
-        value = sum(
-            (
-                current_values.get(identity, Dezimal(0))
-                for identity in transfer.identities
-            ),
-            Dezimal(0),
-        )
-        flow = (
-            -(value * transfer.sold / weight)
-            if transfer.sold > 0 and weight > 0
-            else Dezimal(0)
-        )
-        anchor = next(
-            (identity for identity in transfer.added if identity in current_values),
-            None,
-        )
-        if anchor is None:
-            return
-        period_flows[anchor] += flow
-        contributions[anchor] += contribution
-        native_contributions[anchor][(target_currency, day)] += contribution
-        provenance.add(
-            GainsFlowProvenance.UNKNOWN
-            if transfer.sold > 0
-            else GainsFlowProvenance.QUANTITY_RESIDUAL
-        )
-
-    def _record_commodity_backfill_flows(
-        self,
-        identity: _AssetIdentity,
-        backfill: _CommodityBackfill,
-        day: date,
-        current_values: dict[_AssetIdentity, Dezimal],
-        period_flows: dict[_AssetIdentity, Dezimal],
-        contributions: dict[_AssetIdentity, Dezimal],
-        native_contributions: _NativeContributions,
-        target_currency: str,
-        rates: CurrencyConverter,
-        provenance: set[GainsFlowProvenance],
-    ) -> None:
-        """A piece enters the return at what it is worth on the day it starts,
-        and contributes what it cost on the day it was bought (or its worth,
-        without a cost)."""
-        if day != backfill.start or identity not in current_values:
-            return
-        flow = current_values[identity]
-        native = backfill.valuation.currency
-        contribution = (
-            self._convert(
-                backfill.cost, native, target_currency, rates, backfill.purchase_date
-            )
-            if backfill.cost is not None
-            else None
-        )
-        if contribution is None:
-            contribution = flow
-            native_contributions[identity][(target_currency, day)] += flow
-        else:
-            native_contributions[identity][(native, backfill.purchase_date)] += (
-                backfill.cost
-            )
-        period_flows[identity] += flow
-        contributions[identity] += contribution
-        provenance.add(GainsFlowProvenance.OPENING_BASIS)
 
     def _split_adjusted_quantity(self, flow: GainsFlow) -> Optional[Dezimal]:
         return self._adjusted_quantity(flow, flow.quantity)
@@ -5711,10 +5716,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 or (
                     product_type == ProductType.COMMODITY
                     and (
-                        # a piece's key is its metal and name, then which
-                        # piece it is
-                        asset_key.split(_PIECE_KEY_SEPARATOR, 1)[0]
-                        in asset_filter.asset_keys
+                        # a metal group holds only the pieces already selected
+                        _METAL_GROUP_SEPARATOR in asset_key
                         or any(
                             asset_key.startswith(f"{filter_key}:")
                             for filter_key in asset_filter.asset_keys
