@@ -1,4 +1,3 @@
-import type { ReactNode } from "react"
 import {
   cleanup,
   fireEvent,
@@ -26,8 +25,9 @@ vi.mock("@/hooks/useModalBackHandler", () => ({
 vi.mock("@/context/AppContext", () => ({
   useAppContext: () => ({ showToast }),
 }))
-vi.mock("@/components/ui/Sensitive", () => ({
-  Sensitive: ({ children }: { children: ReactNode }) => <>{children}</>,
+const display = vi.hoisted(() => ({ mode: "NONE" }))
+vi.mock("@/context/DataDisplayModeContext", () => ({
+  useDataDisplayMode: () => ({ mode: display.mode, setMode: () => {} }),
 }))
 
 const target = {
@@ -73,6 +73,26 @@ describe("SettleDepositDialog", () => {
   afterEach(() => {
     cleanup()
     vi.clearAllMocks()
+    display.mode = "NONE"
+  })
+
+  it("hides the amounts of what is received in private mode", async () => {
+    display.mode = "PRIVATE"
+    renderDialog()
+    await screen.findByTestId("settle-deposit-create-investment")
+
+    const net = screen.getByTestId("settle-deposit-net")
+    expect(net).toHaveTextContent("€••••")
+    expect(net).toHaveTextContent("principal")
+    expect(net.textContent).not.toMatch(/\d/)
+  })
+
+  it("shows the amounts of what is received outside private mode", () => {
+    renderDialog()
+
+    expect(screen.getByTestId("settle-deposit-net")).toHaveTextContent(
+      "€5,000.00 principal + €24.66 net interest",
+    )
   })
 
   it("prefills the contractual interest of a matured deposit and settles it", async () => {

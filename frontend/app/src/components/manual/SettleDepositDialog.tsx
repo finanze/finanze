@@ -343,7 +343,7 @@ function SettleDepositForm({
         </div>
 
         <div
-          className="-mx-6 border-y border-border bg-muted/40 px-6 py-3 sm:mx-0 sm:rounded-md sm:border sm:px-4"
+          className="-mx-6 border-y border-border bg-muted/40 px-6 py-3 last:!-mb-6 last:border-b-0 sm:mx-0 sm:rounded-md sm:border sm:px-4 sm:last:!mb-0 sm:last:border-b"
           data-testid="settle-deposit-net"
         >
           <div className="flex items-baseline justify-between gap-3">
@@ -354,11 +354,13 @@ function SettleDepositForm({
               </span>
             </Sensitive>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {st.netBreakdown
-              .replace("{principal}", formatAmount(target.amount))
-              .replace("{interest}", formatAmount(netInterest))}
-          </p>
+          <Sensitive className="mt-1 block text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
+              {st.netBreakdown
+                .replace("{principal}", formatAmount(target.amount))
+                .replace("{interest}", formatAmount(netInterest))}
+            </p>
+          </Sensitive>
         </div>
 
         {hasInvestmentTx === false && (
