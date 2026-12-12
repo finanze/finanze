@@ -55,19 +55,22 @@ export function DecimalInput({
   const isStringMode = Boolean(onStringChange)
   const [local, setLocal] = useState(() => fmt(value))
   const focused = useRef(false)
+  // set while the render that follows a keystroke is pending: the value it
+  // brings is the echo of the typing, however the parent transforms it
+  const typing = useRef(false)
 
   useEffect(() => {
     if (!focused.current) {
       setLocal(fmt(value))
       return
     }
-    if (isStringMode) return
-    // a value set from outside while focused, not the one being typed, shows
-    const typed = parseFloat(local)
-    if ((Number.isNaN(typed) ? null : typed) !== (value ?? null)) {
-      setLocal(fmt(value))
-    }
+    // a value set from outside while the field has focus still shows
+    if (!typing.current && !isStringMode) setLocal(fmt(value))
   }, [value])
+
+  useEffect(() => {
+    typing.current = false
+  })
 
   const input = (
     <Input
@@ -86,6 +89,7 @@ export function DecimalInput({
       onChange={e => {
         const raw = e.target.value.replace(",", ".")
         if (!isValid(raw, allowNegative)) return
+        typing.current = true
         setLocal(raw)
         if (onStringChange) {
           onStringChange(raw)
