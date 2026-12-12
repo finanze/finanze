@@ -2811,6 +2811,28 @@ class TestCommodityPurchaseDate:
         assert GainsWarning.METAL_HISTORY_UNAVAILABLE in offline.warnings
 
     @pytest.mark.asyncio
+    async def test_a_dated_piece_is_carried_back_once_its_prices_return(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", self.BOUGHT)])
+        metal = AsyncMock()
+        metal.get_price_history.return_value = None
+        use_case = _use_case(repository, metal=metal)
+        query = GainsTimelineQuery(
+            assets=[GainsAssetFilter(product_type=ProductType.COMMODITY)],
+            entities=[self.ENTITY],
+        )
+
+        offline = await use_case.execute(query)
+        metal.get_price_history.return_value = _metal_rates()
+        online = await use_case.execute(query)
+
+        assert offline.points[0].date == self.SAVED
+        assert GainsWarning.METAL_HISTORY_UNAVAILABLE in offline.warnings
+        # the timeline computed without them is not served for the next hour
+        assert online.points[0].date == self.BOUGHT
+        assert online.warnings == []
+
+    @pytest.mark.asyncio
     async def test_a_piece_without_a_date_is_unchanged(self, setup):
         repository, conn = setup
         self._save(conn, self.SAVED, [("Coin", "3000", "2100", None)])

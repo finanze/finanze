@@ -577,17 +577,18 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 and GainsWarning.FX_AT_CURRENT_RATES not in timeline.warnings
             ):
                 timeline.warnings.append(GainsWarning.FX_AT_CURRENT_RATES)
-            # a dated piece that needs prices but has none already warns; here
-            # the snapshots before the cutoff that kept their stored values
+            # only metals some snapshot or dated piece needs are looked up, so
+            # any of them missing is worth asking for again
             missing_metals = frozenset(
                 commodity_type
                 for commodity_type, metal_rates in historic.items()
                 if metal_rates is None
-                and self._revalued_before_cutoff(snapshots, commodity_type, query)
             )
-            if (
-                missing_metals
-                and GainsWarning.METAL_HISTORY_UNAVAILABLE not in timeline.warnings
+            # a dated piece that needs prices but has none already warns; here
+            # the snapshots before the cutoff that kept their stored values
+            if GainsWarning.METAL_HISTORY_UNAVAILABLE not in timeline.warnings and any(
+                self._revalued_before_cutoff(snapshots, commodity_type, query)
+                for commodity_type in missing_metals
             ):
                 # snapshots before the cutoff kept their stored values
                 timeline.warnings.append(GainsWarning.METAL_HISTORY_UNAVAILABLE)
