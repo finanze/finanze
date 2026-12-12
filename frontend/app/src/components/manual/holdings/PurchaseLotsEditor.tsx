@@ -5,7 +5,7 @@ import { useI18n } from "@/i18n"
 import { DatePicker } from "@/components/ui/DatePicker"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
-import { getCurrencySymbol } from "@/lib/utils"
+import { cn, getCurrencySymbol } from "@/lib/utils"
 import type { ManualPurchasePayload } from "@/types/position"
 import {
   formatNumberInput,
@@ -120,6 +120,8 @@ interface PurchaseLotsEditorProps {
   sharesLabel?: string
   // the asset, to suggest the close of each purchase day
   instrument?: PriceInstrument | null
+  // on phones, rows span the padding of the card around them
+  bleed?: boolean
 }
 
 const NO_PRICE: SuggestedPrice = { suggestion: null, loading: false }
@@ -186,6 +188,7 @@ export function PurchaseLotsEditor({
   lotErrors,
   sharesLabel,
   instrument,
+  bleed = false,
 }: PurchaseLotsEditorProps) {
   const { t } = useI18n()
   const pt = t.management.manualPositions.holdings.purchases
@@ -220,7 +223,14 @@ export function PurchaseLotsEditor({
   }, [lotsSignature, pricesSignature, currentPrice])
 
   return (
-    <div className="space-y-3" data-testid={`${idPrefix}-lots`}>
+    <div
+      className={cn(
+        bleed
+          ? "-mx-6 border-t border-border/70 sm:mx-0 sm:space-y-3 sm:border-t-0"
+          : "space-y-3",
+      )}
+      data-testid={`${idPrefix}-lots`}
+    >
       {lots.map((lot, index) => {
         const shares = parseNumberInput(lot.shares)
         const price = parseNumberInput(lot.price)
@@ -234,7 +244,12 @@ export function PurchaseLotsEditor({
         return (
           <div
             key={lot.key}
-            className="space-y-2 rounded-md border border-border/70 p-3"
+            className={cn(
+              "space-y-2 border-border/70",
+              bleed
+                ? "border-b px-6 py-3 sm:rounded-md sm:border sm:p-3"
+                : "rounded-md border p-3",
+            )}
             data-testid={id}
           >
             <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.3fr_1fr_1fr_1fr] md:items-end">

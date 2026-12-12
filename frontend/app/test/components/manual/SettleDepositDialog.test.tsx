@@ -143,6 +143,23 @@ describe("SettleDepositDialog", () => {
     )
   })
 
+  it("remembers a newly offered withholding rate", () => {
+    localStorage.setItem("manualDeposits.retentionPercent", "30")
+    renderDialog()
+
+    expect(screen.getByTestId("settle-deposit-retention-30")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+  })
+
+  it("starts without withholding when the stored preference is not offered", () => {
+    localStorage.setItem("manualDeposits.retentionPercent", "21")
+    renderDialog()
+
+    expect(screen.getByTestId("settle-deposit-retention")).toHaveValue("0")
+  })
+
   it("starts without withholding when the stored preference is unusable", () => {
     localStorage.setItem("manualDeposits.retentionPercent", "not-a-number")
     renderDialog()

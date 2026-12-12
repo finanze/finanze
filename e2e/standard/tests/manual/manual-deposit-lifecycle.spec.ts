@@ -140,7 +140,7 @@ test.describe('Manual deposits - transactions and settlement', () => {
         await expect(net).toBeInViewport({ ratio: 1 })
         await expect(confirm).toBeInViewport({ ratio: 1 })
         const chipTops = await Promise.all(
-            ['19', '26', '33'].map(async preset => {
+            ['19', '26', '28', '30', '33'].map(async preset => {
                 const box = await settle
                     .getByTestId(`settle-deposit-retention-${preset}`)
                     .boundingBox()

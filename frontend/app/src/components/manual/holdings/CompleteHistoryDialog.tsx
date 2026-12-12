@@ -253,7 +253,7 @@ function CompleteHistoryForm({
         ) : (
           <>
             <div
-              className="space-y-1 rounded-md bg-muted/50 px-3 py-2 text-sm"
+              className="-mx-6 space-y-1 bg-muted/50 px-6 py-3 text-sm sm:mx-0 sm:rounded-md sm:px-3 sm:py-2"
               data-testid="complete-history-windows"
             >
               <p>
@@ -296,6 +296,7 @@ function CompleteHistoryForm({
                   lotErrors={lotErrors}
                   sharesLabel={words.label}
                   instrument={instrument}
+                  bleed
                 />
                 <button
                   type="button"

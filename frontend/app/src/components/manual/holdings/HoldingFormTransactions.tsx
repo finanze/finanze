@@ -466,6 +466,7 @@ function HoldingPurchases<Form extends HoldingForm>({
         idPrefix="holding-purchase"
         sharesLabel={words.label}
         instrument={instrument}
+        bleed
       />
       <button
         type="button"

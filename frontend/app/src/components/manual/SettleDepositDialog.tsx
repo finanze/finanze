@@ -35,8 +35,7 @@ import {
   DIALOG_FOOTER_CLASS,
   ManualDialog,
 } from "./ManualDialog"
-
-export const RETENTION_PRESETS = [19, 26, 33]
+import { PercentPresets, WITHHOLDING_PRESETS } from "./PercentPresets"
 
 const RETENTION_PREFERENCE_KEY = "manualDeposits.retentionPercent"
 
@@ -46,7 +45,7 @@ export function readRetentionPreference(): number | null {
     const stored = localStorage.getItem(RETENTION_PREFERENCE_KEY)
     if (stored == null) return null
     const value = Number(stored)
-    return RETENTION_PRESETS.includes(value) ? value : null
+    return WITHHOLDING_PRESETS.includes(value) ? value : null
   } catch {
     return null
   }
@@ -318,25 +317,15 @@ function SettleDepositForm({
             }}
             prefix={symbol}
           />
-          <div className="grid grid-cols-3 gap-2">
-            {RETENTION_PRESETS.map(preset => (
-              <Button
-                key={preset}
-                type="button"
-                size="sm"
-                variant={retentionPreset === preset ? "default" : "outline"}
-                aria-pressed={retentionPreset === preset}
-                data-testid={`settle-deposit-retention-${preset}`}
-                onClick={() =>
-                  setRetentionPreset(current =>
-                    current === preset ? null : preset,
-                  )
-                }
-              >
-                {preset}%
-              </Button>
-            ))}
-          </div>
+          <PercentPresets
+            selected={retentionPreset}
+            onSelect={preset =>
+              setRetentionPreset(current =>
+                current === preset ? null : preset,
+              )
+            }
+            testIdPrefix="settle-deposit-retention"
+          />
           {retentionError ? (
             <p className="text-xs text-red-600 dark:text-red-400">
               {retentionError}
@@ -354,7 +343,7 @@ function SettleDepositForm({
         </div>
 
         <div
-          className="rounded-md border border-border bg-muted/40 px-4 py-3"
+          className="-mx-6 border-y border-border bg-muted/40 px-6 py-3 sm:mx-0 sm:rounded-md sm:border sm:px-4"
           data-testid="settle-deposit-net"
         >
           <div className="flex items-baseline justify-between gap-3">
