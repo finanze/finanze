@@ -12,6 +12,7 @@ import {
   createGoalValues,
   goalAmountSliderRange,
   goalScopeKey,
+  percentFromRatio,
   suggestGoalAmounts,
   type GoalValues,
 } from "@/utils/goalProgress"
@@ -88,6 +89,17 @@ const POSITIONS = {
         [ProductType.ACCOUNT]: {
           entries: [{ id: "account", total: 3000, currency: "EUR" }],
         },
+        [ProductType.DERIVATIVE]: {
+          entries: [
+            {
+              id: "knock-out",
+              symbol: "AAPL KO",
+              underlying_asset: ProductType.STOCK_ETF,
+              market_value: 500,
+              currency: "EUR",
+            },
+          ],
+        },
       }),
     ],
     other: [
@@ -116,6 +128,10 @@ describe("createGoalValues", () => {
     expect(goalValues.category(ProductType.STOCK_ETF)).toBe(400)
     expect(goalValues.category(ProductType.ACCOUNT)).toBe(3000)
     expect(goalValues.category(ProductType.DEPOSIT)).toBe(0)
+  })
+
+  it("leaves derivatives out, like the total of each asset page", () => {
+    expect(goalValues.category(ProductType.STOCK_ETF)).toBe(400)
   })
 
   it("adds up the same asset held in several entities", () => {
@@ -309,10 +325,23 @@ describe("suggestGoalAmounts", () => {
     expect(suggestGoalAmounts(99000)).toEqual([150000, 200000, 250000])
   })
 
-  it("starts from fixed amounts when nothing is held", () => {
+  it("starts from fixed amounts when next to nothing is held", () => {
+    expect(suggestGoalAmounts(0.12)).toEqual([1000, 5000, 10000])
+    expect(suggestGoalAmounts(9)).toEqual([1000, 5000, 10000])
+    expect(suggestGoalAmounts(10)).toEqual([15, 20, 25])
     expect(suggestGoalAmounts(0)).toEqual([1000, 5000, 10000])
     expect(suggestGoalAmounts(-50)).toEqual([1000, 5000, 10000])
     expect(suggestGoalAmounts(Number.NaN)).toEqual([1000, 5000, 10000])
+  })
+})
+
+describe("percentFromRatio", () => {
+  it("does not lose a point to floating point", () => {
+    expect(percentFromRatio(2900 / 10000)).toBe(29)
+    expect(percentFromRatio(5700 / 10000)).toBe(57)
+    expect(percentFromRatio(8700 / 15000)).toBe(58)
+    expect(percentFromRatio(0.629)).toBe(62)
+    expect(percentFromRatio(0.9999)).toBe(99)
   })
 })
 

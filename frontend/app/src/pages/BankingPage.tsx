@@ -1120,7 +1120,7 @@ export default function BankingPage() {
       <motion.div variants={fadeListItem}>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           {accountsSummary.count > 0 && (
-            <Card className="p-4">
+            <Card className="group/goal p-4">
               <div className="mb-2 flex items-center gap-2">
                 <Wallet className="h-5 w-5 text-blue-500" />
                 <span className="text-sm font-medium text-muted-foreground">
@@ -1130,6 +1130,7 @@ export default function BankingPage() {
                   filtered={selectedEntities.length > 0}
                   productType={ProductType.ACCOUNT}
                   label={t.banking.title}
+                  nameOnHover
                   className="ml-auto"
                 />
               </div>

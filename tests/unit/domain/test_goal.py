@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -85,6 +85,7 @@ def test_normalize_goal_cleans_scope_and_computed_fields():
         {"product_type": ProductType.LOAN},
         {"target_amount": Dezimal(0)},
         {"target_amount": Dezimal("-5")},
+        {"target_amount": Dezimal("1e400")},
         {"currency": "EU"},
         {"currency": "E1R"},
         {"product_type": ProductType.DEPOSIT, "asset_key": "Deposit 1"},
@@ -214,6 +215,79 @@ def test_contributed_amount_matches_stocks_and_crypto_by_their_keys():
 
     assert contributed_amount(stock_goal, [stock, crypto], _identity) == Dezimal(100)
     assert contributed_amount(crypto_goal, [stock, crypto], _identity) == Dezimal(100)
+
+
+def _crypto_tx(tx_type, symbol, currency, amount="100", when=None):
+    return CryptoCurrencyTx(
+        id=uuid4(),
+        ref=str(uuid4()),
+        name=f"{symbol}{currency}",
+        amount=Dezimal(amount),
+        currency=currency,
+        type=tx_type,
+        date=when or datetime(2026, 2, 1, 12, tzinfo=tzlocal()),
+        entity=ENTITY,
+        source=DataSource.REAL,
+        product_type=ProductType.CRYPTO,
+        price=Dezimal(1),
+        fees=Dezimal(0),
+        symbol=symbol,
+        currency_amount=Dezimal(1),
+    )
+
+
+def test_contributed_amount_ignores_crypto_to_crypto_trades_in_the_category():
+    start = date(2026, 1, 1)
+    category = _goal(
+        product_type=ProductType.CRYPTO,
+        metric=GoalMetric.CONTRIBUTED,
+        start_date=start,
+    )
+    asset = _goal(
+        product_type=ProductType.CRYPTO,
+        metric=GoalMetric.CONTRIBUTED,
+        asset_key="ETH",
+        start_date=start,
+    )
+    txs = [
+        _crypto_tx(TxType.BUY, "BTC", "EUR", "1000"),
+        _crypto_tx(TxType.BUY, "ETH", "BTC", "0.5"),
+        _crypto_tx(TxType.SELL, "ETH", "USDT", "200"),
+        _crypto_tx(TxType.SELL, "EUR", "USDT", "300"),
+        _crypto_tx(TxType.BUY, "EUR", "USDT", "50"),
+    ]
+
+    assert contributed_amount(category, txs, _identity) == Dezimal("1250")
+    assert contributed_amount(asset, txs, _identity) == Dezimal("-199.5")
+
+
+def test_contributed_amount_uses_the_local_day_of_each_transaction():
+    local_midnight = datetime(2026, 1, 1, 0, 30, tzinfo=tzlocal())
+    goal = _goal(
+        product_type=ProductType.CRYPTO,
+        metric=GoalMetric.CONTRIBUTED,
+        start_date=date(2026, 1, 1),
+        target_date=date(2026, 1, 1),
+    )
+    txs = [
+        _crypto_tx(
+            TxType.BUY,
+            "BTC",
+            "EUR",
+            when=local_midnight.astimezone(timezone(timedelta(hours=-5))),
+        ),
+        _crypto_tx(
+            TxType.BUY,
+            "BTC",
+            "EUR",
+            "7",
+            when=(local_midnight + timedelta(days=1)).astimezone(
+                timezone(timedelta(hours=-5))
+            ),
+        ),
+    ]
+
+    assert contributed_amount(goal, txs, _identity) == Dezimal("100")
 
 
 def test_contributed_amount_is_unknown_when_a_conversion_is_missing():

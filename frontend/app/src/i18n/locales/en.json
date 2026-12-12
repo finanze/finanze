@@ -1981,7 +1981,6 @@
     "daysLeft": "{count} days left",
     "dayLeft": "1 day left",
     "monthsLeft": "{count} months left",
-    "monthLeft": "1 month left",
     "dueToday": "Due today",
     "overdue": "Deadline passed",
     "perMonth": "≈ {amount}/month",

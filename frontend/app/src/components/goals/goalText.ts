@@ -1,14 +1,20 @@
 import type { Translations } from "@/i18n"
 import { formatCurrency, formatDate } from "@/lib/formatters"
 import { GoalMetric } from "@/types/goal"
-import { monthsFromDays, type GoalProgress } from "@/utils/goalProgress"
+import {
+  monthsFromDays,
+  parseDay,
+  percentFromRatio,
+  type GoalProgress,
+} from "@/utils/goalProgress"
 
-const DAYS_SHOWN_AS_DAYS = 45
+// From here on the months round to two or more
+const DAYS_SHOWN_AS_MONTHS = 46
 const MAX_SHOWN_PERCENT = 9999
 
 export function goalPercent(progress: GoalProgress): string | null {
   if (progress.ratio === null) return null
-  const percent = Math.floor(progress.ratio * 100)
+  const percent = percentFromRatio(progress.ratio)
   return percent > MAX_SHOWN_PERCENT ? `>${MAX_SHOWN_PERCENT}%` : `${percent}%`
 }
 
@@ -40,13 +46,10 @@ export function goalTimeLeft(
   if (overdue) return t.goals.overdue
   if (daysLeft === 0) return t.goals.dueToday
   if (daysLeft === 1) return t.goals.dayLeft
-  if (daysLeft < DAYS_SHOWN_AS_DAYS) {
+  if (daysLeft < DAYS_SHOWN_AS_MONTHS) {
     return t.goals.daysLeft.replace("{count}", String(daysLeft))
   }
-  const months = monthsFromDays(daysLeft)
-  return months === 1
-    ? t.goals.monthLeft
-    : t.goals.monthsLeft.replace("{count}", String(months))
+  return t.goals.monthsLeft.replace("{count}", String(monthsFromDays(daysLeft)))
 }
 
 export interface GoalDetail {
@@ -92,7 +95,7 @@ export function goalDetails(
     details.push({
       text: `${t.goals.metric.CONTRIBUTED} ${t.goals.since.replace(
         "{date}",
-        formatDate(goal.start_date, locale),
+        formatDate(parseDay(goal.start_date), locale),
       )}`,
       sensitive: false,
     })
