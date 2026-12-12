@@ -113,6 +113,8 @@ _TRANSFER_IN_TYPES = {
 # no trades explain them, and their fixed income is carried back to the day it
 # was invested. Reported holdings still open at their cost basis.
 _RECONSTRUCTED_HOLDING_SOURCES = frozenset({DataSource.MANUAL, DataSource.SHEETS})
+# Always typed in by the user, whatever source their position is stored with.
+_HAND_ENTERED_PRODUCT_TYPES = frozenset({ProductType.COMMODITY})
 # a stock moving custodian, as opposed to a fund switching into another fund
 _CUSTODY_TRANSFER_TYPES = {
     TxType.TRANSFER_IN,
@@ -608,6 +610,13 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             snapshot.holder
             for snapshot in snapshots
             if snapshot.source in _RECONSTRUCTED_HOLDING_SOURCES
+            or (
+                snapshot.valuations
+                and all(
+                    valuation.product_type in _HAND_ENTERED_PRODUCT_TYPES
+                    for valuation in snapshot.valuations
+                )
+            )
         }
         self._reconstructed_holders = frozenset(reconstructed_holders)
         fixed_income_backfill = self._fixed_income_backfill(

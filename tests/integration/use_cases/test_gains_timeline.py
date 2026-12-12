@@ -1449,6 +1449,53 @@ class TestGainsTimelineRepositoryIntegration:
         metal.get_partial_historic_rates.assert_awaited_once_with(CommodityType.GOLD)
 
     @pytest.mark.asyncio
+    async def test_commodity_added_below_its_value_enters_without_a_jump(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        holdings = {
+            "2025-01-01": [("Silver Bar", "SILVER", "100", "100")],
+            "2025-01-02": [
+                ("Silver Bar", "SILVER", "100", "100"),
+                ("Gold Coin", "GOLD", "150", "100"),
+            ],
+            "2025-01-03": [
+                ("Silver Bar", "SILVER", "100", "100"),
+                ("Gold Coin", "GOLD", "175", "100"),
+            ],
+        }
+        for day, entries in holdings.items():
+            position_id = _insert_position(conn, entity_id, day)
+            for name, commodity, value, cost in entries:
+                conn.execute(
+                    "INSERT INTO commodity_positions "
+                    "(id, global_position_id, name, type, currency, market_value, amount, unit, initial_investment) "
+                    "VALUES (?, ?, ?, ?, 'EUR', ?, '1', 'TROY_OUNCE', ?)",
+                    (str(uuid4()), position_id, name, commodity, value, cost),
+                )
+        conn.execute(
+            "INSERT INTO sys_config (key, value) VALUES ('last_update', 'version-1')"
+        )
+        conn.commit()
+
+        result = await _use_case(repository).execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.COMMODITY)],
+                entities=[entity_id],
+            )
+        )
+
+        by_day = {point.date: point.metrics for point in result.points}
+        added = by_day[date(2025, 1, 2)]
+        assert added.value == Dezimal(250)
+        assert added.period_return == Dezimal(0)
+        assert added.index == by_day[date(2025, 1, 1)].index
+        assert added.net_contributions == Dezimal(200)
+        assert added.net_return_flows == Dezimal(250)
+        assert added.gain == Dezimal(50)
+        assert by_day[date(2025, 1, 3)].period_return == Dezimal("0.1")
+        assert by_day[date(2025, 1, 3)].gain == Dezimal(75)
+
+    @pytest.mark.asyncio
     async def test_projects_unlinked_fixed_income_settlement(self, setup):
         repository, conn = setup
         entity_id = uuid4()
