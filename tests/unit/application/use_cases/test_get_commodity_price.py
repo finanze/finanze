@@ -35,9 +35,9 @@ GBP = HistoricExchangeRates(
 def _use_case(rates=RATES, fx=GBP, metal_error=None):
     metals = AsyncMock()
     if metal_error:
-        metals.get_partial_historic_rates.side_effect = metal_error
+        metals.get_price_history.side_effect = metal_error
     else:
-        metals.get_partial_historic_rates.return_value = rates
+        metals.get_price_history.return_value = rates
     history = AsyncMock()
     history.get_historic_rates.return_value = fx
     return GetCommodityPriceImpl(metals, history), metals
@@ -60,7 +60,7 @@ class TestGetCommodityPrice:
         assert suggestion.price == Dezimal("1410")
         assert suggestion.currency == "EUR"
         assert suggestion.unit == WeightUnit.TROY_OUNCE
-        metals.get_partial_historic_rates.assert_awaited_once_with(CommodityType.GOLD)
+        metals.get_price_history.assert_awaited_once_with(CommodityType.GOLD)
 
     @pytest.mark.asyncio
     async def test_reads_a_published_currency_directly(self):

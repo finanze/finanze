@@ -192,6 +192,8 @@ const LAZY_PATTERNS = [
   "finanze/application/ports/historic_metal_price_provider.py",
   "finanze/application/use_cases/get_networth_timeline.py",
   "finanze/infrastructure/client/rates/metal/historic_metal_price_client.py",
+  "finanze/application/ports/metal_price_history_provider.py",
+  "finanze/infrastructure/client/rates/metal/metal_history_dataset_client.py",
   "finanze/infrastructure/controller/routes/networth_timeline.py",
   // Investment goals (lazy)
   "finanze/domain/goal.py",
@@ -509,6 +511,8 @@ const BACKGROUND_PATTERNS = [
   "finanze/infrastructure/calculations/",
   "finanze/infrastructure/client/instrument/",
   "finanze/infrastructure/client/rates/metal/historic_metal_price_client.py",
+  "finanze/application/ports/metal_price_history_provider.py",
+  "finanze/infrastructure/client/rates/metal/metal_history_dataset_client.py",
   "finanze/application/ports/historic_exchange_rate_provider.py",
   "finanze/infrastructure/client/rates/fx/",
   "finanze/infrastructure/client/dataset/",

@@ -5,7 +5,7 @@ from typing import Optional
 from application.ports.historic_exchange_rate_provider import (
     HistoricExchangeRateProvider,
 )
-from application.ports.historic_metal_price_provider import HistoricMetalPriceProvider
+from application.ports.metal_price_history_provider import MetalPriceHistoryProvider
 from dateutil.tz import tzlocal
 from domain.commodity_price import CommodityPriceRequest, CommodityPriceSuggestion
 from domain.exchange_rate import FX_HISTORY_BASE
@@ -20,10 +20,10 @@ class GetCommodityPriceImpl(GetCommodityPrice):
 
     def __init__(
         self,
-        historic_metal_price_provider: HistoricMetalPriceProvider,
+        metal_price_history_provider: MetalPriceHistoryProvider,
         historic_exchange_rate_provider: Optional[HistoricExchangeRateProvider],
     ):
-        self._metals = historic_metal_price_provider
+        self._metals = metal_price_history_provider
         self._fx = historic_exchange_rate_provider
         self._log = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ class GetCommodityPriceImpl(GetCommodityPrice):
         if request.day >= datetime.now(tzlocal()).date():
             return None
         try:
-            rates = await self._metals.get_partial_historic_rates(request.commodity)
+            rates = await self._metals.get_price_history(request.commodity)
         except Exception:
             self._log.exception("Could not load the %s history", request.commodity)
             return None

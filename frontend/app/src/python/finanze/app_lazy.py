@@ -378,8 +378,8 @@ class LazyComponents:
         from application.use_cases.get_instrument_info import GetInstrumentInfoImpl
         from application.use_cases.get_instrument_price import GetInstrumentPriceImpl
         from application.use_cases.get_commodity_price import GetCommodityPriceImpl
-        from infrastructure.client.rates.metal.historic_metal_price_client import (
-            HistoricMetalPriceClient,
+        from infrastructure.client.rates.metal.metal_history_dataset_client import (
+            MetalHistoryDatasetClient,
         )
         from infrastructure.client.instrument.instrument_provider_adapter import (
             InstrumentProviderAdapter,
@@ -922,7 +922,7 @@ class LazyComponents:
             GainsTimelineSQLRepository(client=db_client),
         )
         self.get_commodity_price = GetCommodityPriceImpl(
-            HistoricMetalPriceClient(store=MobileStaticDatasetStore("metals")),
+            MetalHistoryDatasetClient(store=MobileStaticDatasetStore("metals")),
             historic_fx,
         )
         self.search_crypto = SearchCryptoAssetsImpl(d.crypto_info)

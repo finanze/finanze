@@ -322,6 +322,9 @@ from infrastructure.client.rates.exchange_rate_client import ExchangeRateClient
 from infrastructure.client.rates.metal.historic_metal_price_client import (
     HistoricMetalPriceClient,
 )
+from infrastructure.client.rates.metal.metal_history_dataset_client import (
+    MetalHistoryDatasetClient,
+)
 from infrastructure.client.rates.metal.metal_price_client import MetalPriceClient
 from infrastructure.cloud.backup.backup_processor_adapter import (
     BackupProcessorAdapter,
@@ -757,7 +760,8 @@ class FinanzeServer:
             dataset_store=FileCryptoDatasetStore(str(args.data_dir))
         )
         metal_price_client = MetalPriceClient()
-        historic_metal_price_client = HistoricMetalPriceClient(
+        historic_metal_price_client = HistoricMetalPriceClient()
+        metal_history_client = MetalHistoryDatasetClient(
             store=FileStaticDatasetStore(str(args.data_dir), "metals")
         )
         historic_exchange_rate_client = HistoricExchangeRateClient(
@@ -993,6 +997,7 @@ class FinanzeServer:
             instrument_provider,
             instrument_price_history_repository,
             historic_exchange_rate_provider=historic_exchange_rate_client,
+            metal_price_history_provider=metal_history_client,
         )
         get_networth_timeline = GetNetworthTimelineImpl(
             networth_timeline_repository,
@@ -1122,7 +1127,7 @@ class FinanzeServer:
             gains_timeline_port=gains_timeline_repository,
         )
         get_commodity_price = GetCommodityPriceImpl(
-            historic_metal_price_client, historic_exchange_rate_client
+            metal_history_client, historic_exchange_rate_client
         )
         search_crypto_assets = SearchCryptoAssetsImpl(crypto_asset_info_client)
         get_crypto_asset_details = GetCryptoAssetDetailsImpl(
