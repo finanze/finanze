@@ -113,6 +113,21 @@ class TestParse:
         change(raw)
         assert parse_metal_dataset("XAU", raw) is None
 
+    def test_currency_names_keep_their_own_series_whatever_their_case(self):
+        raw = copy.deepcopy(FRESH)
+        raw["values"] = {"USD": raw["values"]["USD"], "eur": raw["values"]["EUR"]}
+
+        rates = parse_metal_dataset("XAU", raw).rates
+
+        assert rates.prices["EUR"][-1] == Dezimal("2050.5")
+        assert rates.prices["USD"][-1] == Dezimal("2250")
+
+    def test_a_currency_given_twice_is_rejected(self):
+        raw = copy.deepcopy(FRESH)
+        raw["values"]["eur"] = raw["values"]["EUR"]
+
+        assert parse_metal_dataset("XAU", raw) is None
+
     def test_keeps_what_the_dataset_says_about_itself(self):
         dataset = parse_metal_dataset("XAU", FRESH)
 

@@ -38,11 +38,18 @@ def parse_metal_dataset(key: str, raw: Any) -> Optional[MetalPriceDataset]:
     raw_values = raw.get("values")
     if not isinstance(raw_days, list) or not isinstance(raw_values, dict):
         return None
-    currencies = sorted(str(currency).upper() for currency in raw_values)
-    columns = [raw_values[currency] for currency in sorted(raw_values)]
-    if not currencies or any(
-        not isinstance(column, list) or len(column) != len(raw_days)
-        for column in columns
+    named = sorted(
+        (str(currency).upper(), column) for currency, column in raw_values.items()
+    )
+    currencies = [currency for currency, _ in named]
+    columns = [column for _, column in named]
+    if (
+        not currencies
+        or len(set(currencies)) != len(currencies)
+        or any(
+            not isinstance(column, list) or len(column) != len(raw_days)
+            for column in columns
+        )
     ):
         return None
 
