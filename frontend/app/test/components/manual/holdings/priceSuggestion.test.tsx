@@ -436,6 +436,31 @@ describe("purchase lots", () => {
     ])
   })
 
+  it("offers to remove a purchase only when there are several", () => {
+    renderLots([emptyLot({ key: "a", date: PAST })])
+    expect(screen.queryByTestId("lots-lot-0-remove")).toBeNull()
+    cleanup()
+
+    const lots = renderLots([
+      emptyLot({ key: "a", date: PAST }),
+      emptyLot({ key: "b", date: OTHER }),
+    ])
+    fireEvent.click(screen.getByTestId("lots-lot-1-remove"))
+
+    expect(lots().map(lot => lot.key)).toEqual(["a"])
+    expect(screen.queryByTestId("lots-lot-0-remove")).toBeNull()
+  })
+
+  it("says where a price comes from right under it", async () => {
+    renderLots([emptyLot({ key: "a", date: PAST, shares: "10" })])
+
+    const hint = await screen.findByTestId("lots-lot-0-price-suggestion-hint")
+    const priceCell = screen
+      .getByTestId("lots-lot-0-price")
+      .closest(".space-y-1") as HTMLElement
+    expect(priceCell.nextElementSibling).toBe(hint)
+  })
+
   it("prices a purchase of today at the price the form knows", async () => {
     const lots = renderLots(
       [emptyLot({ key: "a", date: localDay(), shares: "2" })],

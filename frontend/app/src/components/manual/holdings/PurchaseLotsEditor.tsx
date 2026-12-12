@@ -237,11 +237,28 @@ export function PurchaseLotsEditor({
             className="space-y-2 rounded-md border border-border/70 p-3"
             data-testid={id}
           >
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.3fr_1fr_1fr_1fr_auto] md:items-end">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.3fr_1fr_1fr_1fr] md:items-end">
               <div className="col-span-2 space-y-1 md:col-span-1">
-                <Label htmlFor={`${id}-date`} className="text-xs">
-                  {t.management.manualPositions.holdings.purchases.date}
-                </Label>
+                <div className="flex h-5 items-center justify-between gap-2">
+                  <Label htmlFor={`${id}-date`} className="text-xs">
+                    {t.management.manualPositions.holdings.purchases.date}
+                  </Label>
+                  {/* a single purchase has nothing to remove */}
+                  {lots.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange(lots.filter(item => item.key !== lot.key))
+                      }
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-red-500/10 hover:text-red-600"
+                      aria-label={pt.remove}
+                      title={pt.remove}
+                      data-testid={`${id}-remove`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
                 <DatePicker
                   id={`${id}-date`}
                   value={lot.date}
@@ -275,6 +292,22 @@ export function PurchaseLotsEditor({
                   }
                 />
               </div>
+              {/* under the price it explains on phones, its own row on wider
+                  screens */}
+              <PriceSuggestionHint
+                state={(lot.date && prices[lot.date]) || NO_PRICE}
+                price={price}
+                currency={currency}
+                onUse={value => {
+                  const typed = formatPrice(value)
+                  replace(
+                    lot.key,
+                    withPrice({ ...lot, suggested: typed }, typed),
+                  )
+                }}
+                testId={`${id}-price-suggestion`}
+                className="col-span-2 md:order-last md:col-span-4"
+              />
               <div className="space-y-1">
                 <Label htmlFor={`${id}-amount`} className="text-xs">
                   {pt.amount}
@@ -299,30 +332,7 @@ export function PurchaseLotsEditor({
                   }}
                 />
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  onChange(lots.filter(item => item.key !== lot.key))
-                }
-                className="col-span-2 inline-flex h-9 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground hover:bg-red-500/10 hover:text-red-600 md:col-span-1 md:w-9"
-                aria-label={pt.remove}
-                title={pt.remove}
-                data-testid={`${id}-remove`}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span className="md:hidden">{pt.remove}</span>
-              </button>
             </div>
-            <PriceSuggestionHint
-              state={(lot.date && prices[lot.date]) || NO_PRICE}
-              price={price}
-              currency={currency}
-              onUse={value => {
-                const typed = formatPrice(value)
-                replace(lot.key, withPrice({ ...lot, suggested: typed }, typed))
-              }}
-              testId={`${id}-price-suggestion`}
-            />
             {feesShown.has(lot.key) || lot.fees.trim() ? (
               <div className="flex items-center gap-2">
                 <Label
