@@ -695,6 +695,14 @@ export interface CommodityPriceSuggestion {
   unit: WeightUnit
 }
 
+export interface CommodityPriceAnswer {
+  suggestion: CommodityPriceSuggestion | null
+  // false when the price history could not be loaded, which may pass
+  available: boolean
+  // the first day with a price
+  history_from: string | null
+}
+
 export interface CommodityPriceQuery {
   type: CommodityType
   date: string

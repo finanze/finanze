@@ -65,6 +65,7 @@ import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import {
   PurchaseDateField,
   SpotValueHint,
+  localDate,
   nextAutoInvestment,
   useSpotValue,
 } from "@/components/manual/commodities/commodityPurchase"
@@ -147,7 +148,8 @@ export default function CommoditiesInvestmentPage() {
   })
   // the investment filled from the spot value, while nobody changed it
   const [addAutoFilled, setAddAutoFilled] = useState<number | null>(null)
-  const [editAutoFilled, setEditAutoFilled] = useState<number | null>(null)
+  // the cost or the price of the new piece was typed, even to empty it
+  const [addTouched, setAddTouched] = useState(false)
   // opened to add the purchase date: the calendar opens straight away
   const [editFocusDate, setEditFocusDate] = useState(false)
 
@@ -282,6 +284,7 @@ export default function CommoditiesInvestmentPage() {
       purchase_date: null,
     })
     setAddAutoFilled(null)
+    setAddTouched(false)
     setShowAddForm(false)
     setHasChanges(true)
   }
@@ -300,7 +303,6 @@ export default function CommoditiesInvestmentPage() {
   }, [editingCommodity])
 
   useEffect(() => {
-    setEditAutoFilled(null)
     if (!editingCommodityId) setEditFocusDate(false)
   }, [editingCommodityId])
 
@@ -323,8 +325,8 @@ export default function CommoditiesInvestmentPage() {
     if (!showAddForm || addSpot.loading) return
     const next = nextAutoInvestment({
       investment: newEntry.initial_investment,
-      averagePrice: newEntry.average_buy_price,
       filled: addAutoFilled,
+      touched: addTouched,
       spot: addSpot.spot,
     })
     if (next === undefined) return
@@ -332,21 +334,7 @@ export default function CommoditiesInvestmentPage() {
     setAddAutoFilled(next)
   }, [showAddForm, addSpot.loading, addSpot.spot?.value])
 
-  useEffect(() => {
-    if (!editingDraft || editSpot.loading) return
-    const next = nextAutoInvestment({
-      investment: editingDraft.initial_investment,
-      averagePrice: editingDraft.average_buy_price,
-      filled: editAutoFilled,
-      spot: editSpot.spot,
-    })
-    if (next === undefined) return
-    setEditingDraft(prev =>
-      prev ? { ...prev, initial_investment: next } : prev,
-    )
-    setEditAutoFilled(next)
-  }, [editingDraft?.id, editSpot.loading, editSpot.spot?.value])
-
+  // an existing piece is never filled in: its spot value is only offered
   const paidFor = (entry: Partial<CommodityRegister> | null) => {
     if (!entry) return null
     if (entry.initial_investment != null) return entry.initial_investment
@@ -859,7 +847,7 @@ export default function CommoditiesInvestmentPage() {
                   }}
                 />
                 <InvestmentEvolutionTimeline
-                  supportsGains={false}
+                  supportsGains
                   query={gainsQuery}
                   currency={defaultCurrency}
                   allTime
@@ -1017,12 +1005,13 @@ export default function CommoditiesInvestmentPage() {
                           id="initial_investment"
                           className={newEntry.currency ? "pr-10" : undefined}
                           value={newEntry.initial_investment || ""}
-                          onValueChange={v =>
+                          onValueChange={v => {
+                            setAddTouched(true)
                             setNewEntry(p => ({
                               ...p,
                               initial_investment: v,
                             }))
-                          }
+                          }}
                         />
                         {newEntry.currency && (
                           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm pointer-events-none">
@@ -1033,6 +1022,7 @@ export default function CommoditiesInvestmentPage() {
                       <SpotValueHint
                         className="mt-1"
                         state={addSpot}
+                        date={newEntry.purchase_date}
                         paid={paidFor(newEntry)}
                         autoFilled={
                           addAutoFilled != null &&
@@ -1045,6 +1035,7 @@ export default function CommoditiesInvestmentPage() {
                             initial_investment: value,
                           }))
                           setAddAutoFilled(null)
+                          setAddTouched(true)
                         }}
                       />
                     </div>
@@ -1057,12 +1048,19 @@ export default function CommoditiesInvestmentPage() {
                           id="average_buy_price"
                           className={newEntry.currency ? "pr-14" : undefined}
                           value={newEntry.average_buy_price || ""}
-                          onValueChange={v =>
+                          onValueChange={v => {
+                            setAddTouched(true)
+                            // a typed price replaces a cost filled from spot
                             setNewEntry(p => ({
                               ...p,
                               average_buy_price: v,
+                              initial_investment:
+                                addAutoFilled != null &&
+                                p.initial_investment === addAutoFilled
+                                  ? null
+                                  : p.initial_investment,
                             }))
-                          }
+                          }}
                         />
                         {newEntry.currency && newEntry.unit && (
                           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm pointer-events-none">
@@ -1380,7 +1378,10 @@ export default function CommoditiesInvestmentPage() {
                                       {t.commodityManagement.purchase.date}
                                     </span>
                                     <span className="text-gray-900 dark:text-gray-100 font-medium">
-                                      {formatDate(c.purchase_date, locale)}
+                                      {formatDate(
+                                        localDate(c.purchase_date),
+                                        locale,
+                                      )}
                                     </span>
                                   </div>
                                 ) : (
@@ -1609,16 +1610,13 @@ export default function CommoditiesInvestmentPage() {
                       <SpotValueHint
                         className="mt-1"
                         state={editSpot}
+                        date={editingDraft.purchase_date}
                         paid={paidFor(editingDraft)}
-                        autoFilled={
-                          editAutoFilled != null &&
-                          editingDraft.initial_investment === editAutoFilled
-                        }
+                        autoFilled={false}
                         currency={editingDraft.currency || defaultCurrency}
-                        onUse={value => {
+                        onUse={value =>
                           updateDraftField("initial_investment", value)
-                          setEditAutoFilled(null)
-                        }}
+                        }
                       />
                     </div>
                     <div className="md:col-span-5">

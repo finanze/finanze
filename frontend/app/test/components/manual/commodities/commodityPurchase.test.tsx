@@ -12,6 +12,7 @@ import { localDay } from "@/components/manual/depositDates"
 import {
   PurchaseDateField,
   SpotValueHint,
+  localDate,
   nextAutoInvestment,
   useSpotValue,
   type SpotValue,
@@ -70,22 +71,17 @@ afterEach(cleanup)
 beforeEach(() => api.getCommodityPrice.mockReset())
 
 describe("nextAutoInvestment", () => {
+  const untouched = { touched: false, filled: null, investment: null }
+
   it("fills an untouched investment with the spot value", () => {
-    expect(
-      nextAutoInvestment({
-        investment: null,
-        averagePrice: null,
-        filled: null,
-        spot: SPOT,
-      }),
-    ).toBe(2000)
+    expect(nextAutoInvestment({ ...untouched, spot: SPOT })).toBe(2000)
   })
 
   it("follows the spot value while it still shows the filled one", () => {
     expect(
       nextAutoInvestment({
+        ...untouched,
         investment: 2000,
-        averagePrice: null,
         filled: 2000,
         spot: { ...SPOT, value: 2100 },
       }),
@@ -95,42 +91,40 @@ describe("nextAutoInvestment", () => {
   it("clears what it filled once the date is gone", () => {
     expect(
       nextAutoInvestment({
+        ...untouched,
         investment: 2000,
-        averagePrice: null,
         filled: 2000,
         spot: null,
       }),
     ).toBeNull()
   })
 
-  it("never touches what was typed", () => {
+  it("never fills again once the cost or the price was touched", () => {
     expect(
-      nextAutoInvestment({
-        investment: 2400,
-        averagePrice: null,
-        filled: 2000,
-        spot: SPOT,
-      }),
+      nextAutoInvestment({ ...untouched, touched: true, spot: SPOT }),
     ).toBeUndefined()
     expect(
       nextAutoInvestment({
-        investment: null,
-        averagePrice: 2300,
-        filled: null,
+        ...untouched,
+        investment: 2400,
+        filled: 2000,
         spot: SPOT,
       }),
     ).toBeUndefined()
   })
 
   it("leaves an empty investment alone without a spot value", () => {
-    expect(
-      nextAutoInvestment({
-        investment: null,
-        averagePrice: null,
-        filled: null,
-        spot: null,
-      }),
-    ).toBeUndefined()
+    expect(nextAutoInvestment({ ...untouched, spot: null })).toBeUndefined()
+  })
+})
+
+describe("localDate", () => {
+  it("reads a stored day as that local day", () => {
+    const day = localDate("2024-03-04")
+    expect([day.getFullYear(), day.getMonth(), day.getDate()]).toEqual([
+      2024, 2, 4,
+    ])
+    expect(day.getHours()).toBe(0)
   })
 })
 
@@ -185,6 +179,45 @@ describe("SpotValueHint", () => {
     renderHint(null)
     expect(screen.getByTestId("commodity-spot-use")).toHaveTextContent(
       "Use €2,000.00",
+    )
+  })
+
+  it("points out a cost far beyond any dealer premium", () => {
+    renderHint(62000)
+    const hint = screen.getByTestId("commodity-spot-hint")
+    expect(hint).toHaveAttribute("data-far", "true")
+    expect(hint.className).toContain("text-amber-600")
+    expect(hint).toHaveTextContent(copy.checkWeight)
+  })
+
+  it("keeps a large premium on small pieces a quiet fact", () => {
+    renderHint(3600)
+    expect(screen.getByTestId("commodity-spot-hint")).not.toHaveAttribute(
+      "data-far",
+    )
+  })
+
+  it.each([
+    [{ unavailable: true }, "2020-03-13", copy.unavailable],
+    [
+      { historyFrom: "2010-03-01" },
+      "2008-05-01",
+      "Prices start in March 2010; gains will count from then.",
+    ],
+    [{ historyFrom: "2000-08-30" }, "2020-03-13", copy.noPrice],
+  ])("explains a missing price", (extra, date, message) => {
+    render(
+      <SpotValueHint
+        state={{ spot: null, loading: false, ...extra }}
+        date={date}
+        paid={null}
+        autoFilled={false}
+        currency="EUR"
+        onUse={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId("commodity-spot-missing")).toHaveTextContent(
+      message,
     )
   })
 
@@ -256,11 +289,15 @@ describe("useSpotValue", () => {
 
   it("values the weight at the published price of a past day", async () => {
     api.getCommodityPrice.mockResolvedValue({
-      date: "2020-03-14",
-      quote_date: "2020-03-13",
-      price: 1412.5,
-      currency: "EUR",
-      unit: "TROY_OUNCE",
+      suggestion: {
+        date: "2020-03-14",
+        quote_date: "2020-03-13",
+        price: 1412.5,
+        currency: "EUR",
+        unit: "TROY_OUNCE",
+      },
+      available: true,
+      history_from: "2000-08-30",
     })
     render(<SpotProbe {...props} date="2020-03-14" />)
 
@@ -289,7 +326,11 @@ describe("useSpotValue", () => {
     rerender(<SpotProbe {...props} amount={0} date="2020-03-14" />)
     expect(screen.getByTestId("probe")).toHaveTextContent("none")
 
-    api.getCommodityPrice.mockResolvedValue(null)
+    api.getCommodityPrice.mockResolvedValue({
+      suggestion: null,
+      available: true,
+      history_from: "2000-08-30",
+    })
     rerender(<SpotProbe {...props} date="1980-01-02" />)
     await waitFor(() =>
       expect(screen.getByTestId("probe")).toHaveTextContent("none"),

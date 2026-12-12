@@ -12,7 +12,7 @@ import {
   COMMODITY_SYMBOLS,
   CommodityType,
   WeightUnit,
-  type CommodityPriceSuggestion,
+  type CommodityPriceAnswer,
 } from "@/types/position"
 import { convertWeight } from "@/utils/financialDataUtils"
 import { localDay } from "../depositDates"
@@ -23,6 +23,10 @@ import { samePrice } from "../holdings/priceSuggestion"
 const FIRST_PURCHASE_YEAR = 1990
 // what paying within this of spot reads as: the spot value itself
 const AT_SPOT = 0.005
+// beyond these, what was paid is more likely a weight or unit typed wrong
+// than a dealer premium (small silver pieces with VAT can reach +100%)
+const FAR_ABOVE_SPOT = 1.5
+const FAR_BELOW_SPOT = -0.35
 // a date being picked does not ask for every day it passes through
 const SETTLE_MS = 250
 
@@ -37,26 +41,45 @@ export interface SpotValue {
 export interface SpotValueState {
   spot: SpotValue | null
   loading: boolean
+  // the price history could not be loaded: worth asking again later
+  unavailable?: boolean
+  // the first day with a price, when the day asked for has none
+  historyFrom?: string | null
 }
 
-const cache = new Map<string, Promise<CommodityPriceSuggestion | null>>()
+const UNAVAILABLE: CommodityPriceAnswer = {
+  suggestion: null,
+  available: false,
+  history_from: null,
+}
+
+const cache = new Map<string, Promise<CommodityPriceAnswer>>()
 
 function lookUp(
   type: CommodityType,
   date: string,
   currency: string,
-): Promise<CommodityPriceSuggestion | null> {
+): Promise<CommodityPriceAnswer> {
   const key = `${type}|${date}|${currency}`
   let pending = cache.get(key)
   if (!pending) {
-    pending = getCommodityPrice({ type, date, currency }).catch(() => {
-      // a failed look-up is not remembered, nor reported
-      cache.delete(key)
-      return null
-    })
+    pending = getCommodityPrice({ type, date, currency })
+      .catch(() => UNAVAILABLE)
+      .then(answer => {
+        // a history that could not be loaded is asked for again next time
+        if (!answer.available) cache.delete(key)
+        return answer
+      })
     cache.set(key, pending)
   }
   return pending
+}
+
+/** A stored day (yyyy-MM-dd) as a local date, so it never shows the day
+ * before west of UTC. */
+export function localDate(day: string): Date {
+  const [year, month, date] = day.split("-").map(Number)
+  return new Date(year, month - 1, date)
 }
 
 /** What ``amount`` of the metal was worth at spot on ``date``: the published
@@ -84,7 +107,7 @@ export function useSpotValue({
   const asksHistory = Boolean(type && date && ccy && date < today)
   const [resolved, setResolved] = useState<{
     key: string
-    suggestion: CommodityPriceSuggestion | null
+    answer: CommodityPriceAnswer
   } | null>(null)
   const key = asksHistory ? `${type}|${date}|${ccy}` : ""
 
@@ -93,8 +116,8 @@ export function useSpotValue({
     let cancelled = false
     const timer = setTimeout(
       () => {
-        lookUp(type, date, ccy).then(suggestion => {
-          if (!cancelled) setResolved({ key, suggestion })
+        lookUp(type, date, ccy).then(answer => {
+          if (!cancelled) setResolved({ key, answer })
         })
       },
       cache.has(key) ? 0 : SETTLE_MS,
@@ -121,8 +144,15 @@ export function useSpotValue({
     }
   }
   if (resolved?.key !== key) return { spot: null, loading: true }
-  const suggestion = resolved.suggestion
-  if (!suggestion) return { spot: null, loading: false }
+  const { suggestion, available, history_from } = resolved.answer
+  if (!suggestion) {
+    return {
+      spot: null,
+      loading: false,
+      unavailable: !available,
+      historyFrom: history_from,
+    }
+  }
   return {
     spot: {
       value: roundTo(ounces * suggestion.price, 2),
@@ -133,24 +163,25 @@ export function useSpotValue({
   }
 }
 
-/** The investment to show while nobody typed one: the spot value of the day
- * while it was filled automatically, nothing once that no longer applies.
- * Returns undefined when the investment must stay as it is. */
+/** The investment of a new piece while nobody touched it: the spot value of
+ * the day while it was filled automatically, nothing once that no longer
+ * applies. Returns undefined when the investment must stay as it is: once the
+ * cost or the price was typed, even to empty it, it is never filled again. */
 export function nextAutoInvestment({
   investment,
-  averagePrice,
   filled,
+  touched,
   spot,
 }: {
   investment: number | null | undefined
-  averagePrice: number | null | undefined
   // what was filled automatically last, while the investment still shows it
   filled: number | null
+  touched: boolean
   spot: SpotValue | null
 }): number | null | undefined {
+  if (touched) return undefined
   const untouched =
-    (investment == null && averagePrice == null) ||
-    (filled != null && samePrice(investment, filled))
+    investment == null || (filled != null && samePrice(investment, filled))
   if (!untouched) return undefined
   const target = spot ? spot.value : null
   if (target === (investment ?? null) || samePrice(investment, target)) {
@@ -222,9 +253,10 @@ export function PurchaseDateField({
 
 /** Under the investment: the spot value of the purchase day, and how what
  * was paid compares with it. Paying over spot is normal for coins and bars,
- * so it is a fact, never a warning. */
+ * so it is a fact; only a cost far beyond any premium is pointed out. */
 export function SpotValueHint({
   state,
+  date,
   paid,
   autoFilled,
   currency,
@@ -232,6 +264,7 @@ export function SpotValueHint({
   className,
 }: {
   state: SpotValueState
+  date?: string | null
   paid: number | null
   autoFilled: boolean
   currency: string
@@ -240,7 +273,7 @@ export function SpotValueHint({
 }) {
   const { t, locale } = useI18n()
   const copy = t.commodityManagement.purchase
-  const { spot, loading } = state
+  const { spot, loading, unavailable, historyFrom } = state
 
   if (loading) {
     return (
@@ -256,15 +289,44 @@ export function SpotValueHint({
       </p>
     )
   }
-  if (!spot) return null
+  if (!spot) {
+    let message: string | null = null
+    if (unavailable) {
+      message = copy.unavailable
+    } else if (historyFrom && date && date < historyFrom) {
+      message = copy.beforeHistory.replace(
+        "{month}",
+        formatDate(localDate(historyFrom), locale, {
+          month: "long",
+          year: "numeric",
+        }),
+      )
+    } else if (historyFrom && date) {
+      message = copy.noPrice
+    }
+    if (!message) return null
+    return (
+      <p
+        className={cn("text-xs text-muted-foreground", className)}
+        data-testid="commodity-spot-missing"
+      >
+        {message}
+      </p>
+    )
+  }
 
   const when = spot.isToday
     ? copy.today
-    : copy.onDate.replace("{date}", formatDate(spot.quoteDate, locale))
+    : copy.onDate.replace(
+        "{date}",
+        formatDate(localDate(spot.quoteDate), locale),
+      )
   const value = formatCurrency(spot.value, locale, currency)
   const premium = paid != null && paid > 0 ? paid / spot.value - 1 : null
   let text: string
   let offerUse = true
+  const far =
+    premium != null && (premium > FAR_ABOVE_SPOT || premium < FAR_BELOW_SPOT)
   if (autoFilled) {
     text = copy.spotFilled.replace("{when}", when)
     offerUse = false
@@ -281,12 +343,18 @@ export function SpotValueHint({
     text = (premium > 0 ? copy.overSpot : copy.underSpot)
       .replace("{pct}", pct)
       .replace("{when}", when)
+    if (far) text = `${text}. ${copy.checkWeight}`
   }
 
   return (
     <p
-      className={cn("text-xs text-muted-foreground", className)}
+      className={cn(
+        "text-xs",
+        far ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground",
+        className,
+      )}
       data-testid="commodity-spot-hint"
+      data-far={far ? "true" : undefined}
     >
       {text}
       {offerUse && (
