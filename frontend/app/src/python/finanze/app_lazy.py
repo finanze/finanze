@@ -141,6 +141,9 @@ class LazyComponents:
         from infrastructure.client.benchmark.benchmark_dataset_client import (
             BenchmarkDatasetClient,
         )
+        from infrastructure.client.benchmark.benchmark_data_adapter import (
+            BenchmarkDataAdapter,
+        )
         from infrastructure.client.dataset.mobile_static_dataset_store import (
             MobileStaticDatasetStore,
         )
@@ -747,8 +750,15 @@ class LazyComponents:
         self.calc_loan = CalculateLoanImpl(d.loan_calculator)
         self.calc_savings = CalculateSavingsImpl()
         self.get_euribor = GetEuriborRatesImpl(ECBClient())
+        # gold and the prices of past days read the same metal files
+        metal_history = MetalHistoryDatasetClient(
+            store=MobileStaticDatasetStore("metals")
+        )
         self.get_benchmark_history = GetBenchmarkHistoryImpl(
-            BenchmarkDatasetClient(store=MobileStaticDatasetStore("benchmarks"))
+            BenchmarkDataAdapter(
+                BenchmarkDatasetClient(store=MobileStaticDatasetStore("benchmarks")),
+                metal_history,
+            )
         )
 
         goal_repo = GoalRepository(client=db_client)
@@ -922,7 +932,7 @@ class LazyComponents:
             GainsTimelineSQLRepository(client=db_client),
         )
         self.get_commodity_price = GetCommodityPriceImpl(
-            MetalHistoryDatasetClient(store=MobileStaticDatasetStore("metals")),
+            metal_history,
             historic_fx,
         )
         self.search_crypto = SearchCryptoAssetsImpl(d.crypto_info)

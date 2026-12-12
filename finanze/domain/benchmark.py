@@ -16,10 +16,19 @@ class BenchmarkId(str, Enum):
     GOLD = "GOLD"
 
 
+class BenchmarkProxyKind(str, Enum):
+    # an accumulating exchange-traded product, identified by its ISIN
+    FUND = "FUND"
+    # a futures listing, identified by its ticker
+    FUTURES = "FUTURES"
+
+
 @dataclass(frozen=True)
 class BenchmarkProxy:
-    isin: str
     name: str
+    isin: Optional[str] = None
+    ticker: Optional[str] = None
+    kind: BenchmarkProxyKind = BenchmarkProxyKind.FUND
 
 
 @dataclass(frozen=True)

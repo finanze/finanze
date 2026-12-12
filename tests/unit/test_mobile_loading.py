@@ -147,8 +147,13 @@ async def test_feature_services_are_created_only_in_lazy(
     components.constructors["BenchmarkDatasetClient"].assert_called_once_with(
         store=components.constructors["MobileStaticDatasetStore"].return_value
     )
+    # gold is read from the same metal files as the prices of past days
+    components.constructors["BenchmarkDataAdapter"].assert_called_once_with(
+        components.constructors["BenchmarkDatasetClient"].return_value,
+        components.constructors["MetalHistoryDatasetClient"].return_value,
+    )
     components.constructors["GetBenchmarkHistoryImpl"].assert_called_once_with(
-        components.constructors["BenchmarkDatasetClient"].return_value
+        components.constructors["BenchmarkDataAdapter"].return_value
     )
     # prices of a day come from the same history providers as the background
     # worker's gains timeline, justETF included

@@ -1,6 +1,6 @@
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from domain.commodity import WeightUnit
@@ -67,6 +67,18 @@ class HistoricMetalRates:
         """The first day on or after ``since`` that has a price."""
         index = bisect_left(self.days, since)
         return self.days[index] if index < len(self.days) else None
+
+
+@dataclass(frozen=True)
+class MetalPriceDataset:
+    """A published metal price history with what it says about itself: when
+    it was built, the listing it follows and where each currency comes from."""
+
+    rates: HistoricMetalRates
+    updated_at: Optional[datetime] = None
+    proxy_ticker: Optional[str] = None
+    proxy_name: Optional[str] = None
+    sources: dict[str, str] = field(default_factory=dict)
 
 
 FX_HISTORY_BASE = "EUR"

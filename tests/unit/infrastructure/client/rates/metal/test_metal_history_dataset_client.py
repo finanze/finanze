@@ -1,6 +1,6 @@
 import copy
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -77,7 +77,7 @@ def _client(store=None, response=None, error=None) -> MetalHistoryDatasetClient:
 
 class TestParse:
     def test_keeps_the_days_priced_in_every_currency(self):
-        rates = parse_metal_dataset("XAU", FRESH)
+        rates = parse_metal_dataset("XAU", FRESH).rates
 
         last = previous_weekday(_today())
         assert rates.unit == WeightUnit.TROY_OUNCE
@@ -113,13 +113,32 @@ class TestParse:
         change(raw)
         assert parse_metal_dataset("XAU", raw) is None
 
+    def test_keeps_what_the_dataset_says_about_itself(self):
+        dataset = parse_metal_dataset("XAU", FRESH)
+
+        assert dataset.updated_at == datetime(2026, 12, 12, 6, 15, tzinfo=timezone.utc)
+        assert dataset.proxy_ticker == "GC=F"
+        assert dataset.proxy_name == "COMEX gold futures (front month)"
+        assert dataset.sources == {"EUR": "yahoo+ecb", "USD": "yahoo"}
+
+    def test_a_dataset_without_details_still_parses(self):
+        raw = copy.deepcopy(FRESH)
+        for key in ("updated_at", "proxy", "sources"):
+            del raw[key]
+
+        dataset = parse_metal_dataset("XAU", raw)
+
+        assert dataset.updated_at is None
+        assert dataset.proxy_name is None
+        assert dataset.sources == {}
+
     def test_rejects_a_document_that_is_not_an_object(self):
         assert parse_metal_dataset("XAU", ["x"]) is None
 
 
 class TestPriceLookups:
     def test_price_on_uses_the_last_trading_day_within_a_week(self):
-        rates = parse_metal_dataset("XAU", _raw(date(2026, 12, 11)))
+        rates = parse_metal_dataset("XAU", _raw(date(2026, 12, 11))).rates
 
         assert rates.price_on(date(2026, 12, 4), "EUR") == Dezimal("2000")
         assert rates.price_on(date(2026, 12, 9), "EUR") == Dezimal("2010")
@@ -127,7 +146,7 @@ class TestPriceLookups:
         assert rates.price_on(date(2026, 12, 12), "USD") == Dezimal("2250")
 
     def test_price_on_never_goes_before_the_history_or_past_a_week(self):
-        rates = parse_metal_dataset("XAU", _raw(date(2026, 12, 11)))
+        rates = parse_metal_dataset("XAU", _raw(date(2026, 12, 11))).rates
 
         assert rates.price_on(date(2026, 12, 3), "EUR") is None
         assert rates.quote_day(date(2026, 12, 3)) is None
@@ -149,6 +168,16 @@ class TestLoading:
         url = client._loader._session.get.call_args.args[0]
         assert url.endswith("/metals/v1/XAU.json")
         assert json.loads(store.data["XAU"])["id"] == "XAU"
+
+    @pytest.mark.asyncio
+    async def test_the_history_and_the_dataset_share_one_download(self):
+        client = _client(response=_response(FRESH))
+
+        dataset = await client.get_price_dataset(CommodityType.GOLD)
+        rates = await client.get_price_history(CommodityType.GOLD)
+
+        assert rates is dataset.rates
+        assert client._loader._session.get.await_count == 1
 
     @pytest.mark.asyncio
     async def test_each_metal_reads_its_own_file(self):

@@ -1948,6 +1948,7 @@
     "info": {
       "title": "Sobre esta comparación",
       "proxy": "{benchmark} se sigue a través de {proxy} ({isin}), un producto cotizado de acumulación: su precio ya incluye los dividendos reinvertidos, cuando los hay, y sus costes corrientes.",
+      "proxyFutures": "{benchmark} sigue el precio de {proxy} ({ticker}), el contrato de futuros más próximo a vencer: un precio sin costes de fondo ni rentas que reinvertir.",
       "currency": "Ambas rentabilidades se expresan en {currency}, tu divisa base.",
       "lag": "Los datos de mercado pueden llevar un día de retraso.",
       "method": "Tu rentabilidad está ponderada por tiempo, así que las aportaciones y retiradas no la distorsionan. El valor con el «mismo dinero» replica tus aportaciones y retiradas en el índice de referencia.",

@@ -319,6 +319,9 @@ from infrastructure.client.rates.crypto.file_crypto_dataset_store import (
     FileCryptoDatasetStore,
 )
 from infrastructure.client.rates.exchange_rate_client import ExchangeRateClient
+from infrastructure.client.benchmark.benchmark_data_adapter import (
+    BenchmarkDataAdapter,
+)
 from infrastructure.client.rates.metal.metal_history_dataset_client import (
     MetalHistoryDatasetClient,
 )
@@ -1182,7 +1185,9 @@ class FinanzeServer:
         create_goal = CreateGoalImpl(goal_repository)
         update_goal = UpdateGoalImpl(goal_repository)
         delete_goal = DeleteGoalImpl(goal_repository)
-        get_benchmark_history = GetBenchmarkHistoryImpl(benchmark_dataset_client)
+        get_benchmark_history = GetBenchmarkHistoryImpl(
+            BenchmarkDataAdapter(benchmark_dataset_client, metal_history_client)
+        )
         forecast = ForecastImpl(
             position_port=position_repository,
             auto_contributions_port=auto_contrib_repository,

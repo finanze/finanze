@@ -42,7 +42,12 @@ async def benchmark_history(
         )
     )
     proxy = (
-        {"isin": result.proxy.isin, "name": result.proxy.name}
+        {
+            "kind": result.proxy.kind.value,
+            "name": result.proxy.name,
+            "isin": result.proxy.isin,
+            "ticker": result.proxy.ticker,
+        }
         if result.proxy is not None
         else None
     )

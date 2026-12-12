@@ -91,6 +91,7 @@ vi.mock("@/i18n", () => ({
         info: {
           title: "About this comparison",
           proxy: "{benchmark} is tracked through {proxy} ({isin}).",
+          proxyFutures: "{benchmark} follows the price of {proxy} ({ticker}).",
           currency: "Both returns are expressed in {currency}.",
           lag: "Market data may lag by one day.",
           method: "Your return is time-weighted.",
@@ -792,6 +793,40 @@ describe("InvestmentEvolutionTimeline", () => {
     await waitFor(() => expect(chartValues()).not.toContain("portfolioPct"))
     expect(screen.queryByTestId("benchmark-summary")).toBeNull()
     expect(localStorage.getItem(BENCHMARK_PREFERENCE_KEY)).toBeNull()
+  })
+
+  it("describes gold as the futures price, not a fund", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(
+      benchmarkHistory({
+        id: "GOLD",
+        source: "yahoo+ecb",
+        proxy: {
+          kind: "FUTURES",
+          name: "COMEX gold futures (front month)",
+          isin: null,
+          ticker: "GC=F",
+        },
+      }),
+    )
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    fireEvent.click(await screen.findByTestId("benchmark-selector"))
+    fireEvent.click(await screen.findByTestId("benchmark-option-GOLD"))
+    await waitFor(() => expect(chartValues()).toContain("benchmarkPct"))
+
+    fireEvent.click(screen.getByTestId("benchmark-info"))
+    expect(await screen.findByTestId("benchmark-info-proxy")).toHaveTextContent(
+      "Gold follows the price of COMEX gold futures (front month) (GC=F).",
+    )
   })
 
   it("keeps the chart and retries when the benchmark fails", async () => {

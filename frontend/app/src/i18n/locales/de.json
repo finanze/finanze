@@ -1949,6 +1949,7 @@
     "info": {
       "title": "Über diesen Vergleich",
       "proxy": "{benchmark} wird über {proxy} ({isin}) abgebildet, ein thesaurierendes börsengehandeltes Produkt: Sein Kurs enthält bereits reinvestierte Dividenden, sofern vorhanden, und seine laufenden Kosten.",
+      "proxyFutures": "{benchmark} folgt dem Preis von {proxy} ({ticker}), dem Terminkontrakt mit der nächsten Fälligkeit: ein reiner Preis, ohne Fondskosten und ohne Erträge zum Reinvestieren.",
       "currency": "Beide Renditen werden in {currency}, deiner Basiswährung, angegeben.",
       "lag": "Marktdaten können einen Tag verzögert sein.",
       "method": "Deine Rendite ist zeitgewichtet, daher verzerren Einzahlungen und Entnahmen sie nicht. Der Wert mit „gleichem Geld“ bildet deine Einzahlungen und Entnahmen in der Benchmark nach.",

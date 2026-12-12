@@ -1,5 +1,5 @@
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Any, Optional
 
 from dateutil.tz import tzlocal
@@ -7,7 +7,7 @@ from dateutil.tz import tzlocal
 from application.ports.metal_price_history_provider import MetalPriceHistoryProvider
 from domain.commodity import COMMODITY_SYMBOLS, CommodityType, WeightUnit
 from domain.dezimal import Dezimal
-from domain.exchange_rate import HistoricMetalRates
+from domain.exchange_rate import HistoricMetalRates, MetalPriceDataset
 from infrastructure.client.dataset.static_dataset_loader import (
     StaticDatasetLoader,
     previous_weekday,
@@ -18,7 +18,16 @@ DATASET_VERSION = 1
 DATASET_UNIT = "TROY_OUNCE"
 
 
-def parse_metal_dataset(key: str, raw: Any) -> Optional[HistoricMetalRates]:
+def _parse_timestamp(raw: Any) -> Optional[datetime]:
+    if not raw:
+        return None
+    parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def parse_metal_dataset(key: str, raw: Any) -> Optional[MetalPriceDataset]:
     """Daily prices per troy ounce of one metal. Only the days priced in every
     published currency are kept, so all the series share the same days."""
     if not isinstance(raw, dict) or raw.get("v") != DATASET_VERSION:
@@ -54,14 +63,23 @@ def parse_metal_dataset(key: str, raw: Any) -> Optional[HistoricMetalRates]:
             prices[currency].append(value)
     if not days:
         return None
-    return HistoricMetalRates(
-        unit=WeightUnit.TROY_OUNCE,
-        days=tuple(days),
-        prices={currency: tuple(values) for currency, values in prices.items()},
+    proxy = raw.get("proxy") if isinstance(raw.get("proxy"), dict) else {}
+    sources = raw.get("sources") if isinstance(raw.get("sources"), dict) else {}
+    return MetalPriceDataset(
+        rates=HistoricMetalRates(
+            unit=WeightUnit.TROY_OUNCE,
+            days=tuple(days),
+            prices={currency: tuple(values) for currency, values in prices.items()},
+        ),
+        updated_at=_parse_timestamp(raw.get("updated_at")),
+        proxy_ticker=str(proxy["ticker"]) if proxy.get("ticker") else None,
+        proxy_name=str(proxy["name"]) if proxy.get("name") else None,
+        sources={str(k).upper(): str(v) for k, v in sources.items() if v},
     )
 
 
-def is_metal_dataset_fresh(rates: HistoricMetalRates) -> bool:
+def is_metal_dataset_fresh(dataset: MetalPriceDataset) -> bool:
+    rates = dataset.rates
     if not rates.days:
         return False
     # futures settle on US trading days, published the next morning (UTC)
@@ -82,9 +100,15 @@ class MetalHistoryDatasetClient(MetalPriceHistoryProvider):
             store=store,
         )
 
-    async def get_price_history(
+    async def get_price_dataset(
         self, commodity: CommodityType
-    ) -> Optional[HistoricMetalRates]:
+    ) -> Optional[MetalPriceDataset]:
         if commodity not in self.SUPPORTED_COMMODITIES:
             raise ValueError(f"Unsupported commodity type: {commodity}")
         return await self._loader.load(COMMODITY_SYMBOLS[commodity])
+
+    async def get_price_history(
+        self, commodity: CommodityType
+    ) -> Optional[HistoricMetalRates]:
+        dataset = await self.get_price_dataset(commodity)
+        return dataset.rates if dataset is not None else None

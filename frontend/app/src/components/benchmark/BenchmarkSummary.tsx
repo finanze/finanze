@@ -180,10 +180,15 @@ function BenchmarkInfo({
           <ul className="space-y-1.5 text-xs text-muted-foreground">
             {history.proxy && (
               <li data-testid="benchmark-info-proxy">
-                {t.benchmarks.info.proxy
-                  .replace("{benchmark}", name)
-                  .replace("{proxy}", history.proxy.name)
-                  .replace("{isin}", history.proxy.isin)}
+                {history.proxy.kind === "FUTURES"
+                  ? t.benchmarks.info.proxyFutures
+                      .replace("{benchmark}", name)
+                      .replace("{proxy}", history.proxy.name)
+                      .replace("{ticker}", history.proxy.ticker ?? "")
+                  : t.benchmarks.info.proxy
+                      .replace("{benchmark}", name)
+                      .replace("{proxy}", history.proxy.name)
+                      .replace("{isin}", history.proxy.isin ?? "")}
               </li>
             )}
             <li>
