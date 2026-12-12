@@ -47,3 +47,43 @@ describe("DatePicker", () => {
     expect(outerDismiss).toHaveBeenCalledTimes(1)
   })
 })
+
+describe("DatePicker limits", () => {
+  it("opens on demand and never offers a day after the latest one", async () => {
+    const onChange = vi.fn()
+    render(
+      <ModalRegistryProvider>
+        <DatePicker
+          value=""
+          onChange={onChange}
+          maxDate="2026-03-10"
+          fromYear={1990}
+          defaultOpen
+        />
+      </ModalRegistryProvider>,
+    )
+
+    // already open, on the month of the latest day rather than today's
+    expect(await screen.findByRole("dialog")).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: /March 11th, 2026/ }),
+    ).toBeDisabled()
+    fireEvent.click(screen.getByRole("button", { name: /March 9th, 2026/ }))
+    expect(onChange).toHaveBeenCalledWith("2026-03-09")
+  })
+
+  it("offers years from the first one up to the latest day", async () => {
+    render(
+      <ModalRegistryProvider>
+        <DatePicker value="2020-05-04" maxDate="2026-03-10" fromYear={1990} />
+      </ModalRegistryProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: /May 4th, 2020/ }))
+    fireEvent.click(await screen.findByText("May 2020"))
+
+    expect(screen.getByRole("button", { name: "1990" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "2026" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "2027" })).toBeNull()
+  })
+})

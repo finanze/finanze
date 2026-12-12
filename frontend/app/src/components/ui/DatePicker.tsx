@@ -31,6 +31,12 @@ interface DatePickerProps {
   className?: string
   contentClassName?: string
   id?: string
+  /** Latest selectable day, as yyyy-MM-dd. */
+  maxDate?: string
+  /** First year offered by the year picker. */
+  fromYear?: number
+  /** Opens the calendar as soon as it is shown. */
+  defaultOpen?: boolean
 }
 
 const localeMap = {
@@ -63,15 +69,25 @@ function DatePicker({
   className,
   contentClassName,
   id,
+  maxDate,
+  fromYear,
+  defaultOpen = false,
 }: DatePickerProps) {
   const { locale, t } = useI18n()
-  const [isOpen, setIsOpen] = React.useState(false)
+  const [isOpen, setIsOpen] = React.useState(defaultOpen)
+  const lastDate = maxDate
+    ? parse(maxDate, "yyyy-MM-dd", new Date())
+    : undefined
+  const lastMonth = lastDate
+    ? new Date(lastDate.getFullYear(), lastDate.getMonth(), 1)
+    : undefined
   const close = React.useCallback(() => setIsOpen(false), [])
   const [currentMonth, setCurrentMonth] = React.useState<Date>(() => {
     if (value) {
       return parse(value, "yyyy-MM-dd", new Date())
     }
-    return new Date()
+    const now = new Date()
+    return lastMonth && now > lastMonth ? lastMonth : now
   })
   const [showYearPicker, setShowYearPicker] = React.useState(false)
   const dragX = useMotionValue(0)
@@ -129,11 +145,16 @@ function DatePicker({
   const handleYearSelect = (year: number) => {
     const newDate = new Date(currentMonth)
     newDate.setFullYear(year)
-    setCurrentMonth(newDate)
+    setCurrentMonth(lastMonth && newDate > lastMonth ? lastMonth : newDate)
     setShowYearPicker(false)
   }
 
   const slideMonth = async (step: number, width: number) => {
+    if (lastMonth && step > 0 && addMonths(currentMonth, step) > lastMonth) {
+      await animate(dragX, 0, swipeTransition)
+      isSliding.current = false
+      return
+    }
     await animate(dragX, -step * width, swipeTransition)
     setCurrentMonth(month => addMonths(month, step))
     dragX.set(step * width)
@@ -192,8 +213,8 @@ function DatePicker({
 
   const generateYearRange = () => {
     const currentYear = currentMonth.getFullYear()
-    const startYear = currentYear - 10
-    const endYear = currentYear + 30
+    const startYear = fromYear ?? currentYear - 10
+    const endYear = lastDate ? lastDate.getFullYear() : currentYear + 30
     const years: number[] = []
     for (let year = startYear; year <= endYear; year++) years.push(year)
     return years
@@ -283,6 +304,8 @@ function DatePicker({
               onSelect={handleDateSelect}
               month={currentMonth}
               onMonthChange={setCurrentMonth}
+              endMonth={lastMonth}
+              disabled={lastDate ? { after: lastDate } : undefined}
               locale={dateLocale}
               weekStartsOn={1}
               showOutsideDays={true}
