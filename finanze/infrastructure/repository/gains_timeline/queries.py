@@ -54,7 +54,9 @@ class GainsTimelineQueries(str, Enum):
                NULL AS extended_interest_rate,
              NULL AS late_interest_rate,
              NULL AS wallet_id,
-             NULL AS purchase_date
+             NULL AS purchase_date,
+             NULL AS piece_row_id,
+             NULL AS piece_key
         FROM stock_positions
         UNION ALL
          SELECT f.global_position_id,
@@ -77,7 +79,9 @@ class GainsTimelineQueries(str, Enum):
                NULL AS extended_interest_rate,
                NULL AS late_interest_rate,
                NULL AS wallet_id,
-             NULL AS purchase_date
+             NULL AS purchase_date,
+             NULL AS piece_row_id,
+             NULL AS piece_key
          FROM fund_positions f
              LEFT JOIN fund_portfolios p ON p.id = f.portfolio_id
         UNION ALL
@@ -101,7 +105,9 @@ class GainsTimelineQueries(str, Enum):
                NULL AS extended_interest_rate,
              NULL AS late_interest_rate,
              p.wallet_id,
-             NULL AS purchase_date
+             NULL AS purchase_date,
+             NULL AS piece_row_id,
+             NULL AS piece_key
         FROM crypto_currency_positions p
             LEFT JOIN crypto_currency_initial_investments i
                 ON p.id = i.crypto_currency_position
@@ -126,7 +132,9 @@ class GainsTimelineQueries(str, Enum):
                NULL AS extended_interest_rate,
              NULL AS late_interest_rate,
              NULL AS wallet_id,
-             purchase_date
+             purchase_date,
+             id AS piece_row_id,
+             piece_key
         FROM commodity_positions
         UNION ALL
         SELECT global_position_id,
@@ -149,7 +157,9 @@ class GainsTimelineQueries(str, Enum):
                NULL AS extended_interest_rate,
              NULL AS late_interest_rate,
              NULL AS wallet_id,
-             NULL AS purchase_date
+             NULL AS purchase_date,
+             NULL AS piece_row_id,
+             NULL AS piece_key
         FROM deposit_positions
         UNION ALL
         SELECT global_position_id,
@@ -172,7 +182,9 @@ class GainsTimelineQueries(str, Enum):
                NULL AS extended_interest_rate,
              late_interest_rate,
              NULL AS wallet_id,
-             NULL AS purchase_date
+             NULL AS purchase_date,
+             NULL AS piece_row_id,
+             NULL AS piece_key
         FROM factoring_positions
         UNION ALL
         SELECT global_position_id,
@@ -195,7 +207,9 @@ class GainsTimelineQueries(str, Enum):
                extended_interest_rate,
              NULL AS late_interest_rate,
              NULL AS wallet_id,
-             NULL AS purchase_date
+             NULL AS purchase_date,
+             NULL AS piece_row_id,
+             NULL AS piece_key
         FROM real_estate_cf_positions
     """
 

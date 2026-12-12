@@ -481,6 +481,8 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 if row["cost_basis"] is not None
                 else None,
                 purchase_date=_parse_date(row["purchase_date"]),
+                row_id=row["piece_row_id"],
+                piece_key=row["piece_key"],
             ),
         )
 

@@ -135,6 +135,9 @@ class CommodityLot:
     market_value: Dezimal
     cost_basis: Optional[Dezimal] = None
     purchase_date: Optional[date] = None
+    # the stored row, and the piece it continues when saved with a key
+    row_id: Optional[str] = None
+    piece_key: Optional[str] = None
 
 
 @dataclass

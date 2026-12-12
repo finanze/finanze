@@ -113,7 +113,8 @@ _SCHEMA = """
         amount TEXT,
         unit TEXT,
         initial_investment TEXT,
-        purchase_date DATE
+        purchase_date DATE,
+        piece_key CHAR(36)
     );
     CREATE TABLE deposit_positions (
         id CHAR(36) PRIMARY KEY,
