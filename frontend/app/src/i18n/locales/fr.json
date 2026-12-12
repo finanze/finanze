@@ -1935,6 +1935,50 @@
       "stale": "L'indice de référence n'a pas pu être actualisé ; il affiche les données au {date}."
     }
   },
+  "goals": {
+    "goal": "Objectif",
+    "goals": "Objectifs",
+    "setGoal": "Définir un objectif",
+    "editGoal": "Modifier l'objectif",
+    "metric": {
+      "VALUE": "Valeur",
+      "CONTRIBUTED": "Versé"
+    },
+    "metricHint": {
+      "VALUE": "Atteindre cette valeur de marché.",
+      "CONTRIBUTED": "Montant net investi depuis une date, d'après vos transactions."
+    },
+    "targetAmount": "Montant cible",
+    "startDate": "Depuis",
+    "targetDate": "Échéance",
+    "ofTarget": "{current} sur {target}",
+    "remaining": "Encore {amount}",
+    "reached": "Objectif atteint",
+    "daysLeft": "{count} jours restants",
+    "dayLeft": "1 jour restant",
+    "monthsLeft": "{count} mois restants",
+    "dueToday": "Échéance aujourd'hui",
+    "overdue": "Échéance dépassée",
+    "perMonth": "≈ {amount}/mois",
+    "since": "depuis le {date}",
+    "assetGoals": "Par actif",
+    "notHeld": "Hors portefeuille",
+    "unknownProgress": "Impossible de calculer la progression : un taux de change est manquant.",
+    "progressLabel": "Progression de l'objectif : {name}",
+    "confirmDelete": "Supprimer ?",
+    "currentValue": "Actuellement {amount}",
+    "filtersIgnored": "Compte toute la catégorie ; les filtres ne s'appliquent pas.",
+    "errors": {
+      "generic": "Impossible d'enregistrer l'objectif. Veuillez réessayer.",
+      "delete": "Impossible de supprimer l'objectif. Veuillez réessayer.",
+      "GOAL_ALREADY_EXISTS": "Il existe déjà un objectif ici.",
+      "GOAL_NOT_FOUND": "Cet objectif n'existe plus.",
+      "INVALID_GOAL": "Vérifiez le montant et les dates.",
+      "invalidAmount": "Saisissez un montant supérieur à zéro.",
+      "startRequired": "Choisissez la date de début.",
+      "dateOrder": "L'échéance doit être postérieure à la date de début."
+    }
+  },
   "export": {
     "title": "Exportation et importation",
     "intro": "Organisez les échanges de données entre Finanze et vos feuilles de calcul.",

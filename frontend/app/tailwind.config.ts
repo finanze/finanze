@@ -4,6 +4,10 @@ import containerQueries from "@tailwindcss/container-queries"
 import tailwindcssAnimate from "tailwindcss-animate"
 
 const config: Config = {
+  future: {
+    // Taps on touch screens would otherwise leave hover styles applied
+    hoverOnlyWhenSupported: true,
+  },
   darkMode: ["class"],
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {

@@ -111,8 +111,10 @@ from domain.use_cases.update_tracked_loans import UpdateTrackedLoans
 from domain.use_cases.upload_backup import UploadBackup
 from domain.use_cases.user_login import UserLogin
 from domain.use_cases.user_logout import UserLogout
+from domain.use_cases.create_goal import CreateGoal
 from domain.use_cases.create_label import CreateLabel
 from domain.use_cases.create_labeling_rule import CreateLabelingRule
+from domain.use_cases.delete_goal import DeleteGoal
 from domain.use_cases.delete_label import DeleteLabel
 from domain.use_cases.delete_labeling_rule import DeleteLabelingRule
 from domain.use_cases.get_ai_providers import GetAIProviders
@@ -122,10 +124,12 @@ from domain.use_cases.download_local_model import DownloadLocalModel
 from domain.use_cases.delete_local_model import DeleteLocalModel
 from domain.use_cases.list_hugging_face_quants import ListHuggingFaceQuants
 from domain.use_cases.import_local_model import ImportLocalModel
+from domain.use_cases.get_goals import GetGoals
 from domain.use_cases.get_labeling_rules import GetLabelingRules
 from domain.use_cases.get_labels import GetLabels
 from domain.use_cases.preview_labeling_rule import PreviewLabelingRule
 from domain.use_cases.relabel_transactions import RelabelTransactions
+from domain.use_cases.update_goal import UpdateGoal
 from domain.use_cases.update_label import UpdateLabel
 from domain.use_cases.update_labeling_rule import UpdateLabelingRule
 from domain.use_cases.update_transaction_labels import UpdateTransactionLabels
@@ -144,8 +148,10 @@ from infrastructure.controller.routes.ignore_recurring_movement import (
 from infrastructure.controller.routes.restore_recurring_movement import (
     restore_recurring_movement,
 )
+from infrastructure.controller.routes.create_goal import create_goal
 from infrastructure.controller.routes.create_label import create_label
 from infrastructure.controller.routes.create_labeling_rule import create_labeling_rule
+from infrastructure.controller.routes.delete_goal import delete_goal
 from infrastructure.controller.routes.delete_label import delete_label
 from infrastructure.controller.routes.delete_labeling_rule import delete_labeling_rule
 from infrastructure.controller.routes.get_ai_providers import get_ai_providers
@@ -159,12 +165,14 @@ from infrastructure.controller.routes.list_hugging_face_quants import (
     list_hugging_face_quants,
 )
 from infrastructure.controller.routes.import_local_model import import_local_model
+from infrastructure.controller.routes.get_goals import get_goals
 from infrastructure.controller.routes.get_labeling_rules import get_labeling_rules
 from infrastructure.controller.routes.get_labels import get_labels
 from infrastructure.controller.routes.preview_labeling_rule import (
     preview_labeling_rule,
 )
 from infrastructure.controller.routes.relabel_transactions import relabel_transactions
+from infrastructure.controller.routes.update_goal import update_goal
 from infrastructure.controller.routes.update_label import update_label
 from infrastructure.controller.routes.update_labeling_rule import update_labeling_rule
 from infrastructure.controller.routes.update_transaction_labels import (
@@ -446,6 +454,10 @@ async def register_routes(
     import_local_model_uc: ImportLocalModel,
     poll_external_integration_connection_uc: PollExternalIntegrationConnection,
     forward_integration_oauth_callback_uc: ForwardIntegrationOAuthCallback,
+    get_goals_uc: GetGoals,
+    create_goal_uc: CreateGoal,
+    update_goal_uc: UpdateGoal,
+    delete_goal_uc: DeleteGoal,
     get_benchmark_history_uc: GetBenchmarkHistory,
 ):
     @app.route("/api/v1/login", methods=["POST"])
@@ -845,6 +857,22 @@ async def register_routes(
     @app.route("/api/v1/gains-timeline", methods=["GET"])
     async def gains_timeline_route():
         return await gains_timeline(get_gains_timeline_uc)
+
+    @app.route("/api/v1/goals", methods=["GET"])
+    async def get_goals_route():
+        return await get_goals(get_goals_uc)
+
+    @app.route("/api/v1/goals", methods=["POST"])
+    async def create_goal_route():
+        return await create_goal(create_goal_uc)
+
+    @app.route("/api/v1/goals/<goal_id>", methods=["PUT"])
+    async def update_goal_route(goal_id: str):
+        return await update_goal(update_goal_uc, goal_id)
+
+    @app.route("/api/v1/goals/<goal_id>", methods=["DELETE"])
+    async def delete_goal_route(goal_id: str):
+        return await delete_goal(delete_goal_uc, goal_id)
 
     @app.route("/api/v1/benchmarks/<benchmark_id>/history", methods=["GET"])
     async def benchmark_history_route(benchmark_id: str):

@@ -137,8 +137,10 @@ from application.use_cases.user_logout import UserLogoutImpl
 from application.use_cases.poll_external_integration_connection import (
     PollExternalIntegrationConnectionImpl,
 )
+from application.use_cases.create_goal import CreateGoalImpl
 from application.use_cases.create_label import CreateLabelImpl
 from application.use_cases.create_labeling_rule import CreateLabelingRuleImpl
+from application.use_cases.delete_goal import DeleteGoalImpl
 from application.use_cases.delete_label import DeleteLabelImpl
 from application.use_cases.delete_labeling_rule import DeleteLabelingRuleImpl
 from application.use_cases.get_ai_providers import GetAIProvidersImpl
@@ -151,9 +153,11 @@ from application.use_cases.list_hugging_face_quants import (
 )
 from application.use_cases.import_local_model import ImportLocalModelImpl
 from application.use_cases.get_labeling_rules import GetLabelingRulesImpl
+from application.use_cases.get_goals import GetGoalsImpl
 from application.use_cases.get_labels import GetLabelsImpl
 from application.use_cases.preview_labeling_rule import PreviewLabelingRuleImpl
 from application.use_cases.relabel_transactions import RelabelTransactionsImpl
+from application.use_cases.update_goal import UpdateGoalImpl
 from application.use_cases.update_label import UpdateLabelImpl
 from application.use_cases.update_labeling_rule import UpdateLabelingRuleImpl
 from application.use_cases.update_transaction_labels import (
@@ -399,6 +403,7 @@ from infrastructure.repository.fetch.fetch_pointers_repository import (
 from infrastructure.repository.keychain.public_keychain_repository import (
     PublicKeychainRepository,
 )
+from infrastructure.repository.goals.goal_repository import GoalRepository
 from infrastructure.repository.labeling.label_repository import LabelRepository
 from infrastructure.repository.mcp.mcp_config_repository import McpConfigRepository
 from infrastructure.repository.cashflow.ignored_recurring_movement_repository import (
@@ -713,6 +718,7 @@ class FinanzeServer:
         template_repository = TemplateRepository(client=db_client)
         entity_account_repository = EntityAccountRepository(client=db_client)
         label_repository = LabelRepository(client=db_client)
+        goal_repository = GoalRepository(client=db_client)
         labeling_rule_repository = LabelingRuleRepository(client=db_client)
         transaction_label_repository = TransactionLabelRepository(client=db_client)
         ignored_recurring_movement_repository = IgnoredRecurringMovementRepository(
@@ -1141,6 +1147,15 @@ class FinanzeServer:
         calculate_loan = CalculateLoanImpl(loan_calculator)
         calculate_savings = CalculateSavingsImpl()
         get_euribor_rates = GetEuriborRatesImpl(ecb_client)
+        get_goals = GetGoalsImpl(
+            goal_repository,
+            transaction_repository,
+            entity_repository,
+            exchange_rate_storage,
+        )
+        create_goal = CreateGoalImpl(goal_repository)
+        update_goal = UpdateGoalImpl(goal_repository)
+        delete_goal = DeleteGoalImpl(goal_repository)
         get_benchmark_history = GetBenchmarkHistoryImpl(benchmark_dataset_client)
         forecast = ForecastImpl(
             position_port=position_repository,
@@ -1558,6 +1573,10 @@ class FinanzeServer:
             import_local_model_uc=import_local_model,
             poll_external_integration_connection_uc=poll_external_integration_connection,
             forward_integration_oauth_callback_uc=forward_integration_oauth_callback,
+            get_goals_uc=get_goals,
+            create_goal_uc=create_goal,
+            update_goal_uc=update_goal,
+            delete_goal_uc=delete_goal,
             get_benchmark_history_uc=get_benchmark_history,
         )
 

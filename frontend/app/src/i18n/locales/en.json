@@ -1956,6 +1956,50 @@
       "stale": "The benchmark could not be refreshed, so it shows data as of {date}."
     }
   },
+  "goals": {
+    "goal": "Goal",
+    "goals": "Goals",
+    "setGoal": "Set goal",
+    "editGoal": "Edit goal",
+    "metric": {
+      "VALUE": "Value",
+      "CONTRIBUTED": "Contributed"
+    },
+    "metricHint": {
+      "VALUE": "Reach this market value.",
+      "CONTRIBUTED": "Net amount invested since a date, based on your transactions."
+    },
+    "targetAmount": "Target amount",
+    "startDate": "From",
+    "targetDate": "Deadline",
+    "ofTarget": "{current} of {target}",
+    "remaining": "{amount} to go",
+    "reached": "Goal reached",
+    "daysLeft": "{count} days left",
+    "dayLeft": "1 day left",
+    "monthsLeft": "{count} months left",
+    "dueToday": "Due today",
+    "overdue": "Deadline passed",
+    "perMonth": "≈ {amount}/month",
+    "since": "since {date}",
+    "assetGoals": "By asset",
+    "notHeld": "Not in portfolio",
+    "unknownProgress": "Progress can't be calculated: an exchange rate is missing.",
+    "progressLabel": "Goal progress: {name}",
+    "confirmDelete": "Delete?",
+    "currentValue": "Now {amount}",
+    "filtersIgnored": "Counts the whole category; filters don't apply.",
+    "errors": {
+      "generic": "The goal couldn't be saved. Try again.",
+      "delete": "The goal couldn't be deleted. Try again.",
+      "GOAL_ALREADY_EXISTS": "There is already a goal here.",
+      "GOAL_NOT_FOUND": "This goal no longer exists.",
+      "INVALID_GOAL": "Check the amount and the dates.",
+      "invalidAmount": "Enter an amount greater than zero.",
+      "startRequired": "Choose the start date.",
+      "dateOrder": "The deadline must be after the start date."
+    }
+  },
   "export": {
     "title": "Export & Import",
     "intro": "Coordinate how data flows between Finanze and your spreadsheets.",

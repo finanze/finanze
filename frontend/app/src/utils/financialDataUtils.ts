@@ -755,6 +755,7 @@ export const getAssetDistribution = (
   exchangeRates: ExchangeRates,
   pendingFlows?: any[],
   realEstateList?: RealEstate[],
+  includeDerivatives = true,
 ): AssetDistributionItem[] => {
   if (!positionsData || !positionsData.positions) return []
 
@@ -1066,6 +1067,7 @@ export const getAssetDistribution = (
       const derivProduct = entityPosition.products[ProductType.DERIVATIVE] as
         DerivativePositions | undefined
       if (
+        includeDerivatives &&
         derivProduct &&
         "entries" in derivProduct &&
         derivProduct.entries.length > 0

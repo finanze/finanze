@@ -1932,6 +1932,50 @@
       "stale": "Não foi possível atualizar o índice de referência, pelo que mostra dados a {date}."
     }
   },
+  "goals": {
+    "goal": "Objetivo",
+    "goals": "Objetivos",
+    "setGoal": "Definir objetivo",
+    "editGoal": "Editar objetivo",
+    "metric": {
+      "VALUE": "Valor",
+      "CONTRIBUTED": "Investido"
+    },
+    "metricHint": {
+      "VALUE": "Atingir este valor de mercado.",
+      "CONTRIBUTED": "Montante líquido investido desde uma data, com base nas suas transações."
+    },
+    "targetAmount": "Montante objetivo",
+    "startDate": "Desde",
+    "targetDate": "Data limite",
+    "ofTarget": "{current} de {target}",
+    "remaining": "Faltam {amount}",
+    "reached": "Objetivo atingido",
+    "daysLeft": "Faltam {count} dias",
+    "dayLeft": "Falta 1 dia",
+    "monthsLeft": "Faltam {count} meses",
+    "dueToday": "Termina hoje",
+    "overdue": "Data limite ultrapassada",
+    "perMonth": "≈ {amount}/mês",
+    "since": "desde {date}",
+    "assetGoals": "Por ativo",
+    "notHeld": "Fora da carteira",
+    "unknownProgress": "Não é possível calcular o progresso: falta uma taxa de câmbio.",
+    "progressLabel": "Progresso do objetivo: {name}",
+    "confirmDelete": "Eliminar?",
+    "currentValue": "Agora {amount}",
+    "filtersIgnored": "Conta toda a categoria; os filtros não se aplicam.",
+    "errors": {
+      "generic": "Não foi possível guardar o objetivo. Tente novamente.",
+      "delete": "Não foi possível eliminar o objetivo. Tente novamente.",
+      "GOAL_ALREADY_EXISTS": "Já existe um objetivo aqui.",
+      "GOAL_NOT_FOUND": "Este objetivo já não existe.",
+      "INVALID_GOAL": "Verifique o montante e as datas.",
+      "invalidAmount": "Introduza um montante superior a zero.",
+      "startRequired": "Escolha a data de início.",
+      "dateOrder": "A data limite tem de ser posterior à data de início."
+    }
+  },
   "export": {
     "title": "Exportar e importar",
     "intro": "Coordene o fluxo de dados entre o Finanze e as suas folhas de cálculo.",
