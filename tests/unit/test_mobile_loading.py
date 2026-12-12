@@ -138,6 +138,12 @@ async def test_feature_services_are_created_only_in_lazy(
     components.constructors["RestoreRecurringMovementImpl"].assert_called_once_with(
         ignored_repo
     )
+    goal_repo = components.constructors["GoalRepository"].return_value
+    components.constructors["GetGoalsImpl"].assert_called_once_with(
+        goal_repo, deferred.tx_repo, deferred.entity_repo, deferred.ex_storage
+    )
+    for name in ("CreateGoalImpl", "UpdateGoalImpl", "DeleteGoalImpl"):
+        components.constructors[name].assert_called_once_with(goal_repo)
     # benchmarks, and the exchange rates of past days for suggested prices
     assert sorted(
         call.args[0]
@@ -164,12 +170,6 @@ async def test_feature_services_are_created_only_in_lazy(
         components.constructors["HistoricExchangeRateClient"].return_value,
         components.constructors["GainsTimelineSQLRepository"].return_value,
     )
-    goal_repo = components.constructors["GoalRepository"].return_value
-    components.constructors["GetGoalsImpl"].assert_called_once_with(
-        goal_repo, deferred.tx_repo, deferred.entity_repo, deferred.ex_storage
-    )
-    for name in ("CreateGoalImpl", "UpdateGoalImpl", "DeleteGoalImpl"):
-        components.constructors[name].assert_called_once_with(goal_repo)
 
 
 @pytest.mark.parametrize("include_connections", [True, False])
@@ -221,14 +221,14 @@ def test_feature_routes_bind_lazy_services(
         bindings[("DELETE", "/api/v1/cashflow/recurring/ignored/<ignored_id>")]
         is lazy.restore_recurring_movement
     )
-    assert (
-        bindings[("GET", "/api/v1/benchmarks/<benchmark_id>/history")]
-        is lazy.get_benchmark_history
-    )
     assert bindings[("GET", "/api/v1/goals")] is lazy.get_goals
     assert bindings[("POST", "/api/v1/goals")] is lazy.create_goal
     assert bindings[("PUT", "/api/v1/goals/<goal_id>")] is lazy.update_goal
     assert bindings[("DELETE", "/api/v1/goals/<goal_id>")] is lazy.delete_goal
+    assert (
+        bindings[("GET", "/api/v1/benchmarks/<benchmark_id>/history")]
+        is lazy.get_benchmark_history
+    )
 
 
 @pytest.mark.asyncio

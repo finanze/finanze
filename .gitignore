@@ -3,7 +3,7 @@
 !.github
 *.log
 __pycache__
-/.storage
+/.storage*
 /backend
 /build
 /dist
