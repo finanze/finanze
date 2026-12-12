@@ -299,6 +299,27 @@ describe("AssetGoalButton", () => {
 
     expect(screen.getByTestId("asset-goal-button")).toHaveTextContent("62%")
   })
+
+  it("keeps only the ring on narrow screens when compact", () => {
+    state.progress = progress({
+      goal: goal({ asset_key: "GOLD", asset_name: "Gold" }),
+    })
+    render(
+      <AssetGoalButton
+        productType={ProductType.COMMODITY}
+        assetKey="GOLD"
+        label="Gold"
+        compact
+      />,
+    )
+
+    const button = screen.getByTestId("asset-goal-button")
+    expect(screen.getByTestId("goal-ring")).toBeInTheDocument()
+    expect(
+      screen.getByText("62%").closest("span.max-md\\:hidden"),
+    ).not.toBeNull()
+    expect(button).toHaveClass("max-md:px-0")
+  })
 })
 
 describe("GoalSummary", () => {

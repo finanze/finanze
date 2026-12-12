@@ -1049,43 +1049,60 @@ export default function CommoditiesInvestmentPage() {
                     "outline outline-2 outline-primary/60 outline-offset-4 rounded-lg",
                 )}
               >
-                <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-medium text-gray-700 dark:text-gray-300 flex items-center gap-2">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-lg font-medium text-gray-700 dark:text-gray-300 flex min-w-0 items-center gap-2">
                     <CommodityIcon type={typedType} size="md" />{" "}
                     {t.enums.commodityType[typedType]}
                     {commodityPricePerUnit[typedType] != null &&
                       commodityPricePerUnit[typedType]! > 0 && (
-                        <span className="text-xs font-normal text-gray-400 dark:text-gray-500">
-                          {formatCurrency(
-                            commodityPricePerUnit[typedType]!,
-                            locale,
-                            defaultCurrency,
-                          )}
+                        <span className="whitespace-nowrap text-xs font-normal text-gray-400 dark:text-gray-500">
+                          <span className="md:hidden">
+                            {formatCurrency(
+                              commodityPricePerUnit[typedType]!,
+                              locale,
+                              defaultCurrency,
+                              undefined,
+                              {
+                                minimumFractionDigits: 1,
+                                maximumFractionDigits: 1,
+                              },
+                            )}
+                          </span>
+                          <span className="hidden md:inline">
+                            {formatCurrency(
+                              commodityPricePerUnit[typedType]!,
+                              locale,
+                              defaultCurrency,
+                            )}
+                          </span>
                           /{t.enums.weightUnit[displayUnit as WeightUnit]}
                         </span>
                       )}
+                  </h3>
+                  <div className="flex shrink-0 items-center gap-2">
                     <AssetGoalButton
                       productType={ProductType.COMMODITY}
                       assetKey={typedType}
                       label={t.enums.commodityType[typedType]}
                       onlyIfSet={false}
+                      compact
                       className="font-normal"
                     />
-                  </h3>
-                  {groupTotal > 0 && (
-                    <span className="text-xl font-bold">
-                      <Sensitive>
-                        <FormattedMarketValue
-                          value={formatCurrency(
-                            groupTotal,
-                            locale,
-                            defaultCurrency,
-                          )}
-                          locale={locale}
-                        />
-                      </Sensitive>
-                    </span>
-                  )}
+                    {groupTotal > 0 && (
+                      <span className="text-xl font-bold">
+                        <Sensitive>
+                          <FormattedMarketValue
+                            value={formatCurrency(
+                              groupTotal,
+                              locale,
+                              defaultCurrency,
+                            )}
+                            locale={locale}
+                          />
+                        </Sensitive>
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 px-1 items-start">
                   {list.map(c => {

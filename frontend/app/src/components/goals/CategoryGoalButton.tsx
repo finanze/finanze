@@ -33,6 +33,8 @@ interface AssetGoalButtonProps extends GoalButtonProps {
   assetKey: string
   // Off where the heading is the asset itself, such as a metal grouping several positions
   onlyIfSet?: boolean
+  // Narrow screens show only the ring
+  compact?: boolean
 }
 
 function AssetGoalRow({ progress }: { progress: GoalProgress }) {
@@ -105,8 +107,9 @@ const GoalButton = forwardRef<
     progress: GoalProgress | undefined
     active: boolean
     testId: string
+    compact?: boolean
   }
->(({ progress, active, className, testId, ...props }, ref) => {
+>(({ progress, active, compact = false, className, testId, ...props }, ref) => {
   const { t } = useI18n()
   const { mode } = useDataDisplayMode()
   const percent = progress ? goalPercent(progress) : null
@@ -129,6 +132,9 @@ const GoalButton = forwardRef<
           : active
             ? "text-foreground"
             : "text-muted-foreground hover:text-foreground",
+        value &&
+          compact &&
+          "max-md:border-transparent max-md:bg-transparent max-md:px-0",
         className,
       )}
       title={label}
@@ -146,7 +152,17 @@ const GoalButton = forwardRef<
           )}
         />
       )}
-      {value && <Sensitive className="text-current">{value}</Sensitive>}
+      {value && (
+        // Digits have no descenders, so centre them on their cap height
+        <span
+          className={cn(
+            "[text-box:trim-both_cap_alphabetic]",
+            compact && "max-md:hidden",
+          )}
+        >
+          <Sensitive className="text-current">{value}</Sensitive>
+        </span>
+      )}
     </button>
   )
 })
@@ -158,6 +174,7 @@ export function AssetGoalButton({
   label,
   className,
   onlyIfSet = true,
+  compact = false,
 }: AssetGoalButtonProps) {
   const { getProgress } = useGoals()
   const progress = getProgress(productType, assetKey)
@@ -173,6 +190,7 @@ export function AssetGoalButton({
       <GoalButton
         progress={progress}
         active={Boolean(progress)}
+        compact={compact}
         className={className}
         testId="asset-goal-button"
       />
