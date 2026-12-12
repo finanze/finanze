@@ -92,6 +92,7 @@ from application.use_cases.authorize_mcp_access import AuthorizeMcpAccessImpl
 from application.use_cases.authorize_api_access import AuthorizeApiAccessImpl
 from application.use_cases.get_instrument_info import GetInstrumentInfoImpl
 from application.use_cases.get_instrument_price import GetInstrumentPriceImpl
+from application.use_cases.get_commodity_price import GetCommodityPriceImpl
 from application.use_cases.get_instruments import GetInstrumentsImpl
 from application.use_cases.get_market_forecast_closed_positions import (
     GetMarketForecastClosedPositionsImpl,
@@ -1120,6 +1121,9 @@ class FinanzeServer:
             historic_exchange_rate_provider=historic_exchange_rate_client,
             gains_timeline_port=gains_timeline_repository,
         )
+        get_commodity_price = GetCommodityPriceImpl(
+            historic_metal_price_client, historic_exchange_rate_client
+        )
         search_crypto_assets = SearchCryptoAssetsImpl(crypto_asset_info_client)
         get_crypto_asset_details = GetCryptoAssetDetailsImpl(
             crypto_asset_info_client, entity_repository
@@ -1662,6 +1666,7 @@ class FinanzeServer:
             get_manual_holding_transactions_uc=get_manual_holding_transactions,
             get_instrument_price_uc=get_instrument_price,
             get_benchmark_history_uc=get_benchmark_history,
+            get_commodity_price_uc=get_commodity_price,
         )
 
         self._log.info("Setting up MCP server...")

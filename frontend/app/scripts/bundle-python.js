@@ -407,6 +407,11 @@ const LAZY_PATTERNS = [
   "finanze/domain/use_cases/get_instrument_price.py",
   "finanze/application/use_cases/get_instrument_price.py",
   "finanze/infrastructure/controller/routes/instrument_price.py",
+  // The price of a metal on a day, from the published metal history
+  "finanze/domain/commodity_price.py",
+  "finanze/domain/use_cases/get_commodity_price.py",
+  "finanze/application/use_cases/get_commodity_price.py",
+  "finanze/infrastructure/controller/routes/commodity_price.py",
 ]
 
 // Background worker (worker 2) module set. This list is ADDITIVE/independent of

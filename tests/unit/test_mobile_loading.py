@@ -138,11 +138,12 @@ async def test_feature_services_are_created_only_in_lazy(
     components.constructors["RestoreRecurringMovementImpl"].assert_called_once_with(
         ignored_repo
     )
-    # benchmarks, and the exchange rates of past days for suggested prices
+    # benchmarks, and the exchange rates and metal prices of past days for
+    # suggested prices
     assert sorted(
         call.args[0]
         for call in components.constructors["MobileStaticDatasetStore"].call_args_list
-    ) == ["benchmarks", "fx"]
+    ) == ["benchmarks", "fx", "metals"]
     components.constructors["BenchmarkDatasetClient"].assert_called_once_with(
         store=components.constructors["MobileStaticDatasetStore"].return_value
     )
@@ -163,6 +164,13 @@ async def test_feature_services_are_created_only_in_lazy(
         deferred.inst_provider,
         components.constructors["HistoricExchangeRateClient"].return_value,
         components.constructors["GainsTimelineSQLRepository"].return_value,
+    )
+    components.constructors["HistoricMetalPriceClient"].assert_called_once_with(
+        store=components.constructors["MobileStaticDatasetStore"].return_value
+    )
+    components.constructors["GetCommodityPriceImpl"].assert_called_once_with(
+        components.constructors["HistoricMetalPriceClient"].return_value,
+        components.constructors["HistoricExchangeRateClient"].return_value,
     )
     goal_repo = components.constructors["GoalRepository"].return_value
     components.constructors["GetGoalsImpl"].assert_called_once_with(
