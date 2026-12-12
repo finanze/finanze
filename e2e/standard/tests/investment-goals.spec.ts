@@ -95,6 +95,23 @@ async function openStocks(page: Page) {
     })
 }
 
+async function expandAsset(page: Page) {
+    await page.getByRole('heading', { name: ETF_NAME }).click()
+    // Clicking while the card still grows scrolls its clipped details, which
+    // jump back once it opens and drag the goal popover off screen
+    await expect
+        .poll(() =>
+            page.getByTestId('asset-goal-link').evaluate((link) => {
+                const details = link.closest('.overflow-hidden')
+                return (
+                    details !== null &&
+                    details.clientHeight >= details.scrollHeight
+                )
+            }),
+        )
+        .toBe(true)
+}
+
 async function saveGoal(page: Page, amount: string) {
     const editor = page.getByTestId('goal-editor')
     await expect(editor).toBeVisible()
@@ -117,7 +134,7 @@ test.describe('Investment goals', () => {
         await expect(categoryButton).toContainText('50%')
         await expect(categoryButton).toHaveAttribute('data-active', 'true')
 
-        await page.getByRole('heading', { name: ETF_NAME }).click()
+        await expandAsset(page)
         await page.getByTestId('asset-goal-link').click()
         await saveGoal(page, '1000')
         await expect(page.getByTestId('asset-goal-summary')).toContainText(
