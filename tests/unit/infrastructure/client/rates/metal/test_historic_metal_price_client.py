@@ -1,116 +1,229 @@
-from datetime import date
-from unittest.mock import AsyncMock
+import copy
+import json
+from datetime import date, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
+from dateutil.tz import tzlocal
 
 from domain.commodity import CommodityType, WeightUnit
 from domain.dezimal import Dezimal
-from domain.exchange_rate import HistoricMetalRates
+from infrastructure.client.dataset.static_dataset_loader import previous_weekday
 from infrastructure.client.rates.metal.historic_metal_price_client import (
     HistoricMetalPriceClient,
+    parse_metal_dataset,
 )
 
 
-def _make_response(payload, ok=True, text=""):
-    response = AsyncMock()
+def _today() -> date:
+    return datetime.now(tzlocal()).date()
+
+
+def _raw(last_day: date, key: str = "XAU") -> dict:
+    days = [last_day - timedelta(days=offset) for offset in (7, 6, 1, 0)]
+    return {
+        "v": 1,
+        "id": key,
+        "metal": "GOLD",
+        "unit": "TROY_OUNCE",
+        "updated_at": "2026-12-12T06:15:00Z",
+        "proxy": {"ticker": "GC=F", "name": "COMEX gold futures (front month)"},
+        "sources": {"EUR": "yahoo+ecb", "USD": "yahoo"},
+        "dates": [day.isoformat() for day in days],
+        "values": {
+            "EUR": ["2000", "2010", None, "2050.5"],
+            "USD": ["2200", "2210", "2230", "2250"],
+        },
+    }
+
+
+FRESH = _raw(previous_weekday(_today()))
+OUTDATED = _raw(previous_weekday(_today()) - timedelta(days=10))
+
+
+class MemoryStore:
+    def __init__(self, initial: dict | None = None):
+        self.data = dict(initial or {})
+        self.saved: list[str] = []
+
+    async def load(self, key):
+        return self.data.get(key)
+
+    async def save(self, key, raw_text):
+        self.saved.append(key)
+        self.data[key] = raw_text
+
+
+def _response(raw, ok=True, status=200):
+    response = MagicMock()
     response.ok = ok
-    response.json = AsyncMock(return_value=payload)
-    response.text = AsyncMock(return_value=text)
+    response.status = status
+    response.json = AsyncMock(return_value=raw)
+    response.text = AsyncMock(return_value="boom")
     return response
 
 
-def _build_client(payload, ok=True) -> HistoricMetalPriceClient:
-    client = HistoricMetalPriceClient()
-    client._session = AsyncMock()
-    client._session.get = AsyncMock(return_value=_make_response(payload, ok=ok))
+def _client(store=None, response=None, error=None) -> HistoricMetalPriceClient:
+    client = HistoricMetalPriceClient(store=store)
+    session = MagicMock()
+    if error is not None:
+        session.get = AsyncMock(side_effect=error)
+    else:
+        session.get = AsyncMock(return_value=response)
+    client._loader._session = session
     return client
 
 
-class TestHistoricMetalPriceClientParsing:
-    def test_build_parses_sparse_series(self):
-        client = HistoricMetalPriceClient()
-        raw = {
-            "2025-01-03": {"EUR": "102", "USD": "112"},
-            "2025-01-01": {"EUR": "100", "USD": "110"},
-        }
+class TestParse:
+    def test_keeps_the_days_priced_in_every_currency(self):
+        rates = parse_metal_dataset("XAU", FRESH)
 
-        rates = client._build(raw)
-
-        assert isinstance(rates, HistoricMetalRates)
+        last = previous_weekday(_today())
         assert rates.unit == WeightUnit.TROY_OUNCE
-        assert rates.days == (date(2025, 1, 1), date(2025, 1, 3))
-        assert rates.prices["EUR"] == (Dezimal("100"), Dezimal("102"))
-        assert rates.prices["USD"] == (Dezimal("110"), Dezimal("112"))
-
-    def test_build_returns_none_for_empty(self):
-        client = HistoricMetalPriceClient()
-        assert client._build({}) is None
-
-    def test_price_at_uses_previous_known_day(self):
-        client = HistoricMetalPriceClient()
-        rates = client._build(
-            {
-                "2025-01-01": {"EUR": "100"},
-                "2025-01-03": {"EUR": "102"},
-            }
+        assert rates.days == (
+            last - timedelta(days=7),
+            last - timedelta(days=6),
+            last,
         )
+        assert rates.prices["EUR"] == (
+            Dezimal("2000"),
+            Dezimal("2010"),
+            Dezimal("2050.5"),
+        )
+        assert rates.prices["USD"][-1] == Dezimal("2250")
 
-        # Before range start -> first known
-        assert rates.price_at(date(2024, 12, 31), "EUR") == Dezimal("100")
-        assert rates.price_at(date(2025, 1, 1), "EUR") == Dezimal("100")
-        # Missing day -> closest previous known
-        assert rates.price_at(date(2025, 1, 2), "EUR") == Dezimal("100")
-        assert rates.price_at(date(2025, 1, 3), "EUR") == Dezimal("102")
-        # After range end -> last known
-        assert rates.price_at(date(2025, 6, 1), "EUR") == Dezimal("102")
-        # Unknown currency
-        assert rates.price_at(date(2025, 1, 1), "GBP") is None
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda raw: raw.update(v=2),
+            lambda raw: raw.update(id="XAG"),
+            lambda raw: raw.update(unit="GRAM"),
+            lambda raw: raw.update(dates="x"),
+            lambda raw: raw.update(values=[]),
+            lambda raw: raw.update(values={}),
+            lambda raw: raw["values"].update(EUR=["1"]),
+            lambda raw: raw.update(dates=list(reversed(raw["dates"]))),
+            lambda raw: raw["values"]["USD"].__setitem__(0, "0"),
+            lambda raw: raw["values"].update(EUR=[None] * 4),
+        ],
+    )
+    def test_rejects_invalid_documents(self, change):
+        raw = copy.deepcopy(FRESH)
+        change(raw)
+        assert parse_metal_dataset("XAU", raw) is None
+
+    def test_rejects_a_document_that_is_not_an_object(self):
+        assert parse_metal_dataset("XAU", ["x"]) is None
 
 
-class TestHistoricMetalPriceClientFetch:
+class TestPriceLookups:
+    def test_price_on_uses_the_last_trading_day_within_a_week(self):
+        rates = parse_metal_dataset("XAU", _raw(date(2026, 12, 11)))
+
+        assert rates.price_on(date(2026, 12, 4), "EUR") == Dezimal("2000")
+        assert rates.price_on(date(2026, 12, 9), "EUR") == Dezimal("2010")
+        assert rates.quote_day(date(2026, 12, 9)) == date(2026, 12, 5)
+        assert rates.price_on(date(2026, 12, 12), "USD") == Dezimal("2250")
+
+    def test_price_on_never_goes_before_the_history_or_past_a_week(self):
+        rates = parse_metal_dataset("XAU", _raw(date(2026, 12, 11)))
+
+        assert rates.price_on(date(2026, 12, 3), "EUR") is None
+        assert rates.quote_day(date(2026, 12, 3)) is None
+        assert rates.price_on(date(2026, 12, 19), "EUR") is None
+        assert rates.price_on(date(2026, 12, 11), "GBP") is None
+        assert rates.first_priced_day(date(2026, 11, 1)) == date(2026, 12, 4)
+        assert rates.first_priced_day(date(2026, 12, 12)) is None
+
+
+class TestLoading:
     @pytest.mark.asyncio
-    async def test_returns_rates_and_caches(self):
-        payload = {
-            "2025-01-02": {"EUR": "102", "USD": "112"},
-            "2025-01-01": {"EUR": "100", "USD": "110"},
-        }
-        client = _build_client(payload)
+    async def test_downloads_parses_and_persists(self):
+        store = MemoryStore()
+        client = _client(store=store, response=_response(FRESH))
 
-        result = await client.get_partial_historic_rates(CommodityType.GOLD)
+        rates = await client.get_partial_historic_rates(CommodityType.GOLD)
 
-        assert isinstance(result, HistoricMetalRates)
-        assert result.days[0] == date(2025, 1, 1)
-        assert result.price_at(date(2025, 1, 2), "USD") == Dezimal("112")
-        client._session.get.assert_awaited_once()
-        called_url = client._session.get.await_args.args[0]
-        assert called_url.endswith("/xau.json")
+        assert rates.prices["USD"][-1] == Dezimal("2250")
+        url = client._loader._session.get.call_args.args[0]
+        assert url.endswith("/metals/v1/XAU.json")
+        assert json.loads(store.data["XAU"])["id"] == "XAU"
 
-        # Second call must hit the cache, no extra HTTP request.
+    @pytest.mark.asyncio
+    async def test_each_metal_reads_its_own_file(self):
+        client = _client(response=_response(_raw(previous_weekday(_today()), "XPD")))
+
+        await client.get_partial_historic_rates(CommodityType.PALLADIUM)
+
+        url = client._loader._session.get.call_args.args[0]
+        assert url.endswith("/XPD.json")
+
+    @pytest.mark.asyncio
+    async def test_fresh_dataset_is_served_from_memory(self):
+        client = _client(response=_response(FRESH))
+
         await client.get_partial_historic_rates(CommodityType.GOLD)
-        client._session.get.assert_awaited_once()
+        await client.get_partial_historic_rates(CommodityType.GOLD)
+
+        assert client._loader._session.get.await_count == 1
 
     @pytest.mark.asyncio
-    async def test_uses_correct_symbol(self):
-        client = _build_client({"2025-01-01": {"EUR": "100"}})
+    async def test_fresh_stored_dataset_skips_network(self):
+        store = MemoryStore({"XAU": json.dumps(FRESH)})
+        client = _client(store=store, response=_response(FRESH))
 
-        await client.get_partial_historic_rates(CommodityType.SILVER)
-
-        assert client._session.get.await_args.args[0].endswith("/xag.json")
-
-    @pytest.mark.asyncio
-    async def test_returns_none_on_failed_response(self):
-        client = _build_client({}, ok=False)
-
-        result = await client.get_partial_historic_rates(CommodityType.PLATINUM)
-
-        assert result is None
+        assert await client.get_partial_historic_rates(CommodityType.GOLD)
+        client._loader._session.get.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_raises_for_unsupported_commodity(self):
-        client = HistoricMetalPriceClient()
+    async def test_stale_stored_dataset_is_refreshed(self):
+        store = MemoryStore({"XAU": json.dumps(OUTDATED)})
+        client = _client(store=store, response=_response(FRESH))
 
-        class _Fake:
-            value = "BRONZE"
+        rates = await client.get_partial_historic_rates(CommodityType.GOLD)
+
+        assert rates.days[-1] == previous_weekday(_today())
+        assert store.saved == ["XAU"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("error", [httpx.ConnectError("offline"), TimeoutError()])
+    async def test_offline_serves_the_stale_copy(self, error):
+        store = MemoryStore({"XAU": json.dumps(OUTDATED)})
+        client = _client(store=store, error=error)
+
+        rates = await client.get_partial_historic_rates(CommodityType.GOLD)
+
+        assert rates.days[-1] == previous_weekday(_today()) - timedelta(days=10)
+        assert store.saved == []
+
+    @pytest.mark.asyncio
+    async def test_invalid_remote_dataset_keeps_the_stale_copy(self):
+        store = MemoryStore({"XAU": json.dumps(OUTDATED)})
+        broken = copy.deepcopy(FRESH)
+        broken["unit"] = "GRAM"
+        client = _client(store=store, response=_response(broken))
+
+        rates = await client.get_partial_historic_rates(CommodityType.GOLD)
+
+        assert rates.days[-1] == previous_weekday(_today()) - timedelta(days=10)
+        assert store.saved == []
+
+    @pytest.mark.asyncio
+    async def test_nothing_available_returns_none(self):
+        client = _client(store=MemoryStore(), error=httpx.ConnectError("offline"))
+
+        assert await client.get_partial_historic_rates(CommodityType.SILVER) is None
+
+    @pytest.mark.asyncio
+    async def test_http_error_without_copy_returns_none(self):
+        client = _client(response=_response(None, ok=False, status=503))
+
+        assert await client.get_partial_historic_rates(CommodityType.GOLD) is None
+
+    @pytest.mark.asyncio
+    async def test_rejects_unsupported_commodities(self):
+        client = _client(response=_response(FRESH))
 
         with pytest.raises(ValueError):
-            await client.get_partial_historic_rates(_Fake())
+            await client.get_partial_historic_rates("RHODIUM")

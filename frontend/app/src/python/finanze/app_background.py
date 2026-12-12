@@ -148,7 +148,9 @@ class MobileBackgroundApp:
                 + ["yf", "finect", "jeh", "tv", "ee", "le"]
             )
         )
-        historic_metal_client = HistoricMetalPriceClient()
+        historic_metal_client = HistoricMetalPriceClient(
+            store=MobileStaticDatasetStore("metals")
+        )
         historic_fx_client = HistoricExchangeRateClient(
             store=MobileStaticDatasetStore("fx")
         )

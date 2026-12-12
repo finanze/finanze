@@ -756,7 +756,9 @@ class FinanzeServer:
             dataset_store=FileCryptoDatasetStore(str(args.data_dir))
         )
         metal_price_client = MetalPriceClient()
-        historic_metal_price_client = HistoricMetalPriceClient()
+        historic_metal_price_client = HistoricMetalPriceClient(
+            store=FileStaticDatasetStore(str(args.data_dir), "metals")
+        )
         historic_exchange_rate_client = HistoricExchangeRateClient(
             store=FileStaticDatasetStore(str(args.data_dir), "fx")
         )
