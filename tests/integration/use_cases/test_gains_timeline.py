@@ -2780,6 +2780,37 @@ class TestCommodityPurchaseDate:
         assert timeline.quality == GainsQuality.ESTIMATED
 
     @pytest.mark.asyncio
+    async def test_a_missing_history_warns_only_when_it_was_needed(self, setup):
+        repository, conn = setup
+        self._save(conn, date(2026, 3, 2), [("Coin", "2500", "2100", None)])
+        # silver first saved after the cutoff, dated after that save: nothing
+        # about it is priced from the history
+        self._save(
+            conn,
+            date(2026, 7, 1),
+            [("Coin", "3000", "2100", None), ("Bar", "900", "800", None, "30")],
+        )
+        self._save(
+            conn,
+            self.SAVED,
+            [
+                ("Coin", "3000", "2100", None),
+                ("Bar", "900", "800", date(2026, 8, 3), "30"),
+            ],
+        )
+        conn.execute(
+            "UPDATE commodity_positions SET type = 'SILVER' WHERE name = 'Bar'"
+        )
+        conn.commit()
+
+        gold_only = await self._run(repository, history=_metal_history())
+        offline = await self._run(repository, history=_metal_history(types=()))
+
+        assert GainsWarning.METAL_HISTORY_UNAVAILABLE not in gold_only.warnings
+        assert gold_only.quality == GainsQuality.COMPLETE
+        assert GainsWarning.METAL_HISTORY_UNAVAILABLE in offline.warnings
+
+    @pytest.mark.asyncio
     async def test_a_piece_without_a_date_is_unchanged(self, setup):
         repository, conn = setup
         self._save(conn, self.SAVED, [("Coin", "3000", "2100", None)])
@@ -3165,6 +3196,48 @@ class TestCommodityPurchaseDate:
         assert {"EUR", "GBP"} <= set(requested)
         assert GainsWarning.FX_AT_CURRENT_RATES not in timeline.warnings
         assert timeline.points[0].metrics.value == self._carried(2400, self.BOUGHT)
+
+    @pytest.mark.asyncio
+    async def test_unpublished_currencies_are_priced_through_eur_each_day(self, setup):
+        repository, conn = setup
+        saved = date(2026, 3, 2)
+        self._save(conn, saved, [("Coin", "2400", None, None, "1", "GBP")])
+        per_eur = {
+            "GBP": [
+                Dezimal("0.8") + Dezimal("0.001") * i for i in range(len(_METAL_DAYS))
+            ],
+            "CHF": [
+                Dezimal("0.95") - Dezimal("0.001") * i for i in range(len(_METAL_DAYS))
+            ],
+        }
+        fx = AsyncMock()
+        fx.get_historic_rates.return_value = HistoricExchangeRates(
+            series={
+                currency: HistoricExchangeRateSeries(
+                    days=tuple(_METAL_DAYS), units_per_eur=tuple(values)
+                )
+                for currency, values in per_eur.items()
+            }
+        )
+
+        for base in ("CHF", "GBP"):
+            use_case = _use_case(repository, metal=_metal_history())
+            use_case._historic_fx_provider = fx
+            timeline = await use_case.execute(
+                GainsTimelineQuery(
+                    assets=[GainsAssetFilter(product_type=ProductType.COMMODITY)],
+                    entities=[self.ENTITY],
+                    base_currency=base,
+                    to_date=date(2026, 5, 29),
+                )
+            )
+            by_day = self._by_day(timeline)
+
+            for day in (saved, date(2026, 4, 1), date(2026, 5, 29)):
+                rate = per_eur[base][_METAL_DAYS.index(day)]
+                assert by_day[day].value == _METAL_EUR[day] * rate
+            assert GainsWarning.FX_AT_CURRENT_RATES not in timeline.warnings
+            assert GainsWarning.METAL_HISTORY_UNAVAILABLE not in timeline.warnings
 
     @pytest.mark.asyncio
     async def test_the_old_carried_stretch_is_weekly_with_the_same_return(

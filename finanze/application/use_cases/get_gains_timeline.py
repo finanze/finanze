@@ -397,10 +397,13 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 and GainsWarning.FX_AT_CURRENT_RATES not in timeline.warnings
             ):
                 timeline.warnings.append(GainsWarning.FX_AT_CURRENT_RATES)
+            # a dated piece that needs prices but has none already warns; here
+            # the snapshots before the cutoff that kept their stored values
             missing_metals = frozenset(
                 commodity_type
                 for commodity_type, metal_rates in historic.items()
                 if metal_rates is None
+                and self._revalued_before_cutoff(snapshots, commodity_type, query)
             )
             if (
                 missing_metals
@@ -543,6 +546,21 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         except Exception:
             self._log.exception("Failed to load historic exchange rates")
             return None
+
+    def _revalued_before_cutoff(
+        self,
+        snapshots: list[AssetSnapshot],
+        commodity_type: CommodityType,
+        query: GainsTimelineQuery,
+    ) -> bool:
+        return any(
+            snapshot.moment.date() < COMMODITY_HISTORIC_CUTOFF
+            and valuation.commodity_type == commodity_type
+            and self._is_historically_revaluable(valuation)
+            and self._matches(valuation.product_type, valuation.asset_key, query.assets)
+            for snapshot in snapshots
+            for valuation in snapshot.valuations
+        )
 
     async def _metal_prices_returned(
         self, commodity_types: frozenset[CommodityType]
@@ -980,7 +998,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     opening_values[identity] = value
 
         previous_assets: dict[_AssetIdentity, AssetValuation] = {}
-        opening_backfilled: set[_AssetIdentity] = set()
         previous_asset_values: dict[_AssetIdentity, Dezimal] = dict(opening_values)
         contributions: dict[_AssetIdentity, Dezimal] = defaultdict(lambda: Dezimal(0))
         native_contributions: _NativeContributions = defaultdict(
@@ -999,7 +1016,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             self._apply_fixed_income_backfill(
                 previous_assets, fixed_income_backfill, range_from
             )
-            opening_backfilled = self._apply_commodity_backfill(
+            self._apply_commodity_backfill(
                 previous_assets,
                 commodity_backfill,
                 range_from,
@@ -1040,9 +1057,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         transfer_transitions: list[_TransferTransition] = []
         suppressed_transfer_sources: set[_AssetIdentity] = set()
         internal_transfer_targets: set[tuple[str, ProductType, str, str, str]] = set()
-        backfilled_previous: set[_AssetIdentity] = (
-            opening_backfilled if bounded else set()
-        )
+        backfilled_previous: set[_AssetIdentity] = set()
         points: list[GainsTimelinePoint] = []
 
         for day in output_days:
