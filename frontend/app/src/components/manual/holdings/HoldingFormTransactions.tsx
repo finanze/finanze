@@ -182,12 +182,18 @@ export function holdingTxOptions(
     return purchases && purchases.length > 0 ? { purchases } : undefined
   }
   if (form._purchase_date && entry.average_buy_price != null) {
+    // an amount invested typed is what was paid, kept as it is
+    const invested =
+      form._last_investment_field === "initial"
+        ? parseNumberInput(form.initial_investment)
+        : null
     return {
       purchases: [
         {
           date: form._purchase_date,
           shares: entry.shares,
           price: roundTo(entry.average_buy_price, 6),
+          ...(invested != null && invested >= 0 ? { amount: invested } : {}),
         },
       ],
     }
@@ -269,7 +275,7 @@ function HoldingPurchases<Form extends HoldingForm>({
     updateField(field as keyof Form, value)
   const lots = parseLots(form._purchase_lots)
   const purchases = lots ? lotsToPurchases(lots) : null
-  const totals = purchases ? purchaseTotals(purchases) : null
+  const totals = purchases ? purchaseTotals(purchases, form.currency) : null
   const drives = form._lots_drive_totals !== "0"
   const today = localDay()
   const formatAmount = (value: number | null | undefined) =>
@@ -331,7 +337,14 @@ function HoldingPurchases<Form extends HoldingForm>({
     const autoShares =
       form._suggested_shares !== "" && form.shares === form._suggested_shares
     const suggestion = suggested.suggestion
-    if (!suggestion || suggestion.date !== form._purchase_date) {
+    // bought today: the price the form knows for today, if any
+    const known =
+      form._purchase_date && form._purchase_date >= localDay()
+        ? (instrument?.currentPrice ?? null)
+        : suggestion && suggestion.date === form._purchase_date
+          ? suggestedValue(suggestion)
+          : null
+    if (known == null) {
       // a day without a close takes back what another day's close filled in
       if (autoPrice) set("average_buy_price", "")
       if (autoShares) set("shares", "")
@@ -341,18 +354,15 @@ function HoldingPurchases<Form extends HoldingForm>({
       }
       return
     }
-    const price = formatNumberInput(suggestedValue(suggestion), {
+    const price = formatNumberInput(known, {
       maximumFractionDigits: 4,
     })
     if (byAmount) {
       // an amount invested buys the shares the close gives
       if (form.shares.trim() !== "" && !autoShares) return
-      const shares = formatNumberInput(
-        roundTo(investedAmount / suggestedValue(suggestion), 6),
-        {
-          maximumFractionDigits: 6,
-        },
-      )
+      const shares = formatNumberInput(roundTo(investedAmount / known, 6), {
+        maximumFractionDigits: 6,
+      })
       set("shares", shares)
       set("_suggested_shares", shares)
       set("average_buy_price", price)
@@ -360,13 +370,14 @@ function HoldingPurchases<Form extends HoldingForm>({
       return
     }
     if (form.average_buy_price.trim() !== "" && !autoPrice) return
-    if (form.average_buy_price !== price) takeClose(suggestedValue(suggestion))
+    if (form.average_buy_price !== price) takeClose(known)
     else set("_suggested_price", price)
   }, [
     lots === null,
     form._purchase_date,
     suggested.suggestion,
     suggested.loading,
+    instrument?.currentPrice,
   ])
 
   if (!lots) {

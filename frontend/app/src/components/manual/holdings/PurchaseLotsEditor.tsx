@@ -12,7 +12,8 @@ import {
   generateLocalId,
   parseNumberInput,
 } from "@/utils/manualData"
-import { roundTo } from "./holdingUtils"
+import { localDay } from "../depositDates"
+import { roundMoney, roundTo } from "./holdingUtils"
 import {
   PriceSuggestionHint,
   suggestedValue,
@@ -66,11 +67,14 @@ export function lotsToPurchases(
     )
       return null
     if (fees < 0) return null
+    const amount = parseNumberInput(lot.amount ?? "")
     purchases.push({
       date: lot.date,
       shares,
       price,
       ...(fees > 0 ? { fees } : {}),
+      // an amount typed is what was paid, kept as it is
+      ...(amount != null && amount >= 0 ? { amount } : {}),
     })
   }
   return purchases
@@ -84,15 +88,23 @@ export interface PurchaseTotals {
 
 export function purchaseTotals(
   purchases: ManualPurchasePayload[],
+  currency?: string | null,
 ): PurchaseTotals {
   const shares = purchases.reduce((sum, p) => sum + p.shares, 0)
-  const invested = purchases.reduce(
-    (sum, p) => sum + p.shares * p.price + (p.fees ?? 0),
-    0,
+  // each purchase costs what the backend records for it
+  const invested = roundMoney(
+    purchases.reduce(
+      (sum, p) =>
+        sum +
+        (p.amount ?? roundMoney(p.shares * p.price, currency)) +
+        (p.fees ?? 0),
+      0,
+    ),
+    currency,
   )
   return {
     shares: roundTo(shares, 6),
-    invested: roundTo(invested, 4),
+    invested,
     average: shares > 0 ? roundTo(invested / shares, 6) : null,
   }
 }
@@ -132,24 +144,33 @@ function withPrice(lot: LotDraft, price: string): LotDraft {
   }
 }
 
-/** The lots with the close of their day as the price nobody typed. */
+/** The lots with the close of their day as the price nobody typed, and
+ * today's price, when known, for those bought today. */
 function withSuggestedPrices(
   lots: LotDraft[],
   prices: Record<string, SuggestedPrice>,
+  currentPrice: number | null,
 ): LotDraft[] | null {
   let changed = false
+  const today = localDay()
   const next = lots.map(lot => {
     const filled = Boolean(lot.suggested) && lot.price === lot.suggested
     if (!lot.date || (lot.price.trim() !== "" && !filled)) return lot
     const state = prices[lot.date] ?? NO_PRICE
     if (state.loading) return lot
-    if (!state.suggestion) {
+    const known =
+      lot.date >= today
+        ? currentPrice
+        : state.suggestion
+          ? suggestedValue(state.suggestion)
+          : null
+    if (known == null) {
       // a day without a close takes back what another day's close filled in
       if (!filled) return lot
       changed = true
       return { ...lot, price: "", suggested: "" }
     }
-    const value = formatPrice(suggestedValue(state.suggestion))
+    const value = formatPrice(known)
     if (lot.price === value && lot.suggested === value) return lot
     changed = true
     return withPrice({ ...lot, suggested: value }, value)
@@ -192,10 +213,11 @@ export function PurchaseLotsEditor({
     .map(lot => `${lot.key}:${lot.date}:${lot.price}:${lot.suggested ?? ""}`)
     .join("|")
   // the close of each purchase day stands in for a price nobody typed
+  const currentPrice = instrument?.currentPrice ?? null
   useEffect(() => {
-    const next = withSuggestedPrices(lots, prices)
+    const next = withSuggestedPrices(lots, prices, currentPrice)
     if (next) onChange(next)
-  }, [lotsSignature, pricesSignature])
+  }, [lotsSignature, pricesSignature, currentPrice])
 
   return (
     <div className="space-y-3" data-testid={`${idPrefix}-lots`}>
@@ -205,7 +227,9 @@ export function PurchaseLotsEditor({
         const typedAmount = parseNumberInput(lot.amount ?? "")
         const amount =
           typedAmount ??
-          (shares != null && price != null ? roundTo(shares * price, 2) : null)
+          (shares != null && price != null
+            ? roundMoney(shares * price, currency)
+            : null)
         const id = `${idPrefix}-lot-${index}`
         return (
           <div

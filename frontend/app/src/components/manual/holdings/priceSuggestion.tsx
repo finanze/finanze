@@ -22,6 +22,10 @@ export interface PriceInstrument {
   ticker?: string | null
   name?: string | null
   equityType?: string | null
+  // false while a ticker is still being typed: it is not looked up yet
+  tickerSettled?: boolean
+  // its price today, when the form knows it (picked from search or tracked)
+  currentPrice?: number | null
 }
 
 export interface SuggestedPrice {
@@ -54,14 +58,16 @@ function queryOf(
     instrument.productType === ProductType.STOCK_ETF
       ? (instrument.ticker ?? "").trim().toUpperCase()
       : ""
-  // never by name alone: it could be another instrument
-  if (!ISIN.test(isin) && !ticker) return null
+  const hasIsin = ISIN.test(isin)
+  // never by name alone, nor by a ticker half typed: it could be another one
+  if (!hasIsin && (!ticker || instrument.tickerSettled === false)) return null
   return {
     product_type: instrument.productType,
     date,
     currency,
-    isin: ISIN.test(isin) ? isin : null,
-    ticker: ticker || null,
+    isin: hasIsin ? isin : null,
+    // with an ISIN the ticker adds nothing, and would ask again as it changes
+    ticker: hasIsin ? null : ticker,
     name: instrument.name?.trim() || null,
     equity_type: instrument.equityType || null,
   }

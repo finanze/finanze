@@ -3,6 +3,7 @@ database: the transactions their saves create, the lots they explain and how
 the gains timeline reconciles them."""
 
 import sqlite3
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
@@ -998,6 +999,20 @@ class TestTransactionsPage:
         assert holding.initial_investment == D(6900)
 
     @pytest.mark.asyncio
+    async def test_an_edited_amount_leaves_the_cost_in_cents(self, env):
+        entity_id, tx = await self._with_purchase(env)
+        env.at("2025-03-10")
+
+        await env.update_tx.execute(
+            UpdateManualTransactionRequest(
+                tx=self._edited(tx, price="45.01254166", amount="3601.0033")
+            )
+        )
+
+        holding = await env.entry(entity_id)
+        assert str(holding.initial_investment) == "6001.00"
+
+    @pytest.mark.asyncio
     async def test_deleting_a_purchase_can_take_its_shares_off(self, env):
         entity_id, tx = await self._with_purchase(env)
         env.at("2025-03-10")
@@ -1178,6 +1193,139 @@ class TestTransactionsPage:
 
         assert len(summary.transaction_ids) == 1
         assert summary.can_complete_history is False
+
+
+def _amounts(txs):
+    return [str(tx.amount) for tx in txs]
+
+
+class TestMoneyPrecision:
+    """Amounts typed are kept as they are, and every amount worked out is in
+    the currency's precision."""
+
+    @pytest.mark.asyncio
+    async def test_a_fund_bought_by_amount_keeps_the_amount(self, env):
+        env.at("2025-03-01")
+        created = await env.save({"FUND": [_fund("12.75", "821.41", "821.41")]})
+        entity_id = created.entity_id
+        env.at("2025-03-10")
+        fund = await env.entry(entity_id, ProductType.FUND)
+        request = TradeManualPositionRequest(
+            entity_id=entity_id,
+            product_type=ProductType.FUND,
+            entry_id=fund.id,
+            kind=TxType.BUY,
+            date=date(2025, 3, 10),
+            # the shares 500 buys at the day's price, as the form works them out
+            shares=D("7.778215"),
+            price=D("64.2821"),
+            amount=D(500),
+        )
+
+        preview = await env.trade.execute(replace(request, preview=True))
+        stored = await env.trade.execute(request)
+
+        assert str(preview.initial_investment) == "1321.41"
+        assert str(stored.initial_investment) == "1321.41"
+        holding = await env.entry(entity_id, ProductType.FUND)
+        assert str(holding.initial_investment) == "1321.41"
+        assert holding.shares == D("20.528215")
+        [tx] = (
+            await env.transactions.get_by_entity_and_source(
+                entity_id, DataSource.MANUAL
+            )
+        ).investment
+        assert tx.amount == D(500)
+        assert tx.shares == D("7.778215")
+
+    @pytest.mark.asyncio
+    async def test_shares_times_price_is_rounded_to_cents(self, env):
+        env.at("2025-03-01")
+        created = await env.save({"FUND": [_fund("12.75", "821.41", "821.41")]})
+        entity_id = created.entity_id
+        env.at("2025-03-10")
+        fund = await env.entry(entity_id, ProductType.FUND)
+
+        await env.trade.execute(
+            TradeManualPositionRequest(
+                entity_id=entity_id,
+                product_type=ProductType.FUND,
+                entry_id=fund.id,
+                kind=TxType.BUY,
+                date=date(2025, 3, 10),
+                shares=D("7.778215"),
+                price=D("64.2821"),
+            )
+        )
+
+        stored = await env.transactions.get_by_entity_and_source(
+            entity_id, DataSource.MANUAL
+        )
+        assert _amounts(stored.investment) == ["500.00"]
+        holding = await env.entry(entity_id, ProductType.FUND)
+        assert str(holding.initial_investment) == "1321.41"
+
+    @pytest.mark.asyncio
+    async def test_a_purchase_typed_as_an_amount_keeps_it(self, env):
+        env.at("2025-03-10")
+        created = await env.save(
+            {
+                "STOCK_ETF": [
+                    _stock(
+                        "7.778215",
+                        "500",
+                        "500",
+                        tx_options={
+                            "purchases": [
+                                {
+                                    "date": "2025-03-05",
+                                    "shares": "7.778215",
+                                    "price": "64.2821",
+                                    "amount": "500",
+                                }
+                            ]
+                        },
+                    )
+                ]
+            }
+        )
+
+        stored = await env.transactions.get_by_entity_and_source(
+            created.entity_id, DataSource.MANUAL
+        )
+        assert [tx.amount for tx in stored.investment] == [D(500)]
+
+    @pytest.mark.asyncio
+    async def test_a_partial_sale_leaves_cents(self, env):
+        env.at("2025-03-01")
+        created = await env.save(
+            {
+                "STOCK_ETF": [
+                    _stock(
+                        "3",
+                        "100",
+                        "120",
+                        tx_options={
+                            "purchases": [_purchase("2025-02-10", 3, "33.33", "0.01")]
+                        },
+                    )
+                ]
+            }
+        )
+        entity_id = created.entity_id
+        env.at("2025-03-10")
+        entry = await env.entry(entity_id)
+
+        sale = await env.trade.execute(
+            _trade(entity_id, entry, TxType.SELL, "2025-03-10", "1", "40")
+        )
+
+        # a third of 100 is 33.33, the rest stays invested
+        assert str(sale.cost_sold) == "33.33"
+        assert str(sale.proceeds) == "40.00"
+        assert str(sale.realized_gain) == "6.67"
+        assert str(sale.initial_investment) == "66.67"
+        assert str((await env.entry(entity_id)).initial_investment) == "66.67"
 
 
 class TestFunds:

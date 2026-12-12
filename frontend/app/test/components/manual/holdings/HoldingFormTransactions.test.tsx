@@ -366,11 +366,12 @@ describe("totals set by the purchases", () => {
       ]),
       ...overrides,
     }
+    const updateField = vi.fn()
     render(
       <>
         {config.renderFormFields({
           form,
-          updateField: vi.fn(),
+          updateField,
           errors: {},
           clearError: vi.fn(),
           t: lookup,
@@ -384,6 +385,7 @@ describe("totals set by the purchases", () => {
         })}
       </>,
     )
+    return updateField
   }
 
   it("shows them as worked out, not typed", () => {
@@ -400,5 +402,64 @@ describe("totals set by the purchases", () => {
 
     expect(document.getElementById("shares")).not.toHaveAttribute("readonly")
     expect(screen.queryByText(pt.fromPurchases)).toBeNull()
+  })
+})
+
+describe("a stock known by its ticker", () => {
+  afterEach(cleanup)
+
+  const renderTicker = (settled: string) => {
+    const config = manualPositionConfigs.stocks
+    const updateField = vi.fn()
+    render(
+      <>
+        {config.renderFormFields({
+          form: {
+            ...config.createEmptyForm({ defaultCurrency: "EUR" }),
+            ticker: "AAP",
+            _ticker_settled: settled,
+          },
+          updateField,
+          errors: {},
+          clearError: vi.fn(),
+          t: (path: string) => path,
+          entityOptions: [],
+          currencyOptions: ["EUR"],
+          defaultCurrency: "EUR",
+          locale: "en-US",
+          mode: "create",
+          canEditEntity: true,
+          exchangeRates: null,
+        })}
+      </>,
+    )
+    return updateField
+  }
+
+  it("is complete once its field is left", () => {
+    const updateField = renderTicker("")
+
+    fireEvent.blur(document.getElementById("ticker")!)
+
+    expect(updateField).toHaveBeenCalledWith("_ticker_settled", "1")
+  })
+
+  it("is not complete again while it is being typed", () => {
+    const updateField = renderTicker("1")
+
+    fireEvent.change(document.getElementById("ticker")!, {
+      target: { value: "AAPL" },
+    })
+
+    expect(updateField).toHaveBeenCalledWith("ticker", "AAPL")
+    expect(updateField).toHaveBeenCalledWith("_ticker_settled", "")
+  })
+
+  it("a saved draft counts as complete", () => {
+    const form = manualPositionConfigs.stocks.draftToForm({
+      ticker: "AAPL",
+    } as never)
+
+    expect(form._ticker_settled).toBe("1")
   })
 })

@@ -1,6 +1,10 @@
 from application.mixins.atomic_use_case import AtomicUCMixin
 from application.ports.transaction_handler_port import TransactionHandlerPort
-from application.use_cases.manual_holding_changes import save_holding, trade_outcome
+from application.use_cases.manual_holding_changes import (
+    save_holding,
+    trade_amount,
+    trade_outcome,
+)
 from application.use_cases.manual_holdings_common import ManualHoldingLedger, today
 from domain.global_position import ManualTransactionChanges
 from domain.manual_holdings import (
@@ -34,7 +38,12 @@ class TradeManualPositionImpl(TradeManualPosition, AtomicUCMixin):
     async def execute(self, request: TradeManualPositionRequest) -> ManualTradeResult:
         if request.kind not in (TxType.BUY, TxType.SELL):
             raise ValueError(f"Only buys and sales, not {request.kind.value}")
-        if request.shares <= 0 or request.price < 0 or request.fees < 0:
+        if (
+            request.shares <= 0
+            or request.price < 0
+            or request.fees < 0
+            or (request.amount is not None and request.amount < 0)
+        ):
             raise InvalidManualTrade(InvalidManualTradeReason.NOT_POSITIVE)
 
         holding = await self._ledger.find(
@@ -50,6 +59,7 @@ class TradeManualPositionImpl(TradeManualPosition, AtomicUCMixin):
             request.shares,
             request.price,
             request.fees,
+            request.amount,
         )
         check_reconciles(
             state.history,
@@ -59,7 +69,12 @@ class TradeManualPositionImpl(TradeManualPosition, AtomicUCMixin):
                     request.kind,
                     request.date,
                     request.shares,
-                    request.shares * request.price,
+                    trade_amount(
+                        request.shares,
+                        request.price,
+                        request.amount,
+                        holding.entry.currency,
+                    ),
                     request.fees,
                 )
             ],
@@ -89,6 +104,7 @@ class TradeManualPositionImpl(TradeManualPosition, AtomicUCMixin):
                     request.shares,
                     request.price,
                     request.fees,
+                    request.amount,
                 )
             ],
         )

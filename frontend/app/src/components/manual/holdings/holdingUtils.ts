@@ -85,6 +85,31 @@ export const roundTo = (value: number, digits: number) => {
   return Math.round(value * factor) / factor
 }
 
+/** The decimals amounts of ``currency`` are kept with: its ISO 4217 minor
+ * unit, two when unknown. */
+export function currencyDecimals(currency?: string | null): number {
+  try {
+    return (
+      new Intl.NumberFormat("en", {
+        style: "currency",
+        currency: currency?.trim() || "EUR",
+      }).resolvedOptions().maximumFractionDigits ?? 2
+    )
+  } catch {
+    return 2
+  }
+}
+
+/** ``value`` as an amount of ``currency``, halves away from zero as the
+ * backend rounds them. */
+export function roundMoney(value: number, currency?: string | null): number {
+  const factor = 10 ** currencyDecimals(currency)
+  // toFixed drops the binary noise that would turn 1.005 into 1.00
+  const rounded =
+    Math.round(Number((Math.abs(value) * factor).toFixed(6))) / factor
+  return value < 0 ? -rounded : rounded
+}
+
 export interface TradePreviewState {
   result: TradeManualPositionResponse | null
   invalid: InvalidTrade | null

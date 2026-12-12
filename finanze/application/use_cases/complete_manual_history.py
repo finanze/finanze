@@ -13,6 +13,7 @@ from domain.manual_holdings import (
     check_history_purchases,
     purchase_windows,
 )
+from domain.money import round_money
 from domain.manual_lots import LotTrade, build_lot_book
 from domain.transactions import TxType
 from domain.use_cases.complete_manual_history import CompleteManualHistory
@@ -61,7 +62,7 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
                     TxType.BUY,
                     purchase.date,
                     purchase.shares,
-                    purchase.amount,
+                    purchase.amount_in(entry.currency),
                     purchase.fees,
                 )
                 for purchase in request.purchases
@@ -75,7 +76,11 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
         )
         result = CompleteManualHistoryResult(
             explains_everything=explains_everything,
-            cost=completed.cost if explains_everything else current_cost,
+            cost=(
+                round_money(completed.cost, entry.currency)
+                if explains_everything
+                else current_cost
+            ),
             current_cost=current_cost,
         )
         if request.preview:
@@ -114,6 +119,7 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
                         purchase.shares,
                         purchase.price,
                         purchase.fees,
+                        purchase.amount,
                     )
                     for purchase in request.purchases
                 ],

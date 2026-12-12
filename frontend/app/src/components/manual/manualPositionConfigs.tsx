@@ -17,6 +17,7 @@ import {
   validateHoldingTransactions,
   type HoldingTransactionFields,
 } from "./holdings/HoldingFormTransactions"
+import { roundMoney } from "./holdings/holdingUtils"
 import { Label } from "@/components/ui/Label"
 import { Input } from "@/components/ui/Input"
 import { DecimalInput } from "@/components/ui/DecimalInput"
@@ -1057,6 +1058,8 @@ export interface StockFormState
   currency: string
   type: string
   _last_investment_field: string
+  // "1" once the ticker is complete: its field was left or it was picked
+  _ticker_settled: string
   _suggested_market_price: string
   _instrument_currency: string
   _instrument_price_value: string
@@ -2131,6 +2134,7 @@ function StockInstrumentSearchField({
         .toUpperCase()
       if (resolvedTicker) {
         updateField("ticker", resolvedTicker)
+        updateField("_ticker_settled", "1")
         clearError("ticker")
       }
 
@@ -2268,6 +2272,10 @@ function StockInstrumentSearchField({
                 : rawValue
             updateField(field, value)
             clearError(field)
+            // a ticker being typed is not looked up until it is complete
+            if (field === "ticker" && form._ticker_settled) {
+              updateField("_ticker_settled", "")
+            }
             if (form._suggested_market_price) {
               updateField("_suggested_market_price", "")
             }
@@ -2286,6 +2294,11 @@ function StockInstrumentSearchField({
             if (form._initial_tracker_key) {
               updateField("_initial_tracker_key", "")
               updateField("_tracker_status", "off")
+            }
+          }}
+          onBlur={() => {
+            if (field === "ticker" && !form._ticker_settled) {
+              updateField("_ticker_settled", "1")
             }
           }}
           onKeyDown={event => {
@@ -4714,7 +4727,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       if (lastField === "initial" && initialInvestment != null) {
         averageBuy = Math.round((initialInvestment / shares) * 10000) / 10000
       } else if (averageBuy != null) {
-        initialInvestment = Math.round(averageBuy * shares * 10000) / 10000
+        initialInvestment = roundMoney(averageBuy * shares, form.currency)
       } else if (initialInvestment != null) {
         averageBuy = Math.round((initialInvestment / shares) * 10000) / 10000
       }
@@ -4722,7 +4735,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       const resolvedInitialInvestment =
         initialInvestment ??
         (averageBuy != null
-          ? Math.round(averageBuy * shares * 10000) / 10000
+          ? roundMoney(averageBuy * shares, form.currency)
           : 0)
       const resolvedAverageBuy =
         averageBuy ??
@@ -5277,6 +5290,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
                 currency: props.form.currency,
                 isin: props.form.isin,
                 name: props.form.name,
+                currentPrice: parseNumberInput(
+                  props.form._suggested_market_price,
+                ),
               }}
             />
           </div>
@@ -5471,6 +5487,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       currency: defaultCurrency,
       type: EquityType.STOCK,
       _last_investment_field: "",
+      _ticker_settled: "",
       _suggested_market_price: "",
       _instrument_currency: "",
       _instrument_price_value: "",
@@ -5488,6 +5505,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         : "",
       name: draft.name ?? "",
       ticker: draft.ticker ?? "",
+      _ticker_settled: "1",
       isin: draft.isin ?? "",
       shares: formatNumberInput(draft.shares ?? 0),
       average_buy_price:
@@ -5528,7 +5546,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       if (lastField === "initial" && initialInvestment != null) {
         averageBuy = Math.round((initialInvestment / shares) * 10000) / 10000
       } else if (averageBuy != null) {
-        initialInvestment = Math.round(averageBuy * shares * 10000) / 10000
+        initialInvestment = roundMoney(averageBuy * shares, form.currency)
       } else if (initialInvestment != null) {
         averageBuy = Math.round((initialInvestment / shares) * 10000) / 10000
       }
@@ -5536,7 +5554,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       const resolvedInitialInvestment =
         initialInvestment ??
         (averageBuy != null
-          ? Math.round(averageBuy * shares * 10000) / 10000
+          ? roundMoney(averageBuy * shares, form.currency)
           : 0)
       const resolvedAverageBuy =
         averageBuy ??
@@ -6053,8 +6071,15 @@ const manualPositionConfigs: ManualPositionConfigMap = {
                 currency: props.form.currency,
                 isin: props.form.isin,
                 ticker: props.form.ticker,
+                // a ticker typed only counts once it is complete
+                tickerSettled:
+                  props.form._ticker_settled === "1" ||
+                  Boolean(props.form._original_entry_id),
                 name: props.form.name,
                 equityType: props.form.type,
+                currentPrice: parseNumberInput(
+                  props.form._suggested_market_price,
+                ),
               }}
             />
           </div>

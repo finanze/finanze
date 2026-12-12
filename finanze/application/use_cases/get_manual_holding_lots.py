@@ -6,6 +6,7 @@ from domain.manual_holdings import (
     ManualHoldingRequest,
     purchase_windows,
 )
+from domain.money import round_money
 from domain.use_cases.get_manual_holding_lots import GetManualHoldingLots
 
 
@@ -22,9 +23,14 @@ class GetManualHoldingLotsImpl(GetManualHoldingLots):
         )
         state = await self._ledger.holding_state(holding)
         book = state.book
+        currency = holding.entry.currency
+
+        def money(value):
+            return round_money(value, currency)
+
         return ManualHoldingLots(
             shares=book.shares,
-            cost=book.cost,
+            cost=money(book.cost),
             explained_shares=book.explained_shares,
             unexplained_shares=sum(
                 (lot.shares for lot in book.lots if not lot.explained),
@@ -36,7 +42,10 @@ class GetManualHoldingLotsImpl(GetManualHoldingLots):
             cost_mismatch=book.cost_mismatch,
             lots=[
                 HoldingLot(
-                    day=lot.day, shares=lot.shares, cost=lot.cost, tx_id=lot.tx_id
+                    day=lot.day,
+                    shares=lot.shares,
+                    cost=money(lot.cost),
+                    tx_id=lot.tx_id,
                 )
                 for lot in book.lots
             ],
@@ -44,8 +53,8 @@ class GetManualHoldingLotsImpl(GetManualHoldingLots):
                 HoldingSale(
                     day=sale.day,
                     shares=sale.shares,
-                    proceeds=sale.proceeds,
-                    cost=sale.cost,
+                    proceeds=money(sale.proceeds),
+                    cost=money(sale.cost),
                     tx_id=sale.tx_id,
                 )
                 for sale in book.sales

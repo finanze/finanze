@@ -547,6 +547,8 @@ def _map_purchase(raw: dict) -> ManualPurchase:
         shares=_dez(raw["shares"]),
         price=_dez(raw["price"]),
         fees=_dez(raw.get("fees")) or Dezimal(0),
+        # what was paid, when typed rather than shares times price
+        amount=_dez(raw.get("amount")) if raw.get("amount") not in (None, "") else None,
     )
 
 

@@ -86,6 +86,34 @@ class TestTradeRoute:
         assert request.preview is True
 
     @pytest.mark.asyncio
+    async def test_keeps_an_amount_typed_and_works_out_the_shares(self):
+        use_case = AsyncMock()
+        use_case.execute.return_value = ManualTradeResult(
+            kind=TxType.BUY,
+            shares=Dezimal("20.528215"),
+            initial_investment=Dezimal("1321.41"),
+            average_buy_price=Dezimal("64.37"),
+            market_value=Dezimal("1321.41"),
+            closes_position=False,
+        )
+        body = _trade_body(
+            product_type="FUND",
+            kind="BUY",
+            shares=None,
+            price="64.2821",
+            amount="500",
+            fees=0,
+        )
+
+        async with _app().test_request_context("/", method="POST", json=body):
+            _, status = await trade_manual_position(use_case)
+
+        assert status == 200
+        request = use_case.execute.await_args.args[0]
+        assert request.amount == Dezimal(500)
+        assert str(request.shares) == "7.778215"
+
+    @pytest.mark.asyncio
     async def test_explains_why_a_trade_is_refused(self):
         use_case = AsyncMock()
         use_case.execute.side_effect = InvalidManualTrade(

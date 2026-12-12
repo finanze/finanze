@@ -33,6 +33,7 @@ import {
 } from "../ManualDialog"
 import {
   invalidTradeMessage,
+  roundMoney,
   roundTo,
   unitWords,
   useTradePreview,
@@ -183,7 +184,9 @@ function TradeHoldingForm({
   }, [price])
 
   const amount =
-    shares != null && price != null ? roundTo(shares * price, 2) : null
+    shares != null && price != null
+      ? roundMoney(shares * price, target.currency)
+      : null
 
   const request = useMemo<TradeManualPositionRequest | null>(() => {
     if (shares == null || shares <= 0 || price == null || price < 0 || !date) {
@@ -198,8 +201,12 @@ function TradeHoldingForm({
       shares,
       price,
       fees: fees ?? 0,
+      // an amount typed is what was paid or received, kept as it is
+      ...(typedAmount != null && typedAmount >= 0
+        ? { amount: typedAmount }
+        : {}),
     }
-  }, [target, kind, date, shares, price, fees])
+  }, [target, kind, date, shares, price, fees, typedAmount])
 
   const preview = useTradePreview(request)
   const result = preview.result

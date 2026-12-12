@@ -43,6 +43,7 @@ from domain.manual_holdings import (
     check_trade_day,
     holding_asset_key,
 )
+from domain.money import round_money
 from domain.manual_lots import (
     LotBook,
     LotTrade,
@@ -308,8 +309,13 @@ class ManualHoldingLedger:
         shares: Dezimal,
         price: Dezimal,
         fees: Dezimal = Dezimal(0),
+        amount: Optional[Dezimal] = None,
     ) -> HoldingTx:
-        amount = shares * price
+        """A BUY or SELL of the holding: the amount typed as it is, or shares
+        times price, in the currency's precision."""
+        amount = round_money(
+            amount if amount is not None else shares * price, entry.currency
+        )
         common = dict(
             id=uuid4(),
             ref=f"{TRADE_TX_REF_PREFIX}{uuid4().hex}",
@@ -474,6 +480,7 @@ class ManualHoldingLedger:
                     purchase.shares,
                     purchase.price,
                     purchase.fees,
+                    purchase.amount,
                 )
                 for purchase in options.purchases
             ]
@@ -500,7 +507,7 @@ class ManualHoldingLedger:
                     kind,
                     change.date,
                     abs(difference),
-                    abs(difference) * change.price,
+                    round_money(abs(difference) * change.price, entry.currency),
                     change.fees,
                 )
             ],

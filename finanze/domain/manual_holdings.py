@@ -388,6 +388,9 @@ class TradeManualPositionRequest:
     fees: Dezimal = ZERO
     # work out the result without saving anything
     preview: bool = False
+    # what was paid or received, when it was typed rather than shares times
+    # price: it is kept as it is and the shares follow it
+    amount: Optional[Dezimal] = None
 
 
 @dataclass

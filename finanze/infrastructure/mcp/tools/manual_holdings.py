@@ -1,6 +1,6 @@
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Optional
 from uuid import UUID
 
 from domain.dezimal import Dezimal
@@ -61,6 +61,11 @@ class PurchaseInput(BaseModel):
     shares: Decimal = Field(gt=0)
     price: Decimal = Field(ge=0, description="Price per share.")
     fees: Decimal = Field(default=Decimal(0), ge=0)
+    amount: Optional[Decimal] = Field(
+        default=None,
+        ge=0,
+        description="What was paid, when known exactly; kept as it is.",
+    )
 
     def to_domain(self) -> ManualPurchase:
         return ManualPurchase(
@@ -68,6 +73,7 @@ class PurchaseInput(BaseModel):
             shares=Dezimal(self.shares),
             price=Dezimal(self.price),
             fees=Dezimal(self.fees),
+            amount=Dezimal(self.amount) if self.amount is not None else None,
         )
 
 

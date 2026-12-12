@@ -6,6 +6,7 @@ from typing import Optional
 from pydantic.dataclasses import dataclass
 
 from domain.dezimal import Dezimal
+from domain.money import round_money
 
 
 @dataclass
@@ -16,10 +17,13 @@ class ManualPurchase:
     shares: Dezimal
     price: Dezimal
     fees: Dezimal = Dezimal(0)
+    # what was paid, when it was typed rather than shares times price
+    amount: Optional[Dezimal] = None
 
-    @property
-    def amount(self) -> Dezimal:
-        return self.shares * self.price
+    def amount_in(self, currency: Optional[str]) -> Dezimal:
+        """What the shares cost, as an amount of ``currency``."""
+        paid = self.amount if self.amount is not None else self.shares * self.price
+        return round_money(paid, currency)
 
 
 class ShareChangeKind(str, Enum):

@@ -444,6 +444,7 @@ const BACKGROUND_PATTERNS = [
   "finanze/domain/manual_entry_options.py",
   "finanze/domain/manual_deposit.py",
   "finanze/domain/trade_matching.py",
+  "finanze/domain/money.py",
   "finanze/domain/platform.py",
   "finanze/domain/position_aggregation.py",
   "finanze/domain/profitability.py",

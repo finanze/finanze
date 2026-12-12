@@ -13,12 +13,19 @@ import { localDay } from "@/components/manual/depositDates"
 import {
   HoldingFormTransactions,
   holdingFormDefaults,
+  holdingTxOptions,
 } from "@/components/manual/holdings/HoldingFormTransactions"
 import {
   PurchaseLotsEditor,
   emptyLot,
+  lotsToPurchases,
+  purchaseTotals,
   type LotDraft,
 } from "@/components/manual/holdings/PurchaseLotsEditor"
+import {
+  currencyDecimals,
+  roundMoney,
+} from "@/components/manual/holdings/holdingUtils"
 import {
   TradeHoldingDialog,
   type HoldingTarget,
@@ -27,6 +34,7 @@ import { DeleteHoldingDialog } from "@/components/manual/holdings/DeleteHoldingD
 import {
   clearSuggestedPrices,
   nextAutoPrice,
+  type PriceInstrument,
 } from "@/components/manual/holdings/priceSuggestion"
 import { ProductType, type InstrumentPriceSuggestion } from "@/types/position"
 
@@ -222,7 +230,7 @@ describe("the buy and sell dialog", () => {
       date: PAST,
       currency: "EUR",
       isin: "IE00B4L5Y983",
-      ticker: "IWDA",
+      ticker: null,
       name: "World ETF",
       equity_type: "ETF",
     })
@@ -294,6 +302,14 @@ describe("the buy and sell dialog", () => {
       expect(screen.getByTestId("trade-shares")).toHaveValue("24.691358"),
     )
     expect(screen.getByTestId("trade-amount")).toHaveValue("1000")
+    // the amount typed is sent as it is, the shares follow it
+    await waitFor(() =>
+      expect(api.tradeManualPosition.mock.lastCall?.[0]).toMatchObject({
+        amount: 1000,
+        shares: 24.691358,
+        price: 40.5,
+      }),
+    )
   })
 
   it("asks each instrument and day once, and never by name alone", async () => {
@@ -344,9 +360,11 @@ describe("selling everything", () => {
 function LotsHarness({
   initial,
   onLots,
+  currentPrice = null,
 }: {
   initial: LotDraft[]
   onLots: (lots: LotDraft[]) => void
+  currentPrice?: number | null
 }) {
   const [lots, setLots] = useState(initial)
   useEffect(() => {
@@ -363,15 +381,25 @@ function LotsHarness({
         currency: "EUR",
         isin: "LU0996182563",
         name: "Fund",
+        currentPrice,
       }}
     />
   )
 }
 
 describe("purchase lots", () => {
-  const renderLots = (initial: LotDraft[]) => {
+  const renderLots = (
+    initial: LotDraft[],
+    currentPrice: number | null = null,
+  ) => {
     let latest = initial
-    render(<LotsHarness initial={initial} onLots={lots => (latest = lots)} />)
+    render(
+      <LotsHarness
+        initial={initial}
+        onLots={lots => (latest = lots)}
+        currentPrice={currentPrice}
+      />,
+    )
     return () => latest
   }
 
@@ -402,6 +430,69 @@ describe("purchase lots", () => {
 
     await waitFor(() => expect(lots()[0].price).toBe("40.5"))
     expect(lots()[0].shares).toBe("20")
+    // and the amount typed is what is recorded
+    expect(lotsToPurchases(lots())).toEqual([
+      { date: OTHER, shares: 20, price: 40.5, amount: 810 },
+    ])
+  })
+
+  it("prices a purchase of today at the price the form knows", async () => {
+    const lots = renderLots(
+      [emptyLot({ key: "a", date: localDay(), shares: "2" })],
+      61.25,
+    )
+
+    await waitFor(() => expect(lots()[0].price).toBe("61.25"))
+    expect(api.getInstrumentPrice).not.toHaveBeenCalled()
+  })
+
+  it("leaves a purchase of today empty when no price is known", async () => {
+    const lots = renderLots([emptyLot({ key: "a", date: localDay() })])
+
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(lots()[0].price).toBe("")
+  })
+})
+
+describe("money in what the forms send", () => {
+  it("rounds to the currency's minor unit, halves away from zero", () => {
+    expect(currencyDecimals("EUR")).toBe(2)
+    expect(currencyDecimals("JPY")).toBe(0)
+    expect(currencyDecimals("KWD")).toBe(3)
+    expect(roundMoney(7.778215 * 64.2821, "EUR")).toBe(500)
+    expect(roundMoney(1.005, "EUR")).toBe(1.01)
+    expect(roundMoney(-1.005, "EUR")).toBe(-1.01)
+    expect(roundMoney(1234.5, "JPY")).toBe(1235)
+  })
+
+  it("adds up purchases as the backend records them", () => {
+    const totals = purchaseTotals(
+      [
+        { date: PAST, shares: 7.778215, price: 64.2821, amount: 500 },
+        { date: OTHER, shares: 3, price: 33.333, fees: 0.01 },
+      ],
+      "EUR",
+    )
+
+    // 500 typed, 99.999 recorded as 100.00, and the fee
+    expect(totals.invested).toBe(600.01)
+  })
+
+  it("sends the amount invested of a single purchase as it was typed", () => {
+    expect(
+      holdingTxOptions(
+        baseForm({
+          _purchase_date: PAST,
+          initial_investment: "500",
+          _last_investment_field: "initial",
+        }),
+        { shares: 7.778215, average_buy_price: 64.2821 },
+      ),
+    ).toEqual({
+      purchases: [
+        { date: PAST, shares: 7.778215, price: 64.2821, amount: 500 },
+      ],
+    })
   })
 })
 
@@ -424,9 +515,11 @@ const baseForm = (overrides: Record<string, string> = {}) => ({
 function FormHarness({
   initial,
   onForm,
+  instrument = {},
 }: {
   initial: Form
   onForm: (form: Form) => void
+  instrument?: Partial<PriceInstrument>
 }) {
   const [form, setForm] = useState(initial)
   useEffect(() => {
@@ -447,17 +540,65 @@ function FormHarness({
         isin: "IE00B4L5Y983",
         name: "World ETF",
         equityType: "ETF",
+        ...instrument,
       }}
     />
   )
 }
 
 describe("the add and edit forms", () => {
-  const renderForm = (initial: Form) => {
+  const renderForm = (
+    initial: Form,
+    instrument: Partial<PriceInstrument> = {},
+  ) => {
     let latest = initial
-    render(<FormHarness initial={initial} onForm={form => (latest = form)} />)
-    return () => latest
+    const view = render(
+      <FormHarness
+        initial={initial}
+        onForm={form => (latest = form)}
+        instrument={instrument}
+      />,
+    )
+    const rerender = (next: Partial<PriceInstrument>) =>
+      view.rerender(
+        <FormHarness
+          initial={initial}
+          onForm={form => (latest = form)}
+          instrument={next}
+        />,
+      )
+    return Object.assign(() => latest, { rerender })
   }
+
+  it("waits for a ticker to be complete before looking it up", async () => {
+    const form = renderForm(baseForm({ shares: "10" }), {
+      isin: "",
+      ticker: "AAP",
+      tickerSettled: false,
+    })
+
+    pick("holding-purchase-date", PAST)
+    await new Promise(resolve => setTimeout(resolve, 500))
+    expect(api.getInstrumentPrice).not.toHaveBeenCalled()
+
+    form.rerender({ isin: "", ticker: "AAPL", tickerSettled: true })
+
+    await waitFor(() => expect(form().average_buy_price).toBe("34.12"))
+    expect(api.getInstrumentPrice).toHaveBeenCalledTimes(1)
+    expect(api.getInstrumentPrice.mock.lastCall?.[0]).toMatchObject({
+      isin: null,
+      ticker: "AAPL",
+    })
+  })
+
+  it("takes the price the form knows for a purchase made today", async () => {
+    const form = renderForm(baseForm({ shares: "10" }), { currentPrice: 61.25 })
+
+    pick("holding-purchase-date", localDay())
+
+    await waitFor(() => expect(form().average_buy_price).toBe("61.25"))
+    expect(api.getInstrumentPrice).not.toHaveBeenCalled()
+  })
 
   it("takes the close of the purchase day as the price nobody typed", async () => {
     const form = renderForm(baseForm({ shares: "10" }))

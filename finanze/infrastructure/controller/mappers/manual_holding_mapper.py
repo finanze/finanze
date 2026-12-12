@@ -15,6 +15,7 @@ from domain.manual_holdings import (
     ManualTradeResult,
     TradeManualPositionRequest,
 )
+from domain.money import round_shares
 from domain.transactions import TxType
 from infrastructure.controller.mappers.transaction_mapper import (
     map_manual_transaction_changes,
@@ -38,20 +39,34 @@ def holding_product_type(raw: Any) -> ProductType:
     return product_type
 
 
+def _amount_and_shares(item: dict) -> tuple[Optional[Dezimal], Dezimal]:
+    """The amount typed, if any, and the shares, which follow it when left
+    out."""
+    raw_amount = item.get("amount")
+    amount = None if raw_amount in (None, "") else _dezimal(raw_amount, "amount")
+    if item.get("shares") in (None, "") and amount is not None:
+        price = _dezimal(item.get("price"), "price")
+        if price > 0:
+            return amount, round_shares(amount / price)
+    return amount, _dezimal(item.get("shares"), "shares")
+
+
 def map_trade_request(body: dict) -> TradeManualPositionRequest:
     kind = TxType(body["kind"])
     if kind not in (TxType.BUY, TxType.SELL):
         raise ValueError("kind must be BUY or SELL")
+    amount, shares = _amount_and_shares(body)
     return TradeManualPositionRequest(
         entity_id=UUID(body["entity_id"]),
         product_type=holding_product_type(body["product_type"]),
         entry_id=UUID(body["entry_id"]),
         kind=kind,
         date=date.fromisoformat(body["date"]),
-        shares=_dezimal(body.get("shares"), "shares"),
+        shares=shares,
         price=_dezimal(body.get("price"), "price"),
         fees=Dezimal(str(body.get("fees") or 0)),
         preview=bool(body.get("preview", False)),
+        amount=amount,
     )
 
 
@@ -124,20 +139,23 @@ def map_lots(lots: ManualHoldingLots) -> dict:
     }
 
 
+def _map_purchase(item: dict) -> ManualPurchase:
+    amount, shares = _amount_and_shares(item)
+    return ManualPurchase(
+        date=date.fromisoformat(item["date"]),
+        shares=shares,
+        price=_dezimal(item.get("price"), "price"),
+        fees=Dezimal(str(item.get("fees") or 0)),
+        amount=amount,
+    )
+
+
 def map_history_request(body: dict) -> CompleteManualHistoryRequest:
     return CompleteManualHistoryRequest(
         entity_id=UUID(body["entity_id"]),
         product_type=holding_product_type(body["product_type"]),
         entry_id=UUID(body["entry_id"]),
-        purchases=[
-            ManualPurchase(
-                date=date.fromisoformat(item["date"]),
-                shares=_dezimal(item.get("shares"), "shares"),
-                price=_dezimal(item.get("price"), "price"),
-                fees=Dezimal(str(item.get("fees") or 0)),
-            )
-            for item in body.get("purchases") or []
-        ],
+        purchases=[_map_purchase(item) for item in body.get("purchases") or []],
         update_cost=bool(body.get("update_cost", False)),
         preview=bool(body.get("preview", False)),
     )

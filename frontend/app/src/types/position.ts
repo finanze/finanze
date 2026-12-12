@@ -560,6 +560,8 @@ export interface ManualPurchasePayload {
   shares: number
   price: number
   fees?: number
+  // what was paid, when typed rather than shares times price
+  amount?: number
 }
 
 export type ShareChangeKind = "TRADE" | "CORRECTION"
@@ -591,6 +593,8 @@ export interface TradeManualPositionRequest {
   price: number
   fees?: number
   preview?: boolean
+  // what was paid or received, when typed: kept as it is
+  amount?: number
 }
 
 export interface TradeManualPositionResponse {
