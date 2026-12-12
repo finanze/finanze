@@ -145,7 +145,7 @@ async function pickDate(page: Page, isoDate: string) {
     await calendar.getByRole('button', { name: String(year), exact: true }).click()
     await calendar
         .getByRole('button', {
-            name: MONTHS[month - 1].slice(0, 3),
+            name: `${MONTHS[month - 1]} ${year}`,
             exact: true,
         })
         .click()
