@@ -27,6 +27,8 @@ interface CategoryGoalButtonProps extends GoalButtonProps {
   filtered?: boolean
   // Renders nothing until the category has a goal
   onlyIfSet?: boolean
+  // Small spots name the target only on hover, of the button or of a group/goal around it
+  nameOnHover?: boolean
 }
 
 interface AssetGoalButtonProps extends GoalButtonProps {
@@ -108,71 +110,96 @@ const GoalButton = forwardRef<
     active: boolean
     testId: string
     compact?: boolean
+    nameOnHover?: boolean
+    // Beside a large amount the name centres on the target rather than sharing nearby labels' baseline
+    centerName?: boolean
   }
->(({ progress, active, compact = false, className, testId, ...props }, ref) => {
-  const { t } = useI18n()
-  const { mode } = useDataDisplayMode()
-  const percent = progress ? goalPercent(progress) : null
-  const label = active ? t.goals.goals : t.goals.setGoal
-  // A goal whose progress can't be computed still reads as set
-  const value = percent ?? (progress ? "–" : null)
-  const ring =
-    progress?.ratio != null && mode !== DataDisplayMode.PRIVATE ? (
-      <GoalRing ratio={progress.ratio} reached={progress.reached} />
-    ) : null
+>(
+  (
+    {
+      progress,
+      active,
+      compact = false,
+      nameOnHover = false,
+      centerName = false,
+      className,
+      testId,
+      ...props
+    },
+    ref,
+  ) => {
+    const { t } = useI18n()
+    const { mode } = useDataDisplayMode()
+    const percent = progress ? goalPercent(progress) : null
+    const label = active ? t.goals.goals : t.goals.setGoal
+    // A goal whose progress can't be computed still reads as set
+    const value = percent ?? (progress ? "–" : null)
+    const ring =
+      progress?.ratio != null && mode !== DataDisplayMode.PRIVATE ? (
+        <GoalRing ratio={progress.ratio} reached={progress.reached} />
+      ) : null
 
-  return (
-    <button
-      ref={ref}
-      type="button"
-      className={cn(
-        "relative inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-medium tabular-nums transition-colors after:absolute after:-inset-1.5 after:content-[''] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent",
-        value
-          ? "border border-border/70 bg-background/60 pl-1.5 pr-2.5 text-foreground"
-          : active
-            ? "text-foreground"
-            : "text-muted-foreground hover:text-foreground",
-        !value && "md:px-2.5",
-        value &&
-          compact &&
-          "max-md:border-transparent max-md:bg-transparent max-md:px-0",
-        className,
-      )}
-      title={label}
-      aria-label={label}
-      data-testid={testId}
-      data-active={active}
-      data-no-expand
-      {...props}
-    >
-      {ring ?? (
-        <Target
-          className={cn(
-            "h-4 w-4 shrink-0",
-            progress?.reached && "text-emerald-500",
-          )}
-        />
-      )}
-      {!value && (
-        // Wide screens name the bare target so it reads as a goal
-        <span className="hidden md:inline">
-          {active ? t.goals.goals : t.goals.goal}
-        </span>
-      )}
-      {value && (
-        // Digits have no descenders, so centre them on their cap height
-        <span
-          className={cn(
-            "[text-box:trim-both_cap_alphabetic]",
-            compact && "max-md:hidden",
-          )}
-        >
-          <Sensitive className="text-current">{value}</Sensitive>
-        </span>
-      )}
-    </button>
-  )
-})
+    return (
+      <button
+        ref={ref}
+        type="button"
+        className={cn(
+          "group/goal relative inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-medium tabular-nums transition-colors after:absolute after:-inset-1.5 after:content-[''] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent",
+          value
+            ? "border border-border/70 bg-background/60 pl-1.5 pr-2.5 text-foreground"
+            : active
+              ? "text-foreground"
+              : "text-muted-foreground hover:text-foreground",
+          !value && "md:px-2.5",
+          value &&
+            compact &&
+            "max-md:border-transparent max-md:bg-transparent max-md:px-0",
+          className,
+        )}
+        title={label}
+        aria-label={label}
+        data-testid={testId}
+        data-active={active}
+        data-no-expand
+        {...props}
+      >
+        {ring ?? (
+          <Target
+            className={cn(
+              "h-4 w-4 shrink-0",
+              progress?.reached && "text-emerald-500",
+            )}
+          />
+        )}
+        {!value && (
+          // Wide screens name the bare target so it reads as a goal
+          <span
+            className={cn(
+              "hidden",
+              centerName && "[text-box:trim-both_cap_alphabetic]",
+              nameOnHover
+                ? "md:group-hover/goal:inline md:group-focus-visible/goal:inline md:group-data-[state=open]/goal:inline"
+                : "md:inline",
+            )}
+          >
+            {active ? t.goals.goals : t.goals.goal}
+          </span>
+        )}
+        {value && (
+          // Digits have no descenders, so centre them on their cap height
+          <span
+            className={cn(
+              "[text-box:trim-both_cap_alphabetic]",
+              compact && "max-md:hidden",
+            )}
+          >
+            <Sensitive className="text-current">{value}</Sensitive>
+          </span>
+        )}
+      </button>
+    )
+  },
+)
 GoalButton.displayName = "GoalButton"
 
 export function AssetGoalButton({
@@ -198,6 +225,7 @@ export function AssetGoalButton({
         progress={progress}
         active={Boolean(progress)}
         compact={compact}
+        centerName
         className={className}
         testId="asset-goal-button"
       />
@@ -211,6 +239,7 @@ export function CategoryGoalButton({
   className,
   filtered = false,
   onlyIfSet = false,
+  nameOnHover = false,
 }: CategoryGoalButtonProps) {
   const { t } = useI18n()
   const { getProgress, getAssetProgress } = useGoals()
@@ -243,6 +272,7 @@ export function CategoryGoalButton({
       <GoalButton
         progress={progress}
         active={active}
+        nameOnHover={nameOnHover}
         className={cn(filtered && progress && "opacity-70", className)}
         testId="category-goal-button"
       />

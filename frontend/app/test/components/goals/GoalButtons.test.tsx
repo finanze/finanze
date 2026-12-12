@@ -147,6 +147,17 @@ describe("CategoryGoalButton", () => {
     expect(screen.getByText(en.goals.goal)).toHaveClass("hidden", "md:inline")
   })
 
+  it("names the bare target only on hover in small spots", () => {
+    renderCategory({ nameOnHover: true })
+
+    const word = screen.getByText(en.goals.goal)
+    expect(word).not.toHaveClass("md:inline")
+    expect(word).toHaveClass(
+      "md:group-hover/goal:inline",
+      "md:group-data-[state=open]/goal:inline",
+    )
+  })
+
   it("names the bare target after the goals it holds", () => {
     state.assetProgress = [
       progress({ goal: goal({ id: "asset", asset_key: "GOLD" }) }),
