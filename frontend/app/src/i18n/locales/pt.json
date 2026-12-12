@@ -1924,8 +1924,8 @@
     "staleShort": "Dados a {date}",
     "info": {
       "title": "Sobre esta comparação",
-      "proxy": "{benchmark} é acompanhado através de {proxy} ({isin}), um produto cotado de acumulação: o seu preço já inclui os dividendos reinvestidos, quando existem, e os custos correntes.",
-      "proxyFutures": "{benchmark} acompanha o preço de {proxy} ({ticker}), o contrato de futuros com o vencimento mais próximo: um preço simples, sem custos de fundo nem rendimentos a reinvestir.",
+      "proxy": "{benchmark} é acompanhado através de {proxy}{isin}, um produto cotado de acumulação: o seu preço já inclui os dividendos reinvestidos, quando existem, e os custos correntes.",
+      "proxyGold": "O ouro acompanha o preço dos futuros de ouro da COMEX{ticker}, o contrato com o vencimento mais próximo: um preço simples, sem custos de fundo nem rendimentos a reinvestir.",
       "currency": "Ambas as rendibilidades são expressas em {currency}, a sua moeda base.",
       "lag": "Os dados de mercado podem ter um dia de atraso.",
       "method": "A sua rendibilidade é ponderada pelo tempo, pelo que as entradas e saídas de dinheiro não a distorcem. O valor com o «mesmo dinheiro» replica as suas entradas e saídas no índice de referência.",

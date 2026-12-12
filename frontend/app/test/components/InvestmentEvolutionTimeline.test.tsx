@@ -90,8 +90,8 @@ vi.mock("@/i18n", () => ({
         staleShort: "Data as of {date}",
         info: {
           title: "About this comparison",
-          proxy: "{benchmark} is tracked through {proxy} ({isin}).",
-          proxyFutures: "{benchmark} follows the price of {proxy} ({ticker}).",
+          proxy: "{benchmark} is tracked through {proxy}{isin}.",
+          proxyGold: "Gold follows the COMEX gold futures price{ticker}.",
           currency: "Both returns are expressed in {currency}.",
           lag: "Market data may lag by one day.",
           method: "Your return is time-weighted.",
@@ -825,7 +825,43 @@ describe("InvestmentEvolutionTimeline", () => {
 
     fireEvent.click(screen.getByTestId("benchmark-info"))
     expect(await screen.findByTestId("benchmark-info-proxy")).toHaveTextContent(
-      "Gold follows the price of COMEX gold futures (front month) (GC=F).",
+      "Gold follows the COMEX gold futures price (GC=F).",
+    )
+  })
+
+  it("leaves out the parentheses of a proxy without identifier", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(
+      benchmarkHistory({ proxy: { name: "Some ETF", isin: null } }),
+    )
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    fireEvent.click(await screen.findByTestId("benchmark-selector"))
+    fireEvent.click(await screen.findByTestId("benchmark-option-SP500"))
+    await waitFor(() => expect(chartValues()).toContain("benchmarkPct"))
+    fireEvent.click(screen.getByTestId("benchmark-info"))
+
+    expect(
+      (await screen.findByTestId("benchmark-info-proxy")).textContent,
+    ).toBe("S&P 500 is tracked through Some ETF.")
+  })
+
+  it("places the points on a time scale", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(timeline())
+
+    render(<InvestmentEvolutionTimeline query={query} currency="EUR" />)
+
+    await waitFor(() =>
+      expect(chartValues()).toContain(`"ts":${new Date(2025, 0, 1).getTime()}`),
     )
   })
 

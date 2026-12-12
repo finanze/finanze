@@ -15,6 +15,7 @@ import {
   ResponsiveContainer,
   Tooltip,
   XAxis,
+  type XAxisProps,
   YAxis,
 } from "recharts"
 
@@ -45,6 +46,7 @@ import {
   formatDate,
   formatPercentTick,
 } from "@/lib/formatters"
+import { localDay } from "@/components/manual/depositDates"
 import { cn } from "@/lib/utils"
 import { getGainsTimeline } from "@/services/api"
 import { DataDisplayMode } from "@/types"
@@ -66,6 +68,24 @@ import {
 } from "@/utils/benchmarkComparison"
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)"
+
+/** A day (yyyy-MM-dd) as the local midnight's time: points are placed on a
+ * time scale, since a long carried-back stretch comes weekly rather than
+ * daily. */
+function dayTime(day: string): number {
+  const [year, month, date] = day.split("-").map(Number)
+  return new Date(year, month - 1, date).getTime()
+}
+
+// "All" can reach back decades, to the first metal prices of 2000
+const FIRST_HISTORY_YEAR = 1990
+
+const TIME_AXIS: Pick<XAxisProps, "dataKey" | "type" | "scale" | "domain"> = {
+  dataKey: "ts",
+  type: "number",
+  scale: "time",
+  domain: ["dataMin", "dataMax"],
+}
 type RangeKey = "ALL" | "4Y" | "1Y" | "YTD" | "1M"
 
 const RANGE_KEYS: RangeKey[] = ["4Y", "1Y", "YTD", "1M"]
@@ -316,6 +336,8 @@ function EvolutionDateRange({
               value={customFrom}
               onChange={onFromChange}
               placeholder={t.evolutionChart.from}
+              fromYear={FIRST_HISTORY_YEAR}
+              maxDate={localDay()}
               contentClassName="z-[100000]"
             />
           </div>
@@ -325,6 +347,8 @@ function EvolutionDateRange({
               value={customTo}
               onChange={onToChange}
               placeholder={t.evolutionChart.to}
+              fromYear={FIRST_HISTORY_YEAR}
+              maxDate={localDay()}
               contentClassName="z-[100000]"
             />
           </div>
@@ -504,14 +528,15 @@ function EvolutionChart({
           points[position + 1]?.estimated
         return {
           ...point,
+          ts: dayTime(point.date),
           valueActual: point.estimated ? null : point.value,
           valueEstimated: nearEstimated ? point.value : null,
         }
       })
-    : points
-  const formatAxisDate = (value: string) => {
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return value
+    : points.map(point => ({ ...point, ts: dayTime(point.date) }))
+  const formatAxisDate = (ts: number) => {
+    const date = new Date(ts)
+    if (Number.isNaN(date.getTime())) return ""
     const sameYear = date.getFullYear() === new Date().getFullYear()
     return formatDate(date, locale, {
       month: "short",
@@ -570,8 +595,9 @@ function EvolutionChart({
   }
 
   if (isComparing && benchmarkId) {
-    const returnRows: ReturnsChartRow[] =
-      comparison?.rows ?? portfolioReturns?.rows ?? []
+    const returnRows = (
+      (comparison?.rows ?? portfolioReturns?.rows ?? []) as ReturnsChartRow[]
+    ).map(row => ({ ...row, ts: dayTime(row.date) }))
     const comparedBenchmark = comparison ? benchmarkId : null
 
     return (
@@ -613,7 +639,7 @@ function EvolutionChart({
                 strokeOpacity={0.08}
               />
               <XAxis
-                dataKey="date"
+                {...TIME_AXIS}
                 height={28}
                 tick={{ fontSize: 11 }}
                 tickLine={false}
@@ -639,11 +665,11 @@ function EvolutionChart({
                 strokeOpacity={0.45}
               />
               <Tooltip
-                content={({ active, payload, label }) => {
+                content={({ active, payload }) => {
                   if (!active || !payload?.length) return null
                   return (
                     <ReturnsTooltip
-                      date={String(label)}
+                      date={(payload[0].payload as ReturnsChartRow).date}
                       row={payload[0].payload as ReturnsChartRow}
                       benchmarkId={comparedBenchmark}
                       currency={chartCurrency}
@@ -700,7 +726,7 @@ function EvolutionChart({
             strokeOpacity={0.08}
           />
           <XAxis
-            dataKey="date"
+            {...TIME_AXIS}
             height={28}
             tick={{ fontSize: 11 }}
             tickLine={false}
@@ -720,14 +746,14 @@ function EvolutionChart({
             />
           )}
           <Tooltip
-            content={({ active, payload, label }) => {
+            content={({ active, payload }) => {
               if (!active || !payload?.length) return null
               const point = payload[0].payload as GainsTimelinePoint
               const returnPercentage = getReturnPercentage(point)
               return (
                 <div className="rounded-md border bg-background px-3 py-2 text-xs shadow-md">
                   <p className="mb-1 font-semibold">
-                    {formatDate(String(label), locale)}
+                    {formatDate(new Date(dayTime(point.date)), locale)}
                   </p>
                   <p className="flex items-center justify-between gap-4">
                     <span className="text-muted-foreground">

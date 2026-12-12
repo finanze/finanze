@@ -1927,8 +1927,8 @@
     "staleShort": "Données au {date}",
     "info": {
       "title": "À propos de cette comparaison",
-      "proxy": "{benchmark} est suivi via {proxy} ({isin}), un produit coté de capitalisation : son prix inclut déjà les dividendes réinvestis, le cas échéant, et ses frais courants.",
-      "proxyFutures": "{benchmark} suit le prix de {proxy} ({ticker}), le contrat à terme le plus proche de l'échéance : un prix brut, sans frais de fonds ni revenus à réinvestir.",
+      "proxy": "{benchmark} est suivi via {proxy}{isin}, un produit coté de capitalisation : son prix inclut déjà les dividendes réinvestis, le cas échéant, et ses frais courants.",
+      "proxyGold": "L'or suit le prix des contrats à terme sur l'or du COMEX{ticker}, le contrat le plus proche de l'échéance : un prix brut, sans frais de fonds ni revenus à réinvestir.",
       "currency": "Les deux rendements sont exprimés en {currency}, votre devise de base.",
       "lag": "Les données de marché peuvent avoir un jour de retard.",
       "method": "Votre rendement est pondéré dans le temps : les apports et les retraits ne le faussent pas. La valeur « même somme » rejoue vos apports et vos retraits dans l'indice de référence.",

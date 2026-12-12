@@ -181,14 +181,17 @@ function BenchmarkInfo({
             {history.proxy && (
               <li data-testid="benchmark-info-proxy">
                 {history.proxy.kind === "FUTURES"
-                  ? t.benchmarks.info.proxyFutures
-                      .replace("{benchmark}", name)
-                      .replace("{proxy}", history.proxy.name)
-                      .replace("{ticker}", history.proxy.ticker ?? "")
+                  ? t.benchmarks.info.proxyGold.replace(
+                      "{ticker}",
+                      history.proxy.ticker ? ` (${history.proxy.ticker})` : "",
+                    )
                   : t.benchmarks.info.proxy
                       .replace("{benchmark}", name)
                       .replace("{proxy}", history.proxy.name)
-                      .replace("{isin}", history.proxy.isin ?? "")}
+                      .replace(
+                        "{isin}",
+                        history.proxy.isin ? ` (${history.proxy.isin})` : "",
+                      )}
               </li>
             )}
             <li>

@@ -1948,8 +1948,8 @@
     "staleShort": "Data as of {date}",
     "info": {
       "title": "About this comparison",
-      "proxy": "{benchmark} is tracked through {proxy} ({isin}), an accumulating exchange-traded product: its price already includes reinvested dividends, where applicable, and its running costs.",
-      "proxyFutures": "{benchmark} follows the price of {proxy} ({ticker}), the futures contract closest to expiry: a plain price, with no fund costs and no income to reinvest.",
+      "proxy": "{benchmark} is tracked through {proxy}{isin}, an accumulating exchange-traded product: its price already includes reinvested dividends, where applicable, and its running costs.",
+      "proxyGold": "Gold follows the COMEX gold futures price{ticker}, the contract closest to expiry: a plain price, with no fund costs and no income to reinvest.",
       "currency": "Both returns are expressed in {currency}, your base currency.",
       "lag": "Market data may lag by one day.",
       "method": "Your return is time-weighted, so contributions and withdrawals do not distort it. The \"same money\" value replays your contributions and withdrawals into the benchmark.",

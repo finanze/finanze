@@ -1947,8 +1947,8 @@
     "staleShort": "Dati al {date}",
     "info": {
       "title": "Informazioni su questo confronto",
-      "proxy": "{benchmark} è replicato tramite {proxy} ({isin}), un prodotto quotato ad accumulazione: il suo prezzo include già i dividendi reinvestiti, ove presenti, e i costi correnti.",
-      "proxyFutures": "{benchmark} segue il prezzo di {proxy} ({ticker}), il contratto future con la scadenza più vicina: un prezzo puro, senza costi di fondo né rendimenti da reinvestire.",
+      "proxy": "{benchmark} è replicato tramite {proxy}{isin}, un prodotto quotato ad accumulazione: il suo prezzo include già i dividendi reinvestiti, ove presenti, e i costi correnti.",
+      "proxyGold": "L'oro segue il prezzo dei future sull'oro del COMEX{ticker}, il contratto con la scadenza più vicina: un prezzo puro, senza costi di fondo né rendimenti da reinvestire.",
       "currency": "Entrambi i rendimenti sono espressi in {currency}, la tua valuta di base.",
       "lag": "I dati di mercato possono avere un giorno di ritardo.",
       "method": "Il tuo rendimento è ponderato nel tempo, quindi versamenti e prelievi non lo distorcono. Il valore con gli «stessi soldi» replica i tuoi versamenti e prelievi nel benchmark.",
