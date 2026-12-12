@@ -51,6 +51,7 @@ class CommodityRegister:
     initial_investment: Optional[Dezimal] = None
     average_buy_price: Optional[Dezimal] = None
     currency: Optional[str] = None
+    purchase_date: Optional[date] = None
 
 
 @dataclass

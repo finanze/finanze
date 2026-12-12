@@ -66,8 +66,9 @@ class PositionWriteQueries(str, Enum):
 
     INSERT_COMMODITY_POSITION = """
         INSERT INTO commodity_positions (id, global_position_id, name, type, amount, unit,
-                                         market_value, currency, initial_investment, average_buy_price)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                         market_value, currency, initial_investment, average_buy_price,
+                                         purchase_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
 
     INSERT_CRYPTO_CURRENCY_POSITION = """

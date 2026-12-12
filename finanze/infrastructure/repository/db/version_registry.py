@@ -262,6 +262,9 @@ from infrastructure.repository.db.versions.v0.v13.v0130_0_anthropic_integration 
 from infrastructure.repository.db.versions.v0.v13.v0130_1_investment_goals import (
     V01301InvestmentGoals,
 )
+from infrastructure.repository.db.versions.v0.v13.v0130_2_commodity_purchase_date import (
+    V01302CommodityPurchaseDate,
+)
 
 versions = [
     V0Genesis(),
@@ -361,6 +364,7 @@ versions = [
     V01204AISettings(),
     V01300AnthropicIntegration(),
     V01301InvestmentGoals(),
+    V01302CommodityPurchaseDate(),
 ]
 
 
