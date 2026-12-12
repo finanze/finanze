@@ -281,3 +281,28 @@ describe("CommoditiesInvestmentPage purchase date", () => {
     expect(timeline.props?.allTime).toBe(true)
   })
 })
+
+describe("CommoditiesInvestmentPage pieces", () => {
+  it("keeps each saved piece's key and leaves new pieces without one", async () => {
+    state.positionsData = positions([
+      piece(),
+      piece({ id: "p2", name: "Bar", piece_key: "k2" }),
+    ])
+    renderPage()
+    await screen.findByRole("button", { name: /Old Coin/ })
+    await openAdd()
+    type(document.querySelector("#amount")!, "1")
+    fireEvent.click(screen.getAllByLabelText("Add").at(-1)!)
+    fireEvent.click(await screen.findByTestId("save-commodities"))
+
+    await waitFor(() => expect(api.saveCommodity).toHaveBeenCalled())
+    const [request] = api.saveCommodity.mock.calls[0] as unknown as [
+      { registers: { name: string; piece_key: string | null }[] },
+    ]
+    const keys = Object.fromEntries(
+      request.registers.map(register => [register.name, register.piece_key]),
+    )
+    // a piece saved before keys existed is known by its own id
+    expect(keys).toEqual({ "Old Coin": "p1", Bar: "k2", Coin: null })
+  })
+})

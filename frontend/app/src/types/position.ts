@@ -373,6 +373,8 @@ export interface Commodity {
   currency?: string | null
   // the day it was bought (YYYY-MM-DD), so its gains count from then
   purchase_date?: string | null
+  // which saved piece this is, so its history follows it across edits
+  piece_key?: string | null
 }
 
 export interface Commodities {

@@ -1,8 +1,8 @@
 import logging
 from asyncio import Lock
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from application.mixins.atomic_use_case import AtomicUCMixin
 from application.ports.exchange_rate_provider import ExchangeRateProvider
@@ -20,7 +20,13 @@ from domain.dezimal import Dezimal
 from domain.entity import Feature
 from domain.exception.exceptions import ExecutionConflict
 from domain.fetch_record import DataSource, FetchRecord
-from domain.global_position import Commodities, Commodity, GlobalPosition, ProductType
+from domain.global_position import (
+    Commodities,
+    Commodity,
+    GlobalPosition,
+    PositionQueryRequest,
+    ProductType,
+)
 from domain.native_entities import COMMODITIES
 from domain.use_cases.save_commodities import SaveCommodities
 
@@ -51,6 +57,7 @@ class SaveCommoditiesImpl(AtomicUCMixin, SaveCommodities):
 
         async with self._lock:
             now = datetime.now(tzlocal())
+            known = await self._known_pieces()
             await self._position_port.delete_position_for_date(
                 COMMODITIES.id, now.date(), source=DataSource.REAL
             )
@@ -58,7 +65,7 @@ class SaveCommoditiesImpl(AtomicUCMixin, SaveCommodities):
             fiat_matrix = await self._exchange_rates_provider.get_matrix()
             commodity_entries = [
                 await self._map_commodity(entry, fiat_matrix)
-                for entry in commodity_position.registers
+                for entry in self._with_piece_keys(commodity_position.registers, known)
             ]
             products = {ProductType.COMMODITY: Commodities(commodity_entries)}
             position = GlobalPosition(
@@ -75,6 +82,39 @@ class SaveCommoditiesImpl(AtomicUCMixin, SaveCommodities):
                     )
                 ]
             )
+
+    async def _known_pieces(self) -> set[UUID]:
+        """The pieces of the latest save, each by its stored key or, saved
+        before keys existed, by its own row id."""
+        grouped = await self._position_port.get_last_grouped_by_entity(
+            PositionQueryRequest(
+                entities=[COMMODITIES.id],
+                products=[ProductType.COMMODITY],
+                real=True,
+            )
+        )
+        known: set[UUID] = set()
+        for position in grouped.values():
+            container = position.products.get(ProductType.COMMODITY)
+            for entry in getattr(container, "entries", None) or []:
+                known.add(entry.piece_key or entry.id)
+        return known
+
+    @staticmethod
+    def _with_piece_keys(
+        registers: list[CommodityRegister], known: set[UUID]
+    ) -> list[CommodityRegister]:
+        """An entry edited from a saved piece keeps its key; any other gets a
+        new one, also a second entry claiming the same piece."""
+        keyed: list[CommodityRegister] = []
+        used: set[UUID] = set()
+        for register in registers:
+            key = register.piece_key
+            if key is None or key not in known or key in used:
+                key = uuid4()
+            used.add(key)
+            keyed.append(replace(register, piece_key=key))
+        return keyed
 
     async def _map_commodity(
         self, commodity_register: CommodityRegister, fiat_matrix

@@ -200,6 +200,7 @@ async def _save_commodities(cursor, position: GlobalPosition, commodities: Commo
                     if commodity.purchase_date
                     else None
                 ),
+                str(commodity.piece_key) if commodity.piece_key else None,
             ),
         )
 
@@ -1311,6 +1312,9 @@ class PositionSQLRepository(PositionPort):
                             date.fromisoformat(row["purchase_date"][:10])
                             if row["purchase_date"]
                             else None
+                        ),
+                        piece_key=(
+                            UUID(row["piece_key"]) if row["piece_key"] else None
                         ),
                     )
                 )

@@ -816,6 +816,8 @@ export interface CommodityRegister {
   average_buy_price?: number | null
   currency?: string | null
   purchase_date?: string | null
+  // the saved piece an entry keeps; left out for a new piece
+  piece_key?: string | null
 }
 
 export interface SaveCommodityRequest {

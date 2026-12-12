@@ -56,6 +56,10 @@ class CommodityInput(BaseModel):
         default=None,
         description="Day the piece was bought, so its gains count from then. Not in the future.",
     )
+    piece_key: Optional[UUID] = Field(
+        default=None,
+        description="The piece_key (or, if it has none, the id) of the existing holding this entry keeps, from get_positions. Omit it for a new piece.",
+    )
 
 
 def _optional_dezimal(value: Optional[Decimal]) -> Optional[Dezimal]:
@@ -204,7 +208,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             ),
         ],
     ):
-        """Replace all the precious metal holdings (gold, silver, platinum, palladium). Get the current ones first with get_positions(product_types=[COMMODITY]) and send the full list, keeping each purchase_date. Market value is computed automatically."""
+        """Replace all the precious metal holdings (gold, silver, platinum, palladium). Get the current ones first with get_positions(product_types=[COMMODITY]) and send the full list, keeping each purchase_date and passing each existing holding's piece_key (or its id when it has none) so its history follows it. Market value is computed automatically."""
         latest = latest_purchase_date(datetime.now(tzlocal()).date())
         if any(c.purchase_date and c.purchase_date > latest for c in commodities):
             raise ValueError("purchase_date cannot be in the future")
@@ -220,6 +224,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                         average_buy_price=_optional_dezimal(c.average_buy_price),
                         currency=c.currency.upper() if c.currency else None,
                         purchase_date=c.purchase_date,
+                        piece_key=c.piece_key,
                     )
                     for c in commodities
                 ]

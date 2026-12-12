@@ -26,6 +26,8 @@ def _build_use_case(
 ):
     if position_port is None:
         position_port = AsyncMock()
+    if not isinstance(position_port.get_last_grouped_by_entity.return_value, dict):
+        position_port.get_last_grouped_by_entity.return_value = {}
 
     if exchange_rates_provider is None:
         exchange_rates_provider = AsyncMock()

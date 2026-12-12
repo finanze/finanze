@@ -1,6 +1,7 @@
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from dateutil.tz import tzlocal
@@ -143,6 +144,23 @@ class TestSaveCommoditiesRoute:
         registers = use_case.execute.await_args.args[0].registers
         assert registers[0].purchase_date == date(2020, 3, 2)
         assert registers[1].purchase_date is None
+
+    @pytest.mark.asyncio
+    async def test_passes_the_piece_key_when_given(self):
+        use_case = AsyncMock()
+        kept = uuid4()
+
+        async with _app().test_request_context(
+            "/",
+            method="POST",
+            json={"registers": [_register(piece_key=str(kept)), _register()]},
+        ):
+            _, status = await save_commodities(use_case)
+
+        assert status == 204
+        registers = use_case.execute.await_args.args[0].registers
+        assert registers[0].piece_key == kept
+        assert registers[1].piece_key is None
 
     @pytest.mark.asyncio
     async def test_accepts_the_next_day_for_users_ahead_of_the_server(self):

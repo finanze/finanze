@@ -417,6 +417,8 @@ export default function CommoditiesInvestmentPage() {
         average_buy_price: c.average_buy_price,
         currency: c.currency,
         purchase_date: c.purchase_date || null,
+        // an entry already saved keeps its piece, whatever was edited
+        piece_key: c.id.startsWith("new-") ? null : (c.piece_key ?? c.id),
       }))
       await saveCommodity({ registers: payload })
       await refreshData()

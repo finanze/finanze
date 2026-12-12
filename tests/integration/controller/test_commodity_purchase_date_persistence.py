@@ -1,5 +1,6 @@
 from datetime import date
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 
@@ -104,3 +105,84 @@ async def test_purchase_date_survives_saves_and_the_daily_refresh(client, db_cli
     assert pieces["Coin"].market_value == Dezimal("3100.00")
     assert pieces["Coin"].purchase_date == date(2020, 3, 2)
     assert pieces["Bar"].purchase_date is None
+
+
+def _register(name, piece_key=None):
+    return CommodityRegister(
+        name=name,
+        type=CommodityType.GOLD,
+        amount=Dezimal("1"),
+        unit=WeightUnit.TROY_OUNCE,
+        currency="EUR",
+        piece_key=piece_key,
+    )
+
+
+@pytest.mark.asyncio
+async def test_saves_keep_the_key_of_each_piece_edited(client, db_client):
+    await _signup(client)
+    position_repo = PositionSQLRepository(client=db_client)
+    transactions = TransactionHandler(client=db_client)
+    metal_prices = AsyncMock()
+    metal_prices.get_price.return_value = CommodityExchangeRate(
+        unit=WeightUnit.TROY_OUNCE, currency="EUR", price=Dezimal("3000")
+    )
+    exchange = AsyncMock()
+    exchange.get_matrix.return_value = {}
+    save = SaveCommoditiesImpl(
+        position_repo, exchange, metal_prices, AsyncMock(), transactions
+    )
+
+    await save.execute(
+        UpdateCommodityPosition(registers=[_register("Coin"), _register("Bar")])
+    )
+    _, first = await _pieces(position_repo)
+    coin, bar = first["Coin"].piece_key, first["Bar"].piece_key
+    assert coin is not None and bar is not None and coin != bar
+
+    stranger = uuid4()
+    await save.execute(
+        UpdateCommodityPosition(
+            registers=[
+                _register("Krugerrand", coin),
+                _register("Copy", coin),
+                _register("Bar", None),
+                _register("Other", stranger),
+            ]
+        )
+    )
+    position, second = await _pieces(position_repo)
+
+    # an edit keeps the key; a new entry, a second claim and an unknown key
+    # all start a piece of their own
+    assert second["Krugerrand"].piece_key == coin
+    assert second["Copy"].piece_key not in (None, coin)
+    assert second["Bar"].piece_key not in (None, bar)
+    assert second["Other"].piece_key not in (None, stranger)
+
+    refresh = UpdateTrackedQuotesImpl(
+        position_repo,
+        AsyncMock(),
+        AsyncMock(),
+        AsyncMock(),
+        AsyncMock(),
+        AsyncMock(),
+        AsyncMock(),
+        AsyncMock(),
+        transactions,
+    )
+    legacy = next(
+        entry
+        for entry in position.products[ProductType.COMMODITY].entries
+        if entry.name == "Bar"
+    )
+    legacy_row = legacy.id
+    # a row saved before keys existed
+    legacy.piece_key = None
+    rates = {"EUR": {"XAU": Dezimal(1) / Dezimal("3100")}}
+    await refresh._refresh_commodities(position, rates)
+
+    _, refreshed = await _pieces(position_repo)
+    assert refreshed["Krugerrand"].piece_key == coin
+    assert refreshed["Bar"].piece_key == legacy_row
+    assert refreshed["Bar"].id != legacy_row

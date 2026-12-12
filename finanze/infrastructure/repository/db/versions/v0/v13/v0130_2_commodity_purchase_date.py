@@ -15,3 +15,9 @@ class V01302CommodityPurchaseDate(DBVersionMigration):
             await cursor.execute(
                 "ALTER TABLE commodity_positions ADD COLUMN purchase_date DATE"
             )
+        # the piece a row continues; rows from before it have none and stand
+        # for themselves by their own id
+        if "piece_key" not in columns:
+            await cursor.execute(
+                "ALTER TABLE commodity_positions ADD COLUMN piece_key CHAR(36)"
+            )
