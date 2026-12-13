@@ -736,6 +736,62 @@ class TestCommodityRevaluation:
         assert points[yesterday].breakdown["COMMODITY"] == Dezimal(2200)
         assert second["state"].last_computed_date == yesterday
 
+    @staticmethod
+    def _waiting_for_a_close(extra=()):
+        yesterday = datetime.now().date() - timedelta(days=1)
+        waiting = yesterday
+        while waiting.weekday() >= 5:
+            waiting -= timedelta(days=1)
+        last_close = waiting - timedelta(days=1)
+        while last_close.weekday() >= 5:
+            last_close -= timedelta(days=1)
+        snapshots = [
+            _snapshot(
+                "h1",
+                date(2025, 6, 13),
+                [_commodity("1000", _ONE_TROY_OUNCE_GRAMS), *extra],
+            ),
+            _snapshot("h2", yesterday, [_holding("ACCOUNT", "100")]),
+        ]
+        metal_rates = {
+            CommodityType.GOLD: _historic(
+                [date(2025, 6, 13), last_close], {"EUR": ["2000", "2100"]}
+            )
+        }
+        use_case, port = _build(snapshots=snapshots, metal_rates=metal_rates)
+
+        async def persist(points, currency, state, wipe):
+            port.get_state.return_value = state
+
+        port.persist.side_effect = persist
+        return use_case, port, snapshots, yesterday
+
+    @pytest.mark.asyncio
+    async def test_a_waiting_close_is_not_retried_while_another_metal_is_missing(
+        self,
+    ):
+        silver = _commodity(
+            "30", _ONE_TROY_OUNCE_GRAMS, commodity_type=CommodityType.SILVER
+        )
+        use_case, port, _, _ = self._waiting_for_a_close(extra=[silver])
+
+        for _ in range(3):
+            await use_case.execute(NetworthTimelineQuery())
+
+        port.persist.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_a_save_made_while_a_close_is_awaited_is_computed_at_once(self):
+        use_case, port, snapshots, yesterday = self._waiting_for_a_close()
+        await use_case.execute(NetworthTimelineQuery())
+        port.persist.reset_mock()
+
+        snapshots.append(_snapshot("h3", yesterday, [_holding("ACCOUNT", "5000")], 23))
+        await use_case.execute(NetworthTimelineQuery())
+
+        points = {point.date: point for point in _persisted(port)["points"]}
+        assert points[yesterday].breakdown["ACCOUNT"] == Dezimal(5100)
+
     @pytest.mark.asyncio
     async def test_daily_revaluation_densifies_and_overrides_stored_value(self):
         snapshots = [

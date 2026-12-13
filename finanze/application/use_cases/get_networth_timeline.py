@@ -90,7 +90,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         ] = None
         # (signature, last computed day, when to look again) of a memo that
         # stops before days still waiting for their metal close
-        self._awaiting_metal_close: Optional[tuple[str, date, float]] = None
+        self._awaiting_metal_close: Optional[tuple[str, date, float, tuple]] = None
         self._log = logging.getLogger(__name__)
 
     async def execute(self, query: NetworthTimelineQuery) -> NetworthTimeline:
@@ -208,6 +208,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
                 signature,
                 last_computed_date,
                 time.monotonic() + self.METAL_CLOSE_RETRY_SECONDS,
+                self._snapshots_seen(snapshots, yesterday),
             )
         await self._port.persist(
             points_to_persist,
@@ -395,15 +396,17 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         # recomputed once.
         complete_part = ",".join(f"{t.value}:{_METAL_DATASET}" for t in types)
         # a memo waiting for a metal close is left as it is for a while: the
-        # history would most likely come back without it
+        # history would most likely come back without it. Only while nothing
+        # else changed: a new day or a new save is computed at once.
         awaiting = self._awaiting_metal_close
         if (
             not force
             and awaiting is not None
-            and awaiting[0] == f"{base_signature}|{complete_part}"
+            and awaiting[0].startswith(f"{base_signature}|")
             and state.inputs_signature == awaiting[0]
             and state.last_computed_date == awaiting[1]
             and time.monotonic() < awaiting[2]
+            and awaiting[3] == self._snapshots_seen(snapshots, yesterday)
         ):
             return None, complete_part
         upper = max(
@@ -436,6 +439,14 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             for t, r in historic.items()
         )
         return historic, part
+
+    @staticmethod
+    def _snapshots_seen(snapshots: list[PositionSnapshot], yesterday: date) -> tuple:
+        return (
+            yesterday,
+            len(snapshots),
+            max((snapshot.moment for snapshot in snapshots), default=None),
+        )
 
     @staticmethod
     def _is_revaluable(holding: HoldingValuation, historic: _HistoricRates) -> bool:
