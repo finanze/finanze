@@ -1880,7 +1880,11 @@
       "error": "Could not load the returns of your investments",
       "retry": "Retry",
       "noData": "No return history for your stocks and funds yet",
-      "scope": "Time-weighted return of your stocks, ETFs and funds"
+      "aboutTitle": "What this shows",
+      "scope": "Time-weighted return of all your stocks, ETFs and funds, connected or added manually.",
+      "flows": "Money you put in or take out doesn't count as return.",
+      "excluded": "Deposits, crypto, commodities and your other products aren't included.",
+      "betaNotice": "Returns are still in beta and may contain errors."
     }
   },
   "evolutionChart": {

@@ -1106,7 +1106,7 @@ describe("InvestmentEvolutionTimeline", () => {
     expect(api.getBenchmarkHistory).toHaveBeenCalledTimes(1)
   })
 
-  it("leaves the benchmark out of the legend when it fails", async () => {
+  it("keeps the failed benchmark out of the chips and the legend", async () => {
     setDesktop(true)
     localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
     api.getGainsTimeline.mockResolvedValue(indexedTimeline())
@@ -1123,12 +1123,12 @@ describe("InvestmentEvolutionTimeline", () => {
     )
 
     expect(await screen.findByTestId("benchmark-error")).toBeVisible()
-    expect(screen.getByText("Your investments")).toBeVisible()
-    expect(screen.queryByTestId("evolution-legend-benchmark")).toBeNull()
+    expect(screen.getByTestId("benchmark-summary-portfolio")).toBeVisible()
+    expect(screen.getByTestId("evolution-legend")).toBeEmptyDOMElement()
     expect(screen.queryByText("S&P 500")).toBeNull()
   })
 
-  it("shows the benchmark in the legend once it is compared", async () => {
+  it("names the benchmark once, in the chips, while comparing", async () => {
     setDesktop(true)
     localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
     api.getGainsTimeline.mockResolvedValue(indexedTimeline())
@@ -1143,8 +1143,14 @@ describe("InvestmentEvolutionTimeline", () => {
     )
 
     expect(
-      await screen.findByTestId("evolution-legend-benchmark"),
+      await screen.findByTestId("benchmark-summary-benchmark"),
     ).toHaveTextContent("S&P 500")
+    expect(screen.getAllByText("S&P 500")).toHaveLength(1)
+    expect(screen.queryByText("Your investments")).toBeNull()
+    expect(screen.getByTestId("evolution-legend")).toBeEmptyDOMElement()
+    expect(screen.getByTestId("benchmark-selector")).toHaveAccessibleName(
+      "vs S&P 500",
+    )
   })
 
   it("explains the exchange rate warning", async () => {

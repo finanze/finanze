@@ -1859,7 +1859,11 @@
       "error": "Impossible de charger le rendement de vos investissements",
       "retry": "Réessayer",
       "noData": "Pas encore d'historique de rendement pour vos actions et fonds",
-      "scope": "Rendement pondéré dans le temps de vos actions, ETF et fonds"
+      "aboutTitle": "Ce que cela montre",
+      "scope": "Rendement pondéré dans le temps de toutes vos actions, ETF et fonds, connectés ou ajoutés manuellement.",
+      "flows": "L'argent que vous versez ou retirez ne compte pas comme rendement.",
+      "excluded": "Les dépôts, cryptoactifs, matières premières et vos autres produits ne sont pas inclus.",
+      "betaNotice": "Le rendement est encore en version bêta et peut contenir des erreurs."
     }
   },
   "evolutionChart": {
