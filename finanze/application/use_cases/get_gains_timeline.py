@@ -878,6 +878,12 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 and self._matches(
                     valuation.product_type, valuation.asset_key, query.assets
                 )
+            }
+            # a bounded range also groups the saves it leaves out
+            | {
+                group.commodity_type
+                for group in self._metal_groups.values()
+                if any(lot.purchase_date is not None for lot in group.terms.values())
             },
             key=lambda commodity_type: commodity_type.value,
         )
@@ -3673,9 +3679,12 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             contributions[identity] += contribution
             # weight added to a metal already held, with nothing saying what
             # it cost, is money read from the weight alone
+            already_held = weight_before > 0 or (
+                carry is not None and carry.identity in previous_assets
+            )
             provenance.add(
                 GainsFlowProvenance.QUANTITY_RESIDUAL
-                if worth > 0 and weight_before > 0
+                if worth > 0 and already_held
                 else GainsFlowProvenance.OPENING_BASIS
             )
 

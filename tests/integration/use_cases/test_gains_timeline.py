@@ -3355,9 +3355,17 @@ class TestCommodityPurchaseDate:
 
 
 def _piece(
-    name, value, cost, purchase_date=None, amount="1", key=None, unit="TROY_OUNCE"
+    name,
+    value,
+    cost,
+    purchase_date=None,
+    amount="1",
+    key=None,
+    unit="TROY_OUNCE",
+    metal="GOLD",
 ):
     return {
+        "metal": metal,
         "name": name,
         "value": value,
         "cost": cost,
@@ -3384,11 +3392,12 @@ class TestCommodityPieceIdentity:
                 "INSERT INTO commodity_positions "
                 "(id, global_position_id, name, type, currency, market_value, amount, "
                 "unit, initial_investment, purchase_date, piece_key) "
-                "VALUES (?, ?, ?, 'GOLD', 'EUR', ?, ?, ?, ?, ?, ?)",
+                "VALUES (?, ?, ?, ?, 'EUR', ?, ?, ?, ?, ?, ?)",
                 (
                     str(uuid4()),
                     position_id,
                     piece["name"],
+                    piece["metal"],
                     piece["value"],
                     piece["amount"],
                     piece["unit"],
@@ -3405,7 +3414,8 @@ class TestCommodityPieceIdentity:
         query.setdefault(
             "assets", [GainsAssetFilter(product_type=ProductType.COMMODITY)]
         )
-        return await _use_case(repository, metal=_metal_history()).execute(
+        metals = _metal_history(types=(CommodityType.GOLD, CommodityType.SILVER))
+        return await _use_case(repository, metal=metals).execute(
             GainsTimelineQuery(entities=[self.ENTITY], **query)
         )
 
@@ -3579,6 +3589,38 @@ class TestCommodityPieceIdentity:
                 metrics.net_contributions
                 == full[day].net_contributions - full[start].net_contributions
             ), day
+
+    @pytest.mark.asyncio
+    async def test_a_range_prices_a_metal_held_only_before_it(self, setup):
+        repository, conn = setup
+        silver = _piece(
+            "Ag", "900", "900", date(2026, 3, 2), "30", "ag", metal="SILVER"
+        )
+        self._save(conn, date(2026, 4, 1), [silver])
+        gold = _piece("Au", "2000", "2000", key="au")
+        self._save(conn, date(2026, 5, 4), [gold])
+        self._save(
+            conn,
+            self.SECOND,
+            [gold, _piece("Au2", "2100", "2100", date(2026, 6, 1), key="au2")],
+        )
+
+        bounded = await self._run(repository, from_date=self.FIRST)
+
+        assert GainsWarning.METAL_HISTORY_UNAVAILABLE not in bounded.warnings
+
+    @pytest.mark.asyncio
+    async def test_weight_added_to_a_carried_purchase_is_an_estimate(self, setup):
+        repository, conn = setup
+        bar = _piece("Bar", "3000", None, key="b")
+        self._save(conn, self.FIRST, [bar])
+        coin = _piece("Coin", "3100", "2000", date(2026, 3, 2), key="c")
+        self._save(conn, self.SECOND, [bar, coin])
+
+        timeline = await self._run(repository)
+
+        assert timeline.quality == GainsQuality.ESTIMATED
+        assert timeline.warnings == [GainsWarning.INFERRED_FLOWS]
 
     @pytest.mark.asyncio
     async def test_a_dated_addition_without_a_cost_is_an_estimate(self, setup):
