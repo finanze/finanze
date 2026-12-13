@@ -189,8 +189,11 @@ describe("DecimalInput with callers that rework the value", () => {
     render(<Later />)
     fireEvent.focus(field())
 
+    // the last steps delete the decimals: the stored number changes while the
+    // text keeps its dot
+    const steps = ["1", "1.", "1.0", "1.05", "1.0", "1.", "1.7"]
     const shown: string[] = []
-    for (const text of ["1", "1.", "1.0", "1.05"]) {
+    for (const text of steps) {
       typeIn(text)
       await act(async () => {
         vi.runAllTimers()
@@ -198,7 +201,7 @@ describe("DecimalInput with callers that rework the value", () => {
       shown.push(field().value)
     }
 
-    expect(shown).toEqual(["1", "1.", "1.0", "1.05"])
+    expect(shown).toEqual(steps)
   })
 
   it("keeps the text when the parent rounds it in an effect", () => {

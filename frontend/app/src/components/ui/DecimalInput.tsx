@@ -35,6 +35,13 @@ const fmt = (v: number | string | null | undefined) => {
   return String(v)
 }
 
+// whether the text being typed already stands for the value: "12." for 12
+const standsFor = (text: string, v: number | string | null | undefined) => {
+  const typed = parseFloat(text)
+  if (v == null || v === "") return isNaN(typed)
+  return typed === Number(v)
+}
+
 const isValid = (raw: string, allowNegative: boolean) => {
   if (raw === "") return true
   return (allowNegative ? PATTERN : PATTERN_POSITIVE).test(raw)
@@ -65,8 +72,11 @@ export function DecimalInput({
       setLocal(fmt(value))
       return
     }
-    // a value set from outside while the field has focus still shows
-    if (!typing.current && !isStringMode) setLocal(fmt(value))
+    // a value set from outside while the field has focus still shows, unless
+    // it is what the text already says, stored late by the parent
+    if (!typing.current && !isStringMode && !standsFor(local, value)) {
+      setLocal(fmt(value))
+    }
   }, [value])
 
   useEffect(() => () => clearTimeout(typed.current), [])
