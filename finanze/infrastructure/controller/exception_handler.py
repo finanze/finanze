@@ -10,6 +10,7 @@ from domain.exception.exceptions import (
     AddressNotFound,
     AIProviderError,
     BackupConflict,
+    BenchmarkHistoryUnavailable,
     BackupTransferFailed,
     EntityNotFound,
     ExecutionConflict,
@@ -123,6 +124,10 @@ def handle_goal_already_exists(e):
 
 def handle_invalid_goal(e: InvalidGoal):
     return jsonify({"code": "INVALID_GOAL", "message": e.details}), 400
+
+
+def handle_benchmark_history_unavailable(e: BenchmarkHistoryUnavailable):
+    return jsonify({"code": "BENCHMARK_UNAVAILABLE", "message": str(e)}), 503
 
 
 def handle_ai_provider_error(e: AIProviderError):
@@ -260,6 +265,9 @@ def register_exception_handlers(
     app.register_error_handler(GoalNotFound, handle_goal_not_found)
     app.register_error_handler(GoalAlreadyExists, handle_goal_already_exists)
     app.register_error_handler(InvalidGoal, handle_invalid_goal)
+    app.register_error_handler(
+        BenchmarkHistoryUnavailable, handle_benchmark_history_unavailable
+    )
     app.register_error_handler(InvalidProvidedCredentials, handle_invalid_credentials)
     app.register_error_handler(InvalidUserCredentials, handle_invalid_login_credentials)
     app.register_error_handler(DataEncryptedError, handle_user_not_logged)

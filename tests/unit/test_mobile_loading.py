@@ -144,6 +144,15 @@ async def test_feature_services_are_created_only_in_lazy(
     )
     for name in ("CreateGoalImpl", "UpdateGoalImpl", "DeleteGoalImpl"):
         components.constructors[name].assert_called_once_with(goal_repo)
+    components.constructors["MobileStaticDatasetStore"].assert_called_once_with(
+        "benchmarks"
+    )
+    components.constructors["BenchmarkDatasetClient"].assert_called_once_with(
+        store=components.constructors["MobileStaticDatasetStore"].return_value
+    )
+    components.constructors["GetBenchmarkHistoryImpl"].assert_called_once_with(
+        components.constructors["BenchmarkDatasetClient"].return_value
+    )
 
 
 @pytest.mark.parametrize("include_connections", [True, False])
@@ -199,6 +208,10 @@ def test_feature_routes_bind_lazy_services(
     assert bindings[("POST", "/api/v1/goals")] is lazy.create_goal
     assert bindings[("PUT", "/api/v1/goals/<goal_id>")] is lazy.update_goal
     assert bindings[("DELETE", "/api/v1/goals/<goal_id>")] is lazy.delete_goal
+    assert (
+        bindings[("GET", "/api/v1/benchmarks/<benchmark_id>/history")]
+        is lazy.get_benchmark_history
+    )
 
 
 @pytest.mark.asyncio

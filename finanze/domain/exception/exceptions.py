@@ -405,3 +405,9 @@ class InvalidGoal(Exception):
     def __init__(self, details: str):
         self.details = details
         super().__init__(details)
+
+
+class BenchmarkHistoryUnavailable(Exception):
+    """Raised when no benchmark data could be loaded, neither cached nor remote"""
+
+    pass
