@@ -176,7 +176,7 @@ async function openReturnsView(page: Page) {
         .filter({ visible: true })
     await expect(returnsToggle).toBeVisible({ timeout: 15_000 })
     await returnsToggle.click()
-    await expect(returnsToggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(returnsToggle).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('networth-returns-chart')).toBeVisible({
         timeout: 15_000,
     })
@@ -222,6 +222,14 @@ test.describe('Investment benchmark comparison', () => {
         await expect(summary.getByTestId('benchmark-what-if')).toContainText(
             'Same money in S&P 500: €1,050.00 vs your €1,100.00',
         )
+
+        await summary.getByTestId('benchmark-info').click()
+        await expect(page.getByTestId('networth-returns-scope')).toContainText(
+            'Time-weighted return of all your stocks, ETFs and funds',
+        )
+        await expect(page.getByTestId('benchmark-info-proxy')).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(page.getByTestId('networth-returns-scope')).toBeHidden()
 
         expect(benchmarkMock.requests).toHaveLength(1)
         expect(benchmarkMock.requests[0].pathname).toMatch(

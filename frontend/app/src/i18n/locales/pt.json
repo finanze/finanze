@@ -1856,7 +1856,10 @@
       "error": "Não foi possível carregar a rendibilidade dos seus investimentos",
       "retry": "Tentar novamente",
       "noData": "Ainda não há histórico de rendibilidade das suas ações e fundos",
-      "scope": "Rendibilidade ponderada pelo tempo das suas ações, ETF e fundos"
+      "aboutTitle": "O que mostra",
+      "scope": "Rendibilidade ponderada pelo tempo de todas as suas ações, ETF e fundos, ligados ou adicionados manualmente.",
+      "flows": "O dinheiro que aplica ou retira não conta como rendibilidade.",
+      "excluded": "Depósitos, criptoativos, matérias-primas e os seus outros produtos não estão incluídos."
     }
   },
   "evolutionChart": {
