@@ -2780,6 +2780,25 @@ class TestCommodityPurchaseDate:
         assert timeline.quality == GainsQuality.ESTIMATED
 
     @pytest.mark.asyncio
+    async def test_a_history_ending_long_before_the_save_warns(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2100", self.BOUGHT)])
+        days = [day for day in _METAL_DAYS if day <= date(2026, 8, 20)]
+        stale = AsyncMock()
+        stale.get_price_history.return_value = HistoricMetalRates(
+            unit=WeightUnit.TROY_OUNCE,
+            days=tuple(days),
+            prices={"EUR": tuple(_METAL_EUR[day] for day in days)},
+        )
+
+        timeline = await self._run(repository, history=stale)
+
+        # the piece cannot be carried back from a save with no close near it
+        assert timeline.points[0].date == self.SAVED
+        assert GainsWarning.METAL_HISTORY_UNAVAILABLE in timeline.warnings
+        assert timeline.quality == GainsQuality.ESTIMATED
+
+    @pytest.mark.asyncio
     async def test_a_missing_history_warns_only_when_it_was_needed(self, setup):
         repository, conn = setup
         self._save(conn, date(2026, 3, 2), [("Coin", "2500", "2100", None)])
@@ -2906,12 +2925,13 @@ class TestCommodityPurchaseDate:
 
         first = timeline.points[0]
         assert first.date == self.BOUGHT
-        # one ounce from the purchase, with its share of the latest cost
+        # one ounce from the purchase, at what it cost before the piece grew
         assert first.metrics.value == self._carried(3000, self.BOUGHT)
-        assert first.metrics.net_contributions == Dezimal(2200)
+        assert first.metrics.net_contributions == Dezimal(2100)
         assert by_day[self.SAVED].value == Dezimal(3000)
         assert by_day[date(2026, 10, 1)].value == Dezimal(6200)
-        assert by_day[date(2026, 10, 1)].net_contributions > Dezimal(2200)
+        # and the second ounce at what the cost grew by: the cost as saved
+        assert by_day[date(2026, 10, 1)].net_contributions == Dezimal(4400)
 
     @pytest.mark.asyncio
     async def test_pieces_sharing_a_name_keep_their_own_dates(self, setup):
@@ -3531,6 +3551,56 @@ class TestCommodityPieceIdentity:
             by_day[self.SECOND].net_return_flows == by_day[day_before].net_return_flows
         )
         assert timeline.quality == GainsQuality.COMPLETE
+
+    @pytest.mark.asyncio
+    async def test_a_range_reads_the_saves_it_leaves_out(self, setup):
+        repository, conn = setup
+        self._save(conn, date(2026, 3, 10), [_piece("Old", "30000", None, amount="10")])
+        self._save(conn, date(2026, 3, 20), [_piece("Old", "3000", None)])
+        self._save(
+            conn,
+            date(2026, 5, 20),
+            [_piece("Old", "3000", None), _piece("New", "6000", "5000", amount="2")],
+        )
+        self._save(
+            conn,
+            date(2026, 6, 3),
+            [_piece("All", "15000", "9000", date(2026, 2, 2), amount="5")],
+        )
+        start = date(2026, 5, 4)
+
+        full = self._by_day(await self._run(repository))
+        bounded = self._by_day(await self._run(repository, from_date=start))
+
+        assert bounded[start].value == full[start].value
+        for day, metrics in bounded.items():
+            assert metrics.value == full[day].value, day
+            assert (
+                metrics.net_contributions
+                == full[day].net_contributions - full[start].net_contributions
+            ), day
+
+    @pytest.mark.asyncio
+    async def test_a_dated_addition_without_a_cost_is_an_estimate(self, setup):
+        repository, conn = setup
+        coin = _piece("Coin", "3000", "2000", key="a")
+        self._save(conn, self.FIRST, [coin])
+        self._save(
+            conn,
+            self.SECOND,
+            [
+                _piece("Coin", "3100", "2000", key="a"),
+                _piece("Bar", "3100", None, date(2026, 8, 3), key="b"),
+            ],
+        )
+
+        timeline = await self._run(repository)
+
+        assert self._by_day(timeline)[date(2026, 8, 3)].net_contributions > Dezimal(
+            2000
+        )
+        assert timeline.quality == GainsQuality.ESTIMATED
+        assert timeline.warnings == [GainsWarning.INFERRED_FLOWS]
 
     @pytest.mark.asyncio
     async def test_weight_added_without_a_cost_is_an_estimate(self, setup):

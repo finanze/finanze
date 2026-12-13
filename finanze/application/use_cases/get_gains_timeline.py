@@ -267,6 +267,8 @@ def schedule_commodity_lots(
     # save day -> piece -> (weight it adds, cost per troy ounce of it)
     increases: dict[date, dict[str, tuple[Dezimal, Optional[Dezimal]]]] = {}
     first_seen: dict[str, tuple[date, Dezimal]] = {}
+    # piece -> (weight, cost) it grew by in later saves, where the cost is known
+    grown: dict[str, tuple[Dezimal, Dezimal]] = {}
     previous: dict[str, tuple[Dezimal, Optional[Dezimal]]] = {}
     previous_total = Dezimal(0)
     for day, pieces in saves:
@@ -297,6 +299,14 @@ def schedule_commodity_lots(
                         and cost > before_cost
                         else None
                     )
+                    if per_ounce is not None:
+                        grown_weight, grown_cost = grown.get(
+                            lineage, (Dezimal(0), Dezimal(0))
+                        )
+                        grown[lineage] = (
+                            grown_weight + weight - before,
+                            grown_cost + cost - before_cost,
+                        )
                 added[lineage] = (weight - before, per_ounce)
             increases[day] = added
         previous, previous_total = pieces, total
@@ -326,6 +336,16 @@ def schedule_commodity_lots(
             return
         used[lineage] += amount
         room[slot] -= amount
+        cost = None
+        if lot.cost is not None and lot.weight > 0:
+            # what it grew by later was bought then, at what its cost grew by
+            grown_weight, grown_cost = grown.get(lineage, (Dezimal(0), Dezimal(0)))
+            own_weight = lot.weight - grown_weight
+            own_cost = lot.cost - grown_cost
+            if own_weight >= amount and own_cost >= 0:
+                cost = own_cost * amount / own_weight
+            else:
+                cost = lot.cost * amount / lot.weight
         carried.append(
             _CarriedLot(
                 lineage=lineage,
@@ -333,9 +353,7 @@ def schedule_commodity_lots(
                 start=lot.start,
                 slot=slot,
                 weight=amount,
-                cost=lot.cost * amount / lot.weight
-                if lot.cost is not None and lot.weight > 0
-                else None,
+                cost=cost,
             )
         )
 
@@ -537,6 +555,13 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 if not isinstance(split_ratios, list):
                     split_ratios = []
                 self._group_commodities(snapshots, query)
+                if snapshot_from is not None and self._has_dated_commodity(snapshots):
+                    # which purchase fills which save depends on every save,
+                    # also on those a bounded range leaves out
+                    self._group_commodities(
+                        await self._port.get_asset_snapshots(query.assets, entity_ids),
+                        query,
+                    )
                 self._route_to_holdings(snapshots, flows, settlements)
                 historic = await self._resolve_historic_rates(
                     snapshots, query, yesterday
@@ -3332,6 +3357,16 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     )
 
     @staticmethod
+    def _has_dated_commodity(snapshots: list[AssetSnapshot]) -> bool:
+        return any(
+            lot.purchase_date is not None
+            for snapshot in snapshots
+            for valuation in snapshot.valuations
+            if valuation.product_type == ProductType.COMMODITY
+            for lot in valuation.lots
+        )
+
+    @staticmethod
     def _ounces(valuation: AssetValuation) -> Dezimal:
         return valuation.quantity or Dezimal(0)
 
@@ -3431,6 +3466,13 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     terms[lineage] = replace(lot, start=start)
                     if start is None or start >= first_seen[lineage]:
                         missing = True
+                    elif any(
+                        start < day <= first_seen[lineage] and day not in anchors
+                        for day, held in group.held.items()
+                        if held.quantity is not None and held.quantity > 0
+                    ):
+                        # a save it could be carried back from has no price
+                        missing = True
             elif dated:
                 missing = True
             schedule = schedule_commodity_lots(group.saves, terms, set(anchors))
@@ -3515,7 +3557,11 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         keys, dates, costs or the number of pieces, the same weight books
         nothing."""
         if not opening_day:
-            for carry in carries.values():
+            for held_identity, carry in carries.items():
+                already_held = (
+                    held_identity in previous_assets
+                    or carry.identity in previous_assets
+                )
                 for lot in carry.lots:
                     if lot.start != day:
                         continue
@@ -3540,6 +3586,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         if lot.cost is not None
                         else None
                     )
+                    estimated = contribution is None and already_held
                     if contribution is None:
                         contribution = value
                         native_contributions[carry.identity][
@@ -3551,7 +3598,11 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         ] += lot.cost
                     period_flows[carry.identity] += value
                     contributions[carry.identity] += contribution
-                    provenance.add(GainsFlowProvenance.OPENING_BASIS)
+                    provenance.add(
+                        GainsFlowProvenance.QUANTITY_RESIDUAL
+                        if estimated
+                        else GainsFlowProvenance.OPENING_BASIS
+                    )
 
         held_identities = {
             identity

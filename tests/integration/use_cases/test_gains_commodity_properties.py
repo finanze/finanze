@@ -615,29 +615,42 @@ async def test_a_range_reads_like_the_whole_history():
         keying = rnd.choice(["keyed", "keyless", "mixed"])
         whole = await _timeline(saves, keying)
         days = [point.date for point in whole.points]
-        start = rnd.choice(days[1:]) if len(days) > 1 else days[0]
-        bounded = await _timeline(saves, keying, from_date=start)
         full = {point.date: point.metrics for point in whole.points}
-        if not bounded.points:
-            # nothing is held from the range's start on
-            assert all(full[day].value == 0 for day in days if day >= start), seed
-            continue
-        first = bounded.points[0]
-        # a range opening while nothing is held starts once something is
-        assert first.date >= start, seed
-        for day in days:
-            if start <= day < first.date:
-                assert full[day].value == 0, (seed, day)
-        start = first.date
-        for point in bounded.points:
-            reference = full[point.date]
-            assert _r(point.metrics.value) == _r(reference.value), (seed, point.date)
-            assert _r(
-                point.metrics.net_contributions - first.metrics.net_contributions
-            ) == _r(reference.net_contributions - full[start].net_contributions), (
-                seed,
-                point.date,
-            )
-            assert _r(point.metrics.index / first.metrics.index, 9) == _r(
-                reference.index / full[start].index, 9
-            ), (seed, point.date)
+        # a random start, and those just far enough after a save to leave it
+        # and the saves before it out of what the range loads
+        starts = {rnd.choice(days[1:]) if len(days) > 1 else days[0]}
+        starts.update(
+            start
+            for save in saves
+            for start in (save.day + timedelta(days=8), save.day + timedelta(days=9))
+            if days[0] < start <= days[-1]
+        )
+        for start in sorted(starts):
+            bounded = await _timeline(saves, keying, from_date=start)
+            _assert_range_reads_like_the_whole(seed, start, bounded, full, days)
+
+
+def _assert_range_reads_like_the_whole(seed, start, bounded, full, days):
+    if not bounded.points:
+        # nothing is held from the range's start on
+        assert all(full[day].value == 0 for day in days if day >= start), seed
+        return
+    first = bounded.points[0]
+    # a range opening while nothing is held starts once something is
+    assert first.date >= start, seed
+    for day in days:
+        if start <= day < first.date:
+            assert full[day].value == 0, (seed, day)
+    start = first.date
+    for point in bounded.points:
+        reference = full[point.date]
+        assert _r(point.metrics.value) == _r(reference.value), (seed, point.date)
+        assert _r(
+            point.metrics.net_contributions - first.metrics.net_contributions
+        ) == _r(reference.net_contributions - full[start].net_contributions), (
+            seed,
+            point.date,
+        )
+        assert _r(point.metrics.index / first.metrics.index, 9) == _r(
+            reference.index / full[start].index, 9
+        ), (seed, point.date)
