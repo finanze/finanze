@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Input } from "@/components/ui/Input"
 import { cn } from "@/lib/utils"
+import { normalizeDecimalText } from "@/utils/decimalText"
 
 const PATTERN = /^-?\d*\.?\d*$/
 const PATTERN_POSITIVE = /^\d*\.?\d*$/
@@ -29,15 +30,45 @@ interface DecimalInputStringProps extends DecimalInputBaseProps {
 export type DecimalInputProps =
   DecimalInputNumericProps | DecimalInputStringProps
 
+const PLAIN = new Intl.NumberFormat("en-US", {
+  useGrouping: false,
+  maximumSignificantDigits: 12,
+})
+
 const fmt = (v: number | string | null | undefined) => {
   if (v == null || v === "") return ""
-  if (typeof v === "number") return String(parseFloat(v.toPrecision(12)))
+  if (typeof v === "number") {
+    const text = String(parseFloat(v.toPrecision(12)))
+    return text.includes("e") ? PLAIN.format(v) : text
+  }
   return String(v)
 }
 
 const isValid = (raw: string, allowNegative: boolean) => {
   if (raw === "") return true
   return (allowNegative ? PATTERN : PATTERN_POSITIVE).test(raw)
+}
+
+const isKeystroke = ({ inputType, data }: InputEvent) =>
+  (inputType === "insertText" || inputType === "insertCompositionText") &&
+  (data ?? "").length <= 1
+
+// text typed keeps today's rules; text inserted at once (paste, drop) that
+// they reject is read as a formatted number
+const readChange = (
+  e: React.ChangeEvent<HTMLInputElement>,
+  allowNegative: boolean,
+) => {
+  const raw = e.target.value.replace(",", ".")
+  const event = e.nativeEvent as InputEvent
+  if (
+    isValid(raw, allowNegative) ||
+    !event.inputType?.startsWith("insert") ||
+    isKeystroke(event)
+  ) {
+    return raw
+  }
+  return normalizeDecimalText(e.target.value, allowNegative) ?? raw
 }
 
 export function DecimalInput({
@@ -75,7 +106,7 @@ export function DecimalInput({
         onFocus?.(e)
       }}
       onChange={e => {
-        const raw = e.target.value.replace(",", ".")
+        const raw = readChange(e, allowNegative)
         if (!isValid(raw, allowNegative)) return
         setLocal(raw)
         if (onStringChange) {
