@@ -1880,7 +1880,10 @@
       "error": "Die Rendite deiner Anlagen konnte nicht geladen werden",
       "retry": "Erneut versuchen",
       "noData": "Noch kein Renditeverlauf für deine Aktien und Fonds",
-      "scope": "Zeitgewichtete Rendite deiner Aktien, ETFs und Fonds"
+      "aboutTitle": "Was das zeigt",
+      "scope": "Zeitgewichtete Rendite all deiner Aktien, ETFs und Fonds, verbunden oder manuell hinzugefügt.",
+      "flows": "Geld, das du einzahlst oder entnimmst, zählt nicht als Rendite.",
+      "excluded": "Einlagen, Krypto, Rohstoffe und deine übrigen Produkte sind nicht enthalten."
     }
   },
   "evolutionChart": {

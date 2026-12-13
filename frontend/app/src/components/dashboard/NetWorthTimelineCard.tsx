@@ -1083,44 +1083,59 @@ export default function NetWorthTimelineCard({
     )
   }
 
-  const renderViewToggle = () => (
-    <div
-      className="inline-flex h-7 items-center overflow-hidden rounded-md border border-input"
-      role="group"
-      aria-label={t.netWorthTimeline.view}
-      data-testid="networth-view-toggle"
-    >
-      {TIMELINE_VIEWS.map((kind, index) => {
-        const active = (isReturnsView ? "returns" : "networth") === kind
-        return (
-          <button
-            key={kind}
-            type="button"
-            aria-pressed={active}
-            onClick={() => setView(kind)}
-            data-testid={`networth-view-${kind}`}
-            className={cn(
-              "h-full px-2.5 text-xs font-medium transition-colors",
-              index > 0 && "border-l border-input",
-              active
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-            )}
-          >
-            {t.netWorthTimeline.views[kind]}
-          </button>
-        )
-      })}
-    </div>
-  )
+  const renderTitle = (isExpanded: boolean) => {
+    if (!canShowReturns) {
+      const Title = isExpanded ? "h2" : CardTitle
+      return (
+        <Title
+          className={cn(
+            "font-bold flex items-center shrink-0",
+            isExpanded ? "text-xl" : "text-lg",
+          )}
+        >
+          <LineChartIcon className="h-5 w-5 mr-2 text-primary" />
+          {t.netWorthTimeline.title}
+        </Title>
+      )
+    }
+    return (
+      <div
+        className="inline-flex min-w-0 items-center gap-3"
+        role="tablist"
+        aria-label={t.netWorthTimeline.view}
+        data-testid="networth-view-toggle"
+      >
+        <LineChartIcon className="h-5 w-5 shrink-0 text-primary" />
+        {TIMELINE_VIEWS.map(kind => {
+          const active = (isReturnsView ? "returns" : "networth") === kind
+          return (
+            <button
+              key={kind}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setView(kind)}
+              data-testid={`networth-view-${kind}`}
+              className={cn(
+                "font-medium transition-colors",
+                isExpanded ? "text-lg" : "text-base",
+                active
+                  ? "text-foreground font-extrabold"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.netWorthTimeline.views[kind]}
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
 
   const renderReturnsSummary = () => {
     if (!isReturnsView || !portfolioReturns) return null
     return (
-      <div className="space-y-1.5" data-testid="networth-returns-summary">
-        <p className="text-[11px] text-muted-foreground">
-          {t.netWorthTimeline.returns.scope}
-        </p>
+      <div data-testid="networth-returns-summary">
         <BenchmarkSummary
           benchmarkId={benchmarkId}
           benchmark={benchmarkState}
@@ -1141,6 +1156,16 @@ export default function NetWorthTimelineCard({
             returnsTimeline?.observed_until,
           )}
           fxWarning={returnsTimeline?.warnings?.includes("FX_AT_CURRENT_RATES")}
+          about={{
+            title: t.netWorthTimeline.returns.aboutTitle,
+            content: (
+              <ul className="space-y-1.5" data-testid="networth-returns-scope">
+                <li>{t.netWorthTimeline.returns.scope}</li>
+                <li>{t.netWorthTimeline.returns.flows}</li>
+                <li>{t.netWorthTimeline.returns.excluded}</li>
+              </ul>
+            ),
+          }}
           showWhatIf
           contentClassName="z-[18050]"
           addon={
@@ -1423,7 +1448,6 @@ export default function NetWorthTimelineCard({
 
   const renderControls = () => (
     <div className="flex flex-wrap items-center gap-2 justify-end">
-      {canShowReturns && renderViewToggle()}
       {!isForecast && renderRangeButtons()}
       {isReturnsView
         ? canCompare && (
@@ -1449,10 +1473,7 @@ export default function NetWorthTimelineCard({
         <div className="bg-card border-t border-b border-border">
           <CardHeader className="flex flex-col gap-3 pb-3">
             <div className="flex flex-row items-center justify-between gap-2">
-              <CardTitle className="text-lg font-bold flex items-center shrink-0">
-                <LineChartIcon className="h-5 w-5 mr-2 text-primary" />
-                {t.netWorthTimeline.title}
-              </CardTitle>
+              {renderTitle(false)}
               <div className="flex items-center gap-2">
                 <div className="hidden lg:block">{renderControls()}</div>
                 <Button
@@ -1480,10 +1501,7 @@ export default function NetWorthTimelineCard({
         createPortal(
           <div className="fixed inset-0 z-[18000] bg-background flex flex-col px-4 pb-4 md:px-6 md:pb-6 pt-[max(1rem,var(--safe-area-inset-top,0px))] md:pt-[max(1.5rem,var(--safe-area-inset-top,0px))] select-none">
             <div className="flex flex-row items-center justify-between gap-2 mb-4">
-              <h2 className="text-xl font-bold flex items-center">
-                <LineChartIcon className="h-5 w-5 mr-2 text-primary" />
-                {t.netWorthTimeline.title}
-              </h2>
+              {renderTitle(true)}
               <Button
                 variant="outline"
                 size="sm"

@@ -1879,7 +1879,10 @@
       "error": "No se pudo cargar la rentabilidad de tus inversiones",
       "retry": "Reintentar",
       "noData": "Aún no hay historial de rentabilidad de tus acciones y fondos",
-      "scope": "Rentabilidad ponderada por tiempo de tus acciones, ETFs y fondos"
+      "aboutTitle": "Qué muestra",
+      "scope": "Rentabilidad ponderada por tiempo de todas tus acciones, ETFs y fondos, conectados o añadidos a mano.",
+      "flows": "El dinero que aportas o retiras no cuenta como rentabilidad.",
+      "excluded": "No incluye depósitos, criptomonedas, materias primas ni el resto de tus productos."
     }
   },
   "evolutionChart": {
