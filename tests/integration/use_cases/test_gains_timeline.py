@@ -2925,13 +2925,31 @@ class TestCommodityPurchaseDate:
 
         first = timeline.points[0]
         assert first.date == self.BOUGHT
-        # one ounce from the purchase, at what it cost before the piece grew
+        # one ounce from the purchase and one when saved, each at half the
+        # last cost: every ounce of a piece costs the same
         assert first.metrics.value == self._carried(3000, self.BOUGHT)
-        assert first.metrics.net_contributions == Dezimal(2100)
+        assert first.metrics.net_contributions == Dezimal(2200)
         assert by_day[self.SAVED].value == Dezimal(3000)
         assert by_day[date(2026, 10, 1)].value == Dezimal(6200)
-        # and the second ounce at what the cost grew by: the cost as saved
         assert by_day[date(2026, 10, 1)].net_contributions == Dezimal(4400)
+
+    @pytest.mark.asyncio
+    async def test_a_grown_piece_spreads_a_corrected_cost_over_its_ounces(self, setup):
+        repository, conn = setup
+        self._save(conn, self.SAVED, [("Coin", "3000", "2000", self.BOUGHT)])
+        self._save(
+            conn, date(2026, 10, 1), [("Coin", "6200", "4500", self.BOUGHT, "2")]
+        )
+        self._save(
+            conn, date(2026, 11, 2), [("Coin", "6300", "2499", self.BOUGHT, "2")]
+        )
+
+        timeline = await self._run(repository)
+        by_day = self._by_day(timeline)
+
+        assert timeline.points[0].metrics.net_contributions == Dezimal("1249.5")
+        assert by_day[date(2026, 10, 1)].net_contributions == Dezimal(2499)
+        assert timeline.points[-1].metrics.net_contributions == Dezimal(2499)
 
     @pytest.mark.asyncio
     async def test_pieces_sharing_a_name_keep_their_own_dates(self, setup):

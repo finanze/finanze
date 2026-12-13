@@ -259,16 +259,23 @@ def schedule_commodity_lots(
     priced day, up to the smaller of its first and last saved weight; what
     finds no room there may fill what is still unexplained in earlier slots
     saved after its purchase, earliest purchase first. What stays unexplained
-    appears on its save day, costing what the pieces explaining it cost as
-    saved then: a new piece its cost, a grown one what its cost grew by, and
-    either its worth when that is unknown."""
+    appears on its save day, bought by the pieces explaining it. Every ounce
+    of a dated piece costs the same, its last saved cost over its last saved
+    weight, whenever it was carried back or added; an undated piece costs
+    what it did as saved then, a new one its cost and a grown one what its
+    cost grew by; either costs its worth when that is unknown."""
     tolerance = _METAL_WEIGHT_TOLERANCE
     room: dict[date, Dezimal] = {}
     # save day -> piece -> (weight it adds, cost per troy ounce of it)
     increases: dict[date, dict[str, tuple[Dezimal, Optional[Dezimal]]]] = {}
     first_seen: dict[str, tuple[date, Dezimal]] = {}
-    # piece -> (weight, cost) it grew by in later saves, where the cost is known
-    grown: dict[str, tuple[Dezimal, Dezimal]] = {}
+
+    def per_ounce_of(lineage: str) -> Optional[Dezimal]:
+        lot = terms[lineage]
+        if lot.cost is None or lot.weight <= 0:
+            return None
+        return lot.cost / lot.weight
+
     previous: dict[str, tuple[Dezimal, Optional[Dezimal]]] = {}
     previous_total = Dezimal(0)
     for day, pieces in saves:
@@ -283,13 +290,14 @@ def schedule_commodity_lots(
                 if weight <= before:
                     continue
                 lot = terms.get(lineage)
-                if lineage not in previous:
+                if lot is not None and lot.continued and lineage not in previous:
+                    # its cost was saved in another metal or currency
+                    per_ounce = None
+                elif lot is not None and lot.purchase_date is not None:
+                    per_ounce = per_ounce_of(lineage)
+                elif lineage not in previous:
                     per_ounce = (
-                        cost / weight
-                        if cost is not None
-                        and weight > 0
-                        and not (lot is not None and lot.continued)
-                        else None
+                        cost / weight if cost is not None and weight > 0 else None
                     )
                 else:
                     per_ounce = (
@@ -299,14 +307,6 @@ def schedule_commodity_lots(
                         and cost > before_cost
                         else None
                     )
-                    if per_ounce is not None:
-                        grown_weight, grown_cost = grown.get(
-                            lineage, (Dezimal(0), Dezimal(0))
-                        )
-                        grown[lineage] = (
-                            grown_weight + weight - before,
-                            grown_cost + cost - before_cost,
-                        )
                 added[lineage] = (weight - before, per_ounce)
             increases[day] = added
         previous, previous_total = pieces, total
@@ -336,16 +336,8 @@ def schedule_commodity_lots(
             return
         used[lineage] += amount
         room[slot] -= amount
-        cost = None
-        if lot.cost is not None and lot.weight > 0:
-            # what it grew by later was bought then, at what its cost grew by
-            grown_weight, grown_cost = grown.get(lineage, (Dezimal(0), Dezimal(0)))
-            own_weight = lot.weight - grown_weight
-            own_cost = lot.cost - grown_cost
-            if own_weight >= amount and own_cost >= 0:
-                cost = own_cost * amount / own_weight
-            else:
-                cost = lot.cost * amount / lot.weight
+        per_ounce = per_ounce_of(lineage)
+        cost = per_ounce * amount if per_ounce is not None else None
         carried.append(
             _CarriedLot(
                 lineage=lineage,
