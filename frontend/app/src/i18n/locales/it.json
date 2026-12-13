@@ -1882,7 +1882,8 @@
       "aboutTitle": "Cosa mostra",
       "scope": "Rendimento ponderato nel tempo di tutte le tue azioni, ETF e fondi, collegati o aggiunti manualmente.",
       "flows": "Il denaro che versi o prelevi non conta come rendimento.",
-      "excluded": "Depositi, crypto, materie prime e gli altri tuoi prodotti non sono inclusi."
+      "excluded": "Depositi, crypto, materie prime e gli altri tuoi prodotti non sono inclusi.",
+      "betaNotice": "Il rendimento è in beta e può contenere errori."
     }
   },
   "evolutionChart": {

@@ -1859,7 +1859,8 @@
       "aboutTitle": "O que mostra",
       "scope": "Rendibilidade ponderada pelo tempo de todas as suas ações, ETF e fundos, ligados ou adicionados manualmente.",
       "flows": "O dinheiro que aplica ou retira não conta como rendibilidade.",
-      "excluded": "Depósitos, criptoativos, matérias-primas e os seus outros produtos não estão incluídos."
+      "excluded": "Depósitos, criptoativos, matérias-primas e os seus outros produtos não estão incluídos.",
+      "betaNotice": "A rendibilidade ainda está em versão beta e pode conter erros."
     }
   },
   "evolutionChart": {

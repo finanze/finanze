@@ -299,7 +299,6 @@ interface BenchmarkSummaryProps {
   fxWarning?: boolean
   // what the portfolio figure covers, shown first in the info popover
   about?: SummaryAbout
-  addon?: ReactNode
   contentClassName?: string
   className?: string
 }
@@ -317,7 +316,6 @@ export function BenchmarkSummary({
   showWhatIf = false,
   fxWarning = false,
   about,
-  addon,
   contentClassName,
   className,
 }: BenchmarkSummaryProps) {
@@ -475,7 +473,6 @@ export function BenchmarkSummary({
         about={about}
         contentClassName={contentClassName}
       />
-      {addon}
       {showWhatIf && benchmarkId && comparison && (
         <p
           className="basis-full text-muted-foreground"

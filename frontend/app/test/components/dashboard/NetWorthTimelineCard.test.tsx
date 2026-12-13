@@ -376,6 +376,22 @@ describe("NetWorthTimelineCard returns view", () => {
     expect(screen.queryByTestId("benchmark-info-proxy")).toBeNull()
   })
 
+  it("flags the returns as beta next to the title", async () => {
+    renderCard()
+
+    await screen.findByTestId("networth-view-networth")
+    expect(screen.queryByTestId("networth-returns-beta")).toBeNull()
+
+    fireEvent.click(screen.getByTestId("networth-view-returns"))
+    fireEvent.click(await screen.findByTestId("networth-returns-beta"))
+
+    expect(
+      await screen.findByText(
+        "Returns are still in beta and may contain errors.",
+      ),
+    ).toBeVisible()
+  })
+
   it("adds the benchmark details below the returns explanation", async () => {
     localStorage.setItem(PREFS_KEY, JSON.stringify({ view: "returns" }))
     localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
