@@ -13,11 +13,15 @@ import {
   getReturnPercentage,
   InvestmentEvolutionTimeline,
 } from "@/components/InvestmentEvolutionTimeline"
+import { clearBenchmarkHistoryCache } from "@/hooks/useBenchmarkHistory"
+import { BENCHMARK_PREFERENCE_KEY } from "@/hooks/useBenchmarkPreference"
 import { ProductType } from "@/types/position"
+import type { BenchmarkHistory } from "@/types/benchmark"
 import type { GainsTimeline, GainsTimelineQuery } from "@/types/gainsTimeline"
 
 const api = vi.hoisted(() => ({
   getGainsTimeline: vi.fn(),
+  getBenchmarkHistory: vi.fn(),
 }))
 
 vi.mock("@/services/api", () => api)
@@ -58,6 +62,43 @@ vi.mock("@/i18n", () => ({
           INFERRED_FLOWS: "Some movements were deduced.",
           ORPHAN_SELLS: "Some sales have no matching purchase.",
           PARTIAL_COST_BASIS: "Some positions have no recorded cost.",
+          FX_AT_CURRENT_RATES:
+            "Some positions were converted at today's exchange rate.",
+        },
+      },
+      benchmarks: {
+        names: { SP500: "S&P 500", MSCI_WORLD: "MSCI World", GOLD: "Gold" },
+        compare: "Compare",
+        compareWith: "Compare with",
+        versus: "vs {benchmark}",
+        none: "None",
+        you: "You",
+        yourInvestments: "Your investments",
+        difference: "Difference",
+        percentagePoints: "{value} pp",
+        yourValue: "Your value",
+        sameMoneyIn: "Same money in {benchmark}",
+        whatIf: "Same money in {benchmark}: {whatIf} vs your {value}",
+        since: "from {date}",
+        until: "until {date}",
+        loading: "Loading {benchmark}",
+        error: "Could not load {benchmark} data",
+        unavailable: "{benchmark} data is not available right now.",
+        noOverlap: "No {benchmark} data for this period",
+        unobserved: "Your investments haven't been updated since {date}",
+        retry: "Retry benchmark",
+        staleShort: "Data as of {date}",
+        info: {
+          title: "About this comparison",
+          proxy: "{benchmark} is tracked through {proxy} ({isin}).",
+          currency: "Both returns are expressed in {currency}.",
+          lag: "Market data may lag by one day.",
+          method: "Your return is time-weighted.",
+          start: "The comparison starts on {date}.",
+          end: "The comparison ends on {date}, the last day with {benchmark} data.",
+          endData:
+            "The comparison ends on {date}: most of your investments haven't been updated since.",
+          stale: "The benchmark shows data as of {date}.",
         },
       },
     },
@@ -164,6 +205,62 @@ function timeline(value = 100): GainsTimeline {
   }
 }
 
+function indexedTimeline(): GainsTimeline {
+  return {
+    ...timeline(),
+    points: [
+      {
+        date: "2025-01-02",
+        value: 1000,
+        cost_basis: 1000,
+        net_contributions: 1000,
+        gain: 0,
+        period_return: 0,
+        index: 100,
+        breakdown: {},
+      },
+      {
+        date: "2025-01-03",
+        value: 1100,
+        cost_basis: 1000,
+        net_contributions: 1000,
+        gain: 100,
+        period_return: 0.1,
+        index: 110,
+        breakdown: {},
+      },
+    ],
+  }
+}
+
+function benchmarkHistory(
+  overrides: Partial<BenchmarkHistory> = {},
+): BenchmarkHistory {
+  return {
+    id: "SP500",
+    currency: "EUR",
+    source: "justetf",
+    updated_at: "2025-01-03T05:30:12+00:00",
+    stale: false,
+    last_date: "2025-01-03",
+    proxy: {
+      isin: "IE00B5BMR087",
+      name: "iShares Core S&P 500 UCITS ETF (Acc)",
+    },
+    points: [
+      { date: "2025-01-02", value: 500 },
+      { date: "2025-01-03", value: 525 },
+    ],
+    ...overrides,
+  }
+}
+
+function chartValues(): string {
+  return (
+    screen.getByTestId("recharts-line-chart").getAttribute("data-values") ?? ""
+  )
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (reason?: unknown) => void
@@ -194,6 +291,8 @@ function setDesktop(nextIsDesktop: boolean) {
 beforeEach(() => {
   cleanup()
   vi.clearAllMocks()
+  localStorage.clear()
+  clearBenchmarkHistoryCache()
   isDesktop = false
   listeners = new Set()
   const mockedMediaQuery = {
@@ -551,5 +650,410 @@ describe("InvestmentEvolutionTimeline", () => {
 
     expect(onExpandedChange).toHaveBeenCalledWith(false)
     expect(screen.getByTestId("evolution-timeline-periods")).toBeVisible()
+  })
+
+  it("does not offer a benchmark without supportsBenchmark", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+
+    render(<InvestmentEvolutionTimeline query={query} currency="EUR" />)
+
+    expect(await screen.findByTestId("evolution-timeline-chart")).toBeVisible()
+    expect(screen.queryByTestId("benchmark-selector")).toBeNull()
+    expect(screen.queryByTestId("benchmark-summary")).toBeNull()
+    expect(api.getBenchmarkHistory).not.toHaveBeenCalled()
+    expect(chartValues()).not.toContain("portfolioPct")
+  })
+
+  it("does not offer a benchmark for other base currencies", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={{ ...query, base_currency: "GBP" }}
+        currency="GBP"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("evolution-timeline-chart")).toBeVisible()
+    expect(screen.queryByTestId("benchmark-selector")).toBeNull()
+  })
+
+  it("does not offer a benchmark without index values", async () => {
+    setDesktop(true)
+    const withoutIndex = indexedTimeline()
+    withoutIndex.points = withoutIndex.points.map(point => ({
+      ...point,
+      index: null,
+    }))
+    api.getGainsTimeline.mockResolvedValue(withoutIndex)
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("evolution-timeline-chart")).toBeVisible()
+    expect(screen.queryByTestId("benchmark-selector")).toBeNull()
+  })
+
+  it("compares returns against the chosen benchmark", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(benchmarkHistory())
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    fireEvent.click(await screen.findByTestId("benchmark-selector"))
+    fireEvent.click(await screen.findByTestId("benchmark-option-SP500"))
+
+    await waitFor(() =>
+      expect(api.getBenchmarkHistory).toHaveBeenCalledWith(
+        "SP500",
+        "EUR",
+        expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        undefined,
+      ),
+    )
+    expect(api.getGainsTimeline).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem(BENCHMARK_PREFERENCE_KEY)).toBe("SP500")
+    await waitFor(() => expect(chartValues()).toContain('"benchmarkPct":0.05'))
+    expect(chartValues()).toContain('"portfolioPct":0.1')
+    expect(screen.getByTestId("benchmark-selector")).toHaveTextContent(
+      "vs S&P 500",
+    )
+    expect(screen.getByTestId("benchmark-summary-portfolio")).toHaveTextContent(
+      "You+10.0%",
+    )
+    expect(screen.getByTestId("benchmark-summary-benchmark")).toHaveTextContent(
+      "S&P 500+5.0%",
+    )
+    expect(
+      screen.getByTestId("benchmark-summary-difference"),
+    ).toHaveTextContent("+5.0 pp")
+
+    fireEvent.click(screen.getByTestId("benchmark-info"))
+    expect(await screen.findByTestId("benchmark-info-proxy")).toHaveTextContent(
+      "S&P 500 is tracked through iShares Core S&P 500 UCITS ETF (Acc) (IE00B5BMR087).",
+    )
+
+    fireEvent.click(screen.getByTestId("benchmark-selector"))
+    fireEvent.click(await screen.findByTestId("benchmark-option-NONE"))
+
+    await waitFor(() => expect(chartValues()).not.toContain("portfolioPct"))
+    expect(screen.queryByTestId("benchmark-summary")).toBeNull()
+    expect(localStorage.getItem(BENCHMARK_PREFERENCE_KEY)).toBeNull()
+  })
+
+  it("keeps the chart and retries when the benchmark fails", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory
+      .mockRejectedValueOnce({ code: "BENCHMARK_UNAVAILABLE" })
+      .mockResolvedValueOnce(benchmarkHistory())
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("benchmark-error")).toHaveTextContent(
+      "S&P 500 data is not available right now.",
+    )
+    expect(screen.getByTestId("evolution-timeline-chart")).toBeVisible()
+    expect(chartValues()).toContain('"portfolioPct":0.1')
+    expect(chartValues()).not.toContain("benchmarkPct")
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry benchmark" }))
+
+    await waitFor(() => expect(chartValues()).toContain("benchmarkPct"))
+    expect(api.getBenchmarkHistory).toHaveBeenCalledTimes(2)
+    expect(api.getGainsTimeline).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId("benchmark-error")).toBeNull()
+  })
+
+  it("ends the comparison at the benchmark's last close", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(
+      benchmarkHistory({
+        last_date: "2025-01-02",
+        points: [
+          { date: "2025-01-01", value: 480 },
+          { date: "2025-01-02", value: 500 },
+        ],
+      }),
+    )
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("benchmark-end")).toHaveTextContent(
+      "until Jan 2, 2025",
+    )
+    expect(screen.getByTestId("benchmark-summary-portfolio")).toHaveTextContent(
+      "You0.0%",
+    )
+    expect(chartValues()).not.toContain("2025-01-03")
+
+    fireEvent.click(screen.getByTestId("benchmark-info"))
+    expect(
+      await screen.findByText(
+        "The comparison ends on Jan 2, 2025, the last day with S&P 500 data.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("ends the comparison at the last day the portfolio was synced", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    const timeline = indexedTimeline()
+    api.getGainsTimeline.mockResolvedValue({
+      ...timeline,
+      observed_until: "2025-01-03",
+      points: [
+        ...timeline.points,
+        { ...timeline.points[1], date: "2025-01-06" },
+      ],
+    })
+    api.getBenchmarkHistory.mockResolvedValue(
+      benchmarkHistory({
+        last_date: "2025-01-06",
+        points: [
+          { date: "2025-01-02", value: 500 },
+          { date: "2025-01-03", value: 525 },
+          { date: "2025-01-06", value: 550 },
+        ],
+      }),
+    )
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    const end = await screen.findByTestId("benchmark-end")
+    expect(end).toHaveTextContent("until Jan 3, 2025")
+    expect(end).toHaveAttribute("data-reason", "PORTFOLIO_DATA")
+    expect(screen.getByTestId("benchmark-summary-benchmark")).toHaveTextContent(
+      "+5.0%",
+    )
+    expect(chartValues()).not.toContain("2025-01-06")
+
+    fireEvent.click(screen.getByTestId("benchmark-info"))
+    expect(
+      await screen.findByText(
+        "The comparison ends on Jan 3, 2025: most of your investments haven't been updated since.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("explains that a period after the last sync cannot be compared", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue({
+      ...indexedTimeline(),
+      observed_until: "2025-01-02",
+    })
+    api.getBenchmarkHistory.mockResolvedValue(benchmarkHistory())
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("benchmark-unobserved")).toHaveTextContent(
+      "Your investments haven't been updated since Jan 2, 2025",
+    )
+    expect(screen.queryByTestId("benchmark-no-overlap")).not.toBeInTheDocument()
+  })
+
+  it("flags stale benchmark data with its last close", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(
+      benchmarkHistory({
+        stale: true,
+        updated_at: "2024-11-20T05:30:12+00:00",
+        last_date: "2024-11-15",
+      }),
+    )
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("benchmark-stale")).toHaveTextContent(
+      "Data as of Nov 15, 2024",
+    )
+  })
+
+  it("does not fetch the benchmark on mobile until expanded", async () => {
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(benchmarkHistory())
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(api.getGainsTimeline).not.toHaveBeenCalled()
+    expect(api.getBenchmarkHistory).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByTestId("evolution-timeline-toggle"))
+
+    await waitFor(() => {
+      expect(api.getGainsTimeline).toHaveBeenCalledTimes(1)
+      expect(api.getBenchmarkHistory).toHaveBeenCalledTimes(1)
+    })
+    await waitFor(() => expect(chartValues()).toContain("benchmarkPct"))
+  })
+
+  it("describes the comparison without a proxy", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(benchmarkHistory({ proxy: null }))
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    fireEvent.click(await screen.findByTestId("benchmark-info"))
+
+    expect(
+      await screen.findByText("Both returns are expressed in EUR."),
+    ).toBeVisible()
+    expect(screen.queryByTestId("benchmark-info-proxy")).toBeNull()
+  })
+
+  it("stops requesting the benchmark for a timeline without index", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    const withoutIndex = indexedTimeline()
+    withoutIndex.points = withoutIndex.points.map(point => ({
+      ...point,
+      index: null,
+    }))
+    api.getGainsTimeline.mockResolvedValue(withoutIndex)
+    api.getBenchmarkHistory.mockResolvedValue(benchmarkHistory())
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("evolution-timeline-chart")).toBeVisible()
+    // the first load cannot know yet, so both start in parallel
+    expect(api.getBenchmarkHistory).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByTestId("evolution-timeline-period-YTD"))
+
+    await waitFor(() => expect(api.getGainsTimeline).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId("evolution-timeline-chart")).toBeVisible()
+    expect(api.getBenchmarkHistory).toHaveBeenCalledTimes(1)
+  })
+
+  it("leaves the benchmark out of the legend when it fails", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockRejectedValue({
+      code: "BENCHMARK_UNAVAILABLE",
+    })
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(await screen.findByTestId("benchmark-error")).toBeVisible()
+    expect(screen.getByText("Your investments")).toBeVisible()
+    expect(screen.queryByTestId("evolution-legend-benchmark")).toBeNull()
+    expect(screen.queryByText("S&P 500")).toBeNull()
+  })
+
+  it("shows the benchmark in the legend once it is compared", async () => {
+    setDesktop(true)
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(benchmarkHistory())
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    expect(
+      await screen.findByTestId("evolution-legend-benchmark"),
+    ).toHaveTextContent("S&P 500")
+  })
+
+  it("explains the exchange rate warning", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue({
+      ...timeline(),
+      warnings: ["FX_AT_CURRENT_RATES"],
+    })
+
+    render(<InvestmentEvolutionTimeline query={query} currency="EUR" />)
+
+    fireEvent.click(await screen.findByTestId("evolution-timeline-warnings"))
+
+    expect(
+      await screen.findByTestId("evolution-warning-FX_AT_CURRENT_RATES"),
+    ).toHaveTextContent(
+      "Some positions were converted at today's exchange rate.",
+    )
   })
 })

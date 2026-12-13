@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import {
   CalendarDays,
@@ -6,7 +6,6 @@ import {
   ChevronUp,
   Info,
   LineChart as LineChartIcon,
-  TriangleAlert,
 } from "lucide-react"
 import {
   CartesianGrid,
@@ -19,6 +18,14 @@ import {
   YAxis,
 } from "recharts"
 
+import { BenchmarkSelector } from "@/components/benchmark/BenchmarkSelector"
+import {
+  BenchmarkSummary,
+  BenchmarkSwatch,
+  PortfolioSwatch,
+} from "@/components/benchmark/BenchmarkSummary"
+import { ReturnsTooltip } from "@/components/benchmark/ReturnsTooltip"
+import { GainsWarningsNotice } from "@/components/GainsWarningsNotice"
 import { Button } from "@/components/ui/Button"
 import { DatePicker } from "@/components/ui/DatePicker"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
@@ -29,21 +36,34 @@ import {
 } from "@/components/ui/Popover"
 import { Sensitive } from "@/components/ui/Sensitive"
 import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
+import { useBenchmarkHistory } from "@/hooks/useBenchmarkHistory"
+import { useBenchmarkPreference } from "@/hooks/useBenchmarkPreference"
 import { useI18n } from "@/i18n"
 import {
   formatCompactCurrency,
   formatCurrency,
   formatDate,
+  formatPercentTick,
 } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import { getGainsTimeline } from "@/services/api"
 import { DataDisplayMode } from "@/types"
+import type { BenchmarkId, ReturnsChartRow } from "@/types/benchmark"
 import type {
   GainsTimeline,
   GainsTimelinePoint,
   GainsTimelineQuery,
   GainsWarning,
 } from "@/types/gainsTimeline"
+import {
+  buildBenchmarkComparison,
+  buildPortfolioReturns,
+  getDelayedStartDate,
+  getEarlyEnd,
+  getUnobservedSince,
+  hasIndexValues,
+  isBenchmarkCurrency,
+} from "@/utils/benchmarkComparison"
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)"
 type RangeKey = "4Y" | "1Y" | "YTD" | "1M"
@@ -58,6 +78,8 @@ interface InvestmentEvolutionTimelineProps {
   className?: string
   /** Products without a meaningful cost basis (crypto, commodities) chart value only. */
   supportsGains?: boolean
+  /** Compares the time-weighted return against a market benchmark. */
+  supportsBenchmark?: boolean
   titleAddon?: ReactNode
   expanded?: boolean
   onExpandedChange?: (expanded: boolean) => void
@@ -178,44 +200,6 @@ function BetaNotice() {
             <p className="text-xs text-muted-foreground">
               {t.evolutionChart.betaNotice}
             </p>
-          </div>
-        </div>
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-function WarningsNotice({ warnings }: { warnings: GainsWarning[] }) {
-  const { t } = useI18n()
-
-  if (warnings.length === 0) return null
-
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="inline-flex shrink-0 items-center text-muted-foreground transition-colors hover:text-foreground"
-          aria-label={t.evolutionChart.warningsTitle}
-          data-testid="evolution-timeline-warnings"
-        >
-          <TriangleAlert className="h-3 w-3" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-80">
-        <div className="flex items-start gap-2">
-          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-          <div className="space-y-1">
-            <h4 className="text-sm font-medium">
-              {t.evolutionChart.warningsTitle}
-            </h4>
-            <ul className="space-y-1.5 text-xs text-muted-foreground">
-              {warnings.map(warning => (
-                <li key={warning} data-testid={`evolution-warning-${warning}`}>
-                  {t.evolutionChart.warnings[warning] ?? warning}
-                </li>
-              ))}
-            </ul>
           </div>
         </div>
       </PopoverContent>
@@ -399,15 +383,23 @@ function useIsDesktop(): boolean {
 function EvolutionChart({
   queryKey,
   currency,
+  benchmarkCurrency,
   showGains,
   isFullRange,
+  benchmarkId,
   onWarningsChange,
+  onIndexAvailabilityChange,
+  onComparisonAvailabilityChange,
 }: {
   queryKey: string
   currency: string
+  benchmarkCurrency: string
   showGains: boolean
   isFullRange: boolean
+  benchmarkId: BenchmarkId | null
   onWarningsChange: (warnings: GainsWarning[]) => void
+  onIndexAvailabilityChange: (hasIndex: boolean) => void
+  onComparisonAvailabilityChange: (hasComparison: boolean) => void
 }) {
   const { t, locale } = useI18n()
   const { mode } = useDataDisplayMode()
@@ -417,9 +409,24 @@ function EvolutionChart({
   const [isLoading, setIsLoading] = useState(true)
   const [hasError, setHasError] = useState(false)
   const [retryVersion, setRetryVersion] = useState(0)
-  // kept in a ref so an inline callback cannot retrigger the fetch
+  // kept in refs so inline callbacks cannot retrigger the fetch
   const warningsCallback = useRef(onWarningsChange)
   warningsCallback.current = onWarningsChange
+  const indexCallback = useRef(onIndexAvailabilityChange)
+  indexCallback.current = onIndexAvailabilityChange
+  const comparisonCallback = useRef(onComparisonAvailabilityChange)
+  comparisonCallback.current = onComparisonAvailabilityChange
+  const rangeBounds = useMemo(() => {
+    const rangedQuery = JSON.parse(queryKey) as GainsTimelineQuery
+    return { from: rangedQuery.from_date, to: rangedQuery.to_date }
+  }, [queryKey])
+  // requested alongside the timeline so both load in parallel
+  const benchmark = useBenchmarkHistory(
+    benchmarkId,
+    benchmarkCurrency,
+    rangeBounds.from,
+    rangeBounds.to,
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -435,6 +442,7 @@ function EvolutionChart({
         if (cancelled || sequence !== requestSequence.current) return
         setTimeline(nextTimeline)
         warningsCallback.current(nextTimeline.warnings ?? [])
+        indexCallback.current(hasIndexValues(nextTimeline.points ?? null))
       })
       .catch(() => {
         if (cancelled || sequence !== requestSequence.current) return
@@ -449,6 +457,30 @@ function EvolutionChart({
       cancelled = true
     }
   }, [queryKey, retryVersion])
+
+  const isComparing =
+    benchmarkId != null && hasIndexValues(timeline?.points ?? null)
+  const portfolioReturns = useMemo(
+    () => (isComparing ? buildPortfolioReturns(timeline?.points) : null),
+    [isComparing, timeline],
+  )
+  const comparison = useMemo(
+    () =>
+      isComparing && benchmark.data
+        ? buildBenchmarkComparison(
+            timeline?.points,
+            benchmark.data.points,
+            undefined,
+            timeline?.observed_until,
+          )
+        : null,
+    [isComparing, timeline, benchmark.data],
+  )
+  const hasComparison = comparison != null
+
+  useEffect(() => {
+    comparisonCallback.current(hasComparison)
+  }, [hasComparison])
 
   const chartCurrency = timeline?.currency || currency
   const points = timeline?.points || []
@@ -523,6 +555,120 @@ function EvolutionChart({
         data-testid="evolution-timeline-empty"
       >
         {t.evolutionChart.noData}
+      </div>
+    )
+  }
+
+  if (isComparing && benchmarkId) {
+    const returnRows: ReturnsChartRow[] =
+      comparison?.rows ?? portfolioReturns?.rows ?? []
+    const comparedBenchmark = comparison ? benchmarkId : null
+
+    return (
+      <div data-testid="evolution-timeline-chart">
+        <BenchmarkSummary
+          className="mb-2 px-6 lg:px-0"
+          benchmarkId={benchmarkId}
+          benchmark={benchmark}
+          comparison={comparison}
+          portfolioReturn={
+            comparison?.summary.portfolioReturn ??
+            portfolioReturns?.summary.portfolioReturn ??
+            null
+          }
+          currency={chartCurrency}
+          delayedStartDate={getDelayedStartDate(
+            comparison,
+            portfolioReturns?.startDate,
+          )}
+          earlyEnd={getEarlyEnd(comparison, portfolioReturns?.summary.endDate)}
+          unobservedSince={getUnobservedSince(
+            timeline?.points,
+            undefined,
+            timeline?.observed_until,
+          )}
+          fxWarning={timeline?.warnings?.includes("FX_AT_CURRENT_RATES")}
+          compact
+        />
+        <div className="h-56 sm:h-64 lg:h-[360px]">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart
+              data={returnRows}
+              margin={{ top: 10, right: 4, left: 4, bottom: 0 }}
+            >
+              <CartesianGrid
+                vertical={false}
+                stroke="hsl(var(--foreground))"
+                strokeDasharray="3 3"
+                strokeOpacity={0.08}
+              />
+              <XAxis
+                dataKey="date"
+                height={28}
+                tick={{ fontSize: 11 }}
+                tickLine={false}
+                axisLine={{ stroke: "hsl(var(--border))", strokeWidth: 1 }}
+                tickMargin={8}
+                minTickGap={48}
+                tickFormatter={formatAxisDate}
+              />
+              <YAxis
+                yAxisId="pct"
+                orientation="right"
+                width={44}
+                domain={["auto", "auto"]}
+                tick={{ fontSize: 10 }}
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={value => formatPercentTick(value, locale)}
+              />
+              <ReferenceLine
+                yAxisId="pct"
+                y={0}
+                stroke="hsl(var(--muted-foreground))"
+                strokeOpacity={0.45}
+              />
+              <Tooltip
+                content={({ active, payload, label }) => {
+                  if (!active || !payload?.length) return null
+                  return (
+                    <ReturnsTooltip
+                      date={String(label)}
+                      row={payload[0].payload as ReturnsChartRow}
+                      benchmarkId={comparedBenchmark}
+                      currency={chartCurrency}
+                    />
+                  )
+                }}
+              />
+              <Line
+                yAxisId="pct"
+                type="monotone"
+                dataKey="portfolioPct"
+                name={t.benchmarks.yourInvestments}
+                stroke="hsl(var(--chart-1))"
+                strokeWidth={2}
+                dot={false}
+                isAnimationActive
+                animationDuration={400}
+              />
+              {comparedBenchmark && (
+                <Line
+                  yAxisId="pct"
+                  type="monotone"
+                  dataKey="benchmarkPct"
+                  name={t.benchmarks.names[comparedBenchmark]}
+                  stroke="hsl(var(--chart-3))"
+                  strokeWidth={2}
+                  strokeDasharray="5 4"
+                  dot={false}
+                  isAnimationActive
+                  animationDuration={400}
+                />
+              )}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
       </div>
     )
   }
@@ -675,6 +821,7 @@ export function InvestmentEvolutionTimeline({
   currency,
   className,
   supportsGains = true,
+  supportsBenchmark = false,
   titleAddon,
   expanded,
   onExpandedChange,
@@ -687,6 +834,19 @@ export function InvestmentEvolutionTimeline({
   const [customFrom, setCustomFrom] = useState("")
   const [customTo, setCustomTo] = useState("")
   const [warnings, setWarnings] = useState<GainsWarning[]>([])
+  const [benchmarkPreference, setBenchmarkPreference] = useBenchmarkPreference()
+  // last known availability, so the selector does not blink while reloading;
+  // null until the first timeline says whether it has index values
+  const [hasIndex, setHasIndex] = useState<boolean | null>(null)
+  const [hasComparison, setHasComparison] = useState(false)
+  const baseCurrency = query.base_currency || currency
+  const benchmarkEnabled =
+    supportsBenchmark && isBenchmarkCurrency(baseCurrency)
+  const benchmarkId = benchmarkEnabled ? benchmarkPreference : null
+  const isComparing = benchmarkId != null && hasIndex === true
+  // an index-less timeline cannot be compared, so the benchmark is only
+  // requested while that is still unknown or known to be possible
+  const chartBenchmarkId = hasIndex === false ? null : benchmarkId
   const hasCustomRange = Boolean(customFrom || customTo)
   const rangedQuery = getRangedQuery(query, range, customFrom, customTo)
   const queryKey = getQueryKey(rangedQuery)
@@ -723,7 +883,7 @@ export function InvestmentEvolutionTimeline({
             <LineChartIcon className="h-4 w-4 text-primary" />
             {t.evolutionChart.title}
             <BetaNotice />
-            <WarningsNotice warnings={warnings} />
+            <GainsWarningsNotice warnings={warnings} />
           </h3>
           <Button
             type="button"
@@ -767,20 +927,40 @@ export function InvestmentEvolutionTimeline({
                   <LineChartIcon className="h-[18px] w-[18px] text-primary" />
                   {t.evolutionChart.title}
                   <BetaNotice />
-                  <WarningsNotice warnings={warnings} />
+                  <GainsWarningsNotice warnings={warnings} />
                   {titleAddon}
                 </h3>
               )}
               <div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-[hsl(var(--chart-1))]" />
-                  {t.evolutionChart.value}
-                </span>
-                {supportsGains && (
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[hsl(var(--chart-2))]" />
-                    {t.evolutionChart.gain}
-                  </span>
+                {isComparing && benchmarkId ? (
+                  <>
+                    <span className="flex items-center gap-1.5">
+                      <PortfolioSwatch />
+                      {t.benchmarks.yourInvestments}
+                    </span>
+                    {hasComparison && (
+                      <span
+                        className="flex items-center gap-1.5"
+                        data-testid="evolution-legend-benchmark"
+                      >
+                        <BenchmarkSwatch />
+                        {t.benchmarks.names[benchmarkId]}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-[hsl(var(--chart-1))]" />
+                      {t.evolutionChart.value}
+                    </span>
+                    {supportsGains && (
+                      <span className="flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-[hsl(var(--chart-2))]" />
+                        {t.evolutionChart.gain}
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
               <EvolutionPeriodSelector
@@ -795,13 +975,23 @@ export function InvestmentEvolutionTimeline({
                 onToChange={setCustomTo}
                 onClear={clearCustomRange}
               />
+              {benchmarkEnabled && hasIndex === true && (
+                <BenchmarkSelector
+                  value={benchmarkId}
+                  onChange={setBenchmarkPreference}
+                />
+              )}
             </div>
             <EvolutionChart
               queryKey={queryKey}
               currency={currency}
+              benchmarkCurrency={baseCurrency}
               showGains={supportsGains}
               isFullRange={!hasCustomRange && range === WIDEST_RANGE}
+              benchmarkId={chartBenchmarkId}
               onWarningsChange={setWarnings}
+              onIndexAvailabilityChange={setHasIndex}
+              onComparisonAvailabilityChange={setHasComparison}
             />
           </motion.div>
         )}
