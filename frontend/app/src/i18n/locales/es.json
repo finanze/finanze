@@ -1882,7 +1882,8 @@
       "aboutTitle": "Qué muestra",
       "scope": "Rentabilidad ponderada por tiempo de todas tus acciones, ETFs y fondos, conectados o añadidos a mano.",
       "flows": "El dinero que aportas o retiras no cuenta como rentabilidad.",
-      "excluded": "No incluye depósitos, criptomonedas, materias primas ni el resto de tus productos."
+      "excluded": "No incluye depósitos, criptomonedas, materias primas ni el resto de tus productos.",
+      "betaNotice": "La rentabilidad está en beta y puede contener errores."
     }
   },
   "evolutionChart": {

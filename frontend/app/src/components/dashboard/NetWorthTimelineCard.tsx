@@ -34,6 +34,7 @@ import { Sensitive } from "@/components/ui/Sensitive"
 import { BenchmarkSelector } from "@/components/benchmark/BenchmarkSelector"
 import { BenchmarkSummary } from "@/components/benchmark/BenchmarkSummary"
 import { ReturnsTooltip } from "@/components/benchmark/ReturnsTooltip"
+import { BetaNotice } from "@/components/BetaNotice"
 import { GainsWarningsNotice } from "@/components/GainsWarningsNotice"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
@@ -1099,35 +1100,50 @@ export default function NetWorthTimelineCard({
       )
     }
     return (
-      <div
-        className="inline-flex min-w-0 items-center gap-3"
-        role="tablist"
-        aria-label={t.netWorthTimeline.view}
-        data-testid="networth-view-toggle"
-      >
-        <LineChartIcon className="h-5 w-5 shrink-0 text-primary" />
-        {TIMELINE_VIEWS.map(kind => {
-          const active = (isReturnsView ? "returns" : "networth") === kind
-          return (
-            <button
-              key={kind}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setView(kind)}
-              data-testid={`networth-view-${kind}`}
-              className={cn(
-                "font-medium transition-colors",
-                isExpanded ? "text-lg" : "text-base",
-                active
-                  ? "text-foreground font-extrabold"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t.netWorthTimeline.views[kind]}
-            </button>
-          )
-        })}
+      <div className="flex min-w-0 items-center gap-2">
+        <div
+          className="inline-flex min-w-0 items-center gap-3"
+          role="tablist"
+          aria-label={t.netWorthTimeline.view}
+          data-testid="networth-view-toggle"
+        >
+          <LineChartIcon className="h-5 w-5 shrink-0 text-primary" />
+          {TIMELINE_VIEWS.map(kind => {
+            const active = (isReturnsView ? "returns" : "networth") === kind
+            return (
+              <button
+                key={kind}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setView(kind)}
+                data-testid={`networth-view-${kind}`}
+                className={cn(
+                  "font-medium transition-colors",
+                  isExpanded ? "text-lg" : "text-base",
+                  active
+                    ? "text-foreground font-extrabold"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {t.netWorthTimeline.views[kind]}
+              </button>
+            )
+          })}
+        </div>
+        {isReturnsView && (
+          <>
+            <BetaNotice
+              message={t.netWorthTimeline.returns.betaNotice}
+              contentClassName="z-[18050]"
+              testId="networth-returns-beta"
+            />
+            <GainsWarningsNotice
+              warnings={returnsTimeline?.warnings ?? []}
+              contentClassName="z-[18050]"
+            />
+          </>
+        )}
       </div>
     )
   }
@@ -1168,12 +1184,6 @@ export default function NetWorthTimelineCard({
           }}
           showWhatIf
           contentClassName="z-[18050]"
-          addon={
-            <GainsWarningsNotice
-              warnings={returnsTimeline?.warnings ?? []}
-              contentClassName="z-[18050]"
-            />
-          }
         />
       </div>
     )
@@ -1477,7 +1487,7 @@ export default function NetWorthTimelineCard({
               <div className="flex items-center gap-2">
                 <div className="hidden lg:block">{renderControls()}</div>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   className="h-7 w-7 p-0 flex-shrink-0"
                   onClick={() => setExpanded(true)}
@@ -1503,7 +1513,7 @@ export default function NetWorthTimelineCard({
             <div className="flex flex-row items-center justify-between gap-2 mb-4">
               {renderTitle(true)}
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 className="h-8 w-8 p-0"
                 onClick={() => setExpanded(false)}
