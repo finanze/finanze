@@ -1886,6 +1886,7 @@
     "to": "Au",
     "clear": "Effacer",
     "ranges": {
+      "ALL": "Tout",
       "4Y": "4A",
       "1Y": "1A",
       "YTD": "Année",
@@ -1898,7 +1899,8 @@
       "INFERRED_FLOWS": "Certains mouvements ont été déduits des variations de quantité ou de coût ; les contributions et rendements sont donc estimés.",
       "ORPHAN_SELLS": "Certaines ventes n'ont pas d'achat correspondant et ont été exclues du gain ; l'historique de la position est donc incomplet.",
       "PARTIAL_COST_BASIS": "Certaines positions n'ont pas de coût enregistré ; le gain ne couvre donc que les autres.",
-      "FX_AT_CURRENT_RATES": "Certaines positions dans une autre devise ont été converties au taux de change du jour ; leurs valeurs passées ignorent donc les variations de change. Cela peut fausser la comparaison avec un indice exprimé dans votre devise de base."
+      "FX_AT_CURRENT_RATES": "Certaines positions dans une autre devise ont été converties au taux de change du jour ; leurs valeurs passées ignorent donc les variations de change. Cela peut fausser la comparaison avec un indice exprimé dans votre devise de base.",
+      "METAL_HISTORY_UNAVAILABLE": "Les cours passés des métaux n'ont pas pu être chargés : les pièces avec une date d'achat comptent à partir du jour où elles ont été ajoutées."
     }
   },
   "benchmarks": {
@@ -1929,7 +1931,8 @@
     "staleShort": "Données au {date}",
     "info": {
       "title": "À propos de cette comparaison",
-      "proxy": "{benchmark} est suivi via {proxy} ({isin}), un produit coté de capitalisation : son prix inclut déjà les dividendes réinvestis, le cas échéant, et ses frais courants.",
+      "proxy": "{benchmark} est suivi via {proxy}{isin}, un produit coté de capitalisation : son prix inclut déjà les dividendes réinvestis, le cas échéant, et ses frais courants.",
+      "proxyGold": "L'or suit le prix des contrats à terme sur l'or du COMEX{ticker}, le contrat le plus proche de l'échéance : un prix brut, sans frais de fonds ni revenus à réinvestir.",
       "currency": "Les deux rendements sont exprimés en {currency}, votre devise de base.",
       "lag": "Les données de marché peuvent avoir un jour de retard.",
       "method": "Votre rendement est pondéré dans le temps : les apports et les retraits ne le faussent pas. La valeur « même somme » rejoue vos apports et vos retraits dans l'indice de référence.",
@@ -3227,6 +3230,29 @@
     "saveSuccess": "Matières premières enregistrées avec succès",
     "deleteConfirmTitle": "Supprimer la matière première",
     "deleteConfirmMessage": "Voulez-vous vraiment supprimer \"{{name}}\" ? Cette modification n'est appliquée qu'à l'enregistrement ; vous pouvez donc encore l'annuler avant d'enregistrer.",
+    "purchase": {
+      "date": "Date d'achat",
+      "optional": "facultatif",
+      "add": "Ajouter la date d'achat",
+      "addBenefit": "pour compter les gains depuis ce jour",
+      "pick": "Quand l'avez-vous acheté ?",
+      "hint": "Ses gains compteront à partir de ce jour.",
+      "lookingUp": "Recherche du cours spot…",
+      "today": "aujourd'hui",
+      "onDate": "le {date}",
+      "spotOn": "Valeur spot {when}",
+      "spotFilled": "Valeur spot {when}. Remplacez-la par ce que vous avez payé.",
+      "atSpot": "Au cours spot {when}",
+      "overSpot": "{pct} au-dessus du spot {when}",
+      "underSpot": "{pct} sous le spot {when}",
+      "use": "Utiliser {value}",
+      "checkWeight": "Vérifiez le poids et l'unité.",
+      "noPrice": "Pas de cours spot pour ce jour.",
+      "beforeHistory": "Les cours commencent en {month} ; les gains compteront à partir de là.",
+      "unavailable": "Les cours spot n'ont pas pu être chargés ; réessayez plus tard.",
+      "detailsAdd": "Ajouter",
+      "detailsHint": "Les gains compteront à partir du jour d'achat."
+    },
     "kpis": {
       "entries": "Entrées",
       "totalWeight": "Poids total",
@@ -4312,7 +4338,10 @@
       "retirementModeInfo": "La contribution sera calculée en fonction des objectifs de retraite"
     }
   },
-  "datePicker": { "selectYear": "Sélectionner l'année" },
+  "datePicker": {
+    "selectYear": "Sélectionner l'année",
+    "selectMonth": "Sélectionner le mois"
+  },
   "realEstate": {
     "title": "Immobilier",
     "linkedToPosition": "Lié à un prêt",

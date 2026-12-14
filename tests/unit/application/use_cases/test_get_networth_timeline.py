@@ -6,7 +6,10 @@ from unittest.mock import AsyncMock
 import pytest
 
 from application.ports.networth_timeline_port import NetworthTimelinePort
-from application.use_cases.get_networth_timeline import GetNetworthTimelineImpl
+from application.use_cases.get_networth_timeline import (
+    _METAL_DATASET,
+    GetNetworthTimelineImpl,
+)
 from domain.commodity import COMMODITY_HISTORIC_CUTOFF, CommodityType, WeightUnit
 from domain.dezimal import Dezimal
 from domain.exchange_rate import (
@@ -154,9 +157,9 @@ def _build(
 
     metal = AsyncMock()
     if metal_rates is None:
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
     else:
-        metal.get_partial_historic_rates.side_effect = lambda commodity, **kwargs: (
+        metal.get_price_history.side_effect = lambda commodity, **kwargs: (
             metal_rates.get(commodity)
         )
 
@@ -675,6 +678,121 @@ class TestMergeAndRealEstate:
 
 class TestCommodityRevaluation:
     @pytest.mark.asyncio
+    async def test_a_day_waiting_for_its_metal_close_is_recomputed_once_it_has_it(
+        self, monkeypatch
+    ):
+        yesterday = datetime.now().date() - timedelta(days=1)
+        waiting = yesterday
+        while waiting.weekday() >= 5:
+            waiting -= timedelta(days=1)
+        last_close = waiting - timedelta(days=1)
+        while last_close.weekday() >= 5:
+            last_close -= timedelta(days=1)
+        snapshots = [
+            _snapshot(
+                "h1", date(2025, 6, 13), [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)]
+            ),
+            # another holder saved yesterday, so the memo reaches that day
+            _snapshot("h2", yesterday, [_holding("ACCOUNT", "100")]),
+        ]
+        metal_rates = {
+            CommodityType.GOLD: _historic(
+                [date(2025, 6, 13), last_close], {"EUR": ["2000", "2100"]}
+            )
+        }
+        use_case, port = _build(snapshots=snapshots, metal_rates=metal_rates)
+
+        await use_case.execute(NetworthTimelineQuery())
+
+        first = _persisted(port)
+        # valued at the previous close for now, but not memoized as final
+        points = {point.date: point for point in first["points"]}
+        assert points[yesterday].breakdown["COMMODITY"] == Dezimal(2100)
+        assert first["state"].last_computed_date < waiting
+        metal = use_case._metal_price_provider
+
+        metal_rates[CommodityType.GOLD] = _historic(
+            [date(2025, 6, 13), last_close, waiting],
+            {"EUR": ["2000", "2100", "2200"]},
+        )
+        port.get_state.return_value = first["state"]
+        port.persist.reset_mock()
+        metal.get_price_history.reset_mock()
+        await use_case.execute(NetworthTimelineQuery())
+
+        # not looked for again on every request while it waits
+        metal.get_price_history.assert_not_awaited()
+        port.persist.assert_not_awaited()
+
+        later = time.monotonic() + use_case.METAL_CLOSE_RETRY_SECONDS + 1
+        monkeypatch.setattr(
+            "application.use_cases.get_networth_timeline.time.monotonic",
+            lambda: later,
+        )
+        await use_case.execute(NetworthTimelineQuery())
+
+        second = _persisted(port)
+        points = {point.date: point for point in second["points"]}
+        assert points[yesterday].breakdown["COMMODITY"] == Dezimal(2200)
+        assert second["state"].last_computed_date == yesterday
+
+    @staticmethod
+    def _waiting_for_a_close(extra=()):
+        yesterday = datetime.now().date() - timedelta(days=1)
+        waiting = yesterday
+        while waiting.weekday() >= 5:
+            waiting -= timedelta(days=1)
+        last_close = waiting - timedelta(days=1)
+        while last_close.weekday() >= 5:
+            last_close -= timedelta(days=1)
+        snapshots = [
+            _snapshot(
+                "h1",
+                date(2025, 6, 13),
+                [_commodity("1000", _ONE_TROY_OUNCE_GRAMS), *extra],
+            ),
+            _snapshot("h2", yesterday, [_holding("ACCOUNT", "100")]),
+        ]
+        metal_rates = {
+            CommodityType.GOLD: _historic(
+                [date(2025, 6, 13), last_close], {"EUR": ["2000", "2100"]}
+            )
+        }
+        use_case, port = _build(snapshots=snapshots, metal_rates=metal_rates)
+
+        async def persist(points, currency, state, wipe):
+            port.get_state.return_value = state
+
+        port.persist.side_effect = persist
+        return use_case, port, snapshots, yesterday
+
+    @pytest.mark.asyncio
+    async def test_a_waiting_close_is_not_retried_while_another_metal_is_missing(
+        self,
+    ):
+        silver = _commodity(
+            "30", _ONE_TROY_OUNCE_GRAMS, commodity_type=CommodityType.SILVER
+        )
+        use_case, port, _, _ = self._waiting_for_a_close(extra=[silver])
+
+        for _ in range(3):
+            await use_case.execute(NetworthTimelineQuery())
+
+        port.persist.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_a_save_made_while_a_close_is_awaited_is_computed_at_once(self):
+        use_case, port, snapshots, yesterday = self._waiting_for_a_close()
+        await use_case.execute(NetworthTimelineQuery())
+        port.persist.reset_mock()
+
+        snapshots.append(_snapshot("h3", yesterday, [_holding("ACCOUNT", "5000")], 23))
+        await use_case.execute(NetworthTimelineQuery())
+
+        points = {point.date: point for point in _persisted(port)["points"]}
+        assert points[yesterday].breakdown["ACCOUNT"] == Dezimal(5100)
+
+    @pytest.mark.asyncio
     async def test_daily_revaluation_densifies_and_overrides_stored_value(self):
         snapshots = [
             _snapshot(
@@ -821,7 +939,7 @@ class TestCommodityRevaluation:
 
         await use_case.execute(NetworthTimelineQuery())
 
-        use_case._metal_price_provider.get_partial_historic_rates.assert_not_awaited()
+        use_case._metal_price_provider.get_price_history.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_rates_appearing_wipes_memo(self):
@@ -851,6 +969,76 @@ class TestCommodityRevaluation:
 
     @pytest.mark.asyncio
     async def test_provider_not_called_when_memo_current(self):
+        # a later save ends the days the first one follows the prices
+        snapshots = [
+            _snapshot(
+                "h1", date(2025, 6, 15), [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)]
+            ),
+            _snapshot(
+                "h1",
+                COMMODITY_HISTORIC_CUTOFF + timedelta(days=10),
+                [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)],
+            ),
+        ]
+        # closes published through the later save
+        historic = _historic(
+            [
+                date(2025, 6, 15),
+                COMMODITY_HISTORIC_CUTOFF - timedelta(days=1),
+                COMMODITY_HISTORIC_CUTOFF + timedelta(days=12),
+            ],
+            {"EUR": ["2000", "2100", "2200"]},
+        )
+        metal_rates = {CommodityType.GOLD: historic}
+        use_case, port = _build(snapshots=snapshots, metal_rates=metal_rates)
+        await use_case.execute(NetworthTimelineQuery())
+        state = _persisted(port)["state"]
+
+        use_case2, port2 = _build(
+            snapshots=snapshots, state=state, metal_rates=metal_rates
+        )
+        await use_case2.execute(NetworthTimelineQuery())
+
+        use_case2._metal_price_provider.get_price_history.assert_not_awaited()
+        port2.persist.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_save_before_the_cutoff_follows_the_prices_until_the_next(self):
+        after = COMMODITY_HISTORIC_CUTOFF + timedelta(days=10)
+        snapshots = [
+            _snapshot(
+                "h1", date(2025, 6, 15), [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)]
+            ),
+            _snapshot("h1", after, [_commodity("2500", _ONE_TROY_OUNCE_GRAMS)]),
+        ]
+        historic = _historic(
+            [
+                date(2025, 6, 15),
+                COMMODITY_HISTORIC_CUTOFF + timedelta(days=3),
+                after,
+                after + timedelta(days=3),
+            ],
+            {"EUR": ["2000", "2300", "2400", "2600"]},
+        )
+        use_case, port = _build(
+            snapshots=snapshots, metal_rates={CommodityType.GOLD: historic}
+        )
+
+        await use_case.execute(NetworthTimelineQuery())
+
+        points = {p.date: p for p in _persisted(port)["points"]}
+        held = COMMODITY_HISTORIC_CUTOFF + timedelta(days=3)
+        assert points[held].breakdown["COMMODITY"] == Dezimal(2300)
+        assert points[after].breakdown["COMMODITY"] == Dezimal(2500)
+        if after + timedelta(days=3) in points:
+            assert points[after + timedelta(days=3)].breakdown["COMMODITY"] == Dezimal(
+                2500
+            )
+
+    @pytest.mark.asyncio
+    async def test_a_memo_still_on_a_save_before_the_cutoff_is_not_recomputed(
+        self,
+    ):
         snapshots = [
             _snapshot(
                 "h1", date(2025, 6, 15), [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)]
@@ -870,8 +1058,118 @@ class TestCommodityRevaluation:
         )
         await use_case2.execute(NetworthTimelineQuery())
 
-        use_case2._metal_price_provider.get_partial_historic_rates.assert_not_awaited()
+        # the newest prices may still apply, so they are read, but nothing new
+        # comes from them
         port2.persist.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_days_memoized_from_the_legacy_files_are_recomputed_once(self):
+        snapshots = [
+            _snapshot(
+                "h1", date(2025, 6, 15), [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)]
+            ),
+            _snapshot(
+                "h1",
+                COMMODITY_HISTORIC_CUTOFF + timedelta(days=10),
+                [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)],
+            ),
+        ]
+        # closes published through the later save
+        historic = _historic(
+            [
+                date(2025, 6, 15),
+                COMMODITY_HISTORIC_CUTOFF - timedelta(days=1),
+                COMMODITY_HISTORIC_CUTOFF + timedelta(days=12),
+            ],
+            {"EUR": ["2000", "2100", "2200"]},
+        )
+        metal_rates = {CommodityType.GOLD: historic}
+        use_case, port = _build(snapshots=snapshots, metal_rates=metal_rates)
+        await use_case.execute(NetworthTimelineQuery())
+        current = _persisted(port)["state"]
+        assert current.inputs_signature.endswith(f"|GOLD:{_METAL_DATASET}")
+        # a memo complete with the legacy rates/metals prices, before upgrading
+        legacy = NetworthTimelineState(
+            inputs_signature=current.inputs_signature.replace(
+                f"GOLD:{_METAL_DATASET}", "GOLD:present"
+            ),
+            last_computed_date=current.last_computed_date,
+        )
+
+        upgraded, upgraded_port = _build(
+            snapshots=snapshots, state=legacy, metal_rates=metal_rates
+        )
+        await upgraded.execute(NetworthTimelineQuery())
+
+        upgraded._metal_price_provider.get_price_history.assert_awaited()
+        persisted = _persisted(upgraded_port)
+        assert persisted["wipe"] is True
+        assert persisted["points"][0].breakdown["COMMODITY"] == Dezimal(2000)
+
+        settled, settled_port = _build(
+            snapshots=snapshots, state=persisted["state"], metal_rates=metal_rates
+        )
+        await settled.execute(NetworthTimelineQuery())
+
+        settled._metal_price_provider.get_price_history.assert_not_awaited()
+        settled_port.persist.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_an_unavailable_dataset_is_not_memoized_as_complete(self):
+        snapshots = [
+            _snapshot(
+                "h1", date(2025, 6, 15), [_commodity("1000", _ONE_TROY_OUNCE_GRAMS)]
+            )
+        ]
+        failing, port = _build(snapshots=snapshots)
+        failing._metal_price_provider.get_price_history.side_effect = RuntimeError(
+            "offline"
+        )
+        await failing.execute(NetworthTimelineQuery())
+        state = _persisted(port)["state"]
+        assert state.inputs_signature.endswith("|GOLD:missing")
+
+        historic = _historic([date(2025, 6, 15)], {"EUR": ["2000"]})
+        recovered, recovered_port = _build(
+            snapshots=snapshots,
+            state=state,
+            metal_rates={CommodityType.GOLD: historic},
+        )
+        await recovered.execute(NetworthTimelineQuery())
+
+        persisted = _persisted(recovered_port)
+        assert persisted["wipe"] is True
+        assert persisted["points"][0].breakdown["COMMODITY"] == Dezimal(2000)
+
+    @pytest.mark.asyncio
+    async def test_a_currency_without_metal_prices_goes_through_euros(self):
+        snapshots = [
+            _snapshot(
+                "h1",
+                date(2025, 6, 16),
+                [_commodity("1000", _ONE_TROY_OUNCE_GRAMS, currency="GBP")],
+            )
+        ]
+        historic = _historic([date(2025, 6, 16)], {"EUR": ["2000"], "USD": ["2300"]})
+        fx_history = HistoricExchangeRates(
+            series={
+                "GBP": HistoricExchangeRateSeries(
+                    days=(date(2025, 6, 16),), units_per_eur=(Dezimal("0.85"),)
+                )
+            }
+        )
+        use_case, port = _build(
+            snapshots=snapshots,
+            metal_rates={CommodityType.GOLD: historic},
+            fx_history=fx_history,
+        )
+
+        await use_case.execute(NetworthTimelineQuery(base_currency="GBP"))
+
+        requested = use_case.fx_provider.get_historic_rates.await_args.args[0]
+        assert requested == {"GBP"}
+        points = _persisted(port)["points"]
+        assert points[0].breakdown["COMMODITY"] == Dezimal(1700)
 
     @pytest.mark.asyncio
     async def test_provider_not_called_for_post_cutoff_snapshots(self):
@@ -890,7 +1188,7 @@ class TestCommodityRevaluation:
 
         assert historic == {}
         assert part == ""
-        use_case._metal_price_provider.get_partial_historic_rates.assert_not_awaited()
+        use_case._metal_price_provider.get_price_history.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_dataset_extension_appends_without_wipe(self):
@@ -945,7 +1243,11 @@ class TestCommodityRevaluation:
         points = {p.date: p for p in _persisted(port)["points"]}
         assert points[date(2025, 6, 20)].breakdown["COMMODITY"] == Dezimal(2100)
         assert points[date(2025, 6, 22)].breakdown == {}
-        assert points[date(2025, 6, 25)].breakdown == {}
+        assert all(
+            point.breakdown == {}
+            for day, point in points.items()
+            if day >= date(2025, 6, 22)
+        )
 
 
 class TestRealEstateCache:

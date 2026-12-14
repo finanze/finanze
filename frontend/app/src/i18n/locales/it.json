@@ -1906,6 +1906,7 @@
     "to": "A",
     "clear": "Cancella",
     "ranges": {
+      "ALL": "Tutto",
       "4Y": "4A",
       "1Y": "1A",
       "YTD": "YTD",
@@ -1918,7 +1919,8 @@
       "INFERRED_FLOWS": "Alcuni movimenti sono stati dedotti da variazioni di quantità o costo, quindi versamenti e rendimenti sono stime.",
       "ORPHAN_SELLS": "Alcune vendite non hanno un acquisto corrispondente e sono state escluse dal guadagno, quindi lo storico della posizione è incompleto.",
       "PARTIAL_COST_BASIS": "Alcune posizioni non hanno un costo registrato, quindi il guadagno copre solo quelle che ce l'hanno.",
-      "FX_AT_CURRENT_RATES": "Alcune posizioni in un'altra valuta sono state convertite al tasso di cambio odierno, quindi i loro valori passati ignorano le variazioni valutarie. Questo può falsare il confronto con un benchmark nella tua valuta di base."
+      "FX_AT_CURRENT_RATES": "Alcune posizioni in un'altra valuta sono state convertite al tasso di cambio odierno, quindi i loro valori passati ignorano le variazioni valutarie. Questo può falsare il confronto con un benchmark nella tua valuta di base.",
+      "METAL_HISTORY_UNAVAILABLE": "Non è stato possibile caricare i prezzi passati dei metalli, quindi i pezzi con data di acquisto contano dal giorno in cui sono stati aggiunti."
     }
   },
   "benchmarks": {
@@ -1949,7 +1951,8 @@
     "staleShort": "Dati al {date}",
     "info": {
       "title": "Informazioni su questo confronto",
-      "proxy": "{benchmark} è replicato tramite {proxy} ({isin}), un prodotto quotato ad accumulazione: il suo prezzo include già i dividendi reinvestiti, ove presenti, e i costi correnti.",
+      "proxy": "{benchmark} è replicato tramite {proxy}{isin}, un prodotto quotato ad accumulazione: il suo prezzo include già i dividendi reinvestiti, ove presenti, e i costi correnti.",
+      "proxyGold": "L'oro segue il prezzo dei future sull'oro del COMEX{ticker}, il contratto con la scadenza più vicina: un prezzo puro, senza costi di fondo né rendimenti da reinvestire.",
       "currency": "Entrambi i rendimenti sono espressi in {currency}, la tua valuta di base.",
       "lag": "I dati di mercato possono avere un giorno di ritardo.",
       "method": "Il tuo rendimento è ponderato nel tempo, quindi versamenti e prelievi non lo distorcono. Il valore con gli «stessi soldi» replica i tuoi versamenti e prelievi nel benchmark.",
@@ -3266,6 +3269,29 @@
     "saveSuccess": "Materie prime salvate con successo",
     "deleteConfirmTitle": "Elimina materia prima",
     "deleteConfirmMessage": "Sei sicuro di voler eliminare \"{{name}}\"? Questa modifica non viene applicata finché non salvi, quindi puoi ancora annullare prima di salvare.",
+    "purchase": {
+      "date": "Data di acquisto",
+      "optional": "facoltativa",
+      "add": "Aggiungi data di acquisto",
+      "addBenefit": "per contare i guadagni da quel giorno",
+      "pick": "Quando l'hai comprato?",
+      "hint": "I suoi guadagni conteranno da questo giorno.",
+      "lookingUp": "Ricerca del prezzo spot…",
+      "today": "oggi",
+      "onDate": "il {date}",
+      "spotOn": "Valore spot {when}",
+      "spotFilled": "Valore spot {when}. Cambialo con quanto hai pagato.",
+      "atSpot": "Al prezzo spot {when}",
+      "overSpot": "{pct} sopra lo spot {when}",
+      "underSpot": "{pct} sotto lo spot {when}",
+      "use": "Usa {value}",
+      "checkWeight": "Controlla peso e unità.",
+      "noPrice": "Nessun prezzo spot per quel giorno.",
+      "beforeHistory": "I prezzi partono da {month}; i guadagni conteranno da allora.",
+      "unavailable": "Non è stato possibile caricare i prezzi spot; riprova più tardi.",
+      "detailsAdd": "Aggiungi",
+      "detailsHint": "I guadagni conteranno dal giorno dell'acquisto."
+    },
     "kpis": {
       "entries": "Voci",
       "totalWeight": "Peso Totale",
@@ -4382,7 +4408,8 @@
     }
   },
   "datePicker": {
-    "selectYear": "Seleziona Anno"
+    "selectYear": "Seleziona Anno",
+    "selectMonth": "Seleziona Mese"
   },
   "realEstate": {
     "title": "Immobiliare",

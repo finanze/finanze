@@ -8,7 +8,7 @@ import pytest_asyncio
 
 from application.use_cases.get_gains_timeline import GetGainsTimelineImpl
 from application.use_cases.get_networth_timeline import GetNetworthTimelineImpl
-from domain.commodity import CommodityType, WeightUnit
+from domain.commodity import COMMODITY_HISTORIC_CUTOFF, CommodityType, WeightUnit
 from domain.dezimal import Dezimal
 from domain.exchange_rate import (
     HistoricExchangeRates,
@@ -112,7 +112,9 @@ _SCHEMA = """
         market_value TEXT,
         amount TEXT,
         unit TEXT,
-        initial_investment TEXT
+        initial_investment TEXT,
+        purchase_date DATE,
+        piece_key CHAR(36)
     );
     CREATE TABLE deposit_positions (
         id CHAR(36) PRIMARY KEY,
@@ -386,10 +388,10 @@ def _use_cases(
 
     metal_price_provider = AsyncMock()
     if metal_rates is None:
-        metal_price_provider.get_partial_historic_rates.return_value = None
+        metal_price_provider.get_price_history.return_value = None
     else:
-        metal_price_provider.get_partial_historic_rates.side_effect = (
-            lambda commodity_type: metal_rates.get(commodity_type)
+        metal_price_provider.get_price_history.side_effect = lambda commodity_type: (
+            metal_rates.get(commodity_type)
         )
 
     real_estate_port = AsyncMock()
@@ -756,6 +758,123 @@ class TestGainsNetworthValueParity:
             _displayed(gains_by_day[revaluation_day].breakdown["COMMODITY"].value)
             == networth_by_day[revaluation_day].breakdown["COMMODITY"]
         )
+
+    @pytest.mark.asyncio
+    async def test_commodity_days_from_the_metal_dataset_agree(self, setup):
+        connection, gains_repository, networth_repository = setup
+        entity_id = uuid4()
+        saved = date(2025, 6, 15)  # a Sunday, before the historic cutoff
+        position_id = _insert_position(connection, entity_id, saved)
+        connection.execute(
+            "INSERT INTO commodity_positions "
+            "(id, global_position_id, name, type, currency, market_value, amount, unit, initial_investment) "
+            "VALUES (?, ?, 'Coin', 'GOLD', 'EUR', '9999', '2', 'TROY_OUNCE', '4000')",
+            (str(uuid4()), position_id),
+        )
+        connection.execute(
+            "INSERT INTO sys_config (key, value) VALUES ('last_update', 'version-1')"
+        )
+        connection.commit()
+
+        # weekdays only, both currencies, as metals/v1 publishes them
+        days = (
+            date(2025, 6, 13),
+            date(2025, 6, 16),
+            date(2025, 6, 17),
+            date(2025, 6, 18),
+        )
+        historic = HistoricMetalRates(
+            unit=WeightUnit.TROY_OUNCE,
+            days=days,
+            prices={
+                "EUR": tuple(Dezimal(v) for v in ("2900", "2950", "2975", "3010")),
+                "USD": tuple(Dezimal(v) for v in ("3300", "3360", "3390", "3430")),
+            },
+        )
+        gains, networth = _use_cases(
+            gains_repository, networth_repository, {}, {CommodityType.GOLD: historic}
+        )
+
+        gains_timeline = await gains.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.COMMODITY)],
+                entities=[entity_id],
+                to_date=date(2025, 6, 18),
+            )
+        )
+        networth_timeline = await networth.execute(
+            NetworthTimelineQuery(to_date=date(2025, 6, 18))
+        )
+
+        gains_by_day = {point.date: point for point in gains_timeline.points}
+        networth_by_day = {point.date: point for point in networth_timeline.points}
+        # the Sunday save is valued at Friday's close, never at its stored 9999
+        assert gains_by_day[saved].breakdown["COMMODITY"].value == Dezimal(5800)
+        for day in (saved, *days[1:]):
+            assert (
+                _displayed(gains_by_day[day].breakdown["COMMODITY"].value)
+                == networth_by_day[day].breakdown["COMMODITY"]
+            )
+        assert networth_by_day[date(2025, 6, 18)].breakdown["COMMODITY"] == Dezimal(
+            6020
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_save_before_the_cutoff_follows_prices_while_held(self, setup):
+        connection, gains_repository, networth_repository = setup
+        entity_id = uuid4()
+        saved = COMMODITY_HISTORIC_CUTOFF - timedelta(days=10)
+        resaved = COMMODITY_HISTORIC_CUTOFF + timedelta(days=12)
+        for day, value in ((saved, "9999"), (resaved, "7000")):
+            position_id = _insert_position(connection, entity_id, day)
+            connection.execute(
+                "INSERT INTO commodity_positions "
+                "(id, global_position_id, name, type, currency, market_value, amount, unit, initial_investment) "
+                "VALUES (?, ?, 'Coin', 'GOLD', 'EUR', ?, '2', 'TROY_OUNCE', '4000')",
+                (str(uuid4()), position_id, value),
+            )
+        connection.execute(
+            "INSERT INTO sys_config (key, value) VALUES ('last_update', 'version-1')"
+        )
+        connection.commit()
+
+        held = (
+            saved,
+            COMMODITY_HISTORIC_CUTOFF - timedelta(days=1),
+            COMMODITY_HISTORIC_CUTOFF + timedelta(days=3),
+            resaved - timedelta(days=1),
+        )
+        days = (*held, resaved, resaved + timedelta(days=4))
+        historic = HistoricMetalRates(
+            unit=WeightUnit.TROY_OUNCE,
+            days=days,
+            prices={
+                "EUR": tuple(Dezimal(2900 + 25 * index) for index in range(len(days)))
+            },
+        )
+        gains, networth = _use_cases(
+            gains_repository, networth_repository, {}, {CommodityType.GOLD: historic}
+        )
+        end = resaved + timedelta(days=4)
+
+        gains_timeline = await gains.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.COMMODITY)],
+                entities=[entity_id],
+                to_date=end,
+            )
+        )
+        networth_timeline = await networth.execute(NetworthTimelineQuery(to_date=end))
+
+        gains_by_day = {point.date: point for point in gains_timeline.points}
+        networth_by_day = {point.date: point for point in networth_timeline.points}
+        for index, day in enumerate(held):
+            value = gains_by_day[day].breakdown["COMMODITY"].value
+            assert value == 2 * Dezimal(2900 + 25 * index)
+            assert _displayed(value) == networth_by_day[day].breakdown["COMMODITY"]
+        # the save after the cutoff keeps its stored value in both
+        assert gains_by_day[resaved].breakdown["COMMODITY"].value == Dezimal(7000)
+        assert networth_by_day[resaved].breakdown["COMMODITY"] == Dezimal(7000)
 
     @pytest.mark.asyncio
     async def test_fund_portfolios_and_equity_types_are_additive(self, setup):

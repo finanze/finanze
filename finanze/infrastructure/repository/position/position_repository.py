@@ -195,6 +195,12 @@ async def _save_commodities(cursor, position: GlobalPosition, commodities: Commo
                     if commodity.average_buy_price
                     else None
                 ),
+                (
+                    commodity.purchase_date.isoformat()
+                    if commodity.purchase_date
+                    else None
+                ),
+                str(commodity.piece_key) if commodity.piece_key else None,
             ),
         )
 
@@ -1301,6 +1307,14 @@ class PositionSQLRepository(PositionPort):
                             Dezimal(row["average_buy_price"])
                             if row["average_buy_price"]
                             else None
+                        ),
+                        purchase_date=(
+                            date.fromisoformat(row["purchase_date"][:10])
+                            if row["purchase_date"]
+                            else None
+                        ),
+                        piece_key=(
+                            UUID(row["piece_key"]) if row["piece_key"] else None
                         ),
                     )
                 )

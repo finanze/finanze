@@ -89,7 +89,7 @@ test.describe('Decimal input paste', () => {
         await page.locator('#name').fill('E2E Pasted Gold')
         await page.locator('#currency').selectOption('EUR')
         const dialog = page.locator('.fixed.inset-0').last()
-        await dialog.getByRole('button', { name: 'Add' }).click()
+        await dialog.getByRole('button', { name: 'Add', exact: true }).click()
 
         const saveBtn = page.getByTestId('save-commodities')
         await expect(saveBtn).toBeEnabled({ timeout: 5_000 })

@@ -101,8 +101,8 @@ class MobileBackgroundApp:
         from infrastructure.repository.instrument_history.instrument_price_history_repository import (
             InstrumentPriceHistorySQLRepository,
         )
-        from infrastructure.client.rates.metal.historic_metal_price_client import (
-            HistoricMetalPriceClient,
+        from infrastructure.client.rates.metal.metal_history_dataset_client import (
+            MetalHistoryDatasetClient,
         )
         from infrastructure.client.rates.fx.historic_exchange_rate_client import (
             HistoricExchangeRateClient,
@@ -148,7 +148,9 @@ class MobileBackgroundApp:
                 + ["yf", "finect", "jeh", "tv", "ee", "le"]
             )
         )
-        historic_metal_client = HistoricMetalPriceClient()
+        metal_history_client = MetalHistoryDatasetClient(
+            store=MobileStaticDatasetStore("metals")
+        )
         historic_fx_client = HistoricExchangeRateClient(
             store=MobileStaticDatasetStore("fx")
         )
@@ -189,14 +191,14 @@ class MobileBackgroundApp:
             self.ex_storage,
             entity_repo,
             re_repo,
-            historic_metal_client,
+            metal_history_client,
             historic_exchange_rate_provider=historic_fx_client,
         )
         self.get_gains_timeline_uc = GetGainsTimelineImpl(
             gains_timeline_repo,
             self.ex_storage,
             entity_repo,
-            historic_metal_client,
+            metal_history_client,
             inst_provider,
             instrument_history_repo,
             historic_exchange_rate_provider=historic_fx_client,

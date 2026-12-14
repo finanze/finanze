@@ -69,6 +69,7 @@ class GainsWarning(str, Enum):
     ORPHAN_SELLS = "ORPHAN_SELLS"
     PARTIAL_COST_BASIS = "PARTIAL_COST_BASIS"
     FX_AT_CURRENT_RATES = "FX_AT_CURRENT_RATES"
+    METAL_HISTORY_UNAVAILABLE = "METAL_HISTORY_UNAVAILABLE"
 
 
 class GainsNotApplicableReason(str, Enum):
@@ -126,6 +127,20 @@ class GainsTimelineQuery:
 
 
 @dataclass
+class CommodityLot:
+    """One hand-entered piece of a commodity holding: its weight in troy
+    ounces, what it is worth and cost as saved, and when it was bought."""
+
+    weight: Dezimal
+    market_value: Dezimal
+    cost_basis: Optional[Dezimal] = None
+    purchase_date: Optional[date] = None
+    # the stored row, and the piece it continues when saved with a key
+    row_id: Optional[str] = None
+    piece_key: Optional[str] = None
+
+
+@dataclass
 class AssetValuation:
     product_type: ProductType
     asset_key: str
@@ -145,6 +160,10 @@ class AssetValuation:
     weight: Optional[Dezimal] = None
     weight_unit: Optional[WeightUnit] = None
     wallet_id: Optional[UUID] = None
+    lots: tuple[CommodityLot, ...] = ()
+    # saved before the commodity cutoff: priced from the metal history on
+    # every day it is held, also after the cutoff until the next save
+    priced_from_history: bool = False
 
 
 @dataclass

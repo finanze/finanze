@@ -235,10 +235,18 @@ function BenchmarkDetails({
       <ul className="space-y-1.5 text-xs text-muted-foreground">
         {history.proxy && (
           <li data-testid="benchmark-info-proxy">
-            {t.benchmarks.info.proxy
-              .replace("{benchmark}", name)
-              .replace("{proxy}", history.proxy.name)
-              .replace("{isin}", history.proxy.isin)}
+            {history.proxy.kind === "FUTURES"
+              ? t.benchmarks.info.proxyGold.replace(
+                  "{ticker}",
+                  history.proxy.ticker ? ` (${history.proxy.ticker})` : "",
+                )
+              : t.benchmarks.info.proxy
+                  .replace("{benchmark}", name)
+                  .replace("{proxy}", history.proxy.name)
+                  .replace(
+                    "{isin}",
+                    history.proxy.isin ? ` (${history.proxy.isin})` : "",
+                  )}
           </li>
         )}
         <li>{t.benchmarks.info.currency.replace("{currency}", currency)}</li>

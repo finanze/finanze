@@ -1883,6 +1883,7 @@
     "to": "Até",
     "clear": "Limpar",
     "ranges": {
+      "ALL": "Tudo",
       "4Y": "4A",
       "1Y": "1A",
       "YTD": "Ano atual",
@@ -1895,7 +1896,8 @@
       "INFERRED_FLOWS": "Alguns movimentos foram deduzidos de alterações na quantidade ou no custo, pelo que as contribuições e os retornos são estimativas.",
       "ORPHAN_SELLS": "Algumas vendas não têm uma compra correspondente e foram excluídas do ganho, pelo que o histórico da posição está incompleto.",
       "PARTIAL_COST_BASIS": "Algumas posições não têm custo registado, pelo que o ganho abrange apenas as restantes.",
-      "FX_AT_CURRENT_RATES": "Algumas posições noutra moeda foram convertidas à taxa de câmbio atual, pelo que os seus valores passados ignoram as variações cambiais. Isto pode enviesar a comparação com um índice na sua moeda base."
+      "FX_AT_CURRENT_RATES": "Algumas posições noutra moeda foram convertidas à taxa de câmbio atual, pelo que os seus valores passados ignoram as variações cambiais. Isto pode enviesar a comparação com um índice na sua moeda base.",
+      "METAL_HISTORY_UNAVAILABLE": "Não foi possível carregar os preços passados dos metais, por isso as peças com data de compra contam a partir do dia em que foram adicionadas."
     }
   },
   "benchmarks": {
@@ -1926,7 +1928,8 @@
     "staleShort": "Dados a {date}",
     "info": {
       "title": "Sobre esta comparação",
-      "proxy": "{benchmark} é acompanhado através de {proxy} ({isin}), um produto cotado de acumulação: o seu preço já inclui os dividendos reinvestidos, quando existem, e os custos correntes.",
+      "proxy": "{benchmark} é acompanhado através de {proxy}{isin}, um produto cotado de acumulação: o seu preço já inclui os dividendos reinvestidos, quando existem, e os custos correntes.",
+      "proxyGold": "O ouro acompanha o preço dos futuros de ouro da COMEX{ticker}, o contrato com o vencimento mais próximo: um preço simples, sem custos de fundo nem rendimentos a reinvestir.",
       "currency": "Ambas as rendibilidades são expressas em {currency}, a sua moeda base.",
       "lag": "Os dados de mercado podem ter um dia de atraso.",
       "method": "A sua rendibilidade é ponderada pelo tempo, pelo que as entradas e saídas de dinheiro não a distorcem. O valor com o «mesmo dinheiro» replica as suas entradas e saídas no índice de referência.",
@@ -3227,6 +3230,29 @@
     "saveSuccess": "Matérias-primas guardadas com sucesso",
     "deleteConfirmTitle": "Eliminar matéria-prima",
     "deleteConfirmMessage": "Tem a certeza de que pretende eliminar \"{{name}}\"? Esta alteração só é aplicada ao guardar, pelo que ainda pode cancelar antes disso.",
+    "purchase": {
+      "date": "Data de compra",
+      "optional": "opcional",
+      "add": "Adicionar data de compra",
+      "addBenefit": "para contar os ganhos desde esse dia",
+      "pick": "Quando o comprou?",
+      "hint": "Os seus ganhos contam a partir deste dia.",
+      "lookingUp": "A procurar o preço spot…",
+      "today": "hoje",
+      "onDate": "a {date}",
+      "spotOn": "Valor spot {when}",
+      "spotFilled": "Valor spot {when}. Altere-o para o que pagou.",
+      "atSpot": "Ao preço spot {when}",
+      "overSpot": "{pct} acima do spot {when}",
+      "underSpot": "{pct} abaixo do spot {when}",
+      "use": "Usar {value}",
+      "checkWeight": "Verifique o peso e a unidade.",
+      "noPrice": "Sem preço spot para esse dia.",
+      "beforeHistory": "Os preços começam em {month}; os ganhos contam a partir daí.",
+      "unavailable": "Não foi possível carregar os preços spot; tente mais tarde.",
+      "detailsAdd": "Adicionar",
+      "detailsHint": "Os ganhos passam a contar desde o dia da compra."
+    },
     "kpis": {
       "entries": "Entradas",
       "totalWeight": "Peso total",
@@ -4315,7 +4341,10 @@
       "retirementModeInfo": "A contribuição será calculada com base nos objetivos de reforma"
     }
   },
-  "datePicker": { "selectYear": "Selecionar ano" },
+  "datePicker": {
+    "selectYear": "Selecionar ano",
+    "selectMonth": "Selecionar mês"
+  },
   "realEstate": {
     "title": "Imobiliário",
     "linkedToPosition": "Associado a empréstimo",

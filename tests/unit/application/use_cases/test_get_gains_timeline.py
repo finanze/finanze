@@ -95,7 +95,7 @@ def _build(
 
     if metal is None:
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
 
     return (
         GetGainsTimelineImpl(
@@ -473,7 +473,7 @@ class TestGetGainsTimeline:
         first_day = date(2025, 1, 1)
         second_day = date(2025, 1, 2)
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = HistoricMetalRates(
+        metal.get_price_history.return_value = HistoricMetalRates(
             unit=WeightUnit.TROY_OUNCE,
             days=(first_day, second_day),
             prices={"EUR": (Dezimal(100), Dezimal(110))},
@@ -512,7 +512,7 @@ class TestGetGainsTimeline:
         assert by_day[second_day].value == Dezimal(110)
         assert by_day[second_day].net_contributions == Dezimal(100)
         assert by_day[second_day].gain == Dezimal(10)
-        metal.get_partial_historic_rates.assert_awaited_once_with(CommodityType.GOLD)
+        metal.get_price_history.assert_awaited_once_with(CommodityType.GOLD)
 
     @pytest.mark.asyncio
     async def test_skips_historic_metal_request_without_affected_commodity(self):
@@ -548,7 +548,7 @@ class TestGetGainsTimeline:
 
         await use_case.execute(query)
 
-        metal.get_partial_historic_rates.assert_not_awaited()
+        metal.get_price_history.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_infers_crypto_contribution_from_quantity_without_transactions(self):
@@ -1549,7 +1549,7 @@ class TestGetGainsTimeline:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = [
@@ -1630,7 +1630,7 @@ class TestGetGainsTimeline:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         use_case = GetGainsTimelineImpl(port, exchange, entity, metal)
 
         result = await use_case.execute(
@@ -1705,7 +1705,7 @@ class TestGetGainsTimeline:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_resolved_symbol.return_value = None
@@ -1786,7 +1786,7 @@ class TestGetGainsTimeline:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_resolved_symbol.return_value = None
@@ -2666,7 +2666,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
 
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
@@ -2729,7 +2729,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -2781,7 +2781,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -2857,7 +2857,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -2922,7 +2922,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -2994,7 +2994,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -3056,7 +3056,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = [
@@ -3123,7 +3123,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
 
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
@@ -3327,7 +3327,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
 
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
@@ -3398,7 +3398,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
 
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
@@ -3494,7 +3494,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -3643,7 +3643,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = [
@@ -3793,7 +3793,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -3873,7 +3873,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -4239,7 +4239,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -4290,7 +4290,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -4345,7 +4345,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -4392,7 +4392,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = True
         history_storage.get_history.return_value = []
@@ -4438,7 +4438,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = [
@@ -4504,7 +4504,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = []
@@ -4574,7 +4574,7 @@ class TestGetGainsTimelineReplay:
         entity.get_disabled_entities.return_value = []
         entity.get_all.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
         history_storage.get_history.return_value = [
@@ -6517,7 +6517,7 @@ class TestGetGainsTimelineHistoricExchangeRates:
         entity = AsyncMock()
         entity.get_disabled_entities.return_value = []
         metal = AsyncMock()
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
         fx = AsyncMock()
         fx.get_historic_rates.return_value = fx_history
         use_case = GetGainsTimelineImpl(

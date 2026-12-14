@@ -1,6 +1,6 @@
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from domain.commodity import WeightUnit
@@ -14,6 +14,11 @@ class CommodityExchangeRate:
     unit: WeightUnit
     currency: str
     price: Dezimal
+
+
+METAL_PRICE_MAX_STALENESS_DAYS = 7
+# the currencies the metal price history is published in
+METAL_PRICE_CURRENCIES = frozenset({"EUR", "USD"})
 
 
 @dataclass(frozen=True)
@@ -41,6 +46,41 @@ class HistoricMetalRates:
         if index < 0:
             index = 0
         return series[index]
+
+    def price_on(self, day: date, currency: str) -> Optional[Dezimal]:
+        """The price of ``day`` or of the last trading day before it, never one
+        from before the history starts nor one older than a week."""
+        series = self.prices.get(currency)
+        if not series:
+            return None
+        index = bisect_right(self.days, day) - 1
+        if index < 0 or (day - self.days[index]).days > METAL_PRICE_MAX_STALENESS_DAYS:
+            return None
+        return series[index]
+
+    def quote_day(self, day: date) -> Optional[date]:
+        """The trading day whose price ``price_on`` gives for ``day``."""
+        index = bisect_right(self.days, day) - 1
+        if index < 0 or (day - self.days[index]).days > METAL_PRICE_MAX_STALENESS_DAYS:
+            return None
+        return self.days[index]
+
+    def first_priced_day(self, since: date) -> Optional[date]:
+        """The first day on or after ``since`` that has a price."""
+        index = bisect_left(self.days, since)
+        return self.days[index] if index < len(self.days) else None
+
+
+@dataclass(frozen=True)
+class MetalPriceDataset:
+    """A published metal price history with what it says about itself: when
+    it was built, the listing it follows and where each currency comes from."""
+
+    rates: HistoricMetalRates
+    updated_at: Optional[datetime] = None
+    proxy_ticker: Optional[str] = None
+    proxy_name: Optional[str] = None
+    sources: dict[str, str] = field(default_factory=dict)
 
 
 FX_HISTORY_BASE = "EUR"

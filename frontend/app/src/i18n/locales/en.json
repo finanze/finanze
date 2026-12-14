@@ -1907,6 +1907,7 @@
     "to": "To",
     "clear": "Clear",
     "ranges": {
+      "ALL": "All",
       "4Y": "4Y",
       "1Y": "1Y",
       "YTD": "YTD",
@@ -1919,7 +1920,8 @@
       "INFERRED_FLOWS": "Some movements were deduced from changes in quantity or cost, so contributions and returns are estimates.",
       "ORPHAN_SELLS": "Some sales have no matching purchase and were left out of the gain, so the position history is incomplete.",
       "PARTIAL_COST_BASIS": "Some positions have no recorded cost, so the gain only covers those that do.",
-      "FX_AT_CURRENT_RATES": "Some positions in another currency were converted at today's exchange rate, so their past values ignore currency moves. This can bias the comparison with a benchmark in your base currency."
+      "FX_AT_CURRENT_RATES": "Some positions in another currency were converted at today's exchange rate, so their past values ignore currency moves. This can bias the comparison with a benchmark in your base currency.",
+      "METAL_HISTORY_UNAVAILABLE": "Past metal prices could not be loaded, so pieces with a purchase date count from the day they were added."
     }
   },
   "benchmarks": {
@@ -1950,7 +1952,8 @@
     "staleShort": "Data as of {date}",
     "info": {
       "title": "About this comparison",
-      "proxy": "{benchmark} is tracked through {proxy} ({isin}), an accumulating exchange-traded product: its price already includes reinvested dividends, where applicable, and its running costs.",
+      "proxy": "{benchmark} is tracked through {proxy}{isin}, an accumulating exchange-traded product: its price already includes reinvested dividends, where applicable, and its running costs.",
+      "proxyGold": "Gold follows the COMEX gold futures price{ticker}, the contract closest to expiry: a plain price, with no fund costs and no income to reinvest.",
       "currency": "Both returns are expressed in {currency}, your base currency.",
       "lag": "Market data may lag by one day.",
       "method": "Your return is time-weighted, so contributions and withdrawals do not distort it. The \"same money\" value replays your contributions and withdrawals into the benchmark.",
@@ -3271,6 +3274,29 @@
     "saveSuccess": "Commodities saved successfully",
     "deleteConfirmTitle": "Delete commodity",
     "deleteConfirmMessage": "Are you sure you want to delete \"{{name}}\"? This change isn’t applied until you save, so you can still cancel before saving.",
+    "purchase": {
+      "date": "Purchase date",
+      "optional": "optional",
+      "add": "Add purchase date",
+      "addBenefit": "to count gains from that day",
+      "pick": "When did you buy it?",
+      "hint": "Its gains will count from this day.",
+      "lookingUp": "Looking up the spot price…",
+      "today": "today",
+      "onDate": "on {date}",
+      "spotOn": "Spot value {when}",
+      "spotFilled": "Spot value {when}. Change it to what you paid.",
+      "atSpot": "Paid at spot {when}",
+      "overSpot": "{pct} over spot {when}",
+      "underSpot": "{pct} under spot {when}",
+      "use": "Use {value}",
+      "checkWeight": "Check the weight and unit.",
+      "noPrice": "No spot price for that day.",
+      "beforeHistory": "Prices start in {month}; gains will count from then.",
+      "unavailable": "Spot prices could not be loaded right now; try again later.",
+      "detailsAdd": "Add",
+      "detailsHint": "Gains will count from the day you bought it."
+    },
     "kpis": {
       "entries": "Entries",
       "totalWeight": "Total Weight",
@@ -4389,7 +4415,8 @@
     }
   },
   "datePicker": {
-    "selectYear": "Select Year"
+    "selectYear": "Select Year",
+    "selectMonth": "Select Month"
   },
   "realEstate": {
     "title": "Real Estate",

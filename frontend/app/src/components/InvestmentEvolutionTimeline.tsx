@@ -14,6 +14,7 @@ import {
   ResponsiveContainer,
   Tooltip,
   XAxis,
+  type XAxisProps,
   YAxis,
 } from "recharts"
 
@@ -41,6 +42,7 @@ import {
   formatDate,
   formatPercentTick,
 } from "@/lib/formatters"
+import { localDay } from "@/components/manual/depositDates"
 import { cn } from "@/lib/utils"
 import { getGainsTimeline } from "@/services/api"
 import { DataDisplayMode } from "@/types"
@@ -62,11 +64,30 @@ import {
 } from "@/utils/benchmarkComparison"
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)"
-type RangeKey = "4Y" | "1Y" | "YTD" | "1M"
+
+/** A day (yyyy-MM-dd) as the local midnight's time: points are placed on a
+ * time scale, since a long carried-back stretch comes weekly rather than
+ * daily. */
+function dayTime(day: string): number {
+  const [year, month, date] = day.split("-").map(Number)
+  return new Date(year, month - 1, date).getTime()
+}
+
+// "All" can reach back decades, to the first metal prices of 2000
+const FIRST_HISTORY_YEAR = 1990
+
+const TIME_AXIS: Pick<XAxisProps, "dataKey" | "type" | "scale" | "domain"> = {
+  dataKey: "ts",
+  type: "number",
+  scale: "time",
+  domain: ["dataMin", "dataMax"],
+}
+type RangeKey = "ALL" | "4Y" | "1Y" | "YTD" | "1M"
 
 const RANGE_KEYS: RangeKey[] = ["4Y", "1Y", "YTD", "1M"]
+// for histories that are cheap to load in full and worth seeing whole
+const ALL_TIME_RANGE_KEYS: RangeKey[] = ["ALL", "1Y", "YTD", "1M"]
 const INITIAL_RANGE: RangeKey = "1Y"
-const WIDEST_RANGE: RangeKey = "4Y"
 
 interface InvestmentEvolutionTimelineProps {
   query: GainsTimelineQuery
@@ -79,6 +100,10 @@ interface InvestmentEvolutionTimelineProps {
   titleAddon?: ReactNode
   expanded?: boolean
   onExpandedChange?: (expanded: boolean) => void
+  /** Offers the whole history instead of the last four years, and opens on it. */
+  allTime?: boolean
+  /** Changes whenever what is charted was saved again, to load it anew. */
+  revision?: string
 }
 
 function formatDateValue(date: Date): string {
@@ -87,7 +112,8 @@ function formatDateValue(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`
 }
 
-function getRangeFromDate(range: RangeKey): string {
+function getRangeFromDate(range: RangeKey): string | undefined {
+  if (range === "ALL") return undefined
   const date = new Date()
   date.setHours(0, 0, 0, 0)
 
@@ -175,10 +201,12 @@ function TrendBadge({
 
 function EvolutionPeriodSelector({
   range,
+  rangeKeys,
   hasCustomRange,
   onRangeChange,
 }: {
   range: RangeKey
+  rangeKeys: RangeKey[]
   hasCustomRange: boolean
   onRangeChange: (range: RangeKey) => void
 }) {
@@ -191,7 +219,7 @@ function EvolutionPeriodSelector({
       aria-label={t.evolutionChart.period}
       data-testid="evolution-timeline-periods"
     >
-      {RANGE_KEYS.map(rangeKey => {
+      {rangeKeys.map(rangeKey => {
         const isSelected = !hasCustomRange && range === rangeKey
         return (
           <button
@@ -274,6 +302,8 @@ function EvolutionDateRange({
               value={customFrom}
               onChange={onFromChange}
               placeholder={t.evolutionChart.from}
+              fromYear={FIRST_HISTORY_YEAR}
+              maxDate={localDay()}
               contentClassName="z-[100000]"
             />
           </div>
@@ -283,6 +313,8 @@ function EvolutionDateRange({
               value={customTo}
               onChange={onToChange}
               placeholder={t.evolutionChart.to}
+              fromYear={FIRST_HISTORY_YEAR}
+              maxDate={localDay()}
               contentClassName="z-[100000]"
             />
           </div>
@@ -353,6 +385,7 @@ function EvolutionChart({
   showGains,
   isFullRange,
   benchmarkId,
+  revision,
   onWarningsChange,
   onIndexAvailabilityChange,
 }: {
@@ -362,6 +395,7 @@ function EvolutionChart({
   showGains: boolean
   isFullRange: boolean
   benchmarkId: BenchmarkId | null
+  revision?: string
   onWarningsChange: (warnings: GainsWarning[]) => void
   onIndexAvailabilityChange: (hasIndex: boolean) => void
 }) {
@@ -418,7 +452,7 @@ function EvolutionChart({
     return () => {
       cancelled = true
     }
-  }, [queryKey, retryVersion])
+  }, [queryKey, retryVersion, revision])
 
   const isComparing =
     benchmarkId != null && hasIndexValues(timeline?.points ?? null)
@@ -451,14 +485,15 @@ function EvolutionChart({
           points[position + 1]?.estimated
         return {
           ...point,
+          ts: dayTime(point.date),
           valueActual: point.estimated ? null : point.value,
           valueEstimated: nearEstimated ? point.value : null,
         }
       })
-    : points
-  const formatAxisDate = (value: string) => {
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return value
+    : points.map(point => ({ ...point, ts: dayTime(point.date) }))
+  const formatAxisDate = (ts: number) => {
+    const date = new Date(ts)
+    if (Number.isNaN(date.getTime())) return ""
     const sameYear = date.getFullYear() === new Date().getFullYear()
     return formatDate(date, locale, {
       month: "short",
@@ -517,8 +552,9 @@ function EvolutionChart({
   }
 
   if (isComparing && benchmarkId) {
-    const returnRows: ReturnsChartRow[] =
-      comparison?.rows ?? portfolioReturns?.rows ?? []
+    const returnRows = (
+      (comparison?.rows ?? portfolioReturns?.rows ?? []) as ReturnsChartRow[]
+    ).map(row => ({ ...row, ts: dayTime(row.date) }))
     const comparedBenchmark = comparison ? benchmarkId : null
 
     return (
@@ -560,7 +596,7 @@ function EvolutionChart({
                 strokeOpacity={0.08}
               />
               <XAxis
-                dataKey="date"
+                {...TIME_AXIS}
                 height={28}
                 tick={{ fontSize: 11 }}
                 tickLine={false}
@@ -586,11 +622,11 @@ function EvolutionChart({
                 strokeOpacity={0.45}
               />
               <Tooltip
-                content={({ active, payload, label }) => {
+                content={({ active, payload }) => {
                   if (!active || !payload?.length) return null
                   return (
                     <ReturnsTooltip
-                      date={String(label)}
+                      date={(payload[0].payload as ReturnsChartRow).date}
                       row={payload[0].payload as ReturnsChartRow}
                       benchmarkId={comparedBenchmark}
                       currency={chartCurrency}
@@ -647,7 +683,7 @@ function EvolutionChart({
             strokeOpacity={0.08}
           />
           <XAxis
-            dataKey="date"
+            {...TIME_AXIS}
             height={28}
             tick={{ fontSize: 11 }}
             tickLine={false}
@@ -667,14 +703,14 @@ function EvolutionChart({
             />
           )}
           <Tooltip
-            content={({ active, payload, label }) => {
+            content={({ active, payload }) => {
               if (!active || !payload?.length) return null
               const point = payload[0].payload as GainsTimelinePoint
               const returnPercentage = getReturnPercentage(point)
               return (
                 <div className="rounded-md border bg-background px-3 py-2 text-xs shadow-md">
                   <p className="mb-1 font-semibold">
-                    {formatDate(String(label), locale)}
+                    {formatDate(new Date(dayTime(point.date)), locale)}
                   </p>
                   <p className="flex items-center justify-between gap-4">
                     <span className="text-muted-foreground">
@@ -782,12 +818,16 @@ export function InvestmentEvolutionTimeline({
   titleAddon,
   expanded,
   onExpandedChange,
+  allTime = false,
+  revision,
 }: InvestmentEvolutionTimelineProps) {
   const { t } = useI18n()
   const isDesktop = useIsDesktop()
   const [internalExpanded, setInternalExpanded] = useState(false)
   const isExpanded = expanded ?? internalExpanded
-  const [range, setRange] = useState<RangeKey>(INITIAL_RANGE)
+  const rangeKeys = allTime ? ALL_TIME_RANGE_KEYS : RANGE_KEYS
+  const widestRange = rangeKeys[0]
+  const [range, setRange] = useState<RangeKey>(allTime ? "ALL" : INITIAL_RANGE)
   const [customFrom, setCustomFrom] = useState("")
   const [customTo, setCustomTo] = useState("")
   const [warnings, setWarnings] = useState<GainsWarning[]>([])
@@ -909,6 +949,7 @@ export function InvestmentEvolutionTimeline({
               </div>
               <EvolutionPeriodSelector
                 range={range}
+                rangeKeys={rangeKeys}
                 hasCustomRange={hasCustomRange}
                 onRangeChange={selectRange}
               />
@@ -931,8 +972,9 @@ export function InvestmentEvolutionTimeline({
               currency={currency}
               benchmarkCurrency={baseCurrency}
               showGains={supportsGains}
-              isFullRange={!hasCustomRange && range === WIDEST_RANGE}
+              isFullRange={!hasCustomRange && range === widestRange}
               benchmarkId={chartBenchmarkId}
+              revision={revision}
               onWarningsChange={setWarnings}
               onIndexAvailabilityChange={setHasIndex}
             />

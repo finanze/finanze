@@ -1,6 +1,9 @@
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal, Optional
 from uuid import UUID
+
+from dateutil.tz import tzlocal
 
 from domain import native_entities
 from domain.commodity import (
@@ -8,6 +11,7 @@ from domain.commodity import (
     CommodityType,
     UpdateCommodityPosition,
     WeightUnit,
+    latest_purchase_date,
 )
 from domain.crypto import (
     AddressSource,
@@ -47,6 +51,14 @@ class CommodityInput(BaseModel):
         min_length=3,
         max_length=3,
         description="Currency of initial_investment and average_buy_price.",
+    )
+    purchase_date: Optional[date] = Field(
+        default=None,
+        description="Day the piece was bought, so its gains count from then. Not in the future.",
+    )
+    piece_key: Optional[UUID] = Field(
+        default=None,
+        description="The piece_key (or, if it has none, the id) of the existing holding this entry keeps, from get_positions. Omit it for a new piece.",
     )
 
 
@@ -196,7 +208,10 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             ),
         ],
     ):
-        """Replace all the precious metal holdings (gold, silver, platinum, palladium). Get the current ones first with get_positions(product_types=[COMMODITY]) and send the full list. Market value is computed automatically."""
+        """Replace all the precious metal holdings (gold, silver, platinum, palladium). Get the current ones first with get_positions(product_types=[COMMODITY]) and send the full list, keeping each purchase_date and passing each existing holding's piece_key (or its id when it has none) so its history follows it. Market value is computed automatically."""
+        latest = latest_purchase_date(datetime.now(tzlocal()).date())
+        if any(c.purchase_date and c.purchase_date > latest for c in commodities):
+            raise ValueError("purchase_date cannot be in the future")
         await ucs.save_commodities.execute(
             UpdateCommodityPosition(
                 registers=[
@@ -208,6 +223,8 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                         initial_investment=_optional_dezimal(c.initial_investment),
                         average_buy_price=_optional_dezimal(c.average_buy_price),
                         currency=c.currency.upper() if c.currency else None,
+                        purchase_date=c.purchase_date,
+                        piece_key=c.piece_key,
                     )
                     for c in commodities
                 ]

@@ -12,6 +12,7 @@ from domain.fetch_record import DataSource
 from domain.gains_timeline import (
     AssetSnapshot,
     AssetValuation,
+    CommodityLot,
     GainsAssetFilter,
     GainsFlow,
     GainsSplit,
@@ -414,6 +415,7 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                     if row["weight_unit"] is not None
                     else None,
                     wallet_id=wallet_id,
+                    lots=self._commodity_lots(row),
                 )
             )
         return {
@@ -464,6 +466,25 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 ),
             )
         return [*remaining, *merged.values()]
+
+    @staticmethod
+    def _commodity_lots(row) -> tuple[CommodityLot, ...]:
+        if row["product_type"] != ProductType.COMMODITY.value:
+            return ()
+        return (
+            CommodityLot(
+                weight=to_troy_ounces(
+                    Dezimal(row["weight"]), WeightUnit(row["weight_unit"])
+                ),
+                market_value=Dezimal(row["market_value"]),
+                cost_basis=Dezimal(row["cost_basis"])
+                if row["cost_basis"] is not None
+                else None,
+                purchase_date=_parse_date(row["purchase_date"]),
+                row_id=row["piece_row_id"],
+                piece_key=row["piece_key"],
+            ),
+        )
 
     @staticmethod
     def _sum_optional(

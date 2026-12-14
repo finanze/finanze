@@ -141,6 +141,9 @@ class LazyComponents:
         from infrastructure.client.benchmark.benchmark_dataset_client import (
             BenchmarkDatasetClient,
         )
+        from infrastructure.client.benchmark.benchmark_data_adapter import (
+            BenchmarkDataAdapter,
+        )
         from infrastructure.client.dataset.mobile_static_dataset_store import (
             MobileStaticDatasetStore,
         )
@@ -377,6 +380,10 @@ class LazyComponents:
         from application.use_cases.get_instruments import GetInstrumentsImpl
         from application.use_cases.get_instrument_info import GetInstrumentInfoImpl
         from application.use_cases.get_instrument_price import GetInstrumentPriceImpl
+        from application.use_cases.get_commodity_price import GetCommodityPriceImpl
+        from infrastructure.client.rates.metal.metal_history_dataset_client import (
+            MetalHistoryDatasetClient,
+        )
         from infrastructure.client.instrument.instrument_provider_adapter import (
             InstrumentProviderAdapter,
         )
@@ -743,8 +750,15 @@ class LazyComponents:
         self.calc_loan = CalculateLoanImpl(d.loan_calculator)
         self.calc_savings = CalculateSavingsImpl()
         self.get_euribor = GetEuriborRatesImpl(ECBClient())
+        # gold and the prices of past days read the same metal files
+        metal_history = MetalHistoryDatasetClient(
+            store=MobileStaticDatasetStore("metals")
+        )
         self.get_benchmark_history = GetBenchmarkHistoryImpl(
-            BenchmarkDatasetClient(store=MobileStaticDatasetStore("benchmarks"))
+            BenchmarkDataAdapter(
+                BenchmarkDatasetClient(store=MobileStaticDatasetStore("benchmarks")),
+                metal_history,
+            )
         )
 
         goal_repo = GoalRepository(client=db_client)
@@ -907,14 +921,19 @@ class LazyComponents:
         self.get_historic = GetHistoricImpl(historic_repo, d.entity_repo)
         self.get_instruments = GetInstrumentsImpl(d.inst_provider)
         self.get_inst_info = GetInstrumentInfoImpl(d.inst_provider)
+        historic_fx = HistoricExchangeRateClient(store=MobileStaticDatasetStore("fx"))
         # the background worker's gains timeline fills the same price cache, so
         # prices come from the same history providers, justETF included
         self.get_instrument_price = GetInstrumentPriceImpl(
             InstrumentProviderAdapter(enabled_clients=["yf", "finect", "jeh"]),
             InstrumentPriceHistorySQLRepository(client=db_client),
             d.inst_provider,
-            HistoricExchangeRateClient(store=MobileStaticDatasetStore("fx")),
+            historic_fx,
             GainsTimelineSQLRepository(client=db_client),
+        )
+        self.get_commodity_price = GetCommodityPriceImpl(
+            metal_history,
+            historic_fx,
         )
         self.search_crypto = SearchCryptoAssetsImpl(d.crypto_info)
         self.get_crypto_details = GetCryptoAssetDetailsImpl(
