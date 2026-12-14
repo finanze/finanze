@@ -13,8 +13,12 @@ from domain.historic import (
     SettleManualInvestmentRequest,
     UnsettleManualInvestmentRequest,
 )
+from domain.manual_deposit import SettleManualDepositRequest
 from pydantic import Field
 
+from infrastructure.controller.mappers.transaction_mapper import (
+    map_manual_transaction_changes,
+)
 from infrastructure.mcp.registry import ToolRegistry
 from infrastructure.mcp.use_cases import McpUseCases
 
@@ -84,6 +88,40 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             )
         )
         return {"settled": str(entry_id)}
+
+    @registry.write("Settle manual deposit", category="positions")
+    async def settle_manual_deposit(
+        entity_id: EntityId,
+        entry_id: EntryId,
+        payout_date: Annotated[
+            date,
+            Field(
+                description="Day the principal and interest were paid out, on or after the creation date and not in the future. Payouts often arrive some days after maturity."
+            ),
+        ],
+        interests: Annotated[
+            Decimal, Field(description="Gross interest received.", ge=0)
+        ],
+        retentions: Annotated[
+            Decimal, Field(description="Tax withheld from the interest.", ge=0)
+        ] = Decimal(0),
+        create_investment_tx: CreateInvestmentTx = True,
+    ):
+        """Settle a manual term deposit that matured or was cancelled: registers the repayment of its principal and its interest on the payout date and removes it from the current position."""
+        changes = await ucs.settle_manual_deposit.execute(
+            SettleManualDepositRequest(
+                entity_id=entity_id,
+                entry_id=entry_id,
+                payout_date=payout_date,
+                interests=Dezimal(interests),
+                retentions=Dezimal(retentions),
+                create_investment_tx=create_investment_tx,
+            )
+        )
+        return {
+            "settled": str(entry_id),
+            "transactions": map_manual_transaction_changes(changes),
+        }
 
     @registry.write("Amortize manual investment", category="positions")
     async def amortize_manual_investment(

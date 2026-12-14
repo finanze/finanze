@@ -35,6 +35,10 @@ from application.use_cases.get_crypto_wallet_addresses import (
 )
 from application.use_cases.delete_external_entity import DeleteExternalEntityImpl
 from application.use_cases.delete_manual_transaction import DeleteManualTransactionImpl
+from application.use_cases.get_manual_deposit_transactions import (
+    GetManualDepositTransactionsImpl,
+)
+from application.use_cases.settle_manual_deposit import SettleManualDepositImpl
 from application.use_cases.settle_manual_investment import SettleManualInvestmentImpl
 from application.use_cases.partial_amortize_manual_investment import (
     PartialAmortizeManualInvestmentImpl,
@@ -87,6 +91,7 @@ from application.use_cases.regenerate_mcp_token import RegenerateMcpTokenImpl
 from application.use_cases.authorize_mcp_access import AuthorizeMcpAccessImpl
 from application.use_cases.authorize_api_access import AuthorizeApiAccessImpl
 from application.use_cases.get_instrument_info import GetInstrumentInfoImpl
+from application.use_cases.get_instrument_price import GetInstrumentPriceImpl
 from application.use_cases.get_instruments import GetInstrumentsImpl
 from application.use_cases.get_market_forecast_closed_positions import (
     GetMarketForecastClosedPositionsImpl,
@@ -121,6 +126,14 @@ from application.use_cases.update_crypto_wallet import UpdateCryptoWalletConnect
 from application.use_cases.update_manual_transaction import UpdateManualTransactionImpl
 from application.use_cases.manual_account_balance import ManualAccountBalanceUpdater
 from application.use_cases.manual_position_snapshot import ManualPositionSnapshotWriter
+from application.use_cases.manual_deposit_common import ManualDepositLedger
+from application.use_cases.manual_holdings_common import ManualHoldingLedger
+from application.use_cases.trade_manual_position import TradeManualPositionImpl
+from application.use_cases.get_manual_holding_lots import GetManualHoldingLotsImpl
+from application.use_cases.complete_manual_history import CompleteManualHistoryImpl
+from application.use_cases.get_manual_holding_transactions import (
+    GetManualHoldingTransactionsImpl,
+)
 from application.use_cases.manual_historic_common import ManualHistoricWriter
 from application.use_cases.update_periodic_flow import UpdatePeriodicFlowImpl
 from application.use_cases.update_position import UpdatePositionImpl
@@ -1098,6 +1111,13 @@ class FinanzeServer:
 
         get_instruments = GetInstrumentsImpl(instrument_provider)
         get_instrument_info = GetInstrumentInfoImpl(instrument_provider)
+        get_instrument_price = GetInstrumentPriceImpl(
+            instrument_history_provider=instrument_provider,
+            instrument_price_history=instrument_price_history_repository,
+            instrument_info_provider=instrument_provider,
+            historic_exchange_rate_provider=historic_exchange_rate_client,
+            gains_timeline_port=gains_timeline_repository,
+        )
         search_crypto_assets = SearchCryptoAssetsImpl(crypto_asset_info_client)
         get_crypto_asset_details = GetCryptoAssetDetailsImpl(
             crypto_asset_info_client, entity_repository
@@ -1188,6 +1208,20 @@ class FinanzeServer:
             transaction_port=transaction_repository,
             virtual_import_registry=virtual_import_registry,
         )
+        manual_deposit_ledger = ManualDepositLedger(
+            transaction_port=transaction_repository,
+            virtual_import_registry=virtual_import_registry,
+            position_port=position_repository,
+            networth_timeline_port=networth_timeline_repository,
+        )
+        manual_holding_ledger = ManualHoldingLedger(
+            transaction_port=transaction_repository,
+            gains_timeline_port=gains_timeline_repository,
+            virtual_import_registry=virtual_import_registry,
+            position_port=position_repository,
+            instrument_price_history=instrument_price_history_repository,
+            networth_timeline_port=networth_timeline_repository,
+        )
         update_position = UpdatePositionImpl(
             entity_port=entity_repository,
             position_port=position_repository,
@@ -1197,6 +1231,27 @@ class FinanzeServer:
             virtual_import_registry=virtual_import_registry,
             snapshot_writer=manual_position_snapshot_writer,
             historic_writer=manual_historic_writer,
+            deposit_ledger=manual_deposit_ledger,
+            holding_ledger=manual_holding_ledger,
+        )
+        trade_manual_position = TradeManualPositionImpl(
+            holding_ledger=manual_holding_ledger,
+            update_position=update_position,
+            transaction_handler_port=transaction_handler,
+        )
+        get_manual_holding_lots = GetManualHoldingLotsImpl(
+            holding_ledger=manual_holding_ledger
+        )
+        complete_manual_history = CompleteManualHistoryImpl(
+            holding_ledger=manual_holding_ledger,
+            update_position=update_position,
+            transaction_handler_port=transaction_handler,
+        )
+        get_manual_holding_transactions = GetManualHoldingTransactionsImpl(
+            transaction_port=transaction_repository,
+            virtual_import_registry=virtual_import_registry,
+            position_port=position_repository,
+            holding_ledger=manual_holding_ledger,
         )
         add_manual_transaction = AddManualTransactionImpl(
             entity_port=entity_repository,
@@ -1208,6 +1263,8 @@ class FinanzeServer:
             transaction_label_port=transaction_label_repository,
             transaction_labeler=transaction_labeler,
             balance_updater=manual_account_balance_updater,
+            holding_ledger=manual_holding_ledger,
+            update_position=update_position,
         )
         update_manual_transaction = UpdateManualTransactionImpl(
             entity_port=entity_repository,
@@ -1217,11 +1274,29 @@ class FinanzeServer:
             label_port=label_repository,
             transaction_label_port=transaction_label_repository,
             transaction_labeler=transaction_labeler,
+            holding_ledger=manual_holding_ledger,
+            update_position=update_position,
         )
         delete_manual_transaction = DeleteManualTransactionImpl(
             transaction_port=transaction_repository,
             virtual_import_registry=virtual_import_registry,
             transaction_handler_port=transaction_handler,
+            holding_ledger=manual_holding_ledger,
+            update_position=update_position,
+        )
+        settle_manual_deposit = SettleManualDepositImpl(
+            entity_port=entity_repository,
+            position_port=position_repository,
+            transaction_port=transaction_repository,
+            virtual_import_registry=virtual_import_registry,
+            snapshot_writer=manual_position_snapshot_writer,
+            transaction_handler_port=transaction_handler,
+            deposit_ledger=manual_deposit_ledger,
+        )
+        get_manual_deposit_transactions = GetManualDepositTransactionsImpl(
+            position_port=position_repository,
+            virtual_import_registry=virtual_import_registry,
+            deposit_ledger=manual_deposit_ledger,
         )
         settle_manual_investment = SettleManualInvestmentImpl(
             entity_port=entity_repository,
@@ -1577,6 +1652,13 @@ class FinanzeServer:
             create_goal_uc=create_goal,
             update_goal_uc=update_goal,
             delete_goal_uc=delete_goal,
+            settle_manual_deposit_uc=settle_manual_deposit,
+            get_manual_deposit_transactions_uc=get_manual_deposit_transactions,
+            trade_manual_position_uc=trade_manual_position,
+            get_manual_holding_lots_uc=get_manual_holding_lots,
+            complete_manual_history_uc=complete_manual_history,
+            get_manual_holding_transactions_uc=get_manual_holding_transactions,
+            get_instrument_price_uc=get_instrument_price,
             get_benchmark_history_uc=get_benchmark_history,
         )
 
@@ -1591,6 +1673,10 @@ class FinanzeServer:
             update_contributions=update_contributions,
             get_historic=get_historic,
             settle_manual_investment=settle_manual_investment,
+            settle_manual_deposit=settle_manual_deposit,
+            trade_manual_position=trade_manual_position,
+            get_manual_holding_lots=get_manual_holding_lots,
+            complete_manual_history=complete_manual_history,
             partial_amortize_manual_investment=partial_amortize_manual_investment,
             unsettle_manual_investment=unsettle_manual_investment,
             delete_manual_historic_entry=delete_manual_historic_entry,

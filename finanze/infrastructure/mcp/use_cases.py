@@ -58,6 +58,10 @@ from domain.use_cases.save_commodities import SaveCommodities
 from domain.use_cases.save_pending_flow import SavePendingFlow
 from domain.use_cases.save_periodic_flow import SavePeriodicFlow
 from domain.use_cases.search_crypto_assets import SearchCryptoAssets
+from domain.use_cases.settle_manual_deposit import SettleManualDeposit
+from domain.use_cases.trade_manual_position import TradeManualPosition
+from domain.use_cases.get_manual_holding_lots import GetManualHoldingLots
+from domain.use_cases.complete_manual_history import CompleteManualHistory
 from domain.use_cases.settle_manual_investment import SettleManualInvestment
 from domain.use_cases.settle_pending_flow import SettlePendingFlow
 from domain.use_cases.unsettle_manual_investment import UnsettleManualInvestment
@@ -84,6 +88,10 @@ class McpUseCases:
     update_contributions: UpdateContributions
     get_historic: GetHistoric
     settle_manual_investment: SettleManualInvestment
+    settle_manual_deposit: SettleManualDeposit
+    trade_manual_position: TradeManualPosition
+    get_manual_holding_lots: GetManualHoldingLots
+    complete_manual_history: CompleteManualHistory
     partial_amortize_manual_investment: PartialAmortizeManualInvestment
     unsettle_manual_investment: UnsettleManualInvestment
     delete_manual_historic_entry: DeleteManualHistoricEntry

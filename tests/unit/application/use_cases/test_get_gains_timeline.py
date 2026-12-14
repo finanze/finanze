@@ -13,6 +13,7 @@ from domain.exchange_rate import (
     HistoricExchangeRateSeries,
     HistoricMetalRates,
 )
+from domain.fetch_record import DataSource
 from domain.gains_timeline import (
     AssetSnapshot,
     AssetValuation,
@@ -4535,29 +4536,6 @@ class TestGetGainsTimelineReplay:
         assert to_arg == sell_day + timedelta(days=1)
 
     @pytest.mark.asyncio
-    async def test_history_request_routes_isin_vs_ticker(self):
-        from domain.instrument import InstrumentType
-
-        assert (
-            GetGainsTimelineImpl._history_request(
-                "IE00BYX5NX33", InstrumentType.MUTUAL_FUND
-            ).isin
-            == "IE00BYX5NX33"
-        )
-        assert (
-            GetGainsTimelineImpl._history_request(
-                "N5138", InstrumentType.MUTUAL_FUND
-            ).ticker
-            == "N5138"
-        )
-        assert (
-            GetGainsTimelineImpl._history_request(
-                "My Fund", InstrumentType.MUTUAL_FUND
-            ).ticker
-            == "My Fund"
-        )
-
-    @pytest.mark.asyncio
     async def test_partial_stored_coverage_fetches_only_missing_leading_gap(self):
         from domain.instrument_history import InstrumentPricePoint
 
@@ -6794,3 +6772,236 @@ class TestObservedUntil:
         timeline = await use_case.execute(_query())
 
         assert timeline.observed_until is None
+
+
+class TestHoldingRouting:
+    @staticmethod
+    def _holding(holder, source, asset_key="BTC", entity_id="entity"):
+        return AssetSnapshot(
+            holder=holder,
+            moment=datetime(2025, 3, 1, 12),
+            valuations=[
+                AssetValuation(
+                    product_type=ProductType.CRYPTO,
+                    asset_key=asset_key,
+                    currency="EUR",
+                    quantity=Dezimal(1),
+                    market_value=Dezimal(100),
+                    cost_basis=Dezimal(100),
+                )
+            ],
+            entity_id=entity_id,
+            source=source,
+        )
+
+    @staticmethod
+    def _leg(source, entity_id="entity", holder="entity|account"):
+        return GainsFlow(
+            holder=holder,
+            product_type=ProductType.CRYPTO,
+            asset_key="BTC",
+            moment=datetime(2025, 2, 1, 12),
+            amount=Dezimal(100),
+            currency="EUR",
+            quantity=Dezimal(1),
+            transaction_type=TxType.BUY,
+            entity_id=entity_id,
+            source=source,
+        )
+
+    async def _routed(self, snapshots, flow):
+        use_case, _ = _build(snapshots, [flow])
+        await use_case.execute(_query())
+        return flow.holder
+
+    @pytest.mark.asyncio
+    async def test_hand_entered_leg_prefers_the_hand_entered_holding(self):
+        holder = await self._routed(
+            [
+                self._holding("entity|account", DataSource.REAL),
+                self._holding("MANUAL:entity", DataSource.MANUAL),
+            ],
+            self._leg(DataSource.MANUAL),
+        )
+
+        assert holder == "MANUAL:entity"
+
+    @pytest.mark.asyncio
+    async def test_reported_leg_stays_with_the_reported_holding(self):
+        holder = await self._routed(
+            [
+                self._holding("entity|account", DataSource.REAL),
+                self._holding("MANUAL:entity", DataSource.MANUAL),
+            ],
+            self._leg(DataSource.REAL),
+        )
+
+        assert holder == "entity|account"
+
+    @pytest.mark.asyncio
+    async def test_hand_entered_leg_explains_a_reported_holding_of_its_asset(self):
+        holder = await self._routed(
+            [
+                self._holding("entity|account", DataSource.REAL),
+                self._holding("MANUAL:entity", DataSource.MANUAL, asset_key="ETH"),
+            ],
+            self._leg(DataSource.MANUAL),
+        )
+
+        assert holder == "entity|account"
+
+    @pytest.mark.asyncio
+    async def test_leg_falls_back_to_another_source_holding_its_asset(self):
+        holder = await self._routed(
+            [
+                self._holding("MANUAL:entity", DataSource.MANUAL, asset_key="ETH"),
+                self._holding("SHEETS:entity", DataSource.SHEETS),
+            ],
+            self._leg(DataSource.MANUAL),
+        )
+
+        assert holder == "SHEETS:entity"
+
+    @pytest.mark.asyncio
+    async def test_reported_leg_explains_a_hand_entered_holding_of_its_asset(self):
+        holder = await self._routed(
+            [self._holding("MANUAL:entity", DataSource.MANUAL)],
+            self._leg(DataSource.REAL),
+        )
+
+        assert holder == "MANUAL:entity"
+
+    @pytest.mark.asyncio
+    async def test_other_entities_legs_are_left_alone(self):
+        holder = await self._routed(
+            [self._holding("MANUAL:entity", DataSource.MANUAL)],
+            self._leg(DataSource.MANUAL, entity_id="other", holder="other|"),
+        )
+
+        assert holder == "other|"
+
+    @pytest.mark.asyncio
+    async def test_reported_only_profiles_are_left_alone(self):
+        holder = await self._routed(
+            [self._holding("entity|other-account", DataSource.REAL)],
+            self._leg(DataSource.MANUAL),
+        )
+
+        assert holder == "entity|account"
+
+
+class TestReturnFlows:
+    @pytest.mark.asyncio
+    async def test_fees_are_contributed_but_not_counted_as_money_in(self):
+        first_day = date(2025, 1, 1)
+        second_day = date(2025, 1, 2)
+        use_case, _ = _build(
+            [
+                _snapshot(first_day, "1", "100", cost_basis="100"),
+                _snapshot(second_day, "1", "95", cost_basis="100"),
+            ],
+            [_flow(second_day, TxType.FEE, "5")],
+        )
+
+        result = await use_case.execute(_query())
+
+        metrics = result.points[-1].metrics
+        assert metrics.net_contributions == Dezimal(105)
+        assert metrics.net_return_flows == Dezimal(100)
+        assert metrics.period_return == Dezimal("-0.05")
+        assert result.points[-1].breakdown["CRYPTO"].net_return_flows == Dezimal(100)
+
+    @pytest.mark.asyncio
+    async def test_snapshot_mode_does_not_report_return_flows(self):
+        use_case, _ = _build([_snapshot(date(2025, 1, 1), "1", "100", "100")])
+
+        result = await use_case.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.CRYPTO)],
+                entities=[uuid4()],
+                calculation_mode=GainsCalculationMode.SNAPSHOTS,
+            )
+        )
+
+        assert result.points[0].metrics.net_return_flows is None
+
+
+class TestLegsConfirmedAfterTheSeries:
+    @staticmethod
+    def _today_snapshot(quantity, market_value):
+        today = date.today()
+        return AssetSnapshot(
+            holder="wallet",
+            moment=datetime(today.year, today.month, today.day, 12),
+            valuations=[_valuation(quantity, market_value, "100")],
+        )
+
+    async def _timeline(self, later_snapshots):
+        today = date.today()
+        use_case, _ = _build(
+            [
+                _snapshot(today - timedelta(days=30), "1", "100", "100"),
+                *later_snapshots,
+            ],
+            [_flow(today - timedelta(days=10), TxType.BUY, "100", quantity="1")],
+        )
+        return await use_case.execute(_query())
+
+    @pytest.mark.asyncio
+    async def test_backdated_trade_confirmed_by_todays_snapshot_is_not_unreconciled(
+        self,
+    ):
+        result = await self._timeline([self._today_snapshot("2", "200")])
+
+        assert result.quality == GainsQuality.COMPLETE
+        assert GainsWarning.UNRECONCILED_FLOWS not in result.warnings
+
+    @pytest.mark.asyncio
+    async def test_trade_without_a_later_snapshot_is_still_unreconciled(self):
+        result = await self._timeline([])
+
+        assert result.quality == GainsQuality.DEGRADED
+
+    @pytest.mark.asyncio
+    async def test_later_snapshot_must_move_the_position_the_trade_way(self):
+        unchanged = await self._timeline([self._today_snapshot("1", "100")])
+        reduced = await self._timeline([self._today_snapshot("0.5", "50")])
+
+        assert unchanged.quality == GainsQuality.DEGRADED
+        assert reduced.quality == GainsQuality.DEGRADED
+
+
+class TestZeroInferredFlows:
+    @pytest.mark.asyncio
+    async def test_unchanged_fixed_income_snapshot_does_not_flag_inferred_flows(self):
+        def deposit_snapshot(day):
+            return AssetSnapshot(
+                holder="bank",
+                moment=datetime(day.year, day.month, day.day, 12),
+                valuations=[
+                    AssetValuation(
+                        product_type=ProductType.DEPOSIT,
+                        asset_key="DEPOSIT:2025-01-01:2025-12-31:1000:EUR",
+                        currency="EUR",
+                        market_value=Dezimal(1000),
+                        cost_basis=Dezimal(1000),
+                        interest_rate=Dezimal("0.02"),
+                        start_date=date(2025, 1, 1),
+                        maturity=date(2025, 12, 31),
+                    )
+                ],
+            )
+
+        use_case, _ = _build(
+            [deposit_snapshot(date(2025, 2, 1)), deposit_snapshot(date(2025, 2, 2))]
+        )
+
+        result = await use_case.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.DEPOSIT)],
+                entities=[uuid4()],
+            )
+        )
+
+        assert result.quality == GainsQuality.COMPLETE
+        assert result.warnings == []

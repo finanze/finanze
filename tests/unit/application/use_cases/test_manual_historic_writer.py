@@ -179,6 +179,40 @@ async def test_new_recf_create_investment_txs_disabled_creates_none():
 
 
 @pytest.mark.asyncio
+async def test_new_recf_follows_the_choice_made_for_it():
+    historic_port = AsyncMock()
+    historic_port.get_by_manual_key.return_value = None
+    historic_port.get_manual_by_entity.return_value = []
+
+    transaction_port = AsyncMock()
+    transaction_port.get_by_entity_and_source.return_value = Transactions(
+        investment=[], account=[]
+    )
+    writer = ManualHistoricWriter(
+        historic_port,
+        transaction_port=transaction_port,
+        virtual_import_registry=AsyncMock(),
+    )
+
+    entity = _make_entity()
+    recf = _make_recf(Dezimal("700"))
+    asked = []
+
+    def creates_transactions(entry):
+        asked.append(entry)
+        return False
+
+    await writer.sync_position(
+        entity,
+        _make_recf_position(entity, recf),
+        create_investment_txs=creates_transactions,
+    )
+
+    assert asked == [recf]
+    transaction_port.save.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_upsert_ongoing_creates_manual_row():
     historic_port = AsyncMock()
     historic_port.get_by_manual_key.return_value = None

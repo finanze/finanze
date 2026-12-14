@@ -1355,24 +1355,24 @@ class TestRoundTripBoundedRanges:
         )
 
     @pytest.mark.asyncio
-    async def test_round_trip_before_first_range_snapshot_is_replayed(self):
-        result = await _timeline(
-            [
-                _held(0, "10", "1000", "1000"),
-                _held(10, "10", "1000", "1000"),
-                _held(60, "10", "1100", "1000"),
-            ],
-            _round_trip(),
-            60,
-            first=1,
-        )
+    async def test_round_trip_before_first_range_snapshot_is_booked_as_in_full(
+        self,
+    ):
+        snapshots = [
+            _held(0, "10", "1000", "1000"),
+            _held(10, "10", "1000", "1000"),
+            _held(60, "10", "1100", "1000"),
+        ]
+        unbounded = await _timeline(snapshots, _round_trip(), 60)
+        result = await _timeline(snapshots, _round_trip(), 60, first=1)
 
         assert result.opening_value == Dezimal(1000)
         metrics = _metrics(result)[_day(60)]
         assert metrics.net_contributions == Dezimal(-50)
         assert metrics.gain == Dezimal(150)
-        assert result.quality == GainsQuality.ESTIMATED
-        assert result.warnings == [GainsWarning.REPLAYED_POSITIONS]
+        # the asset was held before the range, so its trades are not replayed
+        assert result.quality == unbounded.quality == GainsQuality.COMPLETE
+        assert result.warnings == unbounded.warnings == []
 
     @pytest.mark.asyncio
     async def test_round_trip_after_first_range_snapshot_is_booked(self):

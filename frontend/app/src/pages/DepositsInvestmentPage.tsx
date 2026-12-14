@@ -30,7 +30,9 @@ import {
   ArrowUpDown,
   ArrowUpNarrowWide,
   Calendar,
+  CalendarCheck,
   ChevronDown,
+  CircleCheckBig,
   Layers,
   Percent,
   TrendingUp,
@@ -44,6 +46,21 @@ import {
   useManualPositions,
 } from "@/components/manual/ManualPositionsManager"
 import { ManualPositionActions } from "@/components/manual/ManualPositionActions"
+import {
+  SettleDepositDialog,
+  type SettleDepositTarget,
+} from "@/components/manual/SettleDepositDialog"
+import {
+  DeleteDepositDialog,
+  type DeleteDepositTarget,
+} from "@/components/manual/DeleteDepositDialog"
+import { holdPointer, startedOnAction } from "@/components/manual/ManualDialog"
+import { useTransactionChangesToast } from "@/components/manual/useTransactionChangesToast"
+import {
+  isMatured,
+  localDay,
+  toLocalDay,
+} from "@/components/manual/depositDates"
 import type { Entity } from "@/types"
 import type { GainsTimelineQuery } from "@/types/gainsTimeline"
 import type { ManualPositionDraft } from "@/components/manual/manualPositionTypes"
@@ -242,12 +259,42 @@ function DepositsViewContent({
     editByLocalId,
     deleteByOriginalId,
     deleteByLocalId,
+    removeByOriginalId,
     isEntryDeleted,
+    isEditMode,
+    isQuickMode,
+    hasLocalChanges,
     translate: manualTranslate,
     isDraftDirty: manualIsDraftDirty,
   } = useManualPositions()
+  const { refreshEntity } = useFinancialData()
+  const showTransactionChangesToast = useTransactionChangesToast()
 
   const depositDrafts = drafts as DepositDraft[]
+  const [settleTarget, setSettleTarget] = useState<SettleDepositTarget | null>(
+    null,
+  )
+  const [deleteTarget, setDeleteTarget] = useState<
+    (DeleteDepositTarget & { settle: SettleDepositTarget }) | null
+  >(null)
+  // settling writes the saved position, so pending local edits must go first
+  const settleBlocked = isEditMode && !isQuickMode && hasLocalChanges
+  const today = localDay()
+
+  const toSettleTarget = useCallback(
+    (position: DepositPosition, entryId: string): SettleDepositTarget => ({
+      entityId: position.entityId ?? "",
+      entryId,
+      name: position.name,
+      entityName: position.entity,
+      amount: position.amount,
+      currency: position.currency,
+      interestRate: position.interest_rate,
+      creation: position.creation,
+      maturity: position.maturity,
+    }),
+    [],
+  )
 
   const itemRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const [highlighted, setHighlighted] = useState<string | null>(null)
@@ -268,6 +315,7 @@ function DepositsViewContent({
     [defaultCurrency, selectedEntities],
   )
 
+  const pressedOnAction = useRef(false)
   const toggleCardExpanded = useCallback((key: string) => {
     setExpandedCards(prev => ({ ...prev, [key]: !prev[key] }))
   }, [])
@@ -729,6 +777,12 @@ function DepositsViewContent({
                     : ""
 
                 const showActions = isManual
+                const settleEntryId =
+                  isManual && item.originalId && !isDirty && position.entityId
+                    ? item.originalId
+                    : null
+                const matured =
+                  Boolean(settleEntryId) && isMatured(position.maturity)
 
                 return (
                   <Card
@@ -749,9 +803,15 @@ function DepositsViewContent({
                       role="button"
                       tabIndex={0}
                       aria-expanded={isExpanded}
+                      onPointerDown={e => {
+                        pressedOnAction.current = startedOnAction(e)
+                      }}
                       onClick={e => {
                         const target = e.target as HTMLElement
-                        if (target.closest("[data-no-expand]")) return
+                        const fromAction = pressedOnAction.current
+                        pressedOnAction.current = false
+                        if (fromAction || target.closest("[data-no-expand]"))
+                          return
                         if (isExpanded && target.closest("[data-source-badge]"))
                           return
                         toggleCardExpanded(item.key)
@@ -810,6 +870,18 @@ function DepositsViewContent({
                               {manualTranslate("management.unsavedChanges")}
                             </span>
                           )}
+                          {matured && (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[0.65rem] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                              data-testid="deposit-matured-badge"
+                            >
+                              <CalendarCheck className="h-3 w-3" />
+                              {toLocalDay(position.maturity) === today
+                                ? t.management.manualPositions.deposits
+                                    .maturesToday
+                                : t.management.manualPositions.deposits.matured}
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground flex-wrap">
@@ -831,6 +903,31 @@ function DepositsViewContent({
                           />
                           <span>{formatDate(position.maturity, locale)}</span>
                         </div>
+                        {matured && settleEntryId && (
+                          <div data-no-expand className="pt-1">
+                            <Button
+                              size="sm"
+                              className="h-8 gap-1.5"
+                              disabled={settleBlocked}
+                              title={
+                                settleBlocked
+                                  ? t.management.manualPositions.deposits
+                                      .settleUnavailable
+                                  : undefined
+                              }
+                              onPointerDown={holdPointer}
+                              onClick={() =>
+                                setSettleTarget(
+                                  toSettleTarget(position, settleEntryId),
+                                )
+                              }
+                              data-testid="deposit-settle-matured"
+                            >
+                              <CircleCheckBig className="h-3.5 w-3.5" />
+                              {t.management.manualPositions.actions.settle}
+                            </Button>
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex items-start gap-2 flex-shrink-0">
@@ -939,27 +1036,74 @@ function DepositsViewContent({
                             </div>
 
                             {showActions && (
-                              <div className="flex items-center justify-end gap-0.5 pt-1">
-                                <ManualPositionActions
-                                  onEdit={() => {
-                                    if (manualDraft?.originalId) {
-                                      editByOriginalId(manualDraft.originalId)
-                                    } else if (manualDraft) {
-                                      editByLocalId(manualDraft.localId)
-                                    } else if (item.originalId) {
-                                      editByOriginalId(item.originalId)
-                                    }
-                                  }}
-                                  onDelete={() => {
-                                    if (manualDraft?.originalId) {
-                                      deleteByOriginalId(manualDraft.originalId)
-                                    } else if (manualDraft) {
-                                      deleteByLocalId(manualDraft.localId)
-                                    } else if (item.originalId) {
-                                      deleteByOriginalId(item.originalId)
-                                    }
-                                  }}
-                                />
+                              <div className="flex items-center justify-between gap-2 pt-1">
+                                <div>
+                                  {settleEntryId && !matured && (
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      className="gap-1.5"
+                                      disabled={settleBlocked}
+                                      title={
+                                        settleBlocked
+                                          ? t.management.manualPositions
+                                              .deposits.settleUnavailable
+                                          : undefined
+                                      }
+                                      onClick={() =>
+                                        setSettleTarget(
+                                          toSettleTarget(
+                                            position,
+                                            settleEntryId,
+                                          ),
+                                        )
+                                      }
+                                      data-testid="deposit-settle"
+                                    >
+                                      <CircleCheckBig className="h-3.5 w-3.5" />
+                                      {
+                                        t.management.manualPositions.actions
+                                          .settle
+                                      }
+                                    </Button>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-0.5">
+                                  <ManualPositionActions
+                                    onEdit={() => {
+                                      if (manualDraft?.originalId) {
+                                        editByOriginalId(manualDraft.originalId)
+                                      } else if (manualDraft) {
+                                        editByLocalId(manualDraft.localId)
+                                      } else if (item.originalId) {
+                                        editByOriginalId(item.originalId)
+                                      }
+                                    }}
+                                    onDelete={() => {
+                                      const savedId =
+                                        manualDraft?.originalId ??
+                                        item.originalId
+                                      if (savedId && position.entityId) {
+                                        setDeleteTarget({
+                                          entityId: position.entityId,
+                                          entryId: savedId,
+                                          name: position.name,
+                                          canSettle: !settleBlocked && !isDirty,
+                                          settle: toSettleTarget(
+                                            position,
+                                            savedId,
+                                          ),
+                                        })
+                                      } else if (manualDraft?.originalId) {
+                                        deleteByOriginalId(
+                                          manualDraft.originalId,
+                                        )
+                                      } else if (manualDraft) {
+                                        deleteByLocalId(manualDraft.localId)
+                                      }
+                                    }}
+                                  />
+                                </div>
                               </div>
                             )}
                           </div>
@@ -973,6 +1117,37 @@ function DepositsViewContent({
           </div>
         )}
       </motion.div>
+
+      <SettleDepositDialog
+        target={settleTarget}
+        onClose={() => setSettleTarget(null)}
+        onSettled={changes => {
+          showTransactionChangesToast(
+            t.management.manualPositions.deposits.settle.success,
+            changes,
+          )
+          if (settleTarget?.entityId) refreshEntity(settleTarget.entityId)
+        }}
+      />
+      <DeleteDepositDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onSettle={() => {
+          const target = deleteTarget
+          setDeleteTarget(null)
+          if (target) setSettleTarget(target.settle)
+        }}
+        onDelete={discardTransactions => {
+          const target = deleteTarget
+          setDeleteTarget(null)
+          if (target) {
+            removeByOriginalId(target.entryId, {
+              discardTransactions,
+              addedByMistake: true,
+            })
+          }
+        }}
+      />
     </motion.div>
   )
 }

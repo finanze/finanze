@@ -10,6 +10,12 @@ from domain.crypto import CryptoAsset, CryptoCurrencyType
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import MissingFieldsError
 from domain.fetch_record import DataSource
+from domain.manual_entry_options import (
+    ManualEntryOptions,
+    ManualPurchase,
+    ManualShareChange,
+    ShareChangeKind,
+)
 from domain.global_position import (
     Account,
     Accounts,
@@ -297,7 +303,6 @@ def _map_deposits(entries: list[dict]) -> Deposits:
                 name=e["name"],
                 amount=_dez(e["amount"]),
                 currency=e["currency"],
-                expected_interests=Dezimal(0),
                 interest_rate=_dez(e["interest_rate"], 6),
                 creation=_dt(e["creation"]),
                 maturity=_date(e["maturity"]),
@@ -531,3 +536,73 @@ def map_manual_products(raw_products: Dict[str, Any] | None) -> ProductPositions
             continue
         products[ptype] = mapper(entries_payload)
     return products
+
+
+def _map_purchase(raw: dict) -> ManualPurchase:
+    for req in ("date", "shares", "price"):
+        if raw.get(req) in (None, ""):
+            raise MissingFieldsError([f"tx_options.purchases.{req}"])
+    return ManualPurchase(
+        date=_date(raw["date"]),
+        shares=_dez(raw["shares"]),
+        price=_dez(raw["price"]),
+        fees=_dez(raw.get("fees")) or Dezimal(0),
+        # what was paid, when typed rather than shares times price
+        amount=_dez(raw.get("amount")) if raw.get("amount") not in (None, "") else None,
+    )
+
+
+def _map_share_change(raw: dict) -> ManualShareChange:
+    kind = ShareChangeKind(raw.get("kind", ShareChangeKind.CORRECTION.value))
+    if kind == ShareChangeKind.TRADE:
+        for req in ("date", "price"):
+            if raw.get(req) in (None, ""):
+                raise MissingFieldsError([f"tx_options.share_change.{req}"])
+    return ManualShareChange(
+        kind=kind,
+        date=_date(raw["date"]) if raw.get("date") else None,
+        price=_dez(raw.get("price")),
+        fees=_dez(raw.get("fees")) or Dezimal(0),
+    )
+
+
+def _map_entry_options(raw: Any) -> ManualEntryOptions | None:
+    if not isinstance(raw, dict):
+        return None
+    share_change = raw.get("share_change")
+    return ManualEntryOptions(
+        create_transactions=bool(raw.get("create_transactions", True)),
+        purchases=[_map_purchase(p) for p in raw.get("purchases") or []],
+        share_change=_map_share_change(share_change)
+        if isinstance(share_change, dict)
+        else None,
+    )
+
+
+def map_manual_entry_options(
+    raw_products: Dict[str, Any] | None,
+) -> dict[ProductType, list[ManualEntryOptions | None]]:
+    """The ``tx_options`` each entry carries, aligned with the mapped entries."""
+    options: dict[ProductType, list[ManualEntryOptions | None]] = {}
+    if not raw_products:
+        return options
+    for key, value in raw_products.items():
+        try:
+            ptype = ProductType(key)
+        except ValueError:
+            continue
+        if isinstance(value, dict) and isinstance(value.get("entries"), list):
+            entries = value["entries"]
+        elif isinstance(value, list):
+            entries = value
+        else:
+            continue
+        if ptype == ProductType.CRYPTO:
+            continue
+        mapped = [
+            _map_entry_options(e.get("tx_options")) if isinstance(e, dict) else None
+            for e in entries
+        ]
+        if any(item is not None for item in mapped):
+            options[ptype] = mapped
+    return options

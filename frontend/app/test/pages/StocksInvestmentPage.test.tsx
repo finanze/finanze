@@ -52,6 +52,12 @@ const timeline = vi.hoisted(() => ({
   props: null as TimelineProps | null,
 }))
 
+vi.mock("@/hooks/useModalBackHandler", () => ({
+  useModalBackHandler: () => {},
+}))
+vi.mock("@/services/api", () => ({
+  getManualHoldingTransactions: vi.fn().mockResolvedValue({ holdings: [] }),
+}))
 vi.mock("@/i18n", () => ({
   useI18n: () => ({ t: en, locale: "en-US" }),
 }))

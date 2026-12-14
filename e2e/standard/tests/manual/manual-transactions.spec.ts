@@ -670,7 +670,7 @@ test.describe('Manual Transactions', () => {
         await expect(savePositionsBtn).toBeEnabled({ timeout: 5_000 })
         await savePositionsBtn.click()
         await expect(
-            page.getByText('Manual positions saved successfully.'),
+            page.getByText(/Manual positions saved successfully/),
         ).toBeVisible({ timeout: 10_000 })
 
         const createdAccountCard = page

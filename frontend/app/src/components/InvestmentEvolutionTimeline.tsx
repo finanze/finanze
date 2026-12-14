@@ -4,7 +4,6 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
-  Info,
   LineChart as LineChartIcon,
 } from "lucide-react"
 import {
@@ -19,12 +18,9 @@ import {
 } from "recharts"
 
 import { BenchmarkSelector } from "@/components/benchmark/BenchmarkSelector"
-import {
-  BenchmarkSummary,
-  BenchmarkSwatch,
-  PortfolioSwatch,
-} from "@/components/benchmark/BenchmarkSummary"
+import { BenchmarkSummary } from "@/components/benchmark/BenchmarkSummary"
 import { ReturnsTooltip } from "@/components/benchmark/ReturnsTooltip"
+import { BetaNotice } from "@/components/BetaNotice"
 import { GainsWarningsNotice } from "@/components/GainsWarningsNotice"
 import { Button } from "@/components/ui/Button"
 import { DatePicker } from "@/components/ui/DatePicker"
@@ -174,36 +170,6 @@ function TrendBadge({
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {children}
     </span>
-  )
-}
-
-function BetaNotice() {
-  const { t } = useI18n()
-
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="inline-flex shrink-0 items-center text-orange-500 transition-colors hover:text-orange-600 dark:text-orange-400 dark:hover:text-orange-300"
-          aria-label={t.evolutionChart.beta}
-          data-testid="evolution-timeline-beta"
-        >
-          <Info className="h-3 w-3" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-72">
-        <div className="flex items-start gap-2">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-orange-500 dark:text-orange-400" />
-          <div className="space-y-1">
-            <h4 className="text-sm font-medium">{t.evolutionChart.beta}</h4>
-            <p className="text-xs text-muted-foreground">
-              {t.evolutionChart.betaNotice}
-            </p>
-          </div>
-        </div>
-      </PopoverContent>
-    </Popover>
   )
 }
 
@@ -389,7 +355,6 @@ function EvolutionChart({
   benchmarkId,
   onWarningsChange,
   onIndexAvailabilityChange,
-  onComparisonAvailabilityChange,
 }: {
   queryKey: string
   currency: string
@@ -399,7 +364,6 @@ function EvolutionChart({
   benchmarkId: BenchmarkId | null
   onWarningsChange: (warnings: GainsWarning[]) => void
   onIndexAvailabilityChange: (hasIndex: boolean) => void
-  onComparisonAvailabilityChange: (hasComparison: boolean) => void
 }) {
   const { t, locale } = useI18n()
   const { mode } = useDataDisplayMode()
@@ -414,8 +378,6 @@ function EvolutionChart({
   warningsCallback.current = onWarningsChange
   const indexCallback = useRef(onIndexAvailabilityChange)
   indexCallback.current = onIndexAvailabilityChange
-  const comparisonCallback = useRef(onComparisonAvailabilityChange)
-  comparisonCallback.current = onComparisonAvailabilityChange
   const rangeBounds = useMemo(() => {
     const rangedQuery = JSON.parse(queryKey) as GainsTimelineQuery
     return { from: rangedQuery.from_date, to: rangedQuery.to_date }
@@ -476,11 +438,6 @@ function EvolutionChart({
         : null,
     [isComparing, timeline, benchmark.data],
   )
-  const hasComparison = comparison != null
-
-  useEffect(() => {
-    comparisonCallback.current(hasComparison)
-  }, [hasComparison])
 
   const chartCurrency = timeline?.currency || currency
   const points = timeline?.points || []
@@ -838,7 +795,6 @@ export function InvestmentEvolutionTimeline({
   // last known availability, so the selector does not blink while reloading;
   // null until the first timeline says whether it has index values
   const [hasIndex, setHasIndex] = useState<boolean | null>(null)
-  const [hasComparison, setHasComparison] = useState(false)
   const baseCurrency = query.base_currency || currency
   const benchmarkEnabled =
     supportsBenchmark && isBenchmarkCurrency(baseCurrency)
@@ -931,24 +887,12 @@ export function InvestmentEvolutionTimeline({
                   {titleAddon}
                 </h3>
               )}
-              <div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
-                {isComparing && benchmarkId ? (
-                  <>
-                    <span className="flex items-center gap-1.5">
-                      <PortfolioSwatch />
-                      {t.benchmarks.yourInvestments}
-                    </span>
-                    {hasComparison && (
-                      <span
-                        className="flex items-center gap-1.5"
-                        data-testid="evolution-legend-benchmark"
-                      >
-                        <BenchmarkSwatch />
-                        {t.benchmarks.names[benchmarkId]}
-                      </span>
-                    )}
-                  </>
-                ) : (
+              <div
+                className="ml-auto flex items-center gap-3 text-xs text-muted-foreground"
+                data-testid="evolution-legend"
+              >
+                {/* while comparing, the summary chips are the legend */}
+                {!(isComparing && benchmarkId) && (
                   <>
                     <span className="flex items-center gap-1.5">
                       <span className="h-2 w-2 rounded-full bg-[hsl(var(--chart-1))]" />
@@ -991,7 +935,6 @@ export function InvestmentEvolutionTimeline({
               benchmarkId={chartBenchmarkId}
               onWarningsChange={setWarnings}
               onIndexAvailabilityChange={setHasIndex}
-              onComparisonAvailabilityChange={setHasComparison}
             />
           </motion.div>
         )}

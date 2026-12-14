@@ -208,7 +208,7 @@ async function saveDraftAndPersist(page: Page) {
     await expect(saveBtn).toBeEnabled({ timeout: 3_000 })
     await saveBtn.click()
     await expect(
-        page.getByText('Manual positions saved successfully.'),
+        page.getByText(/Manual positions saved successfully/),
     ).toBeVisible({ timeout: 10_000 })
 }
 
@@ -359,7 +359,7 @@ test.describe('Manual Crypto Positions', () => {
         await expect(saveBtn).toBeEnabled({ timeout: 3_000 })
         await saveBtn.click()
         await expect(
-            page.getByText('Manual positions saved successfully.'),
+            page.getByText(/Manual positions saved successfully/),
         ).toBeVisible({ timeout: 10_000 })
     })
 
@@ -409,7 +409,7 @@ test.describe('Manual Crypto Positions', () => {
         await expect(cleanupSaveBtn).toBeEnabled({ timeout: 3_000 })
         await cleanupSaveBtn.click()
         await expect(
-            page.getByText('Manual positions saved successfully.'),
+            page.getByText(/Manual positions saved successfully/),
         ).toBeVisible({ timeout: 10_000 })
     })
 })

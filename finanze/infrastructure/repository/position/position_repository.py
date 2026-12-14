@@ -1759,6 +1759,56 @@ class PositionSQLRepository(PositionPort):
             )
             return await cursor.fetchone() is not None
 
+    async def correct_manual_deposit_history(
+        self, entity_id: UUID, previous: Deposit, corrected: Deposit
+    ):
+        async with self._db_client.tx() as cursor:
+            await cursor.execute(
+                PositionWriteQueries.CORRECT_MANUAL_DEPOSIT_HISTORY,
+                (
+                    corrected.name,
+                    str(corrected.amount),
+                    str(corrected.currency),
+                    str(corrected.expected_interests),
+                    str(corrected.interest_rate),
+                    corrected.creation.isoformat(),
+                    corrected.maturity.isoformat(),
+                    str(entity_id),
+                    previous.creation.isoformat(),
+                    previous.maturity.isoformat(),
+                    str(previous.amount),
+                    str(previous.currency),
+                ),
+            )
+
+    async def delete_manual_deposit_history(self, entity_id: UUID, deposit: Deposit):
+        async with self._db_client.tx() as cursor:
+            await cursor.execute(
+                PositionWriteQueries.DELETE_MANUAL_DEPOSIT_HISTORY,
+                (
+                    str(entity_id),
+                    deposit.creation.isoformat(),
+                    deposit.maturity.isoformat(),
+                    str(deposit.amount),
+                    str(deposit.currency),
+                ),
+            )
+
+    async def delete_manual_holding_history(
+        self, entity_id: UUID, product_type: ProductType, asset_key: str
+    ):
+        query = (
+            PositionWriteQueries.DELETE_MANUAL_STOCK_HISTORY
+            if product_type == ProductType.STOCK_ETF
+            else PositionWriteQueries.DELETE_MANUAL_FUND_HISTORY
+        )
+        async with self._db_client.tx() as cursor:
+            await cursor.execute(query, (str(entity_id), asset_key))
+            await cursor.execute(
+                PositionWriteQueries.DELETE_ORPHAN_MANUAL_POSITION_DATA,
+                (product_type.value, str(entity_id)),
+            )
+
     async def fund_portfolio_exists(self, entry_id: UUID) -> bool:
         async with self._db_client.read() as cursor:
             await cursor.execute(

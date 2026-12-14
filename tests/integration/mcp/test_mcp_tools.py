@@ -19,6 +19,18 @@ from domain.crypto import CryptoAsset, CryptoCurrencyType
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import ManualHistoricEntryNotFinal
 from domain.fetch_record import DataSource
+from domain.manual_entry_options import (
+    ManualPurchase,
+    ManualShareChange,
+    ShareChangeKind,
+)
+from domain.manual_holdings import (
+    CompleteManualHistoryResult,
+    InvalidManualTrade,
+    InvalidManualTradeReason,
+    ManualTradeResult,
+    TradeManualPositionRequest,
+)
 from domain.fetch_result import FetchResult, FetchResultCode
 from domain.entity_login import LoginConfirmationType
 from domain.global_position import (
@@ -47,11 +59,13 @@ from domain.global_position import (
     Loans,
     LoanType,
     ManualEntryData,
+    ManualTransactionChanges,
     ProductType,
     RealEstateCFDetail,
     RealEstateCFInvestments,
     StockDetail,
     StockInvestments,
+    UpdatePositionResult,
 )
 from domain.historic import (
     DeleteManualHistoricEntryRequest,
@@ -59,11 +73,13 @@ from domain.historic import (
     PartialAmortizeManualInvestmentRequest,
     SettleManualInvestmentRequest,
 )
+from domain.manual_deposit import SettleManualDepositRequest
 from domain.transactions import (
     TransactionQueryRequest,
     TransactionsResult,
     TransactionSortBy,
     TransactionSortOrder,
+    TxType,
 )
 
 NOW = datetime(2025, 1, 15, 10, 30, tzinfo=tzlocal())
@@ -305,7 +321,10 @@ def manual(mcp_env):
 
     async def update(request):
         regenerate_snapshot_ids(SimpleNamespace(products=request.products))
-        return request.entity_id or new_entity_id
+        return UpdatePositionResult(
+            entity_id=request.entity_id or new_entity_id,
+            transactions=ManualTransactionChanges.empty(),
+        )
 
     mcp_env.ucs.update_position.execute.side_effect = update
     return SimpleNamespace(
@@ -600,7 +619,10 @@ class TestManualPositionTools:
             assert getattr(saved[0], attr) == value, attr
         assert list(request.products) == [ptype]
         assert request.entity_id == manual.entity_id
-        assert request.create_investment_txs is False
+        assert not any(
+            options and options.create_transactions
+            for options in request.entry_options.get(ptype, [])
+        )
         assert result == {
             "updated": str(saved[0].id),
             "entity_id": str(manual.entity_id),
@@ -690,7 +712,7 @@ class TestManualPositionTools:
         assert created.amount == Dezimal("500")
         assert created.start == datetime(2025, 2, 1, tzinfo=tzlocal())
         assert created.start.tzinfo is not None
-        assert request.create_investment_txs is True
+        assert request.options_for(ProductType.FACTORING, 1).create_transactions
         assert result["created"] == str(created.id)
 
     @pytest.mark.asyncio
@@ -717,7 +739,8 @@ class TestManualPositionTools:
         mcp_env.ucs.get_position.execute.assert_not_awaited()
         assert request.entity_id is None
         assert request.new_entity_name == "Broker"
-        assert request.create_investment_txs is False
+        # no purchases, so nothing is recorded and its return counts from today
+        assert request.options_for(ProductType.STOCK_ETF, 0).purchases == []
         assert stock.initial_investment == Dezimal("600")
         assert stock.ticker == "MSFT"
         assert stock.isin == "US5949181045"
@@ -773,6 +796,50 @@ class TestManualPositionTools:
         assert ProductType.FUND_PORTFOLIO not in request.products
         assert request.create_investment_txs is False
         assert result == {"deleted": str(checking.id)}
+
+    @pytest.mark.asyncio
+    async def test_create_deposit_records_its_investment(self, tools, manual):
+        await tools.ok(
+            "save_manual_position",
+            entity_id=str(manual.entity_id),
+            position={
+                "product_type": "DEPOSIT",
+                "name": "One year",
+                "amount": "3000",
+                "currency": "EUR",
+                "interest_rate": "0.025",
+                "creation": "2025-02-01",
+                "maturity": "2026-02-01",
+            },
+        )
+
+        request = manual.request()
+        assert request.options_for(
+            ProductType.DEPOSIT, len(request.products[ProductType.DEPOSIT].entries) - 1
+        ).create_transactions
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "arguments, discarded",
+        [({}, True), ({"added_by_mistake": False}, False)],
+    )
+    async def test_delete_deposit_takes_its_transactions_by_default(
+        self, tools, manual, arguments, discarded
+    ):
+        deposit = manual.products[ProductType.DEPOSIT].entries[0]
+
+        await tools.ok(
+            "delete_manual_position",
+            entity_id=str(manual.entity_id),
+            product_type="DEPOSIT",
+            entry_id=str(deposit.id),
+            **arguments,
+        )
+
+        request = manual.request()
+        assert request.products[ProductType.DEPOSIT].entries == []
+        assert request.discard_transactions_of == ([deposit.id] if discarded else [])
+        assert request.entries_added_by_mistake == ([deposit.id] if discarded else [])
 
     @pytest.mark.asyncio
     async def test_delete_portfolio_unlinks_funds(self, tools, manual):
@@ -839,6 +906,204 @@ class TestManualPositionTools:
             position={"product_type": "CRYPTO", "provider": "COINGECKO"},
         )
         assert "provider and provider_id must be provided together" in unpaired
+
+
+class TestManualHoldingTools:
+    @pytest.mark.asyncio
+    async def test_create_records_the_purchases(self, tools, manual):
+        await tools.ok(
+            "save_manual_position",
+            entity_id=str(manual.entity_id),
+            position={
+                "product_type": "STOCK_ETF",
+                "name": "World ETF",
+                "isin": "IE00WORLD001",
+                "ticker": "WRLD",
+                "type": "ETF",
+                "shares": "120",
+                "currency": "EUR",
+                "average_buy_price": "50",
+            },
+            purchases=[
+                {"date": "2025-01-10", "shares": "80", "price": "45"},
+                {"date": "2025-02-10", "shares": "40", "price": "60", "fees": "2"},
+            ],
+        )
+
+        request = manual.request()
+        index = len(request.products[ProductType.STOCK_ETF].entries) - 1
+        options = request.options_for(ProductType.STOCK_ETF, index)
+        assert options.purchases == [
+            ManualPurchase(date(2025, 1, 10), Dezimal(80), Dezimal(45)),
+            ManualPurchase(date(2025, 2, 10), Dezimal(40), Dezimal(60), Dezimal(2)),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_a_share_change_can_be_a_trade(self, tools, manual):
+        [stock] = manual.products[ProductType.STOCK_ETF].entries
+
+        await tools.ok(
+            "save_manual_position",
+            entity_id=str(manual.entity_id),
+            entry_id=str(stock.id),
+            position={"product_type": "STOCK_ETF", "shares": "8"},
+            share_change="TRADE",
+            trade_date="2025-03-10",
+            trade_price="150",
+        )
+
+        options = manual.request().options_for(ProductType.STOCK_ETF, 0)
+        assert options.share_change == ManualShareChange(
+            kind=ShareChangeKind.TRADE, date=date(2025, 3, 10), price=Dezimal(150)
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_trade_needs_its_date_and_price(self, tools, manual):
+        [stock] = manual.products[ProductType.STOCK_ETF].entries
+
+        message = await tools.error(
+            "save_manual_position",
+            entity_id=str(manual.entity_id),
+            entry_id=str(stock.id),
+            position={"product_type": "STOCK_ETF", "shares": "8"},
+            share_change="TRADE",
+        )
+
+        assert "trade_date and trade_price" in message
+
+    @pytest.mark.asyncio
+    async def test_delete_a_holding_added_by_mistake(self, tools, manual):
+        [stock] = manual.products[ProductType.STOCK_ETF].entries
+
+        await tools.ok(
+            "delete_manual_position",
+            entity_id=str(manual.entity_id),
+            product_type="STOCK_ETF",
+            entry_id=str(stock.id),
+        )
+
+        request = manual.request()
+        assert request.discard_transactions_of == [stock.id]
+        assert request.entries_added_by_mistake == [stock.id]
+
+    @pytest.mark.asyncio
+    async def test_trade_maps_request_and_result(self, tools, mcp_env):
+        entity_id, entry_id = uuid4(), uuid4()
+        mcp_env.ucs.trade_manual_position.execute.return_value = ManualTradeResult(
+            kind=TxType.SELL,
+            shares=Dezimal(0),
+            initial_investment=Dezimal(0),
+            average_buy_price=None,
+            market_value=Dezimal(0),
+            closes_position=True,
+            realized_gain=Dezimal(1000),
+            cost_sold=Dezimal(5000),
+            proceeds=Dezimal(6000),
+        )
+
+        result = await tools.ok(
+            "trade_manual_position",
+            entity_id=str(entity_id),
+            product_type="FUND",
+            entry_id=str(entry_id),
+            kind="SELL",
+            shares="100",
+            price="60",
+            trade_date="2025-03-15",
+        )
+
+        mcp_env.ucs.trade_manual_position.execute.assert_awaited_once_with(
+            TradeManualPositionRequest(
+                entity_id=entity_id,
+                product_type=ProductType.FUND,
+                entry_id=entry_id,
+                kind=TxType.SELL,
+                date=date(2025, 3, 15),
+                shares=Dezimal(100),
+                price=Dezimal(60),
+            )
+        )
+        assert result["closes_position"] is True
+        assert result["realized_gain"] == 1000
+
+    @pytest.mark.asyncio
+    async def test_a_refused_trade_says_why(self, tools, mcp_env):
+        mcp_env.ucs.trade_manual_position.execute.side_effect = InvalidManualTrade(
+            InvalidManualTradeReason.BEFORE_FIRST_RECORD, date(2025, 3, 1)
+        )
+
+        message = await tools.error(
+            "trade_manual_position",
+            entity_id=str(uuid4()),
+            product_type="STOCK_ETF",
+            entry_id=str(uuid4()),
+            kind="BUY",
+            shares="1",
+            price="1",
+            trade_date="2025-02-01",
+        )
+
+        assert "after 2025-03-01" in message
+
+    @pytest.mark.asyncio
+    async def test_complete_history_maps_request(self, tools, mcp_env):
+        entity_id, entry_id, created = uuid4(), uuid4(), uuid4()
+        mcp_env.ucs.complete_manual_history.execute.return_value = (
+            CompleteManualHistoryResult(
+                explains_everything=False,
+                cost=Dezimal(4000),
+                current_cost=Dezimal(4000),
+                transactions=ManualTransactionChanges(
+                    created=[created], updated=[], deleted=[]
+                ),
+            )
+        )
+
+        result = await tools.ok(
+            "complete_manual_history",
+            entity_id=str(entity_id),
+            product_type="STOCK_ETF",
+            entry_id=str(entry_id),
+            purchases=[{"date": "2025-01-10", "shares": "80", "price": "45"}],
+            update_cost=True,
+        )
+
+        request = mcp_env.ucs.complete_manual_history.execute.await_args.args[0]
+        assert request.purchases == [
+            ManualPurchase(date(2025, 1, 10), Dezimal(80), Dezimal(45))
+        ]
+        assert request.update_cost is True
+        assert result["transactions"]["created"] == [str(created)]
+
+    @pytest.mark.asyncio
+    async def test_transactions_follow_their_holding_by_default(self, tools, mcp_env):
+        tx_id = uuid4()
+
+        await tools.ok("delete_manual_transaction", tx_id=str(tx_id))
+        await tools.ok(
+            "add_transactions",
+            transactions=[
+                {
+                    "entity_id": str(uuid4()),
+                    "product_type": "STOCK_ETF",
+                    "type": "BUY",
+                    "name": "World ETF",
+                    "date": "2025-03-10",
+                    "amount": "500",
+                    "currency": "EUR",
+                    "shares": "10",
+                    "price": "50",
+                    "fees": "0",
+                    "isin": "IE00WORLD001",
+                }
+            ],
+        )
+
+        mcp_env.ucs.delete_manual_transaction.execute.assert_awaited_once_with(
+            tx_id, True
+        )
+        request = mcp_env.ucs.add_manual_transaction.execute.await_args.args[0]
+        assert request.update_position is True
 
 
 class TestContributionTools:
@@ -1047,6 +1312,35 @@ class TestHistoricTools:
             )
         )
         assert result == {"settled": str(entry_id)}
+
+    @pytest.mark.asyncio
+    async def test_settle_deposit_maps_request(self, tools, mcp_env):
+        entity_id, entry_id, created = uuid4(), uuid4(), uuid4()
+        mcp_env.ucs.settle_manual_deposit.execute.return_value = (
+            ManualTransactionChanges(created=[created], updated=[], deleted=[])
+        )
+
+        result = await tools.ok(
+            "settle_manual_deposit",
+            entity_id=str(entity_id),
+            entry_id=str(entry_id),
+            payout_date="2025-04-03",
+            interests="24.66",
+            retentions="4.68",
+        )
+
+        mcp_env.ucs.settle_manual_deposit.execute.assert_awaited_once_with(
+            SettleManualDepositRequest(
+                entity_id=entity_id,
+                entry_id=entry_id,
+                payout_date=date(2025, 4, 3),
+                interests=Dezimal("24.66"),
+                retentions=Dezimal("4.68"),
+                create_investment_tx=True,
+            )
+        )
+        assert result["settled"] == str(entry_id)
+        assert result["transactions"]["created"] == [str(created)]
 
     @pytest.mark.asyncio
     async def test_amortize_maps_request(self, tools, mcp_env):
