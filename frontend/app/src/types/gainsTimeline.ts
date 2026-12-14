@@ -30,6 +30,7 @@ export type GainsWarning =
   | "ORPHAN_SELLS"
   | "PARTIAL_COST_BASIS"
   | "FX_AT_CURRENT_RATES"
+  | "METAL_HISTORY_UNAVAILABLE"
 
 export type GainsNotApplicableReason = "IRR_UNVALUED_FLOWS" | "NO_COST_BASIS"
 

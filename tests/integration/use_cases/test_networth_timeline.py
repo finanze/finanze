@@ -156,9 +156,9 @@ def _use_case(repository, *, rates=None, real_estate=None, metal_rates=None):
     real_estate_port.get_all.return_value = real_estate or []
     metal = AsyncMock()
     if metal_rates is None:
-        metal.get_partial_historic_rates.return_value = None
+        metal.get_price_history.return_value = None
     else:
-        metal.get_partial_historic_rates.side_effect = lambda commodity, **kwargs: (
+        metal.get_price_history.side_effect = lambda commodity, **kwargs: (
             metal_rates.get(commodity)
         )
     return GetNetworthTimelineImpl(

@@ -89,7 +89,7 @@ async function dismissToasts(page: Page) {
 }
 
 async function createCommodity(page: Page, name: string) {
-    await page.getByRole('button', { name: 'Add' }).click()
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
     await expect(page.getByText('Add new entry')).toBeVisible({
         timeout: 5_000,
     })
@@ -101,7 +101,7 @@ async function createCommodity(page: Page, name: string) {
     await page.locator('#currency').selectOption('EUR')
 
     const dialog = page.locator('.fixed.inset-0').last()
-    await dialog.getByRole('button', { name: 'Add' }).click()
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
     await page.waitForTimeout(500)
 
     await saveToServer(page)
@@ -112,6 +112,61 @@ async function createCommodity(page: Page, name: string) {
 
     // Dismiss success toast so it doesn't interfere with subsequent interactions
     await dismissToasts(page)
+}
+
+const MONTHS = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+]
+
+function ordinal(day: number): string {
+    if (day % 100 >= 11 && day % 100 <= 13) return `${day}th`
+    return `${day}${['th', 'st', 'nd', 'rd'][day % 10] ?? 'th'}`
+}
+
+/** Picks a day in the open calendar: its year, its month, then the day. */
+async function pickDate(page: Page, isoDate: string) {
+    const [year, month, day] = isoDate.split('-').map(Number)
+    const calendar = page.getByRole('dialog').last()
+    await calendar
+        .getByText(/^[A-Z][a-z]+ \d{4}$/)
+        .first()
+        .click()
+    await calendar.getByRole('button', { name: String(year), exact: true }).click()
+    await calendar
+        .getByRole('button', {
+            name: `${MONTHS[month - 1]} ${year}`,
+            exact: true,
+        })
+        .click()
+    await expect(
+        calendar.getByText(`${MONTHS[month - 1]} ${year}`),
+    ).toBeVisible()
+    await calendar
+        .getByRole('button', {
+            name: new RegExp(`${MONTHS[month - 1]} ${ordinal(day)}, ${year}`),
+        })
+        .click()
+}
+
+async function openCard(page: Page, name: string) {
+    const card = page.getByRole('button', { name: new RegExp(name) })
+    await expect(card).toBeVisible({ timeout: 5_000 })
+    if ((await card.getAttribute('aria-expanded')) !== 'true') {
+        await card.click()
+    }
+    await expect(card).toHaveAttribute('aria-expanded', 'true')
+    return card.locator('..')
 }
 
 test.describe('Manual Commodities', () => {
@@ -289,16 +344,15 @@ test.describe('Manual Commodities', () => {
         expect(gainsRequests).toHaveLength(0)
 
         await toggle.click()
+        // commodities open on their whole history, back to the first purchase
         await expect(
-            timeline.getByTestId('evolution-timeline-period-1Y'),
+            timeline.getByTestId('evolution-timeline-period-ALL'),
         ).toHaveAttribute('aria-pressed', 'true')
         await expect.poll(() => gainsRequests.length).toBe(1)
         expect(gainsRequests[0].searchParams.getAll('product_type')).toEqual([
             'COMMODITY',
         ])
-        expect(gainsRequests[0].searchParams.get('from_date')).toMatch(
-            /^\d{4}-\d{2}-\d{2}$/,
-        )
+        expect(gainsRequests[0].searchParams.get('from_date')).toBeNull()
         await expect(
             timeline.getByTestId('evolution-timeline-chart'),
         ).toBeVisible({
@@ -308,5 +362,117 @@ test.describe('Manual Commodities', () => {
             .getByTestId('evolution-timeline-chart')
             .boundingBox()
         expect(chartBounds?.width).toBeGreaterThan(350)
+    })
+    test('adds a piece with its purchase date and the spot value of that day', async ({
+        authenticatedPage: page,
+    }) => {
+        await connectEntityIfNeeded(page, 'Urbanitae', CREDENTIALS)
+        await navigateToCommodities(page)
+
+        await page.getByRole('button', { name: 'Add', exact: true }).click()
+        await expect(page.getByText('Add new entry')).toBeVisible()
+        await page.locator('#name').fill('E2E Dated Coin')
+        await page.locator('#amount').fill('1')
+        await page.getByRole('button', { name: 'Troy Ounces' }).click()
+        await page.locator('#currency').selectOption('EUR')
+
+        // optional, and says what it is for
+        const addDate = page.getByTestId('commodity-add-purchase-date')
+        await expect(addDate).toHaveText(
+            /Add purchase date\s+to count gains from that day/,
+        )
+        await addDate.click()
+        await pickDate(page, '2024-03-04')
+
+        // the investment is filled with the spot value of that day
+        const hint = page.getByTestId('commodity-spot-hint')
+        await expect(hint).toHaveText(
+            'Spot value on Mar 4, 2024. Change it to what you paid.',
+            { timeout: 15_000 },
+        )
+        const investment = page.locator('#initial_investment')
+        await expect(investment).toHaveValue(/1[.,]?960[.,]45/)
+
+        // paying more is a plain fact, with the spot value to take back
+        await investment.fill('2079')
+        await expect(hint).toContainText('6% over spot on Mar 4, 2024')
+        await hint.getByTestId('commodity-spot-use').click()
+        await expect(investment).toHaveValue(/1[.,]?960[.,]45/)
+        await expect(hint).toHaveText('Paid at spot on Mar 4, 2024')
+        await investment.fill('2079')
+
+        const dialog = page.locator('.fixed.inset-0').last()
+        await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+        await saveToServer(page)
+        await dismissToasts(page)
+
+        const details = await openCard(page, 'E2E Dated Coin')
+        await expect(details.getByTestId('commodity-purchase-date')).toHaveText(
+            /Purchase date\s*Mar 4, 2024/,
+        )
+    })
+
+    test('adds the purchase date later and the chart starts on it', async ({
+        authenticatedPage: page,
+    }) => {
+        await connectEntityIfNeeded(page, 'Urbanitae', CREDENTIALS)
+        await navigateToCommodities(page)
+
+        const hasCommodity = await page
+            .getByText('E2E Old Coin')
+            .isVisible({ timeout: 3_000 })
+            .catch(() => false)
+        if (!hasCommodity) {
+            await createCommodity(page, 'E2E Old Coin')
+        }
+
+        const details = await openCard(page, 'E2E Old Coin')
+        await expect(
+            details.getByText('Gains will count from the day you bought it.'),
+        ).toBeVisible()
+        await details.getByTestId('commodity-add-purchase-date-later').click()
+
+        // the edit form opens with the calendar already open
+        await expect(page.getByRole('dialog').last()).toBeVisible()
+        await pickDate(page, '2023-06-01')
+
+        // an investment was already typed: only how it compares is said
+        await expect(page.getByTestId('commodity-spot-hint')).toContainText(
+            'over spot on Jun 1, 2023',
+            { timeout: 15_000 },
+        )
+        await expect(page.locator('[id^="initial-investment-"]')).toHaveValue(
+            /2[.,]?000/,
+        )
+
+        const dialog = page.locator('.fixed.inset-0').last()
+        await dialog.getByRole('button', { name: 'Save' }).click()
+
+        // saved today, the piece had no history until its purchase date
+        const timelineResponse = page.waitForResponse(
+            async (response) =>
+                response.url().includes('/gains-timeline?') &&
+                !response.url().includes('from_date') &&
+                ((await response.json()).points?.length ?? 0) > 0,
+            { timeout: 30_000 },
+        )
+        await saveToServer(page)
+        const timeline = await (await timelineResponse).json()
+        expect(timeline.points[0].date).toBe('2023-06-01')
+        expect(timeline.warnings ?? []).not.toContain(
+            'METAL_HISTORY_UNAVAILABLE',
+        )
+
+        await expect(
+            page.getByTestId('evolution-timeline-period-ALL'),
+        ).toHaveAttribute('aria-pressed', 'true')
+        await expect(page.getByTestId('evolution-timeline-chart')).toBeVisible({
+            timeout: 15_000,
+        })
+
+        const saved = await openCard(page, 'E2E Old Coin')
+        await expect(saved.getByTestId('commodity-purchase-date')).toHaveText(
+            /Purchase date\s*Jun 1, 2023/,
+        )
     })
 })

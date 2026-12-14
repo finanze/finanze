@@ -90,7 +90,8 @@ vi.mock("@/i18n", () => ({
         staleShort: "Data as of {date}",
         info: {
           title: "About this comparison",
-          proxy: "{benchmark} is tracked through {proxy} ({isin}).",
+          proxy: "{benchmark} is tracked through {proxy}{isin}.",
+          proxyGold: "Gold follows the COMEX gold futures price{ticker}.",
           currency: "Both returns are expressed in {currency}.",
           lag: "Market data may lag by one day.",
           method: "Your return is time-weighted.",
@@ -380,6 +381,43 @@ describe("InvestmentEvolutionTimeline", () => {
       "aria-pressed",
       "true",
     )
+  })
+
+  it("opens on the whole history when it offers it", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(timeline())
+
+    render(<InvestmentEvolutionTimeline query={query} currency="EUR" allTime />)
+
+    await waitFor(() => expect(api.getGainsTimeline).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId("evolution-timeline-period-ALL")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    expect(screen.queryByTestId("evolution-timeline-period-4Y")).toBeNull()
+    expect(api.getGainsTimeline.mock.calls[0][0].from_date).toBeUndefined()
+
+    fireEvent.click(screen.getByTestId("evolution-timeline-period-1Y"))
+
+    await waitFor(() => expect(api.getGainsTimeline).toHaveBeenCalledTimes(2))
+    expect(api.getGainsTimeline.mock.calls[1][0].from_date).toMatch(
+      /^\d{4}-\d{2}-\d{2}$/,
+    )
+  })
+
+  it("loads again when what it charts was saved anew", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(timeline())
+
+    const { rerender } = render(
+      <InvestmentEvolutionTimeline query={query} currency="EUR" revision="a" />,
+    )
+    await waitFor(() => expect(api.getGainsTimeline).toHaveBeenCalledTimes(1))
+
+    rerender(
+      <InvestmentEvolutionTimeline query={query} currency="EUR" revision="b" />,
+    )
+    await waitFor(() => expect(api.getGainsTimeline).toHaveBeenCalledTimes(2))
   })
 
   it("renders only the latest filter response", async () => {
@@ -755,6 +793,76 @@ describe("InvestmentEvolutionTimeline", () => {
     await waitFor(() => expect(chartValues()).not.toContain("portfolioPct"))
     expect(screen.queryByTestId("benchmark-summary")).toBeNull()
     expect(localStorage.getItem(BENCHMARK_PREFERENCE_KEY)).toBeNull()
+  })
+
+  it("describes gold as the futures price, not a fund", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(
+      benchmarkHistory({
+        id: "GOLD",
+        source: "yahoo+ecb",
+        proxy: {
+          kind: "FUTURES",
+          name: "COMEX gold futures (front month)",
+          isin: null,
+          ticker: "GC=F",
+        },
+      }),
+    )
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    fireEvent.click(await screen.findByTestId("benchmark-selector"))
+    fireEvent.click(await screen.findByTestId("benchmark-option-GOLD"))
+    await waitFor(() => expect(chartValues()).toContain("benchmarkPct"))
+
+    fireEvent.click(screen.getByTestId("benchmark-info"))
+    expect(await screen.findByTestId("benchmark-info-proxy")).toHaveTextContent(
+      "Gold follows the COMEX gold futures price (GC=F).",
+    )
+  })
+
+  it("leaves out the parentheses of a proxy without identifier", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(indexedTimeline())
+    api.getBenchmarkHistory.mockResolvedValue(
+      benchmarkHistory({ proxy: { name: "Some ETF", isin: null } }),
+    )
+
+    render(
+      <InvestmentEvolutionTimeline
+        query={query}
+        currency="EUR"
+        supportsBenchmark
+      />,
+    )
+
+    fireEvent.click(await screen.findByTestId("benchmark-selector"))
+    fireEvent.click(await screen.findByTestId("benchmark-option-SP500"))
+    await waitFor(() => expect(chartValues()).toContain("benchmarkPct"))
+    fireEvent.click(screen.getByTestId("benchmark-info"))
+
+    expect(
+      (await screen.findByTestId("benchmark-info-proxy")).textContent,
+    ).toBe("S&P 500 is tracked through Some ETF.")
+  })
+
+  it("places the points on a time scale", async () => {
+    setDesktop(true)
+    api.getGainsTimeline.mockResolvedValue(timeline())
+
+    render(<InvestmentEvolutionTimeline query={query} currency="EUR" />)
+
+    await waitFor(() =>
+      expect(chartValues()).toContain(`"ts":${new Date(2025, 0, 1).getTime()}`),
+    )
   })
 
   it("keeps the chart and retries when the benchmark fails", async () => {

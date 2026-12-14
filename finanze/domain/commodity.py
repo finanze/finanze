@@ -1,12 +1,19 @@
-from datetime import date
+from datetime import date, timedelta
 from enum import Enum
 from typing import Optional
+from uuid import UUID
 
 from domain.dezimal import Dezimal
 from pydantic.dataclasses import dataclass
 
 
 COMMODITY_HISTORIC_CUTOFF = date(2026, 6, 12)
+
+
+def latest_purchase_date(today: date) -> date:
+    """The latest purchase date accepted: the day after the server's, since a
+    user ahead of the server's timezone may already be on it."""
+    return today + timedelta(days=1)
 
 
 class CommodityType(str, Enum):
@@ -51,6 +58,10 @@ class CommodityRegister:
     initial_investment: Optional[Dezimal] = None
     average_buy_price: Optional[Dezimal] = None
     currency: Optional[str] = None
+    purchase_date: Optional[date] = None
+    # which stored piece this entry continues: its stored key, or the id of
+    # the row it was edited from; none for a new piece
+    piece_key: Optional[UUID] = None
 
 
 @dataclass

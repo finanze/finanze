@@ -44,6 +44,13 @@ const fmt = (v: number | string | null | undefined) => {
   return String(v)
 }
 
+// whether the text being typed already stands for the value: "12." for 12
+const standsFor = (text: string, v: number | string | null | undefined) => {
+  const typed = parseFloat(text)
+  if (v == null || v === "") return isNaN(typed)
+  return typed === Number(v)
+}
+
 const isValid = (raw: string, allowNegative: boolean) => {
   if (raw === "") return true
   return (allowNegative ? PATTERN : PATTERN_POSITIVE).test(raw)
@@ -86,10 +93,24 @@ export function DecimalInput({
   const isStringMode = Boolean(onStringChange)
   const [local, setLocal] = useState(() => fmt(value))
   const focused = useRef(false)
+  // set from a keystroke to the end of its task: the values the parent sets
+  // meanwhile, however it transforms them, are the echo of the typing
+  const typing = useRef(false)
+  const typed = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => {
-    if (!focused.current) setLocal(fmt(value))
+    if (!focused.current) {
+      setLocal(fmt(value))
+      return
+    }
+    // a value set from outside while the field has focus still shows, unless
+    // it is what the text already says, stored late by the parent
+    if (!typing.current && !isStringMode && !standsFor(local, value)) {
+      setLocal(fmt(value))
+    }
   }, [value])
+
+  useEffect(() => () => clearTimeout(typed.current), [])
 
   const input = (
     <Input
@@ -107,7 +128,10 @@ export function DecimalInput({
       }}
       onChange={e => {
         const raw = readChange(e, allowNegative)
-        if (!isValid(raw, allowNegative)) return
+        // a keystroke leaving the text as it was (a comma typed over the dot)
+        // renders nothing, so it must not wait for the echo of a render
+        if (!isValid(raw, allowNegative) || raw === local) return
+        typing.current = true
         setLocal(raw)
         if (onStringChange) {
           onStringChange(raw)
@@ -115,6 +139,10 @@ export function DecimalInput({
           const n = parseFloat(raw)
           onValueChange(raw === "" ? null : isNaN(n) ? null : n)
         }
+        clearTimeout(typed.current)
+        typed.current = setTimeout(() => {
+          typing.current = false
+        }, 0)
       }}
       onBlur={e => {
         focused.current = false

@@ -11,7 +11,7 @@ from application.ports.exchange_rate_storage import ExchangeRateStorage
 from application.ports.historic_exchange_rate_provider import (
     HistoricExchangeRateProvider,
 )
-from application.ports.historic_metal_price_provider import HistoricMetalPriceProvider
+from application.ports.metal_price_history_provider import MetalPriceHistoryProvider
 from application.ports.networth_timeline_port import NetworthTimelinePort
 from application.ports.real_estate_port import RealEstatePort
 from dateutil.tz import tzlocal
@@ -19,6 +19,7 @@ from domain.commodity import COMMODITY_HISTORIC_CUTOFF, CommodityType, to_troy_o
 from domain.dezimal import Dezimal
 from domain.exchange_rate import (
     FX_HISTORY_BASE,
+    METAL_PRICE_CURRENCIES,
     CurrencyConverter,
     HistoricExchangeRates,
     HistoricMetalRates,
@@ -40,6 +41,10 @@ from domain.use_cases.get_networth_timeline import GetNetworthTimeline
 _DEBT_TYPES = {ProductType.CARD, ProductType.LOAN, ProductType.CREDIT}
 
 _CALC_VERSION = "4"
+# the metal prices pre-cutoff commodity snapshots are revalued with
+# names the dataset and how it is applied, so memoized days are recomputed once
+# when either changes
+_METAL_DATASET = "metals-v1-held"
 
 _HistoricRates = dict[CommodityType, Optional[HistoricMetalRates]]
 
@@ -60,6 +65,9 @@ class _PropertyModel:
 
 class GetNetworthTimelineImpl(GetNetworthTimeline):
     RE_SERIES_CACHE_TTL_SECONDS = 60 * 60
+    # how long a memo waiting for a metal close is left as it is: the metal
+    # history is not looked for again more often than this either
+    METAL_CLOSE_RETRY_SECONDS = 60 * 60
 
     def __init__(
         self,
@@ -67,7 +75,7 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         exchange_rate_storage: ExchangeRateStorage,
         entity_port: EntityPort,
         real_estate_port: RealEstatePort,
-        historic_metal_price_provider: HistoricMetalPriceProvider,
+        metal_price_history_provider: MetalPriceHistoryProvider,
         historic_exchange_rate_provider: Optional[HistoricExchangeRateProvider] = None,
     ):
         self._port = networth_timeline_port
@@ -75,11 +83,14 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         self._exchange_rate_storage = exchange_rate_storage
         self._entity_port = entity_port
         self._real_estate_port = real_estate_port
-        self._metal_price_provider = historic_metal_price_provider
+        self._metal_price_provider = metal_price_history_provider
         self._lock = asyncio.Lock()
         self._re_series_cache: Optional[
             tuple[str, float, list[tuple[date, dict[str, Dezimal]]]]
         ] = None
+        # (signature, last computed day, when to look again) of a memo that
+        # stops before days still waiting for their metal close
+        self._awaiting_metal_close: Optional[tuple[str, date, float, tuple]] = None
         self._log = logging.getLogger(__name__)
 
     async def execute(self, query: NetworthTimelineQuery) -> NetworthTimeline:
@@ -141,6 +152,8 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         historic, historic_part = await self._resolve_historic_rates(
             snapshots, state, base_signature, yesterday, force=recalculate
         )
+        if historic is None:
+            return
         signature = (
             f"{base_signature}|{historic_part}" if historic_part else base_signature
         )
@@ -178,21 +191,31 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             since=last_computed,
         )
 
-        # Days valued before their reference rate was published are not final,
-        # so the memo stops short of them and the next run recomputes them.
+        # Days valued before their reference rate or metal close was published
+        # are not final, so the memo stops short of them and a later run
+        # recomputes them.
         settled = (
             historic_fx.settled_until(fx_currencies)
             if historic_fx is not None
             else None
         )
+        last_computed_date = max_day if settled is None else min(max_day, settled)
+        metal_settled = self._metal_settled_until(snapshots, historic, yesterday)
+        self._awaiting_metal_close = None
+        if metal_settled is not None and metal_settled < last_computed_date:
+            last_computed_date = metal_settled
+            self._awaiting_metal_close = (
+                signature,
+                last_computed_date,
+                time.monotonic() + self.METAL_CLOSE_RETRY_SECONDS,
+                self._snapshots_seen(snapshots, yesterday),
+            )
         await self._port.persist(
             points_to_persist,
             target_currency,
             NetworthTimelineState(
                 inputs_signature=signature,
-                last_computed_date=max_day
-                if settled is None
-                else min(max_day, settled),
+                last_computed_date=last_computed_date,
             ),
             wipe,
         )
@@ -272,6 +295,16 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         currencies, _ = self._foreign_currencies(
             snapshots, mortgage_refs, target_currency
         )
+        if (
+            any(
+                holding.product_type == ProductType.COMMODITY
+                for snapshot in snapshots
+                for holding in snapshot.holdings
+            )
+            and (currencies | {target_currency.upper()}) - METAL_PRICE_CURRENCIES
+        ):
+            # metals are priced in euros and dollars only
+            currencies.add(FX_HISTORY_BASE)
         if not currencies or self._historic_fx_provider is None:
             return None, "", set()
         wanted = sorted((currencies | {target_currency.upper()}) - {FX_HISTORY_BASE})
@@ -338,7 +371,9 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         base_signature: str,
         yesterday: date,
         force: bool = False,
-    ) -> tuple[_HistoricRates, str]:
+    ) -> tuple[Optional[_HistoricRates], str]:
+        """The metal histories the snapshots need and the memo tag naming them;
+        None for the histories when the memo is to be left as it is."""
         types = sorted(
             {
                 holding.commodity_type
@@ -357,8 +392,27 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
 
         # Once every pre-cutoff day is memoized with all datasets available,
         # the static historic data can add nothing new, so the fetch is skipped.
-        complete_part = ",".join(f"{t.value}:present" for t in types)
-        upper = min(yesterday, COMMODITY_HISTORIC_CUTOFF - timedelta(days=1))
+        # The tag names the dataset, so days memoized from another one are
+        # recomputed once.
+        complete_part = ",".join(f"{t.value}:{_METAL_DATASET}" for t in types)
+        # a memo waiting for a metal close is left as it is for a while: the
+        # history would most likely come back without it. Only while nothing
+        # else changed: a new day or a new save is computed at once.
+        awaiting = self._awaiting_metal_close
+        if (
+            not force
+            and awaiting is not None
+            and awaiting[0].startswith(f"{base_signature}|")
+            and state.inputs_signature == awaiting[0]
+            and state.last_computed_date == awaiting[1]
+            and time.monotonic() < awaiting[2]
+            and awaiting[3] == self._snapshots_seen(snapshots, yesterday)
+        ):
+            return None, complete_part
+        upper = max(
+            (end for _, end, _ in self._revaluation_windows(snapshots, yesterday)),
+            default=yesterday,
+        )
         if (
             not force
             and state.inputs_signature == f"{base_signature}|{complete_part}"
@@ -367,15 +421,32 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         ):
             return {}, complete_part
 
-        results = await asyncio.gather(
-            *(self._metal_price_provider.get_partial_historic_rates(t) for t in types)
-        )
+        async def load(commodity_type: CommodityType) -> Optional[HistoricMetalRates]:
+            try:
+                return await self._metal_price_provider.get_price_history(
+                    commodity_type
+                )
+            except Exception:
+                self._log.exception("Failed to load the %s history", commodity_type)
+                return None
+
+        results = await asyncio.gather(*(load(t) for t in types))
         historic = dict(zip(types, results))
         part = ",".join(
-            f"{t.value}:present" if r is not None and r.days else f"{t.value}:missing"
+            f"{t.value}:{_METAL_DATASET}"
+            if r is not None and r.days
+            else f"{t.value}:missing"
             for t, r in historic.items()
         )
         return historic, part
+
+    @staticmethod
+    def _snapshots_seen(snapshots: list[PositionSnapshot], yesterday: date) -> tuple:
+        return (
+            yesterday,
+            len(snapshots),
+            max((snapshot.moment for snapshot in snapshots), default=None),
+        )
 
     @staticmethod
     def _is_revaluable(holding: HoldingValuation, historic: _HistoricRates) -> bool:
@@ -387,34 +458,79 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             and historic.get(holding.commodity_type) is not None
         )
 
+    @staticmethod
+    def _revaluation_windows(
+        snapshots: list[PositionSnapshot], yesterday: date
+    ) -> list[tuple[date, date, PositionSnapshot]]:
+        """Each snapshot saved before the cutoff with metal in it, and the days
+        it is held: until its holder saves again."""
+        by_holder: dict[str, list[PositionSnapshot]] = {}
+        for snapshot in snapshots:
+            by_holder.setdefault(snapshot.holder, []).append(snapshot)
+        windows: list[tuple[date, date, PositionSnapshot]] = []
+        for holder_snapshots in by_holder.values():
+            holder_snapshots.sort(key=lambda snapshot: snapshot.moment)
+            for index, snapshot in enumerate(holder_snapshots):
+                start = snapshot.moment.date()
+                if start >= COMMODITY_HISTORIC_CUTOFF or not any(
+                    holding.product_type == ProductType.COMMODITY
+                    and holding.commodity_type is not None
+                    for holding in snapshot.holdings
+                ):
+                    continue
+                end = yesterday
+                if index + 1 < len(holder_snapshots):
+                    end = min(
+                        end,
+                        holder_snapshots[index + 1].moment.date() - timedelta(days=1),
+                    )
+                if snapshot.holder_deleted_at is not None:
+                    end = min(end, snapshot.holder_deleted_at - timedelta(days=1))
+                if end >= start:
+                    windows.append((start, end, snapshot))
+        return windows
+
+    def _metal_settled_until(
+        self,
+        snapshots: list[PositionSnapshot],
+        historic: _HistoricRates,
+        yesterday: date,
+    ) -> Optional[date]:
+        """The last day a snapshot saved before the cutoff is valued at a close
+        that no longer changes, when it is held past it. A day after the
+        latest close waits for its own, except the weekend after it."""
+        settled: Optional[date] = None
+        for _, end, snapshot in self._revaluation_windows(snapshots, yesterday):
+            for holding in snapshot.holdings:
+                if not self._is_revaluable(holding, historic):
+                    continue
+                days = historic[holding.commodity_type].days
+                if not days:
+                    continue
+                next_close = days[-1] + timedelta(days=1)
+                while next_close.weekday() >= 5:
+                    next_close += timedelta(days=1)
+                until = next_close - timedelta(days=1)
+                if end > until and (settled is None or until < settled):
+                    settled = until
+        return settled
+
     def _commodity_days(
         self,
         snapshots: list[PositionSnapshot],
         historic: _HistoricRates,
         yesterday: date,
     ) -> set[date]:
-        first: Optional[date] = None
-        types: set[CommodityType] = set()
-        for snapshot in snapshots:
-            revaluable = [
-                h for h in snapshot.holdings if self._is_revaluable(h, historic)
-            ]
-            if not revaluable:
-                continue
-            day = snapshot.moment.date()
-            if first is None or day < first:
-                first = day
-            types.update(h.commodity_type for h in revaluable)
-        if first is None:
-            return set()
-
-        upper = min(yesterday, COMMODITY_HISTORIC_CUTOFF - timedelta(days=1))
         days: set[date] = set()
-        for commodity_type in types:
-            rates = historic.get(commodity_type)
-            if rates is None:
-                continue
-            days.update(d for d in rates.days if first <= d <= upper)
+        for start, end, snapshot in self._revaluation_windows(snapshots, yesterday):
+            for commodity_type in {
+                h.commodity_type
+                for h in snapshot.holdings
+                if self._is_revaluable(h, historic)
+            }:
+                days.update(
+                    d for d in historic[commodity_type].days if start <= d <= end
+                )
         return days
 
     def _commodity_value_at(
@@ -424,9 +540,13 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         historic: _HistoricRates,
         target_currency: str,
         rates: CurrencyConverter,
+        saved_before_cutoff: bool = False,
     ) -> Optional[Dezimal]:
         metal_rates = historic.get(holding.commodity_type)
-        if metal_rates is not None and day < COMMODITY_HISTORIC_CUTOFF:
+        # a snapshot saved before the cutoff follows the prices while it is held
+        if metal_rates is not None and (
+            day < COMMODITY_HISTORIC_CUTOFF or saved_before_cutoff
+        ):
             ounces = to_troy_ounces(holding.weight, holding.weight_unit)
             native = holding.currency
             if native and native != target_currency:
@@ -440,6 +560,14 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
             price = metal_rates.price_at(day, target_currency)
             if price is not None:
                 return ounces * price
+            # neither currency is published: through euros at that day's rate
+            price = metal_rates.price_at(day, FX_HISTORY_BASE)
+            if price is not None:
+                converted = self._convert(
+                    ounces * price, FX_HISTORY_BASE, target_currency, rates, day
+                )
+                if converted is not None:
+                    return converted
         return self._convert(
             holding.amount,
             holding.currency or target_currency,
@@ -525,7 +653,12 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
                     )
                 for holding in revaluable_of[key]:
                     value = self._commodity_value_at(
-                        holding, day, historic, target_currency, rates
+                        holding,
+                        day,
+                        historic,
+                        target_currency,
+                        rates,
+                        snapshot.moment.date() < COMMODITY_HISTORIC_CUTOFF,
                     )
                     if value is None:
                         continue

@@ -92,6 +92,7 @@ from application.use_cases.authorize_mcp_access import AuthorizeMcpAccessImpl
 from application.use_cases.authorize_api_access import AuthorizeApiAccessImpl
 from application.use_cases.get_instrument_info import GetInstrumentInfoImpl
 from application.use_cases.get_instrument_price import GetInstrumentPriceImpl
+from application.use_cases.get_commodity_price import GetCommodityPriceImpl
 from application.use_cases.get_instruments import GetInstrumentsImpl
 from application.use_cases.get_market_forecast_closed_positions import (
     GetMarketForecastClosedPositionsImpl,
@@ -318,8 +319,11 @@ from infrastructure.client.rates.crypto.file_crypto_dataset_store import (
     FileCryptoDatasetStore,
 )
 from infrastructure.client.rates.exchange_rate_client import ExchangeRateClient
-from infrastructure.client.rates.metal.historic_metal_price_client import (
-    HistoricMetalPriceClient,
+from infrastructure.client.benchmark.benchmark_data_adapter import (
+    BenchmarkDataAdapter,
+)
+from infrastructure.client.rates.metal.metal_history_dataset_client import (
+    MetalHistoryDatasetClient,
 )
 from infrastructure.client.rates.metal.metal_price_client import MetalPriceClient
 from infrastructure.cloud.backup.backup_processor_adapter import (
@@ -756,7 +760,9 @@ class FinanzeServer:
             dataset_store=FileCryptoDatasetStore(str(args.data_dir))
         )
         metal_price_client = MetalPriceClient()
-        historic_metal_price_client = HistoricMetalPriceClient()
+        metal_history_client = MetalHistoryDatasetClient(
+            store=FileStaticDatasetStore(str(args.data_dir), "metals")
+        )
         historic_exchange_rate_client = HistoricExchangeRateClient(
             store=FileStaticDatasetStore(str(args.data_dir), "fx")
         )
@@ -986,7 +992,7 @@ class FinanzeServer:
             gains_timeline_repository,
             exchange_rate_storage,
             entity_repository,
-            historic_metal_price_client,
+            metal_history_client,
             instrument_provider,
             instrument_price_history_repository,
             historic_exchange_rate_provider=historic_exchange_rate_client,
@@ -996,7 +1002,7 @@ class FinanzeServer:
             exchange_rate_storage,
             entity_repository,
             real_estate_repository,
-            historic_metal_price_client,
+            metal_history_client,
             historic_exchange_rate_provider=historic_exchange_rate_client,
         )
         get_networth_summary = GetNetworthSummaryImpl(
@@ -1118,6 +1124,9 @@ class FinanzeServer:
             historic_exchange_rate_provider=historic_exchange_rate_client,
             gains_timeline_port=gains_timeline_repository,
         )
+        get_commodity_price = GetCommodityPriceImpl(
+            metal_history_client, historic_exchange_rate_client
+        )
         search_crypto_assets = SearchCryptoAssetsImpl(crypto_asset_info_client)
         get_crypto_asset_details = GetCryptoAssetDetailsImpl(
             crypto_asset_info_client, entity_repository
@@ -1176,7 +1185,9 @@ class FinanzeServer:
         create_goal = CreateGoalImpl(goal_repository)
         update_goal = UpdateGoalImpl(goal_repository)
         delete_goal = DeleteGoalImpl(goal_repository)
-        get_benchmark_history = GetBenchmarkHistoryImpl(benchmark_dataset_client)
+        get_benchmark_history = GetBenchmarkHistoryImpl(
+            BenchmarkDataAdapter(benchmark_dataset_client, metal_history_client)
+        )
         forecast = ForecastImpl(
             position_port=position_repository,
             auto_contributions_port=auto_contrib_repository,
@@ -1660,6 +1671,7 @@ class FinanzeServer:
             get_manual_holding_transactions_uc=get_manual_holding_transactions,
             get_instrument_price_uc=get_instrument_price,
             get_benchmark_history_uc=get_benchmark_history,
+            get_commodity_price_uc=get_commodity_price,
         )
 
         self._log.info("Setting up MCP server...")

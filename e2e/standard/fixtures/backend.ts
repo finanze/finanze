@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { startMetalHistoryServer } from "../helpers/metal-history-server";
 
 const DEFAULT_BACKEND_PORT = Number(process.env.E2E_BACKEND_PORT || 7692);
 export const PROJECT_ROOT = join(import.meta.dirname, "..", "..", "..");
@@ -72,6 +73,7 @@ export const test = base.extend<
     async ({ backendPort }, use) => {
       const dataDir = mkdtempSync(join(tmpdir(), "finanze-e2e-"));
       const backendUrl = `http://localhost:${backendPort}`;
+      const metalHistory = await startMetalHistoryServer();
 
       const proc: ChildProcess = spawn(
         PYTHON_BIN,
@@ -95,6 +97,7 @@ export const test = base.extend<
             POSITION_UPDATE_COOLDOWN_SECONDS: "0",
             CRYPTO_POSITION_UPDATE_COOLDOWN: "0",
             PYTHONPATH: PYTHON_PATH,
+            METAL_DATASET_URL: metalHistory.url,
           },
           stdio: ["ignore", "pipe", "pipe"],
         },
@@ -112,6 +115,7 @@ export const test = base.extend<
       await use({ backendUrl, dataDir });
 
       await stopBackendProcess(proc);
+      await metalHistory.close();
       removeDataDir(dataDir);
     },
     { scope: "worker" },

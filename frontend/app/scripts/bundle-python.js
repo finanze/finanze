@@ -189,9 +189,9 @@ const LAZY_PATTERNS = [
   "finanze/domain/networth_timeline.py",
   "finanze/domain/use_cases/get_networth_timeline.py",
   "finanze/application/ports/networth_timeline_port.py",
-  "finanze/application/ports/historic_metal_price_provider.py",
   "finanze/application/use_cases/get_networth_timeline.py",
-  "finanze/infrastructure/client/rates/metal/historic_metal_price_client.py",
+  "finanze/application/ports/metal_price_history_provider.py",
+  "finanze/infrastructure/client/rates/metal/metal_history_dataset_client.py",
   "finanze/infrastructure/controller/routes/networth_timeline.py",
   // Investment goals (lazy)
   "finanze/domain/goal.py",
@@ -407,6 +407,11 @@ const LAZY_PATTERNS = [
   "finanze/domain/use_cases/get_instrument_price.py",
   "finanze/application/use_cases/get_instrument_price.py",
   "finanze/infrastructure/controller/routes/instrument_price.py",
+  // The price of a metal on a day, from the published metal history
+  "finanze/domain/commodity_price.py",
+  "finanze/domain/use_cases/get_commodity_price.py",
+  "finanze/application/use_cases/get_commodity_price.py",
+  "finanze/infrastructure/controller/routes/commodity_price.py",
 ]
 
 // Background worker (worker 2) module set. This list is ADDITIVE/independent of
@@ -468,7 +473,6 @@ const BACKGROUND_PATTERNS = [
   "finanze/application/ports/error_reporter_port.py",
   "finanze/application/ports/exchange_rate_provider.py",
   "finanze/application/ports/exchange_rate_storage.py",
-  "finanze/application/ports/historic_metal_price_provider.py",
   "finanze/application/ports/instrument_info_provider.py",
   "finanze/application/ports/loan_calculator_port.py",
   "finanze/application/ports/manual_position_data_port.py",
@@ -503,7 +507,8 @@ const BACKGROUND_PATTERNS = [
   "finanze/infrastructure/repository/common/",
   "finanze/infrastructure/calculations/",
   "finanze/infrastructure/client/instrument/",
-  "finanze/infrastructure/client/rates/metal/historic_metal_price_client.py",
+  "finanze/application/ports/metal_price_history_provider.py",
+  "finanze/infrastructure/client/rates/metal/metal_history_dataset_client.py",
   "finanze/application/ports/historic_exchange_rate_provider.py",
   "finanze/infrastructure/client/rates/fx/",
   "finanze/infrastructure/client/dataset/",

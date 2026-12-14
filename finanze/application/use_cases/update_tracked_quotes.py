@@ -274,6 +274,9 @@ class UpdateTrackedQuotesImpl(UpdateTrackedQuotes):
         position.date = now
         position.source = DataSource.REAL
         for commodity in container.entries:
+            # the same pieces, saved anew: a piece saved before keys existed
+            # is known from here on by the row it continues
+            commodity.piece_key = commodity.piece_key or commodity.id
             commodity.id = uuid4()
 
         async with self._transaction_handler_port.start():

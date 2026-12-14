@@ -11,9 +11,14 @@ export interface BenchmarkPoint {
   value: number
 }
 
+// an accumulating exchange-traded fund (ISIN) or a futures listing (ticker)
+export type BenchmarkProxyKind = "FUND" | "FUTURES"
+
 export interface BenchmarkProxy {
-  isin: string
+  kind?: BenchmarkProxyKind
   name: string
+  isin?: string | null
+  ticker?: string | null
 }
 
 export interface BenchmarkHistory {

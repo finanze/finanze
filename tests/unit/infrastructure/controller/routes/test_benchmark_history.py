@@ -62,7 +62,12 @@ async def test_parses_query_and_serializes_history():
         "updated_at": "2026-12-04T05:30:12+00:00",
         "stale": False,
         "last_date": "2026-12-03",
-        "proxy": {"isin": "IE00B5BMR087", "name": "iShares Core S&P 500"},
+        "proxy": {
+            "kind": "FUND",
+            "name": "iShares Core S&P 500",
+            "isin": "IE00B5BMR087",
+            "ticker": None,
+        },
         "points": [
             {"date": "2026-12-02", "value": 612.34},
             {"date": "2026-12-03", "value": 615.0},
