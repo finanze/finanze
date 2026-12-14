@@ -15,6 +15,8 @@ class NetworthTimelineQueries(str, Enum):
 
     DELETE_ALL_POINTS = "DELETE FROM networth_timeline_points"
 
+    DELETE_STATE = "DELETE FROM networth_timeline_meta"
+
     UPSERT_POINT = """
         INSERT OR REPLACE INTO networth_timeline_points (date, currency, total, breakdown)
         VALUES (?, ?, ?, ?)

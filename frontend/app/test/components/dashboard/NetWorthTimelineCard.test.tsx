@@ -348,4 +348,62 @@ describe("NetWorthTimelineCard returns view", () => {
     ).toBeInTheDocument()
     expect(api.getGainsTimeline).toHaveBeenCalledTimes(2)
   })
+
+  it("switches views from the title and explains the returns on demand", async () => {
+    renderCard()
+
+    const networthTab = await screen.findByTestId("networth-view-networth")
+    const returnsTab = screen.getByTestId("networth-view-returns")
+    expect(networthTab).toHaveAttribute("aria-selected", "true")
+    expect(screen.getAllByTestId("networth-view-returns")).toHaveLength(1)
+
+    fireEvent.click(returnsTab)
+
+    expect(returnsTab).toHaveAttribute("aria-selected", "true")
+    expect(networthTab).toHaveAttribute("aria-selected", "false")
+    await screen.findByTestId("networth-returns-summary")
+    expect(screen.queryByTestId("networth-returns-scope")).toBeNull()
+
+    fireEvent.click(screen.getByTestId("benchmark-info"))
+
+    const scope = await screen.findByTestId("networth-returns-scope")
+    expect(scope).toHaveTextContent(
+      "Time-weighted return of all your stocks, ETFs and funds",
+    )
+    expect(scope).toHaveTextContent(
+      "Deposits, crypto, commodities and your other products aren't included.",
+    )
+    expect(screen.queryByTestId("benchmark-info-proxy")).toBeNull()
+  })
+
+  it("flags the returns as beta next to the title", async () => {
+    renderCard()
+
+    await screen.findByTestId("networth-view-networth")
+    expect(screen.queryByTestId("networth-returns-beta")).toBeNull()
+
+    fireEvent.click(screen.getByTestId("networth-view-returns"))
+    fireEvent.click(await screen.findByTestId("networth-returns-beta"))
+
+    expect(
+      await screen.findByText(
+        "Returns are still in beta and may contain errors.",
+      ),
+    ).toBeVisible()
+  })
+
+  it("adds the benchmark details below the returns explanation", async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ view: "returns" }))
+    localStorage.setItem(BENCHMARK_PREFERENCE_KEY, "SP500")
+
+    renderCard()
+
+    await screen.findByTestId("benchmark-summary-benchmark")
+    fireEvent.click(screen.getByTestId("benchmark-info"))
+
+    expect(
+      await screen.findByTestId("networth-returns-scope"),
+    ).toBeInTheDocument()
+    expect(screen.getByText("About this comparison")).toBeInTheDocument()
+  })
 })

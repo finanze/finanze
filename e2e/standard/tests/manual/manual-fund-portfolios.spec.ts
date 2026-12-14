@@ -58,7 +58,7 @@ async function persistAndExpectSuccess(page: Page) {
     await expect(saveBtn).toBeEnabled({ timeout: 3_000 })
     await saveBtn.click()
     await expect(
-        page.getByText('Manual positions saved successfully.'),
+        page.getByText(/Manual positions saved successfully/),
     ).toBeVisible({ timeout: 10_000 })
     await page.waitForTimeout(500)
 }

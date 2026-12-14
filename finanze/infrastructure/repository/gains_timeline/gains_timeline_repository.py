@@ -8,6 +8,7 @@ from application.ports.gains_timeline_port import GainsTimelinePort
 from dateutil.tz import tzlocal
 from domain.commodity import CommodityType, WeightUnit, to_troy_ounces
 from domain.dezimal import Dezimal
+from domain.fetch_record import DataSource
 from domain.gains_timeline import (
     AssetSnapshot,
     AssetValuation,
@@ -17,6 +18,7 @@ from domain.gains_timeline import (
     GainsSettlement,
 )
 from domain.global_position import EquityType, ProductType
+from domain.manual_deposit import DepositTerms, match_deposit
 from domain.transactions import TxType
 from infrastructure.repository.db.client import DBClient
 from infrastructure.repository.gains_timeline.queries import GainsTimelineQueries
@@ -52,6 +54,14 @@ def _holder(entity_id: str, entity_account_id: str, source: str) -> str:
 
 def _is_account_holder(holder: str) -> bool:
     return "|" in holder
+
+
+def _virtual_holder(source: str, entity_id: Optional[str]) -> str:
+    # hand-entered and sheet holdings are tracked apart from the entity's
+    # reported ones, so a reported snapshot never reads as selling them
+    if not entity_id:
+        return source
+    return f"{source}:{entity_id}"
 
 
 class GainsTimelineSQLRepository(GainsTimelinePort):
@@ -106,11 +116,12 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         async with self._db_client.read() as cursor:
             await cursor.execute(sql, tuple(params))
             rows = await cursor.fetchall()
+        deposit_terms = await self._load_virtual_flow_deposit_terms(rows)
         flows = [
             GainsFlow(
                 holder=_holder(row["entity_id"], row["ea_key"], row["source"]),
                 product_type=ProductType(row["product_type"]),
-                asset_key=row["asset_key"],
+                asset_key=asset_key,
                 moment=_parse_datetime(row["date"]),
                 amount=Dezimal(row["amount"]),
                 currency=row["currency"],
@@ -132,15 +143,82 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 retentions=Dezimal(row["retentions"]),
                 transaction_type=TxType(row["type"]),
                 name=row["asset_name"] or None,
+                entity_id=row["entity_id"],
+                source=DataSource(row["source"]),
             )
             for row in rows
-            if row["asset_key"]
+            if (asset_key := self._flow_asset_key(row, deposit_terms))
             and not (
                 selected_crypto_wallet_ids is not None
                 and row["product_type"] == ProductType.CRYPTO.value
             )
         ]
         return self._deduplicate_factoring_flows(flows)
+
+    @staticmethod
+    def _is_virtual_deposit_row(row) -> bool:
+        return (
+            row["product_type"] == ProductType.DEPOSIT.value
+            and row["source"] != DataSource.REAL.value
+        )
+
+    async def _load_virtual_flow_deposit_terms(
+        self, rows: list
+    ) -> dict[tuple[str, str, str], list[DepositTerms]]:
+        entity_ids = sorted(
+            {row["entity_id"] for row in rows if self._is_virtual_deposit_row(row)}
+        )
+        if not entity_ids:
+            return {}
+        placeholders = ", ".join("?" for _ in entity_ids)
+        sql = (
+            GainsTimelineQueries.GET_DEPOSIT_TERMS_BASE.value
+            + f" WHERE gp.entity_id IN ({placeholders})"
+        )
+        async with self._db_client.read() as cursor:
+            await cursor.execute(sql, tuple(entity_ids))
+            term_rows = await cursor.fetchall()
+        terms: dict[tuple[str, str, str], list[DepositTerms]] = defaultdict(list)
+        seen: set[tuple[str, str, str, str]] = set()
+        for row in term_rows:
+            identity = (
+                row["entity_id"],
+                row["ea_key"],
+                row["source"],
+                row["asset_key"],
+            )
+            if identity in seen or not row["creation"] or not row["maturity"]:
+                continue
+            seen.add(identity)
+            terms[(row["entity_id"], row["ea_key"], row["currency"])].append(
+                DepositTerms(
+                    key=row["asset_key"],
+                    source=row["source"],
+                    creation=_parse_date(row["creation"]),
+                    maturity=date.fromisoformat(row["maturity"][:10]),
+                    amount=Dezimal(row["amount"]),
+                    interest_rate=Dezimal(row["interest_rate"] or "0"),
+                )
+            )
+        return terms
+
+    @classmethod
+    def _flow_asset_key(
+        cls, row, deposit_terms: dict[tuple[str, str, str], list[DepositTerms]]
+    ) -> Optional[str]:
+        if not cls._is_virtual_deposit_row(row):
+            return row["asset_key"]
+        candidates = deposit_terms.get(
+            (row["entity_id"], row["ea_key"], row["currency"]), []
+        )
+        matched = match_deposit(
+            candidates,
+            TxType(row["type"]),
+            _parse_datetime(row["date"]).date(),
+            Dezimal(row["amount"]),
+            row["source"],
+        )
+        return matched.key if matched is not None else None
 
     async def get_split_ratios(
         self, assets: list[GainsAssetFilter]
@@ -207,6 +285,8 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 moment=_parse_datetime(row["date"]),
                 net_proceeds=Dezimal(row["net_proceeds"]),
                 currency=row["currency"],
+                entity_id=row["entity_id"],
+                source=DataSource(row["source"]),
             )
             for row in rows
             if row["asset_key"] and row["date"]
@@ -246,6 +326,8 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 holder=_holder(row["entity_id"], row["ea_key"], row["source"]),
                 moment=_parse_datetime(row["date"]),
                 holder_deleted_at=_parse_date(row["deleted_at"]),
+                entity_id=row["entity_id"],
+                source=DataSource.REAL,
             )
             for row in rows
         }
@@ -254,7 +336,8 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         placeholders = ", ".join("?" for _ in entity_ids)
         sql = (
             GainsTimelineQueries.GET_BATCHED_IMPORTS_BASE.value
-            + f" AND (vdi.entity_id IS NULL OR vdi.entity_id IN ({placeholders}))"
+            + " AND (COALESCE(vdi.entity_id, gp.entity_id) IS NULL"
+            + f" OR COALESCE(vdi.entity_id, gp.entity_id) IN ({placeholders}))"
         )
         async with self._db_client.read() as cursor:
             await cursor.execute(sql, tuple(entity_ids))
@@ -405,31 +488,43 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
     def _build_batched_snapshots(
         import_rows: list, valuations: dict[str, list[AssetValuation]]
     ) -> list[AssetSnapshot]:
+        """Splits each import batch into one snapshot per entity.
+
+        A batch restates every holding of its source, so an entity seen in an
+        earlier batch but absent from a later one no longer holds anything.
+        """
         imports: dict[str, dict] = {}
         for row in import_rows:
             entry = imports.get(row["import_id"])
             if entry is None:
                 entry = {
                     "source": row["source"],
-                    "date": row["import_date"],
-                    "position_ids": [],
+                    "moment": _parse_datetime(row["import_date"]),
+                    "positions": defaultdict(list),
                 }
                 imports[row["import_id"]] = entry
-            if row["gp_id"] is not None:
-                entry["position_ids"].append(row["gp_id"])
+            if row["gp_id"] is not None and row["entity_id"] is not None:
+                entry["positions"][row["entity_id"]].append(row["gp_id"])
 
+        known_entities: dict[str, set[str]] = defaultdict(set)
         snapshots: list[AssetSnapshot] = []
-        for entry in imports.values():
-            values: list[AssetValuation] = []
-            for position_id in entry["position_ids"]:
-                values.extend(valuations.get(position_id, []))
-            snapshots.append(
-                AssetSnapshot(
-                    holder=entry["source"],
-                    moment=_parse_datetime(entry["date"]),
-                    valuations=values,
+        for entry in sorted(imports.values(), key=lambda item: item["moment"]):
+            source = entry["source"]
+            positions: dict[str, list[str]] = entry["positions"]
+            for entity_id in sorted(known_entities[source] | set(positions)):
+                values: list[AssetValuation] = []
+                for position_id in positions.get(entity_id, []):
+                    values.extend(valuations.get(position_id, []))
+                snapshots.append(
+                    AssetSnapshot(
+                        holder=_virtual_holder(source, entity_id),
+                        moment=entry["moment"],
+                        valuations=values,
+                        entity_id=entity_id,
+                        source=DataSource(source),
+                    )
                 )
-            )
+            known_entities[source].update(positions)
         return snapshots
 
     @staticmethod

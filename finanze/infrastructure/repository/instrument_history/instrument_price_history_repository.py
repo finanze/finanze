@@ -15,7 +15,7 @@ class InstrumentPriceHistorySQLRepository(InstrumentPriceHistoryPort):
         self, instrument_key: str, from_date: date, to_date: date
     ) -> list[InstrumentPricePoint]:
         sql = (
-            "SELECT date, price, currency FROM instrument_price_history "
+            "SELECT date, price, currency, source FROM instrument_price_history "
             "WHERE instrument_key = ? AND date >= ? AND date <= ? ORDER BY date ASC"
         )
         async with self._db_client.read() as cursor:
@@ -28,6 +28,7 @@ class InstrumentPriceHistorySQLRepository(InstrumentPriceHistoryPort):
                 date=date.fromisoformat(row["date"]),
                 price=Dezimal(row["price"]),
                 currency=row["currency"],
+                source=row["source"],
             )
             for row in rows
         ]

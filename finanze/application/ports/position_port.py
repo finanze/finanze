@@ -7,10 +7,12 @@ from domain.dezimal import Dezimal
 from domain.entity import Entity
 from domain.fetch_record import DataSource
 from domain.global_position import (
+    Deposit,
     FundDetail,
     GlobalPosition,
     Loan,
     PositionQueryRequest,
+    ProductType,
     StockDetail,
 )
 
@@ -109,6 +111,28 @@ class PositionPort(metaclass=abc.ABCMeta):
 
     @abc.abstractmethod
     async def account_exists(self, entry_id: UUID) -> bool:
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    async def correct_manual_deposit_history(
+        self, entity_id: UUID, previous: Deposit, corrected: Deposit
+    ):
+        """Rewrites the deposit with the terms of ``previous`` in every
+        hand-entered snapshot of the entity with the corrected terms."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    async def delete_manual_deposit_history(self, entity_id: UUID, deposit: Deposit):
+        """Removes the deposit with these terms from every hand-entered snapshot
+        of the entity."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    async def delete_manual_holding_history(
+        self, entity_id: UUID, product_type: ProductType, asset_key: str
+    ):
+        """Removes the stock or fund with this asset key from every
+        hand-entered snapshot of the entity."""
         raise NotImplementedError
 
     @abc.abstractmethod

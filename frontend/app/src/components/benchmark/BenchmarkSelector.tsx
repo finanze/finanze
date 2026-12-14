@@ -46,10 +46,14 @@ export function BenchmarkSelector({
             variant === "compact" ? "px-1.5 text-[11px]" : "px-2",
           )}
           title={t.benchmarks.compareWith}
+          aria-label={label}
           data-testid="benchmark-selector"
         >
           <GitCompareArrows className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{label}</span>
+          {/* on phones a chosen benchmark already names itself in the chips */}
+          <span className={cn("truncate", value && "hidden sm:inline")}>
+            {label}
+          </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className={cn("w-52 p-1", contentClassName)} align="end">

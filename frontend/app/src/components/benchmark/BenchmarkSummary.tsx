@@ -141,6 +141,11 @@ function staleDate(history: BenchmarkHistory): string | null {
   )
 }
 
+export interface SummaryAbout {
+  title: string
+  content: ReactNode
+}
+
 function BenchmarkInfo({
   benchmarkId,
   history,
@@ -148,19 +153,21 @@ function BenchmarkInfo({
   delayedStartDate,
   earlyEnd,
   fxWarning,
+  about,
   contentClassName,
 }: {
-  benchmarkId: BenchmarkId
-  history: BenchmarkHistory
+  benchmarkId: BenchmarkId | null
+  history: BenchmarkHistory | null
   currency: string
   delayedStartDate: string | null
   earlyEnd: ComparisonEnd | null
   fxWarning: boolean
+  about?: SummaryAbout
   contentClassName?: string
 }) {
-  const { t, locale } = useI18n()
-  const name = t.benchmarks.names[benchmarkId]
-  const asOf = history.stale ? staleDate(history) : null
+  const { t } = useI18n()
+  const showsBenchmark = benchmarkId !== null && history !== null
+  if (!showsBenchmark && !about) return null
 
   return (
     <Popover>
@@ -168,69 +175,113 @@ function BenchmarkInfo({
         <button
           type="button"
           className="inline-flex shrink-0 items-center text-muted-foreground transition-colors hover:text-foreground"
-          aria-label={t.benchmarks.info.title}
+          aria-label={showsBenchmark ? t.benchmarks.info.title : about?.title}
           data-testid="benchmark-info"
         >
           <Info className="h-3.5 w-3.5" />
         </button>
       </PopoverTrigger>
       <PopoverContent className={cn("w-80", contentClassName)}>
-        <div className="space-y-2">
-          <h4 className="text-sm font-medium">{t.benchmarks.info.title}</h4>
-          <ul className="space-y-1.5 text-xs text-muted-foreground">
-            {history.proxy && (
-              <li data-testid="benchmark-info-proxy">
-                {t.benchmarks.info.proxy
-                  .replace("{benchmark}", name)
-                  .replace("{proxy}", history.proxy.name)
-                  .replace("{isin}", history.proxy.isin)}
-              </li>
-            )}
-            <li>
-              {t.benchmarks.info.currency.replace("{currency}", currency)}
-            </li>
-            <li>{t.benchmarks.info.lag}</li>
-            <li>{t.benchmarks.info.method}</li>
-            {delayedStartDate && (
-              <li>
-                {t.benchmarks.info.start.replace(
-                  "{date}",
-                  formatDate(delayedStartDate, locale),
-                )}
-              </li>
-            )}
-            {earlyEnd?.reason === "BENCHMARK" && (
-              <li>
-                {t.benchmarks.info.end
-                  .replace("{date}", formatDate(earlyEnd.date, locale))
-                  .replace("{benchmark}", name)}
-              </li>
-            )}
-            {earlyEnd?.reason === "PORTFOLIO_DATA" && (
-              <li className="text-amber-600 dark:text-amber-400">
-                {t.benchmarks.info.endData.replace(
-                  "{date}",
-                  formatDate(earlyEnd.date, locale),
-                )}
-              </li>
-            )}
-            {asOf && (
-              <li className="text-amber-600 dark:text-amber-400">
-                {t.benchmarks.info.stale.replace(
-                  "{date}",
-                  formatDate(asOf, locale),
-                )}
-              </li>
-            )}
-            {fxWarning && (
-              <li className="text-amber-600 dark:text-amber-400">
-                {t.evolutionChart.warnings.FX_AT_CURRENT_RATES}
-              </li>
-            )}
-          </ul>
+        <div className="space-y-3">
+          {about && (
+            <div className="space-y-2" data-testid="benchmark-info-about">
+              <h4 className="text-sm font-medium">{about.title}</h4>
+              <div className="text-xs text-muted-foreground">
+                {about.content}
+              </div>
+            </div>
+          )}
+          {showsBenchmark && (
+            <BenchmarkDetails
+              benchmarkId={benchmarkId}
+              history={history}
+              currency={currency}
+              delayedStartDate={delayedStartDate}
+              earlyEnd={earlyEnd}
+              fxWarning={fxWarning}
+              className={cn(about && "border-t border-border pt-3")}
+            />
+          )}
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+function BenchmarkDetails({
+  benchmarkId,
+  history,
+  currency,
+  delayedStartDate,
+  earlyEnd,
+  fxWarning,
+  className,
+}: {
+  benchmarkId: BenchmarkId
+  history: BenchmarkHistory
+  currency: string
+  delayedStartDate: string | null
+  earlyEnd: ComparisonEnd | null
+  fxWarning: boolean
+  className?: string
+}) {
+  const { t, locale } = useI18n()
+  const name = t.benchmarks.names[benchmarkId]
+  const asOf = history.stale ? staleDate(history) : null
+
+  return (
+    <div className={cn("space-y-2", className)}>
+      <h4 className="text-sm font-medium">{t.benchmarks.info.title}</h4>
+      <ul className="space-y-1.5 text-xs text-muted-foreground">
+        {history.proxy && (
+          <li data-testid="benchmark-info-proxy">
+            {t.benchmarks.info.proxy
+              .replace("{benchmark}", name)
+              .replace("{proxy}", history.proxy.name)
+              .replace("{isin}", history.proxy.isin)}
+          </li>
+        )}
+        <li>{t.benchmarks.info.currency.replace("{currency}", currency)}</li>
+        <li>{t.benchmarks.info.lag}</li>
+        <li>{t.benchmarks.info.method}</li>
+        {delayedStartDate && (
+          <li>
+            {t.benchmarks.info.start.replace(
+              "{date}",
+              formatDate(delayedStartDate, locale),
+            )}
+          </li>
+        )}
+        {earlyEnd?.reason === "BENCHMARK" && (
+          <li>
+            {t.benchmarks.info.end
+              .replace("{date}", formatDate(earlyEnd.date, locale))
+              .replace("{benchmark}", name)}
+          </li>
+        )}
+        {earlyEnd?.reason === "PORTFOLIO_DATA" && (
+          <li className="text-amber-600 dark:text-amber-400">
+            {t.benchmarks.info.endData.replace(
+              "{date}",
+              formatDate(earlyEnd.date, locale),
+            )}
+          </li>
+        )}
+        {asOf && (
+          <li className="text-amber-600 dark:text-amber-400">
+            {t.benchmarks.info.stale.replace(
+              "{date}",
+              formatDate(asOf, locale),
+            )}
+          </li>
+        )}
+        {fxWarning && (
+          <li className="text-amber-600 dark:text-amber-400">
+            {t.evolutionChart.warnings.FX_AT_CURRENT_RATES}
+          </li>
+        )}
+      </ul>
+    </div>
   )
 }
 
@@ -246,7 +297,8 @@ interface BenchmarkSummaryProps {
   compact?: boolean
   showWhatIf?: boolean
   fxWarning?: boolean
-  addon?: ReactNode
+  // what the portfolio figure covers, shown first in the info popover
+  about?: SummaryAbout
   contentClassName?: string
   className?: string
 }
@@ -263,7 +315,7 @@ export function BenchmarkSummary({
   compact = false,
   showWhatIf = false,
   fxWarning = false,
-  addon,
+  about,
   contentClassName,
   className,
 }: BenchmarkSummaryProps) {
@@ -411,18 +463,16 @@ export function BenchmarkSummary({
           {t.benchmarks.staleShort.replace("{date}", formatDate(asOf, locale))}
         </span>
       )}
-      {benchmarkId && history && (
-        <BenchmarkInfo
-          benchmarkId={benchmarkId}
-          history={history}
-          currency={currency}
-          delayedStartDate={delayedStartDate}
-          earlyEnd={comparison ? earlyEnd : null}
-          fxWarning={fxWarning}
-          contentClassName={contentClassName}
-        />
-      )}
-      {addon}
+      <BenchmarkInfo
+        benchmarkId={benchmarkId}
+        history={history ?? null}
+        currency={currency}
+        delayedStartDate={delayedStartDate}
+        earlyEnd={comparison ? earlyEnd : null}
+        fxWarning={fxWarning}
+        about={about}
+        contentClassName={contentClassName}
+      />
       {showWhatIf && benchmarkId && comparison && (
         <p
           className="basis-full text-muted-foreground"

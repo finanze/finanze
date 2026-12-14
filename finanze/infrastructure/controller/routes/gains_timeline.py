@@ -25,6 +25,7 @@ def _serialize_metrics(metrics: GainsMetrics) -> dict:
         "gain": metrics.gain,
         "period_return": metrics.period_return,
         "index": metrics.index,
+        "net_return_flows": metrics.net_return_flows,
     }
 
 

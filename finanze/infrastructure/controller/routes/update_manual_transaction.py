@@ -2,6 +2,11 @@ from uuid import UUID
 
 from quart import jsonify, request
 
+from domain.manual_holdings import InvalidManualTrade
+from infrastructure.controller.routes.manual_holding_errors import (
+    invalid_manual_trade_response,
+)
+
 from domain.exception.exceptions import TransactionNotFound
 from domain.use_cases.update_manual_transaction import UpdateManualTransaction
 from infrastructure.controller.mappers.transaction_mapper import (
@@ -28,6 +33,8 @@ async def update_manual_transaction(
 
     try:
         await update_manual_transaction_uc.execute(update_request)
+    except InvalidManualTrade as e:
+        return invalid_manual_trade_response(e)
     except TransactionNotFound:
         return jsonify({"code": "NOT_FOUND", "message": "Transaction not found"}), 404
     except Exception as e:

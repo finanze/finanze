@@ -1,6 +1,7 @@
 from uuid import UUID
 
-from domain.transactions import TransactionQueryRequest
+from domain.global_position import ProductType
+from domain.transactions import HoldingTransactionsFilter, TransactionQueryRequest
 from quart import jsonify, request
 
 
@@ -30,6 +31,29 @@ async def transactions(get_transactions_uc):
         return jsonify({"error": "Invalid label format"}), 400
     unlabeled = request.args.get("unlabeled", "").lower() == "true"
     search = (request.args.get("search") or "").strip()[:100] or None
+    try:
+        ids = [UUID(tx_id) for tx_id in request.args.getlist("id")[:100]]
+    except ValueError:
+        return jsonify({"error": "Invalid id format"}), 400
+    holding = None
+    raw_holding = request.args.get("holding")
+    if raw_holding:
+        product_type, _, asset_key = raw_holding.partition(":")
+        try:
+            holding = HoldingTransactionsFilter(
+                product_type=ProductType(product_type), asset_key=asset_key
+            )
+        except ValueError:
+            return jsonify({"error": "Invalid holding format"}), 400
+        if (
+            holding.product_type
+            not in (
+                ProductType.STOCK_ETF,
+                ProductType.FUND,
+            )
+            or not asset_key
+        ):
+            return jsonify({"error": "Invalid holding format"}), 400
 
     query = TransactionQueryRequest(
         page=page,
@@ -44,6 +68,8 @@ async def transactions(get_transactions_uc):
         excluded_labels=excluded_labels or None,
         unlabeled=unlabeled,
         search=search,
+        ids=ids or None,
+        holding=holding,
     )
 
     result = await get_transactions_uc.execute(query)

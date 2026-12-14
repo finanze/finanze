@@ -10,6 +10,8 @@ class InstrumentPricePoint:
     date: date
     price: Dezimal
     currency: str
+    # the provider the price came from, when known
+    source: Optional[str] = None
 
 
 @dataclass

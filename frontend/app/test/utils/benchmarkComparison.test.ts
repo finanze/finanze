@@ -179,6 +179,41 @@ describe("buildBenchmarkComparison", () => {
     expect(comparison?.summary.portfolioValue).toBe(1200)
   })
 
+  it("replays the money the portfolio return counts, not its cost", () => {
+    // a holding bought long ago for 10000 is first recorded at its 15000 value
+    const points = [
+      { ...point("2026-01-05", 100, 1000, 1000), net_return_flows: 1000 },
+      { ...point("2026-01-06", 100, 16000, 11000), net_return_flows: 16000 },
+      { ...point("2026-01-07", 110, 17600, 11000), net_return_flows: 16000 },
+    ]
+
+    const comparison = buildBenchmarkComparison(points, [
+      bench("2026-01-05", 100),
+      bench("2026-01-06", 100),
+      bench("2026-01-07", 110),
+    ])
+
+    expect(comparison?.rows.map(row => row.whatIfValue)).toEqual([
+      1000,
+      16000,
+      expect.closeTo(17600, 10),
+    ])
+  })
+
+  it("falls back to net contributions when return flows are missing", () => {
+    const points = [
+      { ...point("2026-01-05", 100, 1000, 1000), net_return_flows: null },
+      { ...point("2026-01-06", 100, 1500, 1500), net_return_flows: null },
+    ]
+
+    const comparison = buildBenchmarkComparison(points, [
+      bench("2026-01-05", 100),
+      bench("2026-01-06", 100),
+    ])
+
+    expect(comparison?.rows.map(row => row.whatIfValue)).toEqual([1000, 1500])
+  })
+
   it("never lets the what-if value go negative", () => {
     const comparison = buildBenchmarkComparison(
       [

@@ -526,4 +526,207 @@ export interface UpdatePositionRequest {
   } | null
   products: PartialProductPositions
   create_investment_txs?: boolean
+  discard_transactions_of?: string[]
+  entries_added_by_mistake?: string[]
+}
+
+export interface ManualTransactionChanges {
+  created: string[]
+  updated: string[]
+  deleted: string[]
+}
+
+export interface UpdatePositionResponse {
+  entity_id: string
+  transactions: ManualTransactionChanges
+}
+
+export interface SettleManualDepositRequest {
+  entity_id: string
+  entry_id: string
+  payout_date: string
+  interests: number
+  retentions: number
+  create_investment_tx: boolean
+}
+
+export interface SettleManualDepositResponse {
+  transactions: ManualTransactionChanges
+}
+
+/** A purchase explaining shares of a stock or fund kept by hand. */
+export interface ManualPurchasePayload {
+  date: string
+  shares: number
+  price: number
+  fees?: number
+  // what was paid, when typed rather than shares times price
+  amount?: number
+}
+
+export type ShareChangeKind = "TRADE" | "CORRECTION"
+
+export interface ShareChangePayload {
+  kind: ShareChangeKind
+  date?: string
+  price?: number
+  fees?: number
+}
+
+/** Per entry choices sent with a manual position save. */
+export interface ManualEntryTxOptions {
+  create_transactions?: boolean
+  purchases?: ManualPurchasePayload[]
+  share_change?: ShareChangePayload
+}
+
+export type HoldingProductType = ProductType.STOCK_ETF | ProductType.FUND
+export type HoldingTradeKind = "BUY" | "SELL"
+
+export interface TradeManualPositionRequest {
+  entity_id: string
+  product_type: HoldingProductType
+  entry_id: string
+  kind: HoldingTradeKind
+  date: string
+  shares: number
+  price: number
+  fees?: number
+  preview?: boolean
+  // what was paid or received, when typed: kept as it is
+  amount?: number
+}
+
+export interface TradeManualPositionResponse {
+  kind: HoldingTradeKind
+  shares: number
+  initial_investment: number
+  average_buy_price: number | null
+  market_value: number
+  closes_position: boolean
+  realized_gain: number | null
+  cost_sold: number | null
+  proceeds: number | null
+  entry_id: string | null
+  transactions: ManualTransactionChanges
+}
+
+export interface HoldingLot {
+  date: string | null
+  shares: number
+  cost: number
+  tx_id: string | null
+}
+
+export interface HoldingSale {
+  date: string
+  shares: number
+  proceeds: number
+  cost: number
+  tx_id: string | null
+}
+
+export interface PurchaseWindow {
+  after: string | null
+  until: string
+  shares: number
+}
+
+export interface ManualHoldingLots {
+  shares: number
+  cost: number
+  explained_shares: number
+  unexplained_shares: number
+  unexplained_unit_cost: number
+  unexplained_cost_estimated: boolean
+  excess_shares: number
+  cost_mismatch: boolean
+  lots: HoldingLot[]
+  sales: HoldingSale[]
+  transaction_ids: string[]
+  first_recorded: string | null
+  trades_after: string | null
+  purchase_windows: PurchaseWindow[]
+}
+
+export interface CompleteManualHistoryRequest {
+  entity_id: string
+  product_type: HoldingProductType
+  entry_id: string
+  purchases: ManualPurchasePayload[]
+  update_cost?: boolean
+  preview?: boolean
+}
+
+export interface CompleteManualHistoryResponse {
+  explains_everything: boolean
+  cost: number
+  current_cost: number
+  can_update_cost: boolean
+  // the holding's id once saved, which changes when its cost is updated
+  entry_id?: string | null
+  transactions: ManualTransactionChanges
+}
+
+/** The close of a stock, ETF or fund on a day, to suggest as a trade price. */
+export interface InstrumentPriceSuggestion {
+  // the day asked for
+  date: string
+  // the close used: the day's own, or the last one before it
+  quote_date: string
+  // per share as held that day, in the currency asked for
+  price: number
+  currency: string
+  quote_price: number
+  quote_currency: string
+  source: string
+}
+
+export interface InstrumentPriceQuery {
+  product_type: HoldingProductType
+  date: string
+  currency: string
+  isin?: string | null
+  ticker?: string | null
+  name?: string | null
+  equity_type?: string | null
+}
+
+export interface ManualHoldingTransactions {
+  entity_id: string
+  entry_id: string
+  product_type: HoldingProductType
+  transaction_ids: string[]
+  // some of its history can still be filled in with purchases
+  can_complete_history?: boolean
+}
+
+export type InvalidTradeReason =
+  | "NOT_POSITIVE"
+  | "IN_FUTURE"
+  | "BEFORE_FIRST_RECORD"
+  | "SALE_BEFORE_FIRST_RECORD"
+  | "UNCONFIRMED"
+  | "BEFORE_EARLIER_HOLDING"
+  | "MORE_THAN_HELD"
+  | "PURCHASES_EXCEED_SHARES"
+  | "OUTSIDE_HISTORY"
+  | "EXCEEDS_HISTORY"
+  | "NOT_HELD"
+
+export interface InvalidTrade {
+  reason: InvalidTradeReason
+  date: string | null
+  limit: string | null
+}
+
+export interface ManualDepositTransaction {
+  id: string
+  type: string
+  date: string
+  amount: number
+  net_amount: number | null
+  retentions: number
+  currency: string
+  name: string
 }

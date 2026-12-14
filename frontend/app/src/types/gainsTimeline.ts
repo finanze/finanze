@@ -48,6 +48,9 @@ export interface GainsMetrics {
   gain: number | null
   period_return: number | null
   index: number | null
+  /** Money in and out as counted by `period_return` and `index`: a holding first
+   * recorded without trades enters at market value, unlike in `net_contributions`. */
+  net_return_flows?: number | null
 }
 
 export interface GainsTimelinePoint extends GainsMetrics {

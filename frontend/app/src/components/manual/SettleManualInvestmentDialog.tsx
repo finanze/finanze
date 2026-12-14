@@ -18,11 +18,10 @@ import { Switch } from "@/components/ui/Switch"
 import { getCurrencySymbol, cn } from "@/lib/utils"
 import { ProductType } from "@/types/position"
 import { settleManualInvestment } from "@/services/api"
+import { PercentPresets } from "./PercentPresets"
 
 type InterestMode = "default" | "amount" | "rate" | "gain"
 type TaxMode = "percent" | "amount"
-
-const TAX_PRESETS = [19, 26, 33]
 
 export interface SettleManualInvestmentDialogProps {
   isOpen: boolean
@@ -274,31 +273,18 @@ export function SettleManualInvestmentDialog({
                     </Button>
                   </div>
                   {taxMode === "percent" ? (
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap gap-2">
-                        {TAX_PRESETS.map(preset => (
-                          <Button
-                            key={preset}
-                            type="button"
-                            variant={
-                              taxPercent === preset ? "default" : "outline"
-                            }
-                            size="sm"
-                            onClick={() => setTaxPercent(preset)}
-                          >
-                            {preset}%
-                          </Button>
-                        ))}
-                        <div className="w-24">
-                          <DecimalInput
-                            value={taxPercent}
-                            onValueChange={setTaxPercent}
-                            placeholder="0"
-                            className="h-8"
-                            suffix="%"
-                          />
-                        </div>
-                      </div>
+                    <div className="space-y-2">
+                      <DecimalInput
+                        value={taxPercent}
+                        onValueChange={setTaxPercent}
+                        placeholder="0"
+                        suffix="%"
+                      />
+                      <PercentPresets
+                        selected={taxPercent}
+                        onSelect={setTaxPercent}
+                        testIdPrefix="settle-investment-tax"
+                      />
                       <p className="text-sm text-muted-foreground">
                         {st.resolvedRetentions.replace(
                           "{amount}",
