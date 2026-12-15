@@ -17,7 +17,15 @@ import {
   validateHoldingTransactions,
   type HoldingTransactionFields,
 } from "./holdings/HoldingFormTransactions"
-import { roundMoney } from "./holdings/holdingUtils"
+import { formatUnitPrice, roundMoney } from "./holdings/holdingUtils"
+import type { PriceInstrument } from "./holdings/priceSuggestion"
+import {
+  asHoldingForm,
+  cryptoCost,
+  cryptoTradeCurrency,
+  plainNumber,
+  type CryptoCostFields,
+} from "./cryptoHoldingForm"
 import { Label } from "@/components/ui/Label"
 import { Input } from "@/components/ui/Input"
 import { DecimalInput } from "@/components/ui/DecimalInput"
@@ -54,6 +62,7 @@ import {
   CryptoCurrencyType,
   CryptoAsset,
   CreditDetail,
+  type ManualEntryTxOptions,
 } from "@/types/position"
 import {
   DataSource,
@@ -103,7 +112,7 @@ import {
   getCryptoAssets,
   getCryptoAssetDetails,
 } from "@/services/api"
-import { convertCurrency } from "@/utils/financialDataUtils"
+import { convertCurrency, tryConvertCurrency } from "@/utils/financialDataUtils"
 import { cryptoAssetIdentity, cryptoUnitPrice } from "@/utils/cryptoAssets"
 import { Switch } from "@/components/ui/Switch"
 import { cn, getCurrencySymbol } from "@/lib/utils"
@@ -1070,13 +1079,10 @@ export interface StockFormState
   _initial_tracker_key: string
 }
 
-export interface CryptoFormState extends ManualPositionFormBase {
+export interface CryptoFormState
+  extends ManualPositionFormBase, CryptoCostFields {
   name: string
   symbol: string
-  amount: string
-  average_buy_price: string
-  initial_investment: string
-  investment_currency: string
   contract_address: string
   _search_query: string
   _search_mode: "symbol" | "name"
@@ -2710,6 +2716,7 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
     entityOptions,
     currencyOptions,
     mode,
+    exchangeRates,
   } = formProps
 
   const assetDetails = form._asset_details as CryptoAssetDetails | null
@@ -2725,11 +2732,7 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
     return `select:${form.entity_id || ""}`
   }, [form.entity_id, form.entity_mode, form.new_entity_name])
 
-  const investmentCurrencyCode = (
-    form.investment_currency ||
-    defaultCurrency ||
-    ""
-  ).toUpperCase()
+  const investmentCurrencyCode = cryptoTradeCurrency(form, defaultCurrency)
 
   const investmentCurrencySymbol = investmentCurrencyCode
     ? getCurrencySymbol(investmentCurrencyCode)
@@ -2911,6 +2914,69 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
     return amount * unitPrice
   }, [unitPrice, form.amount])
 
+  const cost = cryptoCost(form)
+  const fromLots = lotsDriveTotals(form as unknown as HoldingTransactionFields)
+  const holdingForm = asHoldingForm(form, defaultCurrency)
+
+  // totals typed by hand are no longer the ones of the purchases
+  const ownTotals = () => {
+    if (form._purchase_lots) updateField("_lots_drive_totals", "0")
+  }
+  const typeAmount = (value: string) => {
+    updateField("amount", value)
+    // what was paid stays when only the amount is put right
+    if (!form._last_investment_field) {
+      if (form.initial_investment.trim()) {
+        updateField("_last_investment_field", "initial")
+      } else if (form.average_buy_price.trim()) {
+        updateField("_last_investment_field", "average")
+      }
+    }
+    ownTotals()
+    clearError("amount")
+  }
+  const typeCost = (
+    field: "initial_investment" | "average_buy_price",
+    last: "initial" | "average",
+    other: "initial_investment" | "average_buy_price",
+    value: string,
+  ) => {
+    updateField(field, value)
+    updateField("_last_investment_field", value.trim() ? last : "")
+    if (!value.trim()) updateField(other, "")
+    ownTotals()
+    clearError("initial_investment")
+    clearError("average_buy_price")
+    clearError("investment_currency")
+  }
+  const updateHoldingField = (
+    field: keyof typeof holdingForm,
+    value: string,
+  ) => {
+    if (field === "shares") updateField("amount", value)
+    // its value follows its quote and its trades follow its cost currency
+    else if (field !== "market_value" && field !== "currency")
+      updateField(field as keyof CryptoFormState, value)
+  }
+
+  const instrument: PriceInstrument | null = assetDetails
+    ? {
+        productType: ProductType.CRYPTO,
+        currency: investmentCurrencyCode,
+        name: assetDetails.name,
+        provider: form._provider || assetDetails.provider,
+        providerId: assetDetails.provider_id,
+        currentPrice: quote
+          ? tryConvertCurrency(
+              quote.price,
+              quote.currency,
+              investmentCurrencyCode,
+              exchangeRates,
+            )
+          : null,
+      }
+    : null
+
   return (
     <div className="space-y-4">
       {!isLocked && (
@@ -2949,6 +3015,11 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
                 <p className="text-sm text-muted-foreground">
                   {assetDetails.symbol.toUpperCase()}
                 </p>
+                {form.contract_address && (
+                  <p className="max-w-[14rem] truncate font-mono text-xs text-muted-foreground">
+                    {form.contract_address}
+                  </p>
+                )}
               </div>
             </div>
             {!isEditing && (
@@ -3037,12 +3108,16 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
           </Label>
           <DecimalInput
             id="amount"
+            className={cn(fromLots && DERIVED_INPUT_CLASS)}
+            readOnly={fromLots}
             value={form.amount}
-            onStringChange={value => {
-              updateField("amount", value)
-              clearError("amount" as keyof CryptoFormState)
-            }}
+            onStringChange={typeAmount}
           />
+          {fromLots && (
+            <p className="text-xs text-muted-foreground">
+              {t("management.manualPositions.holdings.purchases.fromPurchases")}
+            </p>
+          )}
           {errors.amount && (
             <p className="text-xs text-red-600 dark:text-red-400">
               {errors.amount}
@@ -3050,25 +3125,13 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
           )}
         </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="contract_address">
-            {t("management.manualPositions.crypto.fields.contractAddress")}
-            <span className="text-muted-foreground ml-1 text-xs">
-              ({t("common.optional")})
-            </span>
-          </Label>
-          <Input
-            id="contract_address"
-            value={form.contract_address}
-            disabled={isLocked && Boolean(form.contract_address)}
-            onChange={e => {
-              updateField("contract_address", e.target.value)
-            }}
-          />
-        </div>
-      </div>
+        {renderSelectInput<CryptoFormState>(
+          "investment_currency",
+          t("management.manualPositions.crypto.fields.investmentCurrency"),
+          formProps,
+          currencyOptions.map(value => ({ value, label: value })),
+        )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
         <div className="space-y-1.5">
           <Label htmlFor="initial_investment">
             {t("management.manualPositions.crypto.fields.initialInvestment")}
@@ -3079,23 +3142,20 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
           <div className="relative">
             <DecimalInput
               id="initial_investment"
-              className={investmentCurrencySymbol ? "pr-10" : undefined}
-              value={form.initial_investment}
-              onStringChange={nextInitial => {
-                updateField("initial_investment", nextInitial)
-
-                const amount = parseNumberInput(form.amount)
-                const initial = parseNumberInput(nextInitial)
-                if (amount != null && amount > 0) {
-                  updateField(
-                    "average_buy_price",
-                    initial != null ? formatNumberInput(initial / amount) : "",
-                  )
-                }
-                clearError("initial_investment" as keyof CryptoFormState)
-                clearError("investment_currency" as keyof CryptoFormState)
-                clearError("average_buy_price" as keyof CryptoFormState)
-              }}
+              className={cn(
+                investmentCurrencySymbol && "pr-10",
+                fromLots && DERIVED_INPUT_CLASS,
+              )}
+              readOnly={fromLots}
+              value={cost.initial}
+              onStringChange={value =>
+                typeCost(
+                  "initial_investment",
+                  "initial",
+                  "average_buy_price",
+                  value,
+                )
+              }
             />
             {investmentCurrencySymbol && (
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm pointer-events-none">
@@ -3120,23 +3180,20 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
           <div className="relative">
             <DecimalInput
               id="average_buy_price"
-              className={investmentCurrencySymbol ? "pr-10" : undefined}
-              value={form.average_buy_price}
-              onStringChange={nextAverage => {
-                updateField("average_buy_price", nextAverage)
-
-                const amount = parseNumberInput(form.amount)
-                const average = parseNumberInput(nextAverage)
-                if (amount != null && amount > 0) {
-                  updateField(
-                    "initial_investment",
-                    average != null ? formatNumberInput(average * amount) : "",
-                  )
-                }
-                clearError("average_buy_price" as keyof CryptoFormState)
-                clearError("investment_currency" as keyof CryptoFormState)
-                clearError("initial_investment" as keyof CryptoFormState)
-              }}
+              className={cn(
+                investmentCurrencySymbol && "pr-10",
+                fromLots && DERIVED_INPUT_CLASS,
+              )}
+              readOnly={fromLots}
+              value={cost.average}
+              onStringChange={value =>
+                typeCost(
+                  "average_buy_price",
+                  "average",
+                  "initial_investment",
+                  value,
+                )
+              }
             />
             {investmentCurrencySymbol && (
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm pointer-events-none">
@@ -3150,14 +3207,36 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
             </p>
           )}
         </div>
-
-        {renderSelectInput<CryptoFormState>(
-          "investment_currency",
-          t("management.manualPositions.crypto.fields.investmentCurrency"),
-          formProps,
-          currencyOptions.map(value => ({ value, label: value })),
-        )}
       </div>
+
+      {/* a coin picked from the list brings its own contract */}
+      {!isLocked && (
+        <div className="space-y-1.5">
+          <Label htmlFor="contract_address">
+            {t("management.manualPositions.crypto.fields.contractAddress")}
+            <span className="text-muted-foreground ml-1 text-xs">
+              ({t("common.optional")})
+            </span>
+          </Label>
+          <Input
+            id="contract_address"
+            value={form.contract_address}
+            onChange={e => {
+              updateField("contract_address", e.target.value)
+            }}
+          />
+        </div>
+      )}
+
+      <HoldingFormTransactions
+        form={holdingForm}
+        updateField={updateHoldingField}
+        errors={{ ...errors, shares: errors.amount }}
+        productType={ProductType.CRYPTO}
+        trackingActive
+        symbol={form.symbol}
+        instrument={instrument}
+      />
 
       {unitPrice != null && (
         <div className="rounded-md border bg-muted/30 px-4 py-3">
@@ -3167,11 +3246,12 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
                 {t("management.manualPositions.crypto.helpers.unitPrice")}:{" "}
               </span>
               <span className="font-semibold">
-                {unitPrice.toLocaleString(locale, {
-                  style: "currency",
-                  currency: quote?.currency ?? defaultCurrency,
-                  maximumFractionDigits: 6,
-                })}
+                {formatUnitPrice(
+                  unitPrice,
+                  locale,
+                  quote?.currency ?? defaultCurrency,
+                  6,
+                )}
               </span>
             </div>
             {marketValue != null && (
@@ -6974,6 +7054,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       average_buy_price: "",
       initial_investment: "",
       investment_currency: (defaultCurrency ?? "").toUpperCase(),
+      _price_currency: "",
+      _last_investment_field: "",
+      ...holdingFormDefaults(),
       contract_address: "",
       _search_query: "",
       _search_mode: "symbol" as const,
@@ -7052,16 +7135,20 @@ const manualPositionConfigs: ManualPositionConfigMap = {
             : "",
         name: draft.name ?? "",
         symbol: draft.symbol ?? "",
-        amount: formatNumberInput(draft.amount ?? 0),
-        average_buy_price:
-          draft.average_buy_price != null
-            ? formatNumberInput(draft.average_buy_price)
-            : "",
-        initial_investment:
-          draft.initial_investment != null
-            ? formatNumberInput(draft.initial_investment)
-            : "",
+        amount: plainNumber(draft.amount ?? 0),
+        average_buy_price: plainNumber(draft.average_buy_price),
+        initial_investment: plainNumber(draft.initial_investment),
         investment_currency: (draft.investment_currency ?? "").toUpperCase(),
+        _price_currency: (draft.currency ?? "").toUpperCase(),
+        // an amount typed as paid stays the one that counts
+        _last_investment_field:
+          draftAny._tx_options?.purchases?.[0]?.amount != null ? "initial" : "",
+        ...holdingFormFromDraft({
+          ...draftAny,
+          shares: draft.amount,
+          // its price today comes with its quote
+          market_value: null,
+        }),
         contract_address: draft.contract_address ?? "",
         _search_query: "",
         _search_mode: "symbol" as const,
@@ -7085,15 +7172,19 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       const amount = parseNumberInput(form.amount)
       if (amount === null || amount <= 0) return null
 
-      const avgText = form.average_buy_price.trim()
-      const initText = form.initial_investment.trim()
-      const averageBuyPrice = avgText ? parseNumberInput(avgText) : null
-      const initialInvestment = initText ? parseNumberInput(initText) : null
-      const hasInvestmentDetails =
-        averageBuyPrice != null || initialInvestment != null
-      const investmentCurrency = hasInvestmentDetails
-        ? (form.investment_currency ?? "").trim().toUpperCase() || null
-        : null
+      const cost = cryptoCost(form)
+      const averageBuyPrice = parseNumberInput(cost.average)
+      const initialInvestment = parseNumberInput(cost.initial)
+      const txOptions = holdingTxOptions(asHoldingForm(form, defaultCurrency), {
+        shares: amount,
+        average_buy_price: averageBuyPrice,
+      })
+      // its trades are in this currency, so it goes with them even when what
+      // it cost in total is not known
+      const investmentCurrency =
+        averageBuyPrice != null || initialInvestment != null || txOptions
+          ? cryptoTradeCurrency(form, defaultCurrency) || null
+          : null
 
       const assetDetails = form._asset_details as CryptoAssetDetails | null
       const previousEntry = previous as
@@ -7148,6 +7239,8 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         } | null
         _entity_type?: EntityType
         _unit_price?: number | null
+        _tx_options?: ManualEntryTxOptions
+        _original_shares?: number | null
       } = {
         id: previous?.id || previous?.originalId || "",
         name: form.name.trim(),
@@ -7166,6 +7259,10 @@ const manualPositionConfigs: ManualPositionConfigMap = {
 
       if (unitPrice != null) {
         entry._unit_price = unitPrice
+      }
+      if (txOptions) entry._tx_options = txOptions
+      if (form._original_entry_id) {
+        entry._original_shares = parseNumberInput(form._original_shares)
       }
 
       if (form._new_entity_icon_url) {
@@ -7217,8 +7314,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         errors.amount = numberFieldError(t)
       }
 
-      const avgText = form.average_buy_price.trim()
-      const initText = form.initial_investment.trim()
+      const { average: avgText, initial: initText } = cryptoCost(form)
       const avg = avgText ? parseNumberInput(avgText) : null
       const init = initText ? parseNumberInput(initText) : null
       if (avgText && avg === null) {
@@ -7230,6 +7326,14 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       if ((avg !== null || init !== null) && !form.investment_currency.trim()) {
         errors.investment_currency = requiredField(t)
       }
+      const { shares, ...txErrors } = validateHoldingTransactions(
+        asHoldingForm(form),
+        t,
+        ProductType.CRYPTO,
+        form.symbol,
+      )
+      Object.assign(errors, txErrors)
+      if (shares && !errors.amount) errors.amount = shares
       return errors
     },
     renderFormFields: (props: ManualFormFieldRenderProps<CryptoFormState>) => (
@@ -7287,6 +7391,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       average_buy_price: draft.average_buy_price ?? null,
       investment_currency: draft.investment_currency ?? null,
       source: DataSource.MANUAL,
+      ...((draft as any)._tx_options
+        ? { tx_options: (draft as any)._tx_options }
+        : {}),
     }),
   },
 }

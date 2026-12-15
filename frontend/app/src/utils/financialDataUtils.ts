@@ -592,6 +592,7 @@ export const shouldDisplayTransactionAmount = (
     TxType.RIGHT_ISSUE,
     TxType.RIGHT_SELL,
     TxType.SPLIT,
+    TxType.REWARD,
   ].includes(txType)
 
 export const getTransactionDisplayAmount = (

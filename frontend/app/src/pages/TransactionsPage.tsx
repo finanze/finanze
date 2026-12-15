@@ -89,6 +89,7 @@ import {
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
 import {
   findManualHolding,
+  formatQuantity,
   invalidTradeMessage,
   invalidTradeOf,
   unitWords,
@@ -379,19 +380,25 @@ export default function TransactionsPage() {
   const [isSubmittingTransaction, setIsSubmittingTransaction] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<TransactionItem | null>(null)
   const [adjustDeletedHolding, setAdjustDeletedHolding] = useState(true)
-  // the hand-kept stock or fund a manual buy or sale being deleted belongs to
+  // the hand-kept stock, fund or coin a manual trade being deleted belongs to
   const deleteHolding = useMemo(
     () =>
       deleteTarget &&
       deleteTarget.source === DataSource.MANUAL &&
-      (deleteTarget.type === TxType.BUY || deleteTarget.type === TxType.SELL)
+      (deleteTarget.type === TxType.BUY ||
+        deleteTarget.type === TxType.SELL ||
+        deleteTarget.type === TxType.REWARD)
         ? findManualHolding(
             positionsData,
             deleteTarget.entity.id,
             deleteTarget.product_type,
-            deleteTarget.isin,
-            deleteTarget.ticker,
-            deleteTarget.name,
+            {
+              name: deleteTarget.name,
+              isin: deleteTarget.isin,
+              ticker: deleteTarget.ticker,
+              symbol: deleteTarget.symbol,
+              contractAddress: deleteTarget.contract_address,
+            },
           )
         : null,
     [deleteTarget, positionsData],
@@ -1071,6 +1078,8 @@ export default function TransactionsPage() {
       case TxType.DIVIDEND:
       case TxType.INTEREST:
         return "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-100"
+      case TxType.REWARD:
+        return "bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-100"
       case TxType.SWAP_FROM:
       case TxType.SWAP_TO:
       case TxType.TRANSFER_IN:
@@ -2870,14 +2879,21 @@ export default function TransactionsPage() {
                     unitWords(
                       t.management.manualPositions.holdings.units,
                       deleteTarget.product_type,
+                      deleteTarget.symbol,
                     ),
                   )
                     .replace("{name}", deleteHolding.name)
                     .replace(
                       "{shares}",
-                      Number(deleteTarget.shares ?? 0).toLocaleString(locale, {
-                        maximumFractionDigits: 6,
-                      }),
+                      formatQuantity(
+                        Number(
+                          (deleteTarget.product_type === ProductType.CRYPTO
+                            ? deleteTarget.currency_amount
+                            : deleteTarget.shares) ?? 0,
+                        ),
+                        locale,
+                        deleteTarget.product_type,
+                      ),
                     )}
                 </Label>
                 <p className="text-xs text-muted-foreground">

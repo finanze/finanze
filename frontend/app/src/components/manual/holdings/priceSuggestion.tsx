@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { Loader2 } from "lucide-react"
 
 import { useI18n } from "@/i18n"
-import { formatCurrency, formatDate } from "@/lib/formatters"
+import { formatDate } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import { getInstrumentPrice } from "@/services/api"
 import {
@@ -12,9 +12,9 @@ import {
   type InstrumentPriceSuggestion,
 } from "@/types/position"
 import { localDay } from "../depositDates"
-import { roundTo } from "./holdingUtils"
+import { formatUnitPrice, roundPrice } from "./holdingUtils"
 
-/** What tells a stock, ETF or fund apart, to look up its price. */
+/** What tells a stock, ETF, fund or coin apart, to look up its price. */
 export interface PriceInstrument {
   productType: HoldingProductType
   currency: string
@@ -22,6 +22,9 @@ export interface PriceInstrument {
   ticker?: string | null
   name?: string | null
   equityType?: string | null
+  // a coin: who knows it, and by which id
+  provider?: string | null
+  providerId?: string | null
   // false while a ticker is still being typed: it is not looked up yet
   tickerSettled?: boolean
   // its price today, when the form knows it (picked from search or tracked)
@@ -53,6 +56,17 @@ function queryOf(
   const currency = instrument?.currency?.trim().toUpperCase()
   // today's price is the current one, which the form already has
   if (!instrument || !currency || !date || date >= localDay()) return null
+  if (instrument.productType === ProductType.CRYPTO) {
+    // never by symbol, which other coins share
+    if (!instrument.provider || !instrument.providerId) return null
+    return {
+      product_type: instrument.productType,
+      date,
+      currency,
+      provider: instrument.provider,
+      provider_id: instrument.providerId,
+    }
+  }
   const isin = (instrument.isin ?? "").trim().toUpperCase()
   const ticker =
     instrument.productType === ProductType.STOCK_ETF
@@ -93,7 +107,7 @@ const NONE: SuggestedPrice = { suggestion: null, loading: false }
 const LOADING: SuggestedPrice = { suggestion: null, loading: true }
 
 /** The close of ``instrument`` on each of ``dates``: nothing for today or
- * later, for an instrument without ISIN or ticker, or when no trustworthy
+ * later, for an instrument nobody can tell apart, or when no trustworthy
  * price is known. Each instrument and day is asked once. */
 export function useSuggestedPrices(
   instrument: PriceInstrument | null | undefined,
@@ -159,10 +173,12 @@ export function useSuggestedPrice(
 
 /** The suggested price as the forms take it. */
 export const suggestedValue = (suggestion: InstrumentPriceSuggestion): number =>
-  roundTo(suggestion.price, 4)
+  roundPrice(suggestion.price)
 
 export const samePrice = (a: number | null | undefined, b: number | null) =>
-  a != null && b != null && Math.abs(a - b) < 1e-9
+  a != null &&
+  b != null &&
+  Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b))
 
 /** Keeps a price in step with the close of its day while nobody typed it:
  * returns the price to show, given the one filled automatically before. */
@@ -233,13 +249,14 @@ export function PriceSuggestionHint({
 
   const value = suggestedValue(suggestion)
   const day = formatDate(suggestion.quote_date, locale)
+  const closeText = suggestion.approximate ? copy.approximateOn : copy.closeOn
   if (samePrice(price, value)) {
     return (
       <p
         className={cn("text-xs text-muted-foreground", className)}
         data-testid={`${testId}-hint`}
       >
-        {copy.closeOn.replace("{date}", day)}
+        {closeText.replace("{date}", day)}
       </p>
     )
   }
@@ -257,7 +274,7 @@ export function PriceSuggestionHint({
       data-testid={`${testId}-hint`}
       data-far={far ? "true" : undefined}
     >
-      {(far ? copy.farFromClose : copy.closeOn).replace("{date}", day)}
+      {(far ? copy.farFromClose : closeText).replace("{date}", day)}
       {" · "}
       <button
         type="button"
@@ -267,9 +284,7 @@ export function PriceSuggestionHint({
       >
         {copy.use.replace(
           "{price}",
-          formatCurrency(value, locale, currency, undefined, {
-            maximumFractionDigits: 4,
-          }),
+          formatUnitPrice(value, locale, currency, 4),
         )}
       </button>
     </p>

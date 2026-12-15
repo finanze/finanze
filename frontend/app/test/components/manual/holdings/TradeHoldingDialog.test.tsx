@@ -9,13 +9,17 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import en from "@/i18n/locales/en.json"
-import { TradeHoldingDialog } from "@/components/manual/holdings/TradeHoldingDialog"
+import {
+  TradeHoldingDialog,
+  type HoldingTarget,
+} from "@/components/manual/holdings/TradeHoldingDialog"
 import { localDay } from "@/components/manual/depositDates"
 import { ProductType } from "@/types/position"
 
 const api = vi.hoisted(() => ({
   tradeManualPosition: vi.fn(),
   getManualHoldingLots: vi.fn(),
+  getInstrumentPrice: vi.fn(),
 }))
 const showToast = vi.hoisted(() => vi.fn())
 
@@ -31,7 +35,7 @@ vi.mock("@/components/ui/Sensitive", () => ({
   Sensitive: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
 
-const target = {
+const stock = {
   entityId: "entity-1",
   entityName: "My broker",
   productType: ProductType.STOCK_ETF as const,
@@ -46,7 +50,22 @@ const target = {
 const changes = { created: [], updated: [], deleted: [] }
 const ht = en.management.manualPositions.holdings
 
-const renderDialog = (kind: "BUY" | "SELL") => {
+const coin: HoldingTarget = {
+  entityId: "entity-1",
+  entityName: "My exchange",
+  productType: ProductType.CRYPTO,
+  entryId: "coin-1",
+  name: "Pepe",
+  symbol: "PEPE",
+  provider: "COINGECKO",
+  providerId: "pepe",
+  currency: "EUR",
+  shares: 1000000,
+  marketValue: 7.8123,
+  initialInvestment: 0,
+}
+
+const renderDialog = (kind: "BUY" | "SELL", target: HoldingTarget = stock) => {
   const onClose = vi.fn()
   const onTraded = vi.fn()
   render(
@@ -184,5 +203,80 @@ describe("TradeHoldingDialog", () => {
       "You only hold 120 shares.",
     )
     expect(api.tradeManualPosition).not.toHaveBeenCalled()
+  })
+
+  describe("of a coin", () => {
+    const answer = (changes: object) =>
+      api.tradeManualPosition.mockResolvedValue({
+        kind: "BUY",
+        shares: 2000000,
+        initial_investment: 12,
+        average_buy_price: 0.000006,
+        market_value: 15.6,
+        closes_position: false,
+        realized_gain: null,
+        cost_sold: null,
+        proceeds: null,
+        entry_id: null,
+        transactions: { created: [], updated: [], deleted: [] },
+        ...changes,
+      })
+
+    it("keeps the digits of a price far below a cent", async () => {
+      answer({})
+      renderDialog("BUY", coin)
+
+      expect(screen.getByTestId("trade-price")).toHaveValue("0.0000078123")
+      type("trade-amount", "7.8123")
+      expect(screen.getByTestId("trade-shares")).toHaveValue("1000000")
+      expect(await screen.findByTestId("trade-result")).toHaveTextContent(
+        "You will hold 2,000,000 PEPE, €12.00 invested at an average of €0.000006.",
+      )
+    })
+
+    it("records what was received without asking for an amount", async () => {
+      answer({ kind: "REWARD", initial_investment: null })
+      const { onTraded } = renderDialog("BUY", coin)
+
+      fireEvent.click(screen.getByTestId("trade-kind-reward"))
+      expect(screen.queryByTestId("trade-amount")).toBeNull()
+      expect(screen.queryByTestId("trade-add-fees")).toBeNull()
+      type("trade-shares", "0.00000001")
+      type("trade-price", "")
+
+      await waitFor(() =>
+        expect(screen.getByTestId("trade-confirm")).toBeEnabled(),
+      )
+      expect(api.tradeManualPosition).toHaveBeenLastCalledWith({
+        entity_id: "entity-1",
+        product_type: ProductType.CRYPTO,
+        entry_id: "coin-1",
+        kind: "REWARD",
+        date: localDay(),
+        shares: 0.00000001,
+        price: 0,
+        preview: true,
+      })
+      fireEvent.click(screen.getByTestId("trade-confirm"))
+      await waitFor(() => expect(onTraded).toHaveBeenCalled())
+    })
+
+    it("does not show a gain it cannot work out", async () => {
+      answer({ kind: "SELL", initial_investment: null, proceeds: 3.9 })
+      renderDialog("SELL", coin)
+
+      type("trade-shares", "500000")
+
+      expect(await screen.findByTestId("trade-no-cost")).toHaveTextContent(
+        "You get €3.90. Without knowing what it cost, the gain cannot be worked out.",
+      )
+      expect(screen.queryByTestId("trade-gain")).toBeNull()
+    })
+  })
+
+  it("offers units received without paying only for coins", () => {
+    renderDialog("BUY")
+
+    expect(screen.queryByTestId("trade-kind-reward")).toBeNull()
   })
 })

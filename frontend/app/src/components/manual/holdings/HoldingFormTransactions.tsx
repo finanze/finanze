@@ -11,6 +11,7 @@ import { ProductType } from "@/types/position"
 import type {
   HoldingProductType,
   ManualEntryTxOptions,
+  ShareChangeKind,
   ShareChangePayload,
   TradeManualPositionRequest,
 } from "@/types/position"
@@ -18,8 +19,13 @@ import { formatNumberInput, parseNumberInput } from "@/utils/manualData"
 import { localDay } from "../depositDates"
 import type { ManualPositionFormBase } from "../manualPositionTypes"
 import {
+  formatQuantity,
+  formatUnitPrice,
   invalidTradeMessage,
-  roundTo,
+  priceInput,
+  quantityInput,
+  roundPrice,
+  roundQuantity,
   unitWords,
   useTradePreview,
   withUnits,
@@ -34,12 +40,13 @@ import {
 import {
   PriceSuggestionHint,
   nextAutoPrice,
+  samePrice,
   suggestedValue,
   useSuggestedPrice,
   type PriceInstrument,
 } from "./priceSuggestion"
 
-/** Fields the stock and fund forms keep for their transactions. */
+/** Fields the stock, fund and coin forms keep for their transactions. */
 export interface HoldingTransactionFields {
   shares: string
   average_buy_price: string
@@ -148,7 +155,11 @@ export function holdingFormFromDraft(draft: {
     return fields
   }
   const purchases = options?.purchases ?? []
-  if (purchases.length === 1 && purchases[0].shares === draft.shares) {
+  if (
+    purchases.length === 1 &&
+    purchases[0].shares === draft.shares &&
+    !purchases[0].received
+  ) {
     fields._purchase_date = purchases[0].date
   } else if (purchases.length > 0) {
     fields._purchase_lots = JSON.stringify(
@@ -158,9 +169,15 @@ export function holdingFormFromDraft(draft: {
           shares: String(purchase.shares),
           price: String(purchase.price),
           fees: purchase.fees ? String(purchase.fees) : "",
+          ...(purchase.received ? { received: true } : {}),
         }),
       ),
     )
+    // purchases that were not the whole position do not become it now
+    const bought = purchases.reduce((sum, purchase) => sum + purchase.shares, 0)
+    if (draft.shares != null && Math.abs(bought - draft.shares) > 1e-9) {
+      fields._lots_drive_totals = "0"
+    }
   }
   return fields
 }
@@ -192,7 +209,7 @@ export function holdingTxOptions(
         {
           date: form._purchase_date,
           shares: entry.shares,
-          price: roundTo(entry.average_buy_price, 6),
+          price: roundPrice(entry.average_buy_price, 6),
           ...(invested != null && invested >= 0 ? { amount: invested } : {}),
         },
       ],
@@ -205,7 +222,8 @@ export function holdingTxOptions(
 export function validateHoldingTransactions(
   form: HoldingTransactionFields,
   t: (path: string) => string,
-  productType?: HoldingProductType,
+  productType: HoldingProductType = ProductType.STOCK_ETF,
+  symbol?: string,
 ): Partial<Record<"shares" | "_purchase_lots", string>> {
   const errors: Partial<Record<"shares" | "_purchase_lots", string>> = {}
   if (form._original_entry_id) {
@@ -222,19 +240,27 @@ export function validateHoldingTransactions(
     return errors
   }
   const shares = parseNumberInput(form.shares)
-  if (shares != null && purchaseTotals(purchases).shares > shares + 1e-9) {
-    const units = productType === ProductType.FUND ? "fund" : "stock"
-    errors._purchase_lots = t(
-      "management.manualPositions.holdings.purchases.exceeds",
+  if (
+    shares != null &&
+    purchaseTotals(purchases, null, productType).shares > shares + 1e-9
+  ) {
+    const words = (kind: string) => ({
+      label: "",
+      one: t(`management.manualPositions.holdings.units.${kind}.one`),
+      other: t(`management.manualPositions.holdings.units.${kind}.other`),
+    })
+    errors._purchase_lots = withUnits(
+      t("management.manualPositions.holdings.purchases.exceeds"),
+      unitWords(
+        {
+          stock: words("stock"),
+          fund: words("fund"),
+          crypto: words("crypto"),
+        },
+        productType,
+        symbol,
+      ),
     )
-      .replaceAll(
-        "{units}",
-        t(`management.manualPositions.holdings.units.${units}.other`),
-      )
-      .replaceAll(
-        "{unit}",
-        t(`management.manualPositions.holdings.units.${units}.one`),
-      )
   }
   return errors
 }
@@ -245,6 +271,8 @@ interface HoldingFormTransactionsProps<Form extends HoldingForm> {
   errors: Partial<Record<keyof Form, string>>
   productType: HoldingProductType
   trackingActive: boolean
+  // what a coin is counted by
+  symbol?: string
   // the asset, to suggest the close of a trade day
   instrument?: PriceInstrument | null
 }
@@ -263,6 +291,7 @@ function HoldingPurchases<Form extends HoldingForm>({
   updateField,
   errors,
   productType,
+  symbol,
   instrument,
 }: HoldingFormTransactionsProps<Form>) {
   const { t, locale } = useI18n()
@@ -270,12 +299,15 @@ function HoldingPurchases<Form extends HoldingForm>({
   const words = unitWords(
     t.management.manualPositions.holdings.units,
     productType,
+    symbol,
   )
   const set = (field: keyof HoldingTransactionFields, value: string) =>
     updateField(field as keyof Form, value)
   const lots = parseLots(form._purchase_lots)
   const purchases = lots ? lotsToPurchases(lots) : null
-  const totals = purchases ? purchaseTotals(purchases, form.currency) : null
+  const totals = purchases
+    ? purchaseTotals(purchases, form.currency, productType)
+    : null
   const drives = form._lots_drive_totals !== "0"
   const today = localDay()
   const formatAmount = (value: number | null | undefined) =>
@@ -283,20 +315,16 @@ function HoldingPurchases<Form extends HoldingForm>({
       ? formatCurrency(value ?? 0, locale, form.currency)
       : (value ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })
   const formatShares = (value: number) =>
-    value.toLocaleString(locale, { maximumFractionDigits: 6 })
+    formatQuantity(value, locale, productType)
 
   // while the purchases set the totals, the position follows them
   useEffect(() => {
     if (!lots || !drives || !totals || totals.shares <= 0) return
-    const shares = formatNumberInput(totals.shares, {
-      maximumFractionDigits: 6,
-    })
+    const shares = quantityInput(totals.shares, productType)
     const invested = formatNumberInput(totals.invested, {
       maximumFractionDigits: 4,
     })
-    const average = formatNumberInput(totals.average, {
-      maximumFractionDigits: 4,
-    })
+    const average = priceInput(totals.average)
     if (form.shares !== shares) set("shares", shares)
     if (form.initial_investment !== invested) {
       set("initial_investment", invested)
@@ -321,16 +349,16 @@ function HoldingPurchases<Form extends HoldingForm>({
   const typedShares = parseNumberInput(form.shares)
   const effectivePrice =
     byAmount && typedShares != null && typedShares > 0
-      ? roundTo(investedAmount / typedShares, 6)
+      ? roundPrice(investedAmount / typedShares, 6)
       : parseNumberInput(form.average_buy_price)
   const takeClose = (value: number) => {
-    const price = formatNumberInput(value, { maximumFractionDigits: 4 })
+    const price = priceInput(value)
     set("average_buy_price", price)
     set("_last_investment_field", "average")
     set("_suggested_price", price)
   }
   useEffect(() => {
-    if (lots || suggested.loading) return
+    if (lots) return
     const autoPrice =
       form._suggested_price !== "" &&
       form.average_buy_price === form._suggested_price
@@ -345,7 +373,8 @@ function HoldingPurchases<Form extends HoldingForm>({
           ? suggestedValue(suggestion)
           : null
     if (known == null) {
-      // a day without a close takes back what another day's close filled in
+      // a day without a close, or not known yet, takes back what another
+      // day's close filled in: it would be recorded with the wrong price
       if (autoPrice) set("average_buy_price", "")
       if (autoShares) set("shares", "")
       if (autoPrice || autoShares) {
@@ -354,15 +383,11 @@ function HoldingPurchases<Form extends HoldingForm>({
       }
       return
     }
-    const price = formatNumberInput(known, {
-      maximumFractionDigits: 4,
-    })
+    const price = priceInput(known)
     if (byAmount) {
       // an amount invested buys the shares the close gives
       if (form.shares.trim() !== "" && !autoShares) return
-      const shares = formatNumberInput(roundTo(investedAmount / known, 6), {
-        maximumFractionDigits: 6,
-      })
+      const shares = quantityInput(investedAmount / known, productType)
       set("shares", shares)
       set("_suggested_shares", shares)
       set("average_buy_price", price)
@@ -416,7 +441,11 @@ function HoldingPurchases<Form extends HoldingForm>({
           className="text-xs text-muted-foreground"
           data-testid="holding-purchase-hint"
         >
-          {form._purchase_date ? pt.oneDateHint : pt.noDateHint}
+          {!form._purchase_date
+            ? pt.noDateHint
+            : effectivePrice == null && !suggested.loading
+              ? pt.noPriceHint
+              : pt.oneDateHint}
         </p>
         <PriceSuggestionHint
           state={suggested}
@@ -450,6 +479,26 @@ function HoldingPurchases<Form extends HoldingForm>({
         >
           + {pt.addAnother}
         </button>
+        {productType === ProductType.CRYPTO && (
+          <button
+            type="button"
+            className="ml-4 text-sm font-medium text-primary hover:underline"
+            data-testid="holding-received"
+            onClick={() => {
+              set("_lots_drive_totals", "1")
+              setLots([
+                emptyLot({
+                  date: form._purchase_date || today,
+                  shares: form.shares,
+                  received: true,
+                }),
+              ])
+              set("_purchase_date", "")
+            }}
+          >
+            {pt.received}
+          </button>
+        )}
       </div>
     )
   }
@@ -463,6 +512,7 @@ function HoldingPurchases<Form extends HoldingForm>({
         lots={lots}
         onChange={setLots}
         currency={form.currency}
+        productType={productType}
         idPrefix="holding-purchase"
         sharesLabel={words.label}
         instrument={instrument}
@@ -491,7 +541,10 @@ function HoldingPurchases<Form extends HoldingForm>({
               {withUnits(pt.totals, words)
                 .replace("{shares}", formatShares(totals.shares))
                 .replace("{invested}", formatAmount(totals.invested))
-                .replace("{price}", formatAmount(totals.average))}
+                .replace(
+                  "{price}",
+                  formatUnitPrice(totals.average ?? 0, locale, form.currency),
+                )}
             </p>
           </Sensitive>
           {drives ? (
@@ -534,23 +587,26 @@ function HoldingShareChange<Form extends HoldingForm>({
   updateField,
   productType,
   trackingActive,
+  symbol: coinSymbol,
   instrument,
 }: HoldingFormTransactionsProps<Form>) {
   const { t, locale } = useI18n()
   const ht = t.management.manualPositions.holdings
   const sc = ht.shareChange
-  const words = unitWords(ht.units, productType)
+  const words = unitWords(ht.units, productType, coinSymbol)
   const set = (field: keyof HoldingTransactionFields, value: string) =>
     updateField(field as keyof Form, value)
   const original = parseNumberInput(form._original_shares)
   const current = parseNumberInput(form.shares)
   const delta =
     original != null && current != null && current > 0
-      ? roundTo(current - original, 6)
+      ? roundQuantity(current - original, productType)
       : 0
   const originalValue = parseNumberInput(form._original_market_value)
   const unitPrice =
-    original && originalValue ? roundTo(originalValue / original, 6) : null
+    original && originalValue
+      ? roundPrice(originalValue / original, 6)
+      : (instrument?.currentPrice ?? null)
   const stored = parseShareChange(form._share_change)
   const change: ShareChangePayload = stored ?? {
     kind: "TRADE",
@@ -563,7 +619,7 @@ function HoldingShareChange<Form extends HoldingForm>({
       ? formatCurrency(value ?? 0, locale, form.currency)
       : (value ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })
   const formatShares = (value: number) =>
-    value.toLocaleString(locale, { maximumFractionDigits: 6 })
+    formatQuantity(value, locale, productType)
   const [showFees, setShowFees] = useState(false)
 
   // a new count starts as a trade today at the current price, with no typing
@@ -580,7 +636,8 @@ function HoldingShareChange<Form extends HoldingForm>({
     set("_share_change", JSON.stringify({ ...change, ...changes }))
 
   // the close of the trade day stands in for a price nobody typed
-  const trading = delta !== 0 && change.kind === "TRADE"
+  const receiving = delta > 0 && change.kind === "REWARD"
+  const trading = (delta !== 0 && change.kind === "TRADE") || receiving
   const suggested = useSuggestedPrice(
     trading ? instrument : null,
     trading ? change.date : null,
@@ -604,10 +661,9 @@ function HoldingShareChange<Form extends HoldingForm>({
 
   const request = useMemo<TradeManualPositionRequest | null>(() => {
     if (
-      delta === 0 ||
-      change.kind !== "TRADE" ||
+      !trading ||
       !change.date ||
-      change.price == null ||
+      (change.price == null && !receiving) ||
       !form.entity_id
     )
       return null
@@ -615,15 +671,16 @@ function HoldingShareChange<Form extends HoldingForm>({
       entity_id: form.entity_id,
       product_type: productType,
       entry_id: form._original_entry_id,
-      kind: delta > 0 ? "BUY" : "SELL",
+      kind: receiving ? "REWARD" : delta > 0 ? "BUY" : "SELL",
       date: change.date,
       shares: Math.abs(delta),
-      price: change.price,
-      fees: change.fees ?? 0,
+      price: change.price ?? 0,
+      fees: receiving ? 0 : (change.fees ?? 0),
     }
   }, [
     delta,
-    change.kind,
+    trading,
+    receiving,
     change.date,
     change.price,
     change.fees,
@@ -632,15 +689,22 @@ function HoldingShareChange<Form extends HoldingForm>({
     productType,
   ])
   const preview = useTradePreview(request)
-  const invalid = preview.invalid
-    ? invalidTradeMessage(
-        preview.invalid,
-        ht.errors as Record<string, string>,
-        locale,
-        formatShares,
-        words,
-      )
-    : ""
+  // the price of another day, until the close of this one is known
+  const priceIsStale =
+    trading && suggested.loading && samePrice(change.price ?? null, filledPrice)
+  const invalid = priceIsStale
+    ? ht.price.lookingUp
+    : preview.invalid
+      ? invalidTradeMessage(
+          preview.invalid,
+          ht.errors as Record<string, string>,
+          locale,
+          formatShares,
+          words,
+        )
+      : trading && !receiving && change.price == null && !suggested.loading
+        ? sc.needsPrice
+        : ""
 
   useEffect(() => {
     if (form._share_change_error !== invalid)
@@ -659,12 +723,7 @@ function HoldingShareChange<Form extends HoldingForm>({
     )
     set("_last_investment_field", "initial")
     if (result.average_buy_price != null) {
-      set(
-        "average_buy_price",
-        formatNumberInput(result.average_buy_price, {
-          maximumFractionDigits: 4,
-        }),
-      )
+      set("average_buy_price", priceInput(result.average_buy_price))
     }
     if (!trackingActive) {
       set(
@@ -676,7 +735,7 @@ function HoldingShareChange<Form extends HoldingForm>({
 
   if (delta === 0) return null
 
-  const option = (kind: "TRADE" | "CORRECTION", label: string) => (
+  const option = (kind: ShareChangeKind, label: string) => (
     <button
       type="button"
       onClick={() => update({ kind })}
@@ -706,9 +765,12 @@ function HoldingShareChange<Form extends HoldingForm>({
       </p>
       <div className="flex gap-1 rounded-lg bg-muted p-1">
         {option("TRADE", sc.trade)}
+        {productType === ProductType.CRYPTO &&
+          delta > 0 &&
+          option("REWARD", sc.reward)}
         {option("CORRECTION", sc.correction)}
       </div>
-      {change.kind === "TRADE" && (
+      {trading && (
         <div className="space-y-2">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="space-y-1">
@@ -723,7 +785,10 @@ function HoldingShareChange<Form extends HoldingForm>({
             </div>
             <div className="space-y-1">
               <Label htmlFor="holding-share-change-price" className="text-xs">
-                {withUnits(ht.trade.price, words)}
+                {withUnits(
+                  receiving ? ht.trade.rewardPrice : ht.trade.price,
+                  words,
+                )}
               </Label>
               <DecimalInput
                 id="holding-share-change-price"
@@ -741,7 +806,7 @@ function HoldingShareChange<Form extends HoldingForm>({
               />
             </div>
           </div>
-          {showFees || change.fees ? (
+          {receiving ? null : showFees || change.fees ? (
             <div className="flex items-center gap-2">
               <Label
                 htmlFor="holding-share-change-fees"
@@ -773,31 +838,44 @@ function HoldingShareChange<Form extends HoldingForm>({
           <p
             className={cn(
               "text-xs",
-              invalid
+              invalid && !priceIsStale
                 ? "text-red-600 dark:text-red-400"
                 : "text-muted-foreground",
             )}
             data-testid="holding-share-change-result"
           >
             {invalid ||
-              (!result
-                ? ht.trade.working
-                : delta > 0
-                  ? sc.buyResult
-                      .replace(
-                        "{invested}",
-                        formatAmount(result.initial_investment),
+              (receiving
+                ? sc.rewardHint
+                : !result
+                  ? ht.trade.working
+                  : result.initial_investment == null
+                    ? withUnits(
+                        delta > 0 ? ht.trade.holdNoCost : ht.trade.sellNoCost,
+                        words,
                       )
-                      .replace(
-                        "{price}",
-                        formatAmount(result.average_buy_price),
-                      )
-                  : sc.sellResult
-                      .replace("{gain}", formatAmount(result.realized_gain))
-                      .replace(
-                        "{invested}",
-                        formatAmount(result.initial_investment),
-                      ))}
+                        .replace("{shares}", formatShares(result.shares))
+                        .replace("{proceeds}", formatAmount(result.proceeds))
+                    : delta > 0
+                      ? sc.buyResult
+                          .replace(
+                            "{invested}",
+                            formatAmount(result.initial_investment),
+                          )
+                          .replace(
+                            "{price}",
+                            formatUnitPrice(
+                              result.average_buy_price ?? 0,
+                              locale,
+                              form.currency,
+                            ),
+                          )
+                      : sc.sellResult
+                          .replace("{gain}", formatAmount(result.realized_gain))
+                          .replace(
+                            "{invested}",
+                            formatAmount(result.initial_investment),
+                          ))}
           </p>
         </div>
       )}

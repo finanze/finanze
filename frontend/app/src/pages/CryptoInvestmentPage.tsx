@@ -28,7 +28,9 @@ import {
   convertCurrency,
   getCryptoRateKey,
   getWalletAssets,
+  tryConvertCurrency,
 } from "@/utils/financialDataUtils"
+import { cryptoAssetIdentity } from "@/utils/cryptoAssets"
 import {
   ProductType,
   CryptoCurrencyWallet,
@@ -79,6 +81,11 @@ import {
   useManualPositions,
 } from "@/components/manual/ManualPositionsManager"
 import { ManualPositionActions } from "@/components/manual/ManualPositionActions"
+import { HoldingRowActions } from "@/components/manual/holdings/HoldingRowActions"
+import {
+  useManualHoldingActions,
+  type HoldingDraftLike,
+} from "@/components/manual/holdings/useManualHoldingActions"
 import type { ManualPositionDraft } from "@/components/manual/manualPositionTypes"
 import {
   Popover,
@@ -448,6 +455,7 @@ function CryptoInvestmentContent({
   const {
     drafts,
     isEntryDeleted,
+    isDraftDirty,
     isEditMode,
     hasLocalChanges,
     requestCancel,
@@ -469,6 +477,42 @@ function CryptoInvestmentContent({
     })
     return map
   }, [cryptoDrafts, isEntryDeleted])
+
+  const holdings = useManualHoldingActions(ProductType.CRYPTO)
+  // the saved coin as its trades see it: in the currency of its cost
+  const holdingDraftOf = (
+    assetView: WalletAssetView,
+  ): HoldingDraftLike | null => {
+    const draft = assetView.originalId
+      ? draftsByOriginalId.get(assetView.originalId)
+      : undefined
+    if (!draft || isDraftDirty(draft)) return null
+    const { defaultCurrency } = settings.general
+    const currency =
+      draft.investment_currency || draft.currency || defaultCurrency
+    const identity = cryptoAssetIdentity(draft.crypto_asset)
+    return {
+      originalId: draft.originalId,
+      entityId: draft.entityId,
+      entityName: draft.entityName,
+      name: draft.name || draft.symbol,
+      symbol: draft.symbol,
+      contract_address: draft.contract_address,
+      provider: identity?.provider,
+      providerId: identity?.providerId,
+      currency,
+      shares: draft.amount,
+      market_value: assetView.valueAvailable
+        ? tryConvertCurrency(
+            assetView.value,
+            defaultCurrency,
+            currency,
+            exchangeRates,
+          )
+        : null,
+      initial_investment: draft.initial_investment,
+    }
+  }
 
   const [selectedEntities, setSelectedEntities] = useState<string[]>([])
   const [selectedWalletFilters, setSelectedWalletFilters] = useState<string[]>(
@@ -2524,6 +2568,10 @@ function CryptoInvestmentContent({
                   chartColorMap.get(assetView.groupingKey) ?? "transparent"
                 const hasAccent = color !== "transparent"
                 const isHighlighted = highlightedAsset === assetView.groupingKey
+                const holding =
+                  isEditMode && assetView.isManual
+                    ? holdingDraftOf(assetView)
+                    : null
                 return (
                   <div
                     key={cardKey}
@@ -2629,23 +2677,51 @@ function CryptoInvestmentContent({
                           </div>
                         </div>
                         {isEditMode && assetView.isManual && (
-                          <div className="flex items-center justify-end gap-0.5 pt-2 border-t border-gray-200 dark:border-gray-700">
-                            <ManualPositionActions
-                              onEdit={() => {
-                                if (assetView.originalId) {
-                                  editByOriginalId(assetView.originalId)
-                                } else if (assetView.localId) {
-                                  editByLocalId(assetView.localId)
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-200 dark:border-gray-700">
+                            {holding ? (
+                              <HoldingRowActions
+                                transactionIds={holdings.transactionsOf(
+                                  holding.originalId,
+                                )}
+                                transactionsLink={holdings.transactionsLinkOf(
+                                  holding,
+                                )}
+                                canCompleteHistory={holdings.canCompleteHistoryOf(
+                                  holding.originalId,
+                                )}
+                                blocked={holdings.blocked}
+                                onBuy={() => holdings.openTrade(holding, "BUY")}
+                                onSell={() =>
+                                  holdings.openTrade(holding, "SELL")
                                 }
-                              }}
-                              onDelete={() => {
-                                if (assetView.originalId) {
-                                  deleteByOriginalId(assetView.originalId)
-                                } else if (assetView.localId) {
-                                  deleteByLocalId(assetView.localId)
+                                onCompleteHistory={() =>
+                                  holdings.openHistory(holding)
                                 }
-                              }}
-                            />
+                              />
+                            ) : (
+                              <span />
+                            )}
+                            <div className="flex items-center gap-0.5">
+                              <ManualPositionActions
+                                onEdit={() => {
+                                  if (assetView.originalId) {
+                                    editByOriginalId(assetView.originalId)
+                                  } else if (assetView.localId) {
+                                    editByLocalId(assetView.localId)
+                                  }
+                                }}
+                                onDelete={() => {
+                                  if (holding && holdings.openDelete(holding)) {
+                                    return
+                                  }
+                                  if (assetView.originalId) {
+                                    deleteByOriginalId(assetView.originalId)
+                                  } else if (assetView.localId) {
+                                    deleteByLocalId(assetView.localId)
+                                  }
+                                }}
+                              />
+                            </div>
                           </div>
                         )}
                       </CardContent>
@@ -3136,6 +3212,7 @@ function CryptoInvestmentContent({
           </Button>
         </div>
       </div>
+      {holdings.dialogs}
       <ManualPositionsEditBanner />
 
       <InvestmentFilters

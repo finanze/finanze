@@ -3053,7 +3053,8 @@
       "FEE": "Commissione",
       "SPLIT": "Frazionamento",
       "INFLOW": "Entrata",
-      "OUTFLOW": "Uscita"
+      "OUTFLOW": "Uscita",
+      "REWARD": "Ricompensa"
     },
     "productType": {
       "ACCOUNT": "Conto",
@@ -4186,21 +4187,21 @@
         "trade": {
           "buyTitle": "Compra ancora",
           "sellTitle": "Vendi",
-          "held": "{shares} quote in portafoglio",
+          "held": "{shares} {units} in portafoglio",
           "shares": "Quote",
           "amount": "Importo",
-          "price": "Prezzo per quota",
+          "price": "Prezzo per {unit}",
           "date": "Data",
           "today": "Oggi",
           "fees": "Commissioni",
           "addFees": "Aggiungi commissioni",
           "sellAll": "Tutte",
           "datesAfter": "Le operazioni devono avere una data successiva al {date}, quando questa posizione è stata salvata per la prima volta.",
-          "buySummary": "Avrai {shares} quote, con {invested} investiti a un prezzo medio di {price}.",
+          "buySummary": "Avrai {shares} {units}, con {invested} investiti a un prezzo medio di {price}.",
           "sellGain": "Guadagno realizzato",
-          "sellCost": "Queste quote sono costate {cost}, a partire dalle più vecchie, e rendono {proceeds}.",
-          "sellLeft": "Restano {shares} quote, con {invested} investiti.",
-          "closes": "Vendi tutte le quote e la posizione viene chiusa.",
+          "sellCost": "Quello che vendi è costato {cost}, a partire dal più vecchio, e rende {proceeds}.",
+          "sellLeft": "Restano {shares} {units}, con {invested} investiti.",
+          "closes": "Vendi tutto e la posizione viene chiusa.",
           "marketValue": "Valore di mercato dopo: {value}",
           "working": "Calcolo in corso…",
           "confirmBuy": "Registra acquisto",
@@ -4208,28 +4209,41 @@
           "error": "Non è stato possibile salvare l'operazione.",
           "saveFirst": "Salva o annulla prima le modifiche.",
           "bought": "Acquisto registrato",
-          "sold": "Vendita registrata"
+          "sold": "Vendita registrata",
+          "reward": "Ricevuto",
+          "rewardTitle": "Ricevuto senza pagare",
+          "rewardHint": "Staking, airdrop o regali. Si aggiunge a ciò che hai senza cambiare l'importo investito.",
+          "rewardPrice": "Valore per {unit} quel giorno",
+          "confirmReward": "Registra",
+          "rewarded": "Ricompensa registrata",
+          "rewardSummary": "Avrai {shares} {units}. L'importo investito non cambia.",
+          "holdNoCost": "Avrai {shares} {units}. Non si sa quanto sono costati, quindi l'importo investito non viene mostrato.",
+          "sellNoCost": "Ottieni {proceeds}. Senza sapere quanto è costato non si può calcolare il guadagno.",
+          "sellLeftNoCost": "Restano {shares} {units}."
         },
         "errors": {
           "generic": "Questa operazione non può essere registrata.",
-          "NOT_POSITIVE": "Le quote devono essere più di zero e prezzo e commissioni non possono essere negativi.",
+          "NOT_POSITIVE": "La quantità deve essere maggiore di zero e prezzo e commissioni non possono essere negativi.",
           "IN_FUTURE": "La data non può essere successiva a oggi.",
           "BEFORE_FIRST_RECORD": "Le operazioni che modificano questa posizione devono avere una data successiva al {date}, quando è stata salvata per la prima volta. Aggiungi gli acquisti precedenti con Completa lo storico.",
           "SALE_BEFORE_FIRST_RECORD": "Una vendita non può essere precedente al {date}, quando questa posizione è stata salvata per la prima volta.",
-          "UNCONFIRMED": "Nessuna posizione salvata mostra l'operazione del {date}, quindi i suoi guadagni non potrebbero mai essere contati. Fai in modo che modifichi anche la posizione (Compra ancora, Vendi o «Aggiorna anche») oppure datala al giorno in cui è cambiato il numero di quote.",
+          "UNCONFIRMED": "Nessuna posizione salvata mostra l'operazione del {date}, quindi i suoi guadagni non potrebbero mai essere contati. Fai in modo che modifichi anche la posizione (Compra ancora, Vendi o «Aggiorna anche») oppure datala al giorno in cui è cambiata la quantità.",
           "BEFORE_EARLIER_HOLDING": "Questo intermediario ha detenuto questo titolo fino al {date}, quindi gli acquisti devono essere successivi.",
-          "MORE_THAN_HELD": "Hai solo {limit} quote.",
-          "PURCHASES_EXCEED_SHARES": "Gli acquisti superano le {limit} quote della posizione.",
+          "MORE_THAN_HELD": "Hai solo {limit} {units}.",
+          "PURCHASES_EXCEED_SHARES": "Gli acquisti superano il totale della posizione: {limit} {units}.",
           "OUTSIDE_HISTORY": "Nessuna posizione salvata può mostrare un acquisto il {date}.",
-          "EXCEEDS_HISTORY": "Gli acquisti fino al {date} possono spiegare al massimo {limit} quote.",
-          "NOT_HELD": "Questa posizione non è più detenuta."
+          "EXCEEDS_HISTORY": "Gli acquisti fino al {date} possono spiegare al massimo {limit} {units}.",
+          "NOT_HELD": "Questa posizione non è più detenuta.",
+          "REWARD_NOT_ALLOWED": "Solo le criptovalute si possono ricevere senza pagare.",
+          "MISSING_CURRENCY": "Indica prima la valuta di questa posizione.",
+          "RATE_UNAVAILABLE": "Al momento manca il tasso di cambio di una delle sue transazioni, quindi non si può calcolare. Riprova più tardi."
         },
         "purchases": {
           "date": "Data di acquisto",
           "today": "Oggi",
           "clear": "Togli la data",
           "noDateHint": "Senza data non viene registrato alcun acquisto e il rendimento conta da oggi.",
-          "oneDateHint": "Registra un acquisto di tutte le quote al prezzo medio.",
+          "oneDateHint": "Registra un acquisto di tutto al prezzo medio.",
           "addAnother": "Aggiungi un altro acquisto",
           "title": "Acquisti",
           "shares": "Quote",
@@ -4237,18 +4251,21 @@
           "amount": "Importo",
           "fees": "Commissioni",
           "remove": "Rimuovi acquisto",
-          "totals": "{shares} quote · {invested} investiti · prezzo medio {price}",
-          "holdMore": "Ho più quote di queste",
-          "explained": "{explained} quote su {shares} spiegate da questi acquisti",
+          "totals": "{shares} {units} · {invested} investiti · prezzo medio {price}",
+          "holdMore": "Ho più {units} di così",
+          "explained": "Questi acquisti spiegano {explained} {units} su {shares}",
           "unexplainedHint": "Il resto conta da oggi, al costo che gli dà la posizione.",
-          "exceeds": "Questi acquisti superano le quote della posizione.",
+          "exceeds": "Questi acquisti sommano più {units} di quelli della posizione.",
           "costDiffers": "Questi acquisti sono costati {purchases}; la posizione indica {invested}.",
-          "invalidLot": "Ogni acquisto richiede data, quote e prezzo.",
-          "fromPurchases": "Dai tuoi acquisti"
+          "invalidLot": "Ogni acquisto richiede data, quantità e prezzo.",
+          "fromPurchases": "Dai tuoi acquisti",
+          "received": "Ricevuto senza pagare",
+          "receivedPrice": "Valore quel giorno",
+          "noPriceHint": "Senza prezzo non viene registrato alcun acquisto. Inserisci il prezzo medio o l'importo investito."
         },
         "shareChange": {
-          "increase": "+{shares} quote: acquisto",
-          "decrease": "−{shares} quote: vendita",
+          "increase": "+{shares} {units}: acquisto",
+          "decrease": "−{shares} {units}: vendita",
           "on": "il",
           "at": "a",
           "fees": "commissioni",
@@ -4256,25 +4273,29 @@
           "trade": "È stata un'operazione",
           "correctionHint": "Cambia solo il numero; non viene registrata alcuna transazione.",
           "buyResult": "L'investito diventa {invested}, prezzo medio {price}.",
-          "sellResult": "Guadagno realizzato {gain}; restano {invested} investiti."
+          "sellResult": "Guadagno realizzato {gain}; restano {invested} investiti.",
+          "reward": "Ricevuto senza pagare",
+          "rewardHint": "Registra una ricompensa senza costo; l'importo investito non cambia.",
+          "needsPrice": "Inserisci il prezzo o indica che è una correzione."
         },
         "history": {
           "title": "Completa lo storico",
-          "description": "Aggiungi gli acquisti delle quote che hai già, così i guadagni di {name} contano da quando le hai comprate.",
-          "opening": "Gli acquisti fino al {date} possono spiegare fino a {shares} quote.",
-          "later": "Tra il {after} e il {until} la posizione è cresciuta di {shares} quote.",
-          "nothing": "Tutte le quote sono già spiegate dalle loro transazioni.",
+          "description": "Aggiungi gli acquisti di ciò che hai già, così i guadagni di {name} contano dall'acquisto.",
+          "opening": "Gli acquisti fino al {date} possono spiegare fino a {shares} {units}.",
+          "later": "Tra il {after} e il {until} la posizione è cresciuta di {shares} {units}.",
+          "nothing": "Tutto ciò che hai è già spiegato dalle sue transazioni.",
           "limit": "Gli acquisti successivi possono spiegare solo gli aumenti mostrati dalle posizioni salvate. Registra le nuove operazioni con Compra ancora o Vendi.",
           "updateCost": "Imposta anche l'investito a {amount}, il costo di questi acquisti (ora {current})",
           "confirm": "Registra acquisti",
           "recorded": "Acquisti registrati",
           "error": "Non è stato possibile registrare gli acquisti.",
-          "existing": "{explained} quote su {shares} sono spiegate dalle sue transazioni."
+          "existing": "Le sue transazioni spiegano {explained} {units} su {shares}.",
+          "setCost": "Imposta anche l'importo investito a {amount}, quanto sono costati questi acquisti"
         },
         "delete": {
           "title": "Cosa è successo?",
           "sold": "L'ho venduta",
-          "soldDescription": "Registra la vendita di tutte le {shares} quote, con il suo guadagno, e chiude la posizione.",
+          "soldDescription": "Registra la vendita di tutto ({shares} {units}), con il suo guadagno, e chiude la posizione.",
           "mistake": "L'ho aggiunta per errore",
           "mistakeDescription": "La rimuove dallo storico, come se non fosse mai stata aggiunta.",
           "deleteTransactionsSingle": "Elimina anche la sua transazione",
@@ -4285,14 +4306,15 @@
           "saveChangesFirst": "Salva o annulla prima le modifiche."
         },
         "transactions": {
-          "adjustEdit": "Modifica anche {name} di {shares} quote",
-          "adjustDelete": "Togli anche {shares} quote da {name}",
-          "adjustDeleteSale": "Riporta anche {shares} quote in {name}",
+          "adjustEdit": "Modifica anche {name} di {shares} {units}",
+          "adjustDelete": "Togli anche {shares} {units} da {name}",
+          "adjustDeleteSale": "Riporta anche {shares} {units} in {name}",
           "adjustHint": "Mantiene la posizione gestita a mano coerente con le sue transazioni.",
           "costFollows": "Le modifiche a prezzo, commissioni e data aggiornano anche il costo di {name}.",
           "updatePosition": "Aggiorna anche {name}",
-          "updatePositionBuy": "Aggiunge queste quote alla posizione gestita a mano.",
-          "updatePositionSell": "Toglie queste quote dalla posizione gestita a mano."
+          "updatePositionBuy": "Aggiunge questo acquisto alla posizione gestita a mano.",
+          "updatePositionSell": "Toglie questa vendita dalla posizione gestita a mano.",
+          "updatePositionReward": "Aggiunge queste unità, che non sono costate nulla, alla posizione gestita a mano."
         },
         "units": {
           "stock": {
@@ -4304,13 +4326,19 @@
             "label": "Quote",
             "one": "quota",
             "other": "quote"
+          },
+          "crypto": {
+            "label": "Quantità",
+            "one": "unità",
+            "other": "unità"
           }
         },
         "price": {
           "lookingUp": "Ricerca della chiusura…",
           "closeOn": "Chiusura del {date}",
           "use": "Usa {price}",
-          "farFromClose": "Lontano dalla chiusura del {date}"
+          "farFromClose": "Lontano dalla chiusura del {date}",
+          "approximateOn": "Prezzo approssimativo del {date}"
         }
       }
     }

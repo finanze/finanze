@@ -528,6 +528,8 @@ function DayDetailModal({
       case TxType.DIVIDEND:
       case TxType.INTEREST:
         return "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-100"
+      case TxType.REWARD:
+        return "bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-100"
       case TxType.SWAP_FROM:
       case TxType.SWAP_TO:
       case TxType.TRANSFER_IN:

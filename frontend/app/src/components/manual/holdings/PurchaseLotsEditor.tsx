@@ -5,15 +5,22 @@ import { useI18n } from "@/i18n"
 import { DatePicker } from "@/components/ui/DatePicker"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
+import { Switch } from "@/components/ui/Switch"
 import { cn, getCurrencySymbol } from "@/lib/utils"
-import type { ManualPurchasePayload } from "@/types/position"
 import {
-  formatNumberInput,
-  generateLocalId,
-  parseNumberInput,
-} from "@/utils/manualData"
+  ProductType,
+  type HoldingProductType,
+  type ManualPurchasePayload,
+} from "@/types/position"
+import { generateLocalId, parseNumberInput } from "@/utils/manualData"
 import { localDay } from "../depositDates"
-import { roundMoney, roundTo } from "./holdingUtils"
+import {
+  priceInput,
+  quantityInput,
+  roundMoney,
+  roundPrice,
+  roundQuantity,
+} from "./holdingUtils"
 import {
   PriceSuggestionHint,
   suggestedValue,
@@ -33,6 +40,8 @@ export interface LotDraft {
   suggested?: string
   // an amount typed instead of shares, which the shares then follow
   amount?: string
+  // received without paying for it (coins only)
+  received?: boolean
 }
 
 export const emptyLot = (overrides: Partial<LotDraft> = {}): LotDraft => ({
@@ -57,6 +66,18 @@ export function lotsToPurchases(
     if (isBlank(lot)) continue
     const shares = parseNumberInput(lot.shares)
     const price = parseNumberInput(lot.price)
+    if (lot.received) {
+      // nothing was paid: its price only tells what it was worth, if known
+      if (!lot.date || shares == null || shares <= 0) return null
+      if (price != null && price < 0) return null
+      purchases.push({
+        date: lot.date,
+        shares,
+        price: price ?? 0,
+        received: true,
+      })
+      continue
+    }
     const fees = parseNumberInput(lot.fees) ?? 0
     if (
       !lot.date ||
@@ -89,23 +110,26 @@ export interface PurchaseTotals {
 export function purchaseTotals(
   purchases: ManualPurchasePayload[],
   currency?: string | null,
+  productType: HoldingProductType = ProductType.STOCK_ETF,
 ): PurchaseTotals {
   const shares = purchases.reduce((sum, p) => sum + p.shares, 0)
   // each purchase costs what the backend records for it
   const invested = roundMoney(
     purchases.reduce(
       (sum, p) =>
-        sum +
-        (p.amount ?? roundMoney(p.shares * p.price, currency)) +
-        (p.fees ?? 0),
+        p.received
+          ? sum
+          : sum +
+            (p.amount ?? roundMoney(p.shares * p.price, currency)) +
+            (p.fees ?? 0),
       0,
     ),
     currency,
   )
   return {
-    shares: roundTo(shares, 6),
+    shares: roundQuantity(shares, productType),
     invested,
-    average: shares > 0 ? roundTo(invested / shares, 6) : null,
+    average: shares > 0 ? roundPrice(invested / shares, 6) : null,
   }
 }
 
@@ -113,6 +137,7 @@ interface PurchaseLotsEditorProps {
   lots: LotDraft[]
   onChange: (lots: LotDraft[]) => void
   currency: string
+  productType: HoldingProductType
   idPrefix: string
   // a message under a lot, by its key
   lotErrors?: Record<string, string>
@@ -126,11 +151,12 @@ interface PurchaseLotsEditorProps {
 
 const NO_PRICE: SuggestedPrice = { suggestion: null, loading: false }
 
-const formatPrice = (value: number) =>
-  formatNumberInput(value, { maximumFractionDigits: 4 })
-
 /** The lot with a new price, and the shares an amount typed buys at it. */
-function withPrice(lot: LotDraft, price: string): LotDraft {
+function withPrice(
+  lot: LotDraft,
+  price: string,
+  productType: HoldingProductType,
+): LotDraft {
   const amount = parseNumberInput(lot.amount ?? "")
   const value = parseNumberInput(price)
   return {
@@ -138,9 +164,7 @@ function withPrice(lot: LotDraft, price: string): LotDraft {
     price,
     ...(amount != null && value != null && value > 0
       ? {
-          shares: formatNumberInput(roundTo(amount / value, 6), {
-            maximumFractionDigits: 6,
-          }),
+          shares: quantityInput(amount / value, productType),
         }
       : {}),
   }
@@ -152,6 +176,7 @@ function withSuggestedPrices(
   lots: LotDraft[],
   prices: Record<string, SuggestedPrice>,
   currentPrice: number | null,
+  productType: HoldingProductType,
 ): LotDraft[] | null {
   let changed = false
   const today = localDay()
@@ -159,23 +184,24 @@ function withSuggestedPrices(
     const filled = Boolean(lot.suggested) && lot.price === lot.suggested
     if (!lot.date || (lot.price.trim() !== "" && !filled)) return lot
     const state = prices[lot.date] ?? NO_PRICE
-    if (state.loading) return lot
-    const known =
-      lot.date >= today
+    const known = state.loading
+      ? null
+      : lot.date >= today
         ? currentPrice
         : state.suggestion
           ? suggestedValue(state.suggestion)
           : null
     if (known == null) {
-      // a day without a close takes back what another day's close filled in
+      // a day without a close, or not known yet, takes back what another
+      // day's close filled in: it would be recorded with the wrong price
       if (!filled) return lot
       changed = true
       return { ...lot, price: "", suggested: "" }
     }
-    const value = formatPrice(known)
+    const value = priceInput(known)
     if (lot.price === value && lot.suggested === value) return lot
     changed = true
-    return withPrice({ ...lot, suggested: value }, value)
+    return withPrice({ ...lot, suggested: value }, value, productType)
   })
   return changed ? next : null
 }
@@ -184,6 +210,7 @@ export function PurchaseLotsEditor({
   lots,
   onChange,
   currency,
+  productType,
   idPrefix,
   lotErrors,
   sharesLabel,
@@ -218,7 +245,7 @@ export function PurchaseLotsEditor({
   // the close of each purchase day stands in for a price nobody typed
   const currentPrice = instrument?.currentPrice ?? null
   useEffect(() => {
-    const next = withSuggestedPrices(lots, prices, currentPrice)
+    const next = withSuggestedPrices(lots, prices, currentPrice, productType)
     if (next) onChange(next)
   }, [lotsSignature, pricesSignature, currentPrice])
 
@@ -295,7 +322,12 @@ export function PurchaseLotsEditor({
               </div>
               <div className="space-y-1">
                 <Label htmlFor={`${id}-price`} className="text-xs">
-                  {pt.price}
+                  {lot.received ? pt.receivedPrice : pt.price}
+                  {lot.received && (
+                    <span className="ml-1 font-normal text-muted-foreground">
+                      ({t.common.optional})
+                    </span>
+                  )}
                 </Label>
                 <DecimalInput
                   id={`${id}-price`}
@@ -303,7 +335,7 @@ export function PurchaseLotsEditor({
                   value={lot.price}
                   prefix={symbol}
                   onStringChange={value =>
-                    replace(lot.key, withPrice(lot, value))
+                    replace(lot.key, withPrice(lot, value, productType))
                   }
                 />
               </div>
@@ -314,69 +346,94 @@ export function PurchaseLotsEditor({
                 price={price}
                 currency={currency}
                 onUse={value => {
-                  const typed = formatPrice(value)
+                  const typed = priceInput(value)
                   replace(
                     lot.key,
-                    withPrice({ ...lot, suggested: typed }, typed),
+                    withPrice({ ...lot, suggested: typed }, typed, productType),
                   )
                 }}
                 testId={`${id}-price-suggestion`}
                 className="col-span-2 md:order-last md:col-span-4"
               />
-              <div className="space-y-1">
-                <Label htmlFor={`${id}-amount`} className="text-xs">
-                  {pt.amount}
-                </Label>
-                <DecimalInput
-                  id={`${id}-amount`}
-                  data-testid={`${id}-amount`}
-                  value={amount}
-                  prefix={symbol}
-                  onValueChange={value => {
-                    const typed = value == null ? "" : String(value)
-                    if (value == null || price == null || price <= 0) {
-                      update(lot.key, { amount: typed })
-                      return
-                    }
-                    update(lot.key, {
-                      amount: typed,
-                      shares: formatNumberInput(roundTo(value / price, 6), {
-                        maximumFractionDigits: 6,
-                      }),
-                    })
-                  }}
-                />
-              </div>
-            </div>
-            {feesShown.has(lot.key) || lot.fees.trim() ? (
-              <div className="flex items-center gap-2">
-                <Label
-                  htmlFor={`${id}-fees`}
-                  className="shrink-0 text-xs text-muted-foreground"
-                >
-                  {pt.fees}
-                </Label>
-                <div className="w-32">
+              {!lot.received && (
+                <div className="space-y-1">
+                  <Label htmlFor={`${id}-amount`} className="text-xs">
+                    {pt.amount}
+                  </Label>
                   <DecimalInput
-                    id={`${id}-fees`}
-                    data-testid={`${id}-fees`}
-                    className="h-8 text-xs"
-                    value={lot.fees}
+                    id={`${id}-amount`}
+                    data-testid={`${id}-amount`}
+                    value={amount}
                     prefix={symbol}
-                    onStringChange={value => update(lot.key, { fees: value })}
+                    onValueChange={value => {
+                      const typed = value == null ? "" : String(value)
+                      if (value == null || price == null || price <= 0) {
+                        update(lot.key, { amount: typed })
+                        return
+                      }
+                      update(lot.key, {
+                        amount: typed,
+                        shares: quantityInput(value / price, productType),
+                      })
+                    }}
                   />
                 </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="text-xs font-medium text-primary hover:underline"
-                onClick={() => setFeesShown(new Set(feesShown).add(lot.key))}
-                data-testid={`${id}-add-fees`}
-              >
-                + {t.management.manualPositions.holdings.trade.addFees}
-              </button>
-            )}
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              {lot.received ? null : feesShown.has(lot.key) ||
+                lot.fees.trim() ? (
+                <div className="flex items-center gap-2">
+                  <Label
+                    htmlFor={`${id}-fees`}
+                    className="shrink-0 text-xs text-muted-foreground"
+                  >
+                    {pt.fees}
+                  </Label>
+                  <div className="w-32">
+                    <DecimalInput
+                      id={`${id}-fees`}
+                      data-testid={`${id}-fees`}
+                      className="h-8 text-xs"
+                      value={lot.fees}
+                      prefix={symbol}
+                      onStringChange={value => update(lot.key, { fees: value })}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="text-xs font-medium text-primary hover:underline"
+                  onClick={() => setFeesShown(new Set(feesShown).add(lot.key))}
+                  data-testid={`${id}-add-fees`}
+                >
+                  + {t.management.manualPositions.holdings.trade.addFees}
+                </button>
+              )}
+              {productType === ProductType.CRYPTO && (
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id={`${id}-received`}
+                    data-testid={`${id}-received`}
+                    checked={Boolean(lot.received)}
+                    onCheckedChange={received =>
+                      // nothing was paid, so nothing typed as paid is kept
+                      update(lot.key, {
+                        received,
+                        ...(received ? { amount: "", fees: "" } : {}),
+                      })
+                    }
+                  />
+                  <Label
+                    htmlFor={`${id}-received`}
+                    className="cursor-pointer text-xs"
+                  >
+                    {pt.received}
+                  </Label>
+                </div>
+              )}
+            </div>
             {lotErrors?.[lot.key] && (
               <p className="text-xs text-red-600 dark:text-red-400">
                 {lotErrors[lot.key]}
