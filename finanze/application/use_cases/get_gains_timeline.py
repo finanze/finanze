@@ -71,7 +71,11 @@ from domain.trade_matching import (
     quantity_slack,
     quantity_tolerance,
 )
-from domain.transactions import TxType
+from domain.transactions import (
+    HOLDING_INFLOW_TX_TYPES,
+    HOLDING_TRADE_TX_TYPES,
+    TxType,
+)
 from domain.use_cases.get_gains_timeline import GetGainsTimeline
 
 _FIXED_INCOME_TYPES = {
@@ -87,6 +91,7 @@ _INFLOW_TYPES = {
     TxType.SWITCH_TO,
     TxType.SWAP_TO,
     TxType.INVESTMENT,
+    TxType.REWARD,
 }
 _OUTFLOW_TYPES = {
     TxType.SELL,
@@ -560,13 +565,14 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         await self._port.get_asset_snapshots(query.assets, entity_ids),
                         query,
                     )
-                self._route_to_holdings(snapshots, flows, settlements)
+                valued_in = self._route_to_holdings(snapshots, flows, settlements)
                 historic = await self._resolve_historic_rates(
                     snapshots, query, yesterday
                 )
                 converter, fx_currencies = await self._currency_converter(
                     query, rates, snapshots, flows, settlements
                 )
+                self._restate_flows(flows, valued_in, converter)
                 self._inherit_transfer_portfolios(flows)
                 self._apply_asset_continuations(flows)
                 history_by_key = await self._load_replay_history(
@@ -2158,7 +2164,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             days=min(_INFLOW_SETTLE_DAYS, (upper - date.min).days)
         )
         stale_pending = any(
-            flow.transaction_type in {TxType.BUY, TxType.SELL}
+            flow.transaction_type in HOLDING_TRADE_TX_TYPES
             and flow.moment.date() <= stale_before
             and not self._confirmed_after_range(
                 identity, flow, previous_assets.get(identity), next_snapshots
@@ -2167,7 +2173,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             for flow in pending
         )
         stale_unprocessed = any(
-            flow.transaction_type in {TxType.BUY, TxType.SELL}
+            flow.transaction_type in HOLDING_TRADE_TX_TYPES
             and self._requires_market_position_observation(flow)
             and id(flow) not in internal_transfer_flow_ids
             and flow.moment.date() <= stale_before
@@ -2952,7 +2958,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 legs.append(flow)
                 continue
             if (
-                flow.transaction_type not in {TxType.BUY, TxType.SELL}
+                flow.transaction_type not in HOLDING_TRADE_TX_TYPES
                 or flow.quantity is None
                 or self._identity_key(self._flow_identity(flow))
                 in replay_identity_by_key
@@ -4300,14 +4306,19 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         snapshots: list[AssetSnapshot],
         flows: list[GainsFlow],
         settlements: list[GainsSettlement],
-    ) -> None:
+    ) -> dict[int, str]:
         """Books each leg against the holding it explains.
 
         Hand-entered and sheet holdings are snapshotted apart from what the
         entity reports, while legs are recorded against its accounts. A leg
         moves to the entity's holding of its asset, preferring one of its own
         source, then the account it was booked to, then any other source.
+
+        A coin kept by hand can be valued in one currency and have been paid in
+        another. Returns, by the id of the leg, the currency of the holding for
+        the ones that have to be brought to it.
         """
+        valued_in: dict[int, str] = {}
         virtual: dict[str, dict[DataSource, str]] = defaultdict(dict)
         for snapshot in snapshots:
             if snapshot.entity_id is not None and snapshot.source not in (
@@ -4316,8 +4327,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             ):
                 virtual[snapshot.entity_id][snapshot.source] = snapshot.holder
         if not virtual:
-            return
+            return valued_in
         held: dict[str, set[tuple[ProductType, str, str]]] = defaultdict(set)
+        coins: dict[tuple[str, str], list[tuple[datetime, str]]] = defaultdict(list)
         for snapshot in snapshots:
             if snapshot.entity_id not in virtual:
                 continue
@@ -4325,6 +4337,15 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 held[snapshot.holder].add(
                     (valuation.product_type, valuation.asset_key, valuation.currency)
                 )
+                if (
+                    valuation.product_type == ProductType.CRYPTO
+                    and snapshot.source in _RECONSTRUCTED_HOLDING_SOURCES
+                ):
+                    coins[(snapshot.holder, valuation.asset_key)].append(
+                        (snapshot.moment, valuation.currency)
+                    )
+        for saves in coins.values():
+            saves.sort()
         for item in [*flows, *settlements]:
             holders = virtual.get(item.entity_id) if item.entity_id else None
             if not holders:
@@ -4336,10 +4357,57 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 holder for _, holder in sorted(holders.items()) if holder != own
             )
             asset = (item.product_type, item.asset_key, item.currency)
-            item.holder = next(
-                (holder for holder in candidates if asset in held[holder]),
-                item.holder,
+            holder = next(
+                (holder for holder in candidates if asset in held[holder]), None
             )
+            if holder is not None:
+                item.holder = holder
+                continue
+            saves = coins.get((own, item.asset_key)) if own is not None else None
+            if not saves or item.product_type != ProductType.CRYPTO:
+                continue
+            # the save that shows the leg tells the currency it is valued in
+            item.holder = own
+            valued_in[id(item)] = next(
+                (
+                    currency
+                    for moment, currency in saves
+                    if moment.date() >= item.moment.date()
+                ),
+                saves[-1][1],
+            )
+        return valued_in
+
+    def _restate_flows(
+        self,
+        flows: list[GainsFlow],
+        valued_in: dict[int, str],
+        rates: CurrencyConverter,
+    ) -> None:
+        """Brings the legs of a coin paid in another currency to the one it is
+        valued in, at the rate of their day."""
+        for flow in flows:
+            currency = valued_in.get(id(flow))
+            if currency is None:
+                continue
+            day = flow.moment.date()
+
+            def restated(value: Optional[Dezimal]) -> Optional[Dezimal]:
+                if value is None:
+                    return None
+                return self._convert(value, flow.currency, currency, rates, day)
+
+            amount, fees, retentions = (
+                restated(flow.amount),
+                restated(flow.fees),
+                restated(flow.retentions),
+            )
+            if amount is None or fees is None or retentions is None:
+                continue
+            flow.price = restated(flow.price)
+            flow.net_amount = restated(flow.net_amount)
+            flow.amount, flow.fees, flow.retentions = amount, fees, retentions
+            flow.currency = currency
 
     @staticmethod
     def _snapshot_identity_for_replay(
@@ -4658,7 +4726,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         exact = []
         partial = []
         for flow in pending:
-            if flow.transaction_type not in {TxType.BUY, TxType.SELL}:
+            if flow.transaction_type not in HOLDING_TRADE_TX_TYPES:
                 continue
             quantity = self._adjusted_quantity(flow, self._signed_flow_quantity(flow))
             if quantity is None or quantity == 0:
@@ -4680,7 +4748,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     )
                 ):
                     continue
-                if flow.transaction_type == TxType.BUY:
+                if flow.transaction_type in HOLDING_INFLOW_TX_TYPES:
                     cost_change = current.cost_basis - previous.cost_basis
                     cash = self._transaction_cash(flow)
                     expected_cost = cash * fraction if cash is not None else None
@@ -4784,7 +4852,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             if signed[index] is None or (
                 allow_stale
                 and flow.moment.date() <= stale_before
-                and flow.transaction_type not in {TxType.BUY, TxType.SELL}
+                and flow.transaction_type not in HOLDING_TRADE_TX_TYPES
             ):
                 selected.add(index)
                 remaining -= signed[index] or Dezimal(0)
@@ -4817,7 +4885,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         legs = {
             index: quantity
             for index, (flow, quantity) in enumerate(zip(flows, signed))
-            if flow.transaction_type in {TxType.BUY, TxType.SELL}
+            if flow.transaction_type in HOLDING_TRADE_TX_TYPES
             and quantity is not None
             and quantity != 0
             and flow.moment.date() <= settled_before
@@ -5628,6 +5696,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
     ) -> Optional[Dezimal]:
         if flow.transaction_type == TxType.SPLIT:
             return -(flow.amount - flow.fees - flow.retentions)
+        if flow.transaction_type == TxType.REWARD:
+            # nothing is paid for it, so all it is worth is a gain
+            return Dezimal(0)
         if flow.transaction_type in _INFLOW_TYPES:
             return flow.amount + flow.fees + flow.retentions
         if flow.transaction_type in _OUTFLOW_TYPES:

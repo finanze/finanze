@@ -14,7 +14,7 @@ from typing import Optional
 
 from domain.dezimal import Dezimal
 from domain.global_position import ProductType
-from domain.transactions import TxType
+from domain.transactions import HOLDING_TRADE_TX_TYPES, TxType
 
 QUANTITY_MATCH_TOLERANCE = Dezimal("0.02")
 # units added to a quantity before taking the tolerance of it, so that small
@@ -22,6 +22,9 @@ QUANTITY_MATCH_TOLERANCE = Dezimal("0.02")
 # worth tens of thousands, so there the room is only that of the last decimals
 SHARE_SLACK = Dezimal(1)
 CRYPTO_SLACK = Dezimal("0.000001")
+# below these many units nothing is left of a holding or of one of its lots
+SHARE_DUST = Dezimal("0.000001")
+CRYPTO_DUST = Dezimal("0.000000001")
 # beyond this many waiting trades, only the quick choice below is tried
 EXACT_SEARCH_LIMIT = 12
 
@@ -38,6 +41,10 @@ class PendingLeg:
 
 def quantity_slack(product_type: ProductType) -> Dezimal:
     return CRYPTO_SLACK if product_type == ProductType.CRYPTO else SHARE_SLACK
+
+
+def quantity_dust(product_type: ProductType) -> Dezimal:
+    return CRYPTO_DUST if product_type == ProductType.CRYPTO else SHARE_DUST
 
 
 def quantity_tolerance(quantity: Dezimal, slack: Dezimal = SHARE_SLACK) -> Dezimal:
@@ -81,10 +88,11 @@ def greedy_legs(legs: list[PendingLeg], remaining: Dezimal) -> tuple[set[int], D
         leg = legs[index]
         quantity = leg.quantity
         tolerance = QUANTITY_MATCH_TOLERANCE * abs(quantity)
-        if leg.kind in (TxType.BUY, TxType.SELL) and any(
+        if leg.kind in HOLDING_TRADE_TX_TYPES and any(
             other_index != index
             and other_index not in selected
-            and other.kind == leg.kind
+            and other.kind in HOLDING_TRADE_TX_TYPES
+            and (other.quantity > 0) == (quantity > 0)
             and abs(other.quantity - quantity) <= tolerance
             and other.cash != leg.cash
             and abs(remaining) + tolerance < abs(quantity) + abs(other.quantity)

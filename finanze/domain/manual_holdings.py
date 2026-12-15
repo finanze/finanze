@@ -1,7 +1,8 @@
-"""Stocks, ETFs and funds kept by hand, and the transactions that explain them.
+"""Stocks, ETFs, funds and coins kept by hand, and the transactions that
+explain them.
 
-The gains timeline reconciles the buys and sells of a hand-kept holding with
-the saves that recorded it: trades dated before the holding was first recorded
+The gains timeline reconciles the buys, sells and rewards of a hand-kept holding
+with the saves that recorded it: trades dated before the holding was first recorded
 are replayed up to that save, later ones wait for a save that shows the change.
 The rules here keep new transactions within what it can reconcile, so they are
 never counted twice nor left waiting forever.
@@ -15,11 +16,13 @@ from uuid import UUID
 
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
+from domain.crypto import normalize_contract_address
 from domain.dezimal import Dezimal
 from domain.global_position import ManualTransactionChanges, ProductType
 from domain.manual_entry_options import ManualPurchase
 from domain.manual_lots import LotTrade, SplitFactor, no_splits
 from domain.trade_matching import (
+    SHARE_DUST,
     SHARE_SLACK,
     PendingLeg,
     match_legs,
@@ -27,7 +30,7 @@ from domain.trade_matching import (
 )
 from domain.transactions import TxType
 
-HOLDING_PRODUCT_TYPES = (ProductType.STOCK_ETF, ProductType.FUND)
+HOLDING_PRODUCT_TYPES = (ProductType.STOCK_ETF, ProductType.FUND, ProductType.CRYPTO)
 TRADE_TX_REF_PREFIX = "manual-trade-"
 ZERO = Dezimal(0)
 
@@ -46,6 +49,20 @@ def holding_asset_key(
         ticker = (ticker or "").strip()
         if ticker:
             return ticker
+    return name or ""
+
+
+def crypto_asset_key(
+    contract_address: Optional[str], symbol: Optional[str], name: Optional[str]
+) -> str:
+    """The key the gains timeline follows a coin by: its contract, then its
+    symbol. Letter case is told apart the way the queries do, which only change
+    the case of ASCII letters."""
+    contract = normalize_contract_address(contract_address)
+    if contract:
+        return contract
+    if symbol:
+        return "".join(char.upper() if char.isascii() else char for char in symbol)
     return name or ""
 
 
@@ -147,6 +164,12 @@ class InvalidManualTradeReason(str, Enum):
     # more shares than the saves of the holding leave room for
     EXCEEDS_HISTORY = "EXCEEDS_HISTORY"
     NOT_HELD = "NOT_HELD"
+    # only coins are received without paying for them
+    REWARD_NOT_ALLOWED = "REWARD_NOT_ALLOWED"
+    # nothing says which currency the holding's money is in
+    MISSING_CURRENCY = "MISSING_CURRENCY"
+    # no exchange rate to bring the transactions to the holding's currency
+    RATE_UNAVAILABLE = "RATE_UNAVAILABLE"
 
 
 class InvalidManualTrade(Exception):
@@ -227,7 +250,7 @@ def unconfirmed_trades(
                     quantity=_signed(trade, split_factor),
                     day=trade.day,
                     kind=trade.kind,
-                    cash=trade.cash if trade.kind == TxType.BUY else -trade.cash,
+                    cash=trade.cash if trade.incoming else -trade.cash,
                 )
                 for trade in pending
             ]
@@ -288,14 +311,31 @@ def check_reconciles(
         raise InvalidManualTrade(InvalidManualTradeReason.UNCONFIRMED, left[0].day)
 
 
+def reconciles(
+    history: HoldingHistory,
+    trades: list[LotTrade],
+    split_factor: SplitFactor = no_splits,
+    today: Optional[dt.date] = None,
+    held_now: Optional[Dezimal] = None,
+    slack: Dezimal = SHARE_SLACK,
+) -> bool:
+    try:
+        check_reconciles(history, trades, split_factor, today, held_now, slack)
+    except InvalidManualTrade:
+        return False
+    return True
+
+
 def check_new_holding_purchases(
     purchases: list[ManualPurchase],
     shares: Dezimal,
     history: HoldingHistory,
     today: dt.date,
+    dust: Dezimal = SHARE_DUST,
 ) -> None:
     """Purchases of a holding being added: up to its shares, not in the
-    future, and after any earlier time the entity held the asset."""
+    future, and after any earlier time the entity held the asset. ``dust`` is
+    what adding up typed amounts can be off by."""
     total = ZERO
     for purchase in purchases:
         if purchase.shares <= 0 or purchase.price < 0 or purchase.fees < 0:
@@ -309,7 +349,7 @@ def check_new_holding_purchases(
                 InvalidManualTradeReason.BEFORE_EARLIER_HOLDING, earlier
             )
         total += purchase.shares
-    if total > shares:
+    if total > shares + dust:
         raise InvalidManualTrade(
             InvalidManualTradeReason.PURCHASES_EXCEED_SHARES, limit=shares
         )
@@ -317,13 +357,14 @@ def check_new_holding_purchases(
 
 def _signed(trade: LotTrade, split_factor: SplitFactor) -> Dezimal:
     shares = trade.shares * split_factor(trade.day)
-    return shares if trade.kind == TxType.BUY else -shares
+    return shares if trade.incoming else -shares
 
 
 def purchase_windows(
     history: HoldingHistory,
     trades: Iterable[LotTrade],
     split_factor: SplitFactor = no_splits,
+    dust: Dezimal = SHARE_DUST,
 ) -> list[PurchaseWindow]:
     """Where purchases completing the history of an existing holding fit: up
     to its first save, for the shares it showed, or after one change of the
@@ -349,11 +390,11 @@ def purchase_windows(
     windows: list[PurchaseWindow] = []
     first = changes[0]
     opening = held(first) - explained(history.absent_since, first.day)
-    if opening > 0:
+    if opening > dust:
         windows.append(PurchaseWindow(history.absent_since, first.day, opening))
     for previous, change in zip(changes, changes[1:]):
         room = held(change) - held(previous) - explained(previous.day, change.day)
-        if room > 0:
+        if room > dust:
             windows.append(PurchaseWindow(previous.day, change.day, room))
     return windows
 
@@ -363,6 +404,7 @@ def check_history_purchases(
     windows: list[PurchaseWindow],
     today: dt.date,
     split_factor: SplitFactor = no_splits,
+    dust: Dezimal = SHARE_DUST,
 ) -> None:
     room = {id(window): window.shares for window in windows}
     for purchase in purchases:
@@ -376,7 +418,7 @@ def check_history_purchases(
                 InvalidManualTradeReason.OUTSIDE_HISTORY, purchase.date
             )
         room[id(window)] -= purchase.shares * split_factor(purchase.date)
-        if room[id(window)] < 0:
+        if room[id(window)] < -dust:
             raise InvalidManualTrade(
                 InvalidManualTradeReason.EXCEEDS_HISTORY,
                 window.until,
@@ -405,9 +447,11 @@ class TradeManualPositionRequest:
 class ManualTradeResult:
     kind: TxType
     shares: Dezimal
-    initial_investment: Dezimal
+    # None when what the holding cost is not known
+    initial_investment: Optional[Dezimal]
     average_buy_price: Optional[Dezimal]
-    market_value: Dezimal
+    # None when there is no price for it
+    market_value: Optional[Dezimal]
     closes_position: bool
     realized_gain: Optional[Dezimal] = None
     cost_sold: Optional[Dezimal] = None
@@ -430,8 +474,11 @@ class ManualHoldingRequest:
 class HoldingLot:
     day: Optional[dt.date]
     shares: Dezimal
-    cost: Dezimal
+    # None for shares nothing says the cost of
+    cost: Optional[Dezimal]
     tx_id: Optional[UUID] = None
+    # received without paying for it
+    received: bool = False
 
 
 @dataclass(frozen=True)
@@ -439,17 +486,18 @@ class HoldingSale:
     day: dt.date
     shares: Dezimal
     proceeds: Dezimal
-    cost: Dezimal
+    cost: Optional[Dezimal]
     tx_id: Optional[UUID] = None
 
 
 @dataclass
 class ManualHoldingLots:
     shares: Dezimal
-    cost: Dezimal
+    # None when what the holding cost is not known
+    cost: Optional[Dezimal]
     explained_shares: Dezimal
     unexplained_shares: Dezimal
-    unexplained_unit_cost: Dezimal
+    unexplained_unit_cost: Optional[Dezimal]
     unexplained_cost_estimated: bool
     excess_shares: Dezimal
     cost_mismatch: bool
@@ -479,8 +527,8 @@ class CompleteManualHistoryResult:
     # the purchases (with the trades already recorded) explain every share
     explains_everything: bool
     # what those trades say the holding cost, and what it says now
-    cost: Dezimal
-    current_cost: Dezimal
+    cost: Optional[Dezimal]
+    current_cost: Optional[Dezimal]
     transactions: ManualTransactionChanges = field(
         default_factory=ManualTransactionChanges.empty
     )
@@ -489,7 +537,9 @@ class CompleteManualHistoryResult:
 
     @property
     def can_update_cost(self) -> bool:
-        return self.explains_everything and abs(
+        if not self.explains_everything or self.cost is None:
+            return False
+        return self.current_cost is None or abs(
             self.cost - self.current_cost
         ) > Dezimal("0.005")
 

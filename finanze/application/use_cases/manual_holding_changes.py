@@ -1,6 +1,6 @@
-"""How a trade, or a change to one, moves a hand-kept stock or fund."""
+"""How a trade, or a change to one, moves a hand-kept stock, fund or coin."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date
 from typing import Iterable, Optional
 from uuid import UUID
@@ -11,7 +11,13 @@ from application.use_cases.manual_holdings_common import (
     ManualHoldingLedger,
 )
 from domain.dezimal import Dezimal
-from domain.global_position import UpdatePositionRequest, UpdatePositionResult
+from domain.global_position import (
+    CryptoCurrencyPosition,
+    ProductType,
+    UpdatePositionRequest,
+    UpdatePositionResult,
+)
+from domain.manual_holding_entries import container_with, entry_with
 from domain.manual_holdings import (
     InvalidManualTrade,
     InvalidManualTradeReason,
@@ -19,11 +25,9 @@ from domain.manual_holdings import (
 )
 from domain.manual_lots import LotTrade, replay_lots
 from domain.money import round_money
+from domain.trade_matching import quantity_dust
 from domain.transactions import TxType
 from domain.use_cases.update_position import UpdatePosition
-
-# below this many shares a holding is sold out
-SOLD_OUT = Dezimal("0.000001")
 
 
 def trade_amount(
@@ -49,44 +53,62 @@ def trade_outcome(
 ) -> ManualTradeResult:
     """The holding after buying or selling ``shares`` at ``price`` on ``day``,
     worked out the same way for a preview and for the save. Money comes out
-    in the currency's precision."""
-    entry = holding.entry
-    currency = entry.currency
-    held_cost = entry.initial_investment or Dezimal(0)
+    in the currency's precision. What a holding of unknown cost costs stays
+    unknown: a purchase only says what its own shares did."""
+    held = holding.shares
+    held_cost = holding.cost
+    currency = holding.currency
+    if not currency:
+        raise InvalidManualTrade(InvalidManualTradeReason.MISSING_CURRENCY)
+    sold_out = quantity_dust(holding.product_type)
     # the trade's shares in today's units
     traded = shares * state.split_factor(day)
     amount = trade_amount(shares, price, amount, currency)
     realized = cost_sold = proceeds = None
     if kind == TxType.SELL:
-        if traded > entry.shares + SOLD_OUT:
+        if traded > held + sold_out:
             raise InvalidManualTrade(
-                InvalidManualTradeReason.MORE_THAN_HELD, limit=entry.shares
+                InvalidManualTradeReason.MORE_THAN_HELD, limit=held
             )
-        sale = state.book.preview_sale(min(traded, entry.shares), amount, fees)
-        new_shares = entry.shares - traded
-        if new_shares <= SOLD_OUT:
+        new_shares = held - traded
+        if new_shares <= sold_out:
             new_shares = Dezimal(0)
-        cost_sold = round_money(sale.cost, currency)
+        sale = state.book.preview_sale(min(traded, held), amount, fees)
         proceeds = round_money(sale.proceeds, currency)
-        realized = proceeds - cost_sold
-        new_cost = (
-            round_money(held_cost - cost_sold, currency)
-            if new_shares > 0
-            else Dezimal(0)
-        )
+        new_cost = Dezimal(0) if new_shares == 0 else None
+        if held_cost is not None:
+            if not state.lots_known:
+                raise InvalidManualTrade(InvalidManualTradeReason.RATE_UNAVAILABLE)
+            cost_sold = round_money(sale.cost, currency)
+            realized = proceeds - cost_sold
+            if new_shares > 0:
+                new_cost = round_money(held_cost - cost_sold, currency)
     elif kind == TxType.BUY:
-        new_shares = entry.shares + traded
-        new_cost = round_money(held_cost + amount + fees, currency)
+        new_shares = held + traded
+        new_cost = (
+            round_money(held_cost + amount + fees, currency)
+            if held_cost is not None
+            else None
+        )
+    elif kind == TxType.REWARD:
+        if holding.product_type != ProductType.CRYPTO:
+            raise InvalidManualTrade(InvalidManualTradeReason.REWARD_NOT_ALLOWED)
+        new_shares = held + traded
+        new_cost = held_cost
     else:
-        raise ValueError(f"Only buys and sales, not {kind.value}")
+        raise ValueError(f"Only buys, sales and rewards, not {kind.value}")
     return ManualTradeResult(
         kind=kind,
         shares=new_shares,
         initial_investment=new_cost,
-        average_buy_price=new_cost / new_shares if new_shares > 0 else None,
-        market_value=round_money(
-            ManualHoldingLedger.market_value_after(entry, new_shares, price, day),
-            currency,
+        average_buy_price=(
+            new_cost / new_shares if new_cost is not None and new_shares > 0 else None
+        ),
+        market_value=_rounded_value(
+            holding,
+            ManualHoldingLedger.market_value_after(
+                holding.entry, new_shares, price, day
+            ),
         ),
         closes_position=new_shares == 0,
         realized_gain=realized,
@@ -95,15 +117,20 @@ def trade_outcome(
     )
 
 
+def _rounded_value(
+    holding: ManualHolding, value: Optional[Dezimal]
+) -> Optional[Dezimal]:
+    """The holding's value in the precision of the currency it is valued in."""
+    if value is None:
+        return None
+    return round_money(value, holding.entry.currency or holding.currency)
+
+
 @dataclass(frozen=True)
 class HoldingFigures:
     shares: Dezimal
-    cost: Dezimal
-    market_value: Dezimal
-
-    @property
-    def closes(self) -> bool:
-        return self.shares <= SOLD_OUT
+    cost: Optional[Dezimal]
+    market_value: Optional[Dezimal]
 
 
 def revalued(
@@ -116,42 +143,48 @@ def revalued(
     explains keep their cost, so only the difference the trades make moves
     the holding; with ``keep_shares`` its share count stays as it is."""
     entry = holding.entry
+    held, held_cost = holding.shares, holding.cost
+    market_value = entry.market_value
+    dust = quantity_dust(holding.product_type)
     book = state.book
-    before = replay_lots(
-        book.unexplained_shares,
-        book.unexplained_unit_cost,
-        state.trades,
-        state.split_factor,
+    before, after = (
+        replay_lots(
+            book.unexplained_shares,
+            book.unexplained_unit_cost,
+            these,
+            state.split_factor,
+            dust,
+        )
+        for these in (state.trades, trades)
     )
-    after = replay_lots(
-        book.unexplained_shares,
-        book.unexplained_unit_cost,
-        trades,
-        state.split_factor,
-    )
-    held_cost = entry.initial_investment or Dezimal(0)
+
+    def moved_cost(left: Dezimal) -> Optional[Dezimal]:
+        if held_cost is None or held <= 0:
+            return held_cost
+        if not state.lots_known:
+            return round_money(held_cost * left / held, holding.currency)
+        # trades edited after others were corrected by hand can be worth more
+        # than the holding says it cost, which is never less than nothing
+        return max(
+            round_money(held_cost + after.cost - before.cost, holding.currency),
+            Dezimal(0),
+        )
+
     if keep_shares:
         if after.shares != before.shares:
             # the share count stays, so the cost only follows the same shares
-            return HoldingFigures(entry.shares, held_cost, entry.market_value)
-        cost = round_money(held_cost + after.cost - before.cost, entry.currency)
-        return HoldingFigures(entry.shares, cost, entry.market_value)
-    shares = entry.shares + after.shares - before.shares
-    if shares < -SOLD_OUT:
-        raise InvalidManualTrade(
-            InvalidManualTradeReason.MORE_THAN_HELD, limit=entry.shares
-        )
-    if shares <= SOLD_OUT:
+            return HoldingFigures(held, held_cost, market_value)
+        return HoldingFigures(held, moved_cost(held), market_value)
+    shares = held + after.shares - before.shares
+    if shares < -dust:
+        raise InvalidManualTrade(InvalidManualTradeReason.MORE_THAN_HELD, limit=held)
+    if shares <= dust:
         return HoldingFigures(Dezimal(0), Dezimal(0), Dezimal(0))
-    cost = round_money(held_cost + after.cost - before.cost, entry.currency)
-    unit_price = (
-        entry.market_value / entry.shares if entry.shares and entry.shares > 0 else None
-    )
-    market_value = (
-        round_money(shares * unit_price, entry.currency)
-        if unit_price is not None
-        else cost
-    )
+    cost = moved_cost(shares)
+    if market_value is not None and held > 0:
+        market_value = _rounded_value(holding, shares * market_value / held)
+    elif not isinstance(entry, CryptoCurrencyPosition):
+        market_value = cost
     return HoldingFigures(shares, cost, market_value)
 
 
@@ -159,30 +192,25 @@ async def save_holding(
     update_position: UpdatePosition,
     holding: ManualHolding,
     shares: Dezimal,
-    cost: Dezimal,
-    market_value: Dezimal,
+    cost: Optional[Dezimal],
+    market_value: Optional[Dezimal],
 ) -> tuple[UpdatePositionResult, Optional[UUID]]:
     """Saves the holding with new figures, or without it once sold out.
     Returns the save and the entry's new id."""
-    entries = list(holding.entries)
-    closes = shares <= SOLD_OUT
+    entries = holding.entries
+    closes = shares <= quantity_dust(holding.product_type)
     if closes:
         del entries[holding.index]
+        saved_entry = None
     else:
-        currency = holding.entry.currency
-        cost = round_money(cost, currency)
-        entries[holding.index] = replace(
-            holding.entry,
-            shares=shares,
-            initial_investment=cost,
-            average_buy_price=cost / shares,
-            market_value=round_money(market_value, currency),
-        )
-    container = type(holding.position.products[holding.product_type])(entries=entries)
+        saved_entry = entry_with(holding.entry, shares, cost, market_value)
+        entries[holding.index] = saved_entry
+    container = container_with(holding.position.products[holding.product_type], entries)
     saved = await update_position.execute(
         UpdatePositionRequest(
             products={holding.product_type: container},
             entity_id=holding.entity.id,
         )
     )
-    return saved, None if closes else container.entries[holding.index].id
+    # the save gives every entry a new id
+    return saved, saved_entry.id if saved_entry is not None else None

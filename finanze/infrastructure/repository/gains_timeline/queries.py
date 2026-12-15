@@ -1,5 +1,7 @@
 from enum import Enum
 
+from infrastructure.repository.common.asset_keys import crypto_key
+
 
 def _account_key(alias: str) -> str:
     # rows recorded without an account still belong to the entity's own account
@@ -9,16 +11,6 @@ def _account_key(alias: str) -> str:
         f" SELECT sa.id FROM entity_accounts sa"
         f" WHERE sa.entity_id = {alias}.entity_id"
         f" GROUP BY sa.entity_id HAVING COUNT(*) = 1), '')"
-    )
-
-
-def _crypto_key(contract: str, symbol: str, name: str) -> str:
-    # positions and transactions write the same coin with different letter case.
-    # It means nothing in symbols and 0x addresses, but it does in the others
-    return (
-        f"COALESCE(CASE WHEN {contract} LIKE '0x%' THEN LOWER({contract})"
-        f" ELSE NULLIF({contract}, '') END,"
-        f" UPPER(NULLIF({symbol}, '')), {name})"
     )
 
 
@@ -99,7 +91,7 @@ class GainsTimelineQueries(str, Enum):
         UNION ALL
         SELECT p.global_position_id,
                'CRYPTO' AS product_type,
-               {_crypto_key("p.contract_address", "p.symbol", "p.name")} AS asset_key,
+               {crypto_key("p.contract_address", "p.symbol", "p.name")} AS asset_key,
                NULL AS portfolio_name,
                NULL AS equity_type,
                p.currency,
@@ -252,7 +244,7 @@ class GainsTimelineQueries(str, Enum):
                    WHEN it.product_type = 'FUND' THEN
                        COALESCE(NULLIF(it.isin, ''), it.name)
                    WHEN it.product_type = 'CRYPTO' THEN
-                       {_crypto_key("it.asset_contract_address", "it.ticker", "it.name")}
+                       {crypto_key("it.asset_contract_address", "it.ticker", "it.name")}
                    WHEN it.product_type = 'DEPOSIT' AND it.source = 'REAL' THEN (
                        SELECT 'DEPOSIT:' || substr(d.creation, 1, 10) || ':' || d.maturity || ':' || d.amount || ':' || d.currency
                        FROM deposit_positions d

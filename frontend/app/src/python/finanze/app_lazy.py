@@ -387,6 +387,9 @@ class LazyComponents:
         from infrastructure.client.instrument.instrument_provider_adapter import (
             InstrumentProviderAdapter,
         )
+        from infrastructure.client.rates.crypto.crypto_price_history_adapter import (
+            CryptoPriceHistoryAdapter,
+        )
         from infrastructure.client.rates.fx.historic_exchange_rate_client import (
             HistoricExchangeRateClient,
         )
@@ -803,6 +806,7 @@ class LazyComponents:
             position_port=d.position_repo,
             networth_timeline_port=networth_timeline_repo,
         )
+        historic_fx = HistoricExchangeRateClient(store=MobileStaticDatasetStore("fx"))
         manual_holding_ledger = ManualHoldingLedger(
             d.tx_repo,
             GainsTimelineSQLRepository(client=db_client),
@@ -812,6 +816,7 @@ class LazyComponents:
                 client=db_client
             ),
             networth_timeline_port=networth_timeline_repo,
+            historic_exchange_rate_provider=historic_fx,
         )
         self.up_pos = UpdatePositionImpl(
             d.entity_repo,
@@ -921,7 +926,6 @@ class LazyComponents:
         self.get_historic = GetHistoricImpl(historic_repo, d.entity_repo)
         self.get_instruments = GetInstrumentsImpl(d.inst_provider)
         self.get_inst_info = GetInstrumentInfoImpl(d.inst_provider)
-        historic_fx = HistoricExchangeRateClient(store=MobileStaticDatasetStore("fx"))
         # the background worker's gains timeline fills the same price cache, so
         # prices come from the same history providers, justETF included
         self.get_instrument_price = GetInstrumentPriceImpl(
@@ -930,6 +934,7 @@ class LazyComponents:
             d.inst_provider,
             historic_fx,
             GainsTimelineSQLRepository(client=db_client),
+            CryptoPriceHistoryAdapter(),
         )
         self.get_commodity_price = GetCommodityPriceImpl(
             metal_history,

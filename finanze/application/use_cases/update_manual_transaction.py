@@ -12,7 +12,6 @@ from application.use_cases.manual_holdings_common import (
     ManualHoldingLedger,
     today,
     trade_of,
-    tx_asset_key,
 )
 from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
@@ -30,14 +29,14 @@ from domain.transactions import (
     AccountTxSelection,
     BaseInvestmentTx,
     BaseTx,
-    FundTx,
-    StockTx,
+    HOLDING_TRADE_TX_TYPES,
     Transactions,
     TxClassification,
-    TxType,
     UpdateManualTransactionRequest,
 )
-from domain.manual_holdings import check_reconciles
+from domain.manual_holding_entries import HOLDING_TX_CLASSES, tx_asset_key
+from domain.manual_holdings import check_reconciles, reconciles
+from domain.trade_matching import quantity_slack
 from domain.use_cases.update_manual_transaction import UpdateManualTransaction
 from domain.use_cases.update_position import UpdatePosition
 
@@ -126,16 +125,16 @@ class UpdateManualTransactionImpl(UpdateManualTransaction):
     async def _follow_holding(
         self, existing: BaseTx, tx: BaseTx, adjust_position: Optional[bool]
     ):
-        """Keeps a hand-kept stock or fund coherent with an edited buy or
-        sale: price, fees and date move its cost; a new share count moves its
+        """Keeps a hand-kept stock, fund or coin coherent with an edited
+        trade: price, fees and date move its cost; a new share count moves its
         shares too when asked to."""
         if (
             self._holding_ledger is None
             or self._update_position is None
-            or not isinstance(existing, (StockTx, FundTx))
-            or not isinstance(tx, (StockTx, FundTx))
-            or existing.type not in (TxType.BUY, TxType.SELL)
-            or tx.type not in (TxType.BUY, TxType.SELL)
+            or not isinstance(existing, HOLDING_TX_CLASSES)
+            or not isinstance(tx, HOLDING_TX_CLASSES)
+            or existing.type not in HOLDING_TRADE_TX_TYPES
+            or tx.type not in HOLDING_TRADE_TX_TYPES
             or tx_asset_key(existing) != tx_asset_key(tx)
         ):
             return
@@ -145,7 +144,11 @@ class UpdateManualTransactionImpl(UpdateManualTransaction):
         if holding is None:
             return
         state = await self._holding_ledger.holding_state(holding)
-        edited = trade_of(tx)
+        edited = (
+            await self._holding_ledger.trade_in(holding, tx)
+            if trade_of(tx) is not None
+            else None
+        )
         trades = [trade for trade in state.trades if trade.tx_id != existing.id] + (
             [edited] if edited is not None else []
         )
@@ -153,7 +156,7 @@ class UpdateManualTransactionImpl(UpdateManualTransaction):
         same_shares = (
             before is not None
             and edited is not None
-            and before.kind == edited.kind
+            and before.incoming == edited.incoming
             and before.shares * state.split_factor(before.day)
             == edited.shares * state.split_factor(edited.day)
         )
@@ -163,21 +166,26 @@ class UpdateManualTransactionImpl(UpdateManualTransaction):
             if same_shares or moves_holding
             else None
         )
-        # an edited date or count must still be something a save shows
-        check_reconciles(
-            state.history,
-            trades,
-            state.split_factor,
-            today(),
-            held_now=figures.shares if moves_holding else None,
-        )
+        # an edited date or count must still be something a save shows, unless
+        # what was there already was not
+        slack = quantity_slack(holding.product_type)
+        if reconciles(
+            state.history, state.trades, state.split_factor, today(), slack=slack
+        ):
+            check_reconciles(
+                state.history,
+                trades,
+                state.split_factor,
+                today(),
+                held_now=figures.shares if moves_holding else None,
+                slack=slack,
+            )
         if figures is None:
             return
-        entry = holding.entry
         if (
-            figures.shares == entry.shares
-            and figures.cost == entry.initial_investment
-            and figures.market_value == entry.market_value
+            figures.shares == holding.shares
+            and figures.cost == holding.cost
+            and figures.market_value == holding.entry.market_value
         ):
             return
         await save_holding(

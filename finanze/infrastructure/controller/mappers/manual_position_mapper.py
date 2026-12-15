@@ -406,8 +406,13 @@ def _map_stocks(entries: list[dict]) -> StockInvestments:
     return StockInvestments(result)
 
 
+def _wallet_assets(entries: list[dict]) -> list[dict]:
+    """Coins come inside the only wallet a hand-kept position has."""
+    return entries[0].get("assets") or [] if entries else []
+
+
 def _map_crypto(entries: list[dict]) -> CryptoCurrencies:
-    entries = entries[0].get("assets", []) if entries else []
+    entries = _wallet_assets(entries)
     assets = []
     for e in entries:
         for req in ("symbol", "name", "amount", "type", "market_value", "currency"):
@@ -545,16 +550,19 @@ def map_manual_products(raw_products: Dict[str, Any] | None) -> ProductPositions
 
 
 def _map_purchase(raw: dict) -> ManualPurchase:
-    for req in ("date", "shares", "price"):
+    received = bool(raw.get("received", False))
+    # what was received has no price to tell when the day's is not known
+    for req in ("date", "shares") if received else ("date", "shares", "price"):
         if raw.get(req) in (None, ""):
             raise MissingFieldsError([f"tx_options.purchases.{req}"])
     return ManualPurchase(
         date=_date(raw["date"]),
         shares=_dez(raw["shares"]),
-        price=_dez(raw["price"]),
+        price=_dez(raw.get("price")) or Dezimal(0),
         fees=_dez(raw.get("fees")) or Dezimal(0),
         # what was paid, when typed rather than shares times price
         amount=_dez(raw.get("amount")) if raw.get("amount") not in (None, "") else None,
+        received=received,
     )
 
 
@@ -564,6 +572,8 @@ def _map_share_change(raw: dict) -> ManualShareChange:
         for req in ("date", "price"):
             if raw.get(req) in (None, ""):
                 raise MissingFieldsError([f"tx_options.share_change.{req}"])
+    elif kind == ShareChangeKind.REWARD and raw.get("date") in (None, ""):
+        raise MissingFieldsError(["tx_options.share_change.date"])
     return ManualShareChange(
         kind=kind,
         date=_date(raw["date"]) if raw.get("date") else None,
@@ -604,7 +614,7 @@ def map_manual_entry_options(
         else:
             continue
         if ptype == ProductType.CRYPTO:
-            continue
+            entries = _wallet_assets(entries)
         mapped = [
             _map_entry_options(e.get("tx_options")) if isinstance(e, dict) else None
             for e in entries

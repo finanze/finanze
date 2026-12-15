@@ -197,6 +197,7 @@ class TestLotsRoute:
             "shares": 40,
             "cost": 2400,
             "tx_id": None,
+            "received": False,
         }
         assert payload["purchase_windows"] == [
             {"after": None, "until": "2025-03-01", "shares": 40}

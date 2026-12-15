@@ -273,6 +273,7 @@ async def env(monkeypatch):
             save=staticmethod(save),
             manual_txs=staticmethod(manual_txs),
             timeline=staticmethod(timeline),
+            holdings=holdings,
             entities=entities,
             positions=positions,
             crypto_assets=crypto_assets,

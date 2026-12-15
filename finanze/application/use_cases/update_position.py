@@ -31,6 +31,7 @@ from domain.exception.exceptions import (
 )
 from domain.external_integration import ExternalIntegrationId
 from domain.fetch_record import DataSource
+from domain.manual_holding_entries import container_entries
 from domain.global_position import (
     AccountType,
     CryptoCurrencyPosition,
@@ -579,8 +580,7 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         request wide flag, narrowed by the choice sent with each entry."""
         declined: set[int] = set()
         for product_type, container in request.products.items():
-            entries = getattr(container, "entries", None) or []
-            for index, entry in enumerate(entries):
+            for index, entry in enumerate(container_entries(container)):
                 options = request.options_for(product_type, index)
                 if options is not None and not options.create_transactions:
                     declined.add(id(entry))
