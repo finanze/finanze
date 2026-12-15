@@ -3885,6 +3885,7 @@ export function ManualTransactionDialog({
                     )}
                   {manualHolding &&
                     mode === "edit" &&
+                    !isRewardType &&
                     holdingShareChange === 0 && (
                       <p
                         className="text-xs text-muted-foreground"

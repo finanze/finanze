@@ -70,6 +70,8 @@ export interface HoldingTransactionFields {
   // what a change of the share count means, as JSON
   _share_change: string
   _share_change_error: string
+  // the cost the holding had before the one its trade leaves, as JSON
+  _before_trade: string
 }
 
 type HoldingForm = ManualPositionFormBase & HoldingTransactionFields
@@ -93,7 +95,26 @@ export const holdingFormDefaults = (): Omit<
   _original_market_value: "",
   _share_change: "",
   _share_change_error: "",
+  _before_trade: "",
 })
+
+interface BeforeTrade {
+  initial: string
+  average: string
+  market: string
+  last: string
+  // the invested amount the trade filled in
+  filled: string
+}
+
+const parseBeforeTrade = (value: string): BeforeTrade | null => {
+  if (!value) return null
+  try {
+    return JSON.parse(value) as BeforeTrade
+  } catch {
+    return null
+  }
+}
 
 const parseLots = (value: string): LotDraft[] | null => {
   if (!value) return null
@@ -151,6 +172,8 @@ export function holdingFormFromDraft(draft: {
     )
     if (options?.share_change) {
       fields._share_change = JSON.stringify(options.share_change)
+      fields._before_trade =
+        (draft as { _before_trade?: string })._before_trade ?? ""
     }
     return fields
   }
@@ -603,10 +626,13 @@ function HoldingShareChange<Form extends HoldingForm>({
       ? roundQuantity(current - original, productType)
       : 0
   const originalValue = parseNumberInput(form._original_market_value)
+  const quoted = instrument?.currentPrice
   const unitPrice =
     original && originalValue
       ? roundPrice(originalValue / original, 6)
-      : (instrument?.currentPrice ?? null)
+      : quoted == null
+        ? null
+        : roundPrice(quoted)
   const stored = parseShareChange(form._share_change)
   const change: ShareChangePayload = stored ?? {
     kind: "TRADE",
@@ -634,6 +660,11 @@ function HoldingShareChange<Form extends HoldingForm>({
 
   const update = (changes: Partial<ShareChangePayload>) =>
     set("_share_change", JSON.stringify({ ...change, ...changes }))
+
+  // nothing is received when there is less than before
+  useEffect(() => {
+    if (delta < 0 && stored?.kind === "REWARD") update({ kind: "TRADE" })
+  }, [delta < 0])
 
   // the close of the trade day stands in for a price nobody typed
   const receiving = delta > 0 && change.kind === "REWARD"
@@ -715,12 +746,17 @@ function HoldingShareChange<Form extends HoldingForm>({
   const result = request ? preview.result : null
   useEffect(() => {
     if (!result) return
-    set(
-      "initial_investment",
-      formatNumberInput(result.initial_investment, {
-        maximumFractionDigits: 4,
-      }),
-    )
+    const invested = formatNumberInput(result.initial_investment, {
+      maximumFractionDigits: 4,
+    })
+    const before = parseBeforeTrade(form._before_trade) ?? {
+      initial: form.initial_investment,
+      average: form.average_buy_price,
+      market: form.market_value,
+      last: form._last_investment_field,
+    }
+    set("_before_trade", JSON.stringify({ ...before, filled: invested }))
+    set("initial_investment", invested)
     set("_last_investment_field", "initial")
     if (result.average_buy_price != null) {
       set("average_buy_price", priceInput(result.average_buy_price))
@@ -732,6 +768,23 @@ function HoldingShareChange<Form extends HoldingForm>({
       )
     }
   }, [result])
+
+  // without the trade, what it filled in goes back to what it was
+  useEffect(() => {
+    const before = parseBeforeTrade(form._before_trade)
+    if (trading || !before) return
+    set("_before_trade", "")
+    // unless it was typed over
+    if (form.initial_investment !== before.filled) return
+    set("initial_investment", before.initial)
+    set("average_buy_price", before.average)
+    set(
+      "_last_investment_field",
+      // a correction only changes the count, not what was paid
+      delta !== 0 && before.initial ? "initial" : before.last,
+    )
+    if (delta === 0 && !trackingActive) set("market_value", before.market)
+  }, [trading])
 
   if (delta === 0) return null
 
@@ -758,10 +811,14 @@ function HoldingShareChange<Form extends HoldingForm>({
       data-testid="holding-share-change"
     >
       <p className="text-sm font-medium">
-        {withUnits(delta > 0 ? sc.increase : sc.decrease, words).replace(
-          "{shares}",
-          formatShares(Math.abs(delta)),
-        )}
+        {withUnits(
+          change.kind !== "TRADE"
+            ? `${delta > 0 ? "+" : "−"}{shares} {units}`
+            : delta > 0
+              ? sc.increase
+              : sc.decrease,
+          words,
+        ).replace("{shares}", formatShares(Math.abs(delta)))}
       </p>
       <div className="flex gap-1 rounded-lg bg-muted p-1">
         {option("TRADE", sc.trade)}

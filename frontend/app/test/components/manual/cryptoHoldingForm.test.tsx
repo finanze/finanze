@@ -9,7 +9,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import en from "@/i18n/locales/en.json"
-import { cryptoCost, plainNumber } from "@/components/manual/cryptoHoldingForm"
+import {
+  averageInput,
+  cryptoCost,
+  plainNumber,
+} from "@/components/manual/cryptoHoldingForm"
 import { localDay } from "@/components/manual/depositDates"
 import { clearSuggestedPrices } from "@/components/manual/holdings/priceSuggestion"
 import {
@@ -171,6 +175,11 @@ describe("the cost of a coin", () => {
 
   it("follows what was typed last and the amount", () => {
     expect(cost("0.5", "", "30000", "average").initial).toBe("15000")
+    // an amount of money, without the digits the product leaves
+    expect(cost("0.12345678", "", "65740.3101", "average").initial).toBe(
+      "8116.087",
+    )
+    expect(cost("1000", "", "0.0000078", "average").initial).toBe("0.0078")
     expect(cost("0.5", "15000", "1", "initial").average).toBe("30000")
     expect(cost("3", "0.3", "", "initial").average).toBe("0.1")
     expect(cost("", "15000", "", "initial").average).toBe("")
@@ -180,6 +189,8 @@ describe("the cost of a coin", () => {
 
   it("is never written with an exponent", () => {
     expect(cost("100000000", "780", "", "initial").average).toBe("0.0000078")
+    expect(averageInput(65110.94827927876)).toBe("65110.94828")
+    expect(averageInput(0.00000780123456789)).toBe("0.000007801234568")
     expect(plainNumber(1e-8)).toBe("0.00000001")
     expect(plainNumber(1234567890.1234567)).toBe("1234567890.1234567")
   })
@@ -445,6 +456,61 @@ describe("changing the amount of a coin", () => {
 
     fireEvent.click(screen.getByTestId("holding-share-change-correction"))
     expect(entry(draft)._tx_options.share_change.kind).toBe("CORRECTION")
+  })
+
+  it("gives back what was paid when it was not a purchase after all", async () => {
+    api.tradeManualPosition.mockResolvedValue(trade)
+    const draft = saved()
+    const { entry } = renderForm(config.draftToForm(draft), "edit")
+    const paid = entry(draft).initial_investment
+    type(field("amount"), "3")
+    await waitFor(() => expect(entry(draft).initial_investment).toBe(110000))
+
+    fireEvent.click(screen.getByTestId("holding-share-change-correction"))
+    expect(entry(draft).initial_investment).toBe(paid)
+    expect(entry(draft).average_buy_price).toBeCloseTo(paid / 3)
+
+    // a purchase again, and then the amount it had
+    fireEvent.click(screen.getByTestId("holding-share-change-trade"))
+    await waitFor(() => expect(entry(draft).initial_investment).toBe(110000))
+    type(field("amount"), String(draft.amount))
+    await waitFor(() => expect(entry(draft).initial_investment).toBe(paid))
+    expect(entry(draft).average_buy_price).toBeCloseTo(paid / draft.amount)
+    expect(entry(draft)._tx_options).toBeUndefined()
+  })
+
+  it("gives it back too when the edit was left for later", async () => {
+    api.tradeManualPosition.mockResolvedValue(trade)
+    const draft = saved()
+    const first = renderForm(config.draftToForm(draft), "edit")
+    const paid = first.entry(draft).initial_investment
+    type(field("amount"), "3")
+    await waitFor(() =>
+      expect(first.entry(draft).initial_investment).toBe(110000),
+    )
+    const staged = { ...draft, ...first.entry(draft) }
+    cleanup()
+
+    const again = renderForm(config.draftToForm(staged), "edit")
+    fireEvent.click(screen.getByTestId("holding-share-change-correction"))
+
+    await waitFor(() =>
+      expect(again.entry(staged).initial_investment).toBe(paid),
+    )
+  })
+
+  it("stops being received once there is less", async () => {
+    api.tradeManualPosition.mockResolvedValue(trade)
+    const draft = saved()
+    const { entry } = renderForm(config.draftToForm(draft), "edit")
+    type(field("amount"), "3")
+    fireEvent.click(screen.getByTestId("holding-share-change-reward"))
+
+    type(field("amount"), "1")
+
+    await waitFor(() =>
+      expect(entry(draft)._tx_options.share_change.kind).toBe("TRADE"),
+    )
   })
 
   it("is not saved as a purchase without a price", async () => {

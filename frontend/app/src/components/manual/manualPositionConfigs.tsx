@@ -21,6 +21,7 @@ import { formatUnitPrice, roundMoney } from "./holdings/holdingUtils"
 import type { PriceInstrument } from "./holdings/priceSuggestion"
 import {
   asHoldingForm,
+  averageInput,
   cryptoCost,
   cryptoTradeCurrency,
   plainNumber,
@@ -3185,7 +3186,11 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
                 fromLots && DERIVED_INPUT_CLASS,
               )}
               readOnly={fromLots}
-              value={cost.average}
+              value={
+                form._last_investment_field
+                  ? cost.average
+                  : averageInput(parseNumberInput(cost.average))
+              }
               onStringChange={value =>
                 typeCost(
                   "average_buy_price",
@@ -3250,7 +3255,6 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
                   unitPrice,
                   locale,
                   quote?.currency ?? defaultCurrency,
-                  6,
                 )}
               </span>
             </div>
@@ -4893,6 +4897,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         ;(entry as any)._original_market_value = parseNumberInput(
           form._original_market_value,
         )
+        ;(entry as any)._before_trade = form._before_trade
       }
       if (!entry.id) {
         delete (entry as any).id
@@ -5672,6 +5677,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         ;(entry as any)._original_market_value = parseNumberInput(
           form._original_market_value,
         )
+        ;(entry as any)._before_trade = form._before_trade
       }
       if (!entry.id) {
         delete (entry as any).id
@@ -7241,6 +7247,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         _unit_price?: number | null
         _tx_options?: ManualEntryTxOptions
         _original_shares?: number | null
+        _before_trade?: string
       } = {
         id: previous?.id || previous?.originalId || "",
         name: form.name.trim(),
@@ -7263,6 +7270,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       if (txOptions) entry._tx_options = txOptions
       if (form._original_entry_id) {
         entry._original_shares = parseNumberInput(form._original_shares)
+        entry._before_trade = form._before_trade
       }
 
       if (form._new_entity_icon_url) {

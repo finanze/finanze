@@ -49,6 +49,7 @@ import {
   getTransactionDisplayAmount,
   getTransactionDisplaySign,
   getTransactionDisplayType,
+  getReceivedUnits,
   shouldDisplayTransactionAmount,
 } from "@/utils/financialDataUtils"
 import { getSourceIcon } from "@/components/ui/SourceBadge"
@@ -81,7 +82,7 @@ import {
   getIconForProductType,
   getProductTypeColor,
 } from "@/utils/dashboardUtils"
-import { DataSource, EntityType } from "@/types"
+import { DataSource, EntityOrigin, EntityType } from "@/types"
 import {
   ManualTransactionDialog,
   type ManualTransactionSubmitResult,
@@ -508,12 +509,19 @@ export default function TransactionsPage() {
       .filter(
         entity =>
           entity.type === EntityType.FINANCIAL_INSTITUTION ||
-          entity.type === EntityType.CRYPTO_EXCHANGE,
+          entity.type === EntityType.CRYPTO_EXCHANGE ||
+          // a wallet whose coins are kept by hand, not read from its addresses
+          (entity.type === EntityType.CRYPTO_WALLET &&
+            (entity.origin === EntityOrigin.MANUAL ||
+              entity.id === selectedTransaction?.entity.id ||
+              positionsData?.positions?.[entity.id]?.some(
+                position => position.source === DataSource.MANUAL,
+              ))),
       )
       .sort((a, b) =>
         a.name.localeCompare(b.name, locale, { sensitivity: "base" }),
       )
-  }, [entities, locale])
+  }, [entities, locale, positionsData, selectedTransaction?.entity.id])
 
   useEffect(() => {
     const params = new URLSearchParams(location.search)
@@ -2358,6 +2366,10 @@ export default function TransactionsPage() {
                                       tx.amount,
                                       tx.net_amount,
                                     )
+                                  const receivedUnits = getReceivedUnits(
+                                    tx as any,
+                                    locale,
+                                  )
                                   const displayType = getTransactionDisplayType(
                                     tx.type,
                                     displayAmount,
@@ -2446,10 +2458,11 @@ export default function TransactionsPage() {
                                           </div>
 
                                           <div className="shrink-0 flex items-center gap-1.5 self-center -translate-y-0.5">
-                                            {shouldDisplayTransactionAmount(
-                                              tx.type,
-                                              tx.amount,
-                                            ) && (
+                                            {(receivedUnits ||
+                                              shouldDisplayTransactionAmount(
+                                                tx.type,
+                                                tx.amount,
+                                              )) && (
                                               <div
                                                 onClick={
                                                   hasDetails
@@ -2475,20 +2488,26 @@ export default function TransactionsPage() {
                                                   }`}
                                                 >
                                                   <Sensitive>
-                                                    {getTransactionDisplaySign(
-                                                      tx.type,
-                                                      displayAmount,
+                                                    {receivedUnits ?? (
+                                                      <>
+                                                        {getTransactionDisplaySign(
+                                                          tx.type,
+                                                          displayAmount,
+                                                        )}
+                                                        <FormattedMarketValue
+                                                          value={formatCurrency(
+                                                            Math.abs(
+                                                              displayAmount,
+                                                            ),
+                                                            locale,
+                                                            settings.general
+                                                              .defaultCurrency,
+                                                            tx.currency,
+                                                          )}
+                                                          locale={locale}
+                                                        />
+                                                      </>
                                                     )}
-                                                    <FormattedMarketValue
-                                                      value={formatCurrency(
-                                                        Math.abs(displayAmount),
-                                                        locale,
-                                                        settings.general
-                                                          .defaultCurrency,
-                                                        tx.currency,
-                                                      )}
-                                                      locale={locale}
-                                                    />
                                                   </Sensitive>
                                                 </div>
                                               </div>
@@ -2620,6 +2639,10 @@ export default function TransactionsPage() {
                                 tx.amount,
                                 tx.net_amount,
                               )
+                              const receivedUnits = getReceivedUnits(
+                                tx as any,
+                                locale,
+                              )
                               const displayType = getTransactionDisplayType(
                                 tx.type,
                                 displayAmount,
@@ -2724,10 +2747,12 @@ export default function TransactionsPage() {
                                           className={cn(
                                             "text-right",
                                             hasDetails && "cursor-pointer",
-                                            !shouldDisplayTransactionAmount(
-                                              tx.type,
-                                              tx.amount,
-                                            ) && "hidden",
+                                            !receivedUnits &&
+                                              !shouldDisplayTransactionAmount(
+                                                tx.type,
+                                                tx.amount,
+                                              ) &&
+                                              "hidden",
                                           )}
                                         >
                                           <div
@@ -2739,21 +2764,24 @@ export default function TransactionsPage() {
                                                   : "text-gray-900 dark:text-gray-100"
                                             }`}
                                           >
-                                            {getTransactionDisplaySign(
-                                              tx.type,
-                                              displayAmount,
-                                            )}
+                                            {!receivedUnits &&
+                                              getTransactionDisplaySign(
+                                                tx.type,
+                                                displayAmount,
+                                              )}
                                             <Sensitive>
-                                              <FormattedMarketValue
-                                                value={formatCurrency(
-                                                  Math.abs(displayAmount),
-                                                  locale,
-                                                  settings.general
-                                                    .defaultCurrency,
-                                                  tx.currency,
-                                                )}
-                                                locale={locale}
-                                              />
+                                              {receivedUnits ?? (
+                                                <FormattedMarketValue
+                                                  value={formatCurrency(
+                                                    Math.abs(displayAmount),
+                                                    locale,
+                                                    settings.general
+                                                      .defaultCurrency,
+                                                    tx.currency,
+                                                  )}
+                                                  locale={locale}
+                                                />
+                                              )}
                                             </Sensitive>
                                           </div>
                                         </div>

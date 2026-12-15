@@ -292,6 +292,32 @@ describe("HoldingFormTransactions for an existing holding", () => {
     })
   })
 
+  it("keeps what was paid when a purchase turns out to be a correction", async () => {
+    api.tradeManualPosition.mockResolvedValue({
+      kind: "BUY",
+      shares: 120,
+      initial_investment: 6100,
+      average_buy_price: 50.8333,
+      market_value: 6600,
+      closes_position: false,
+      realized_gain: null,
+      cost_sold: null,
+      proceeds: null,
+      entry_id: null,
+      transactions: { created: [], updated: [], deleted: [] },
+    })
+    const form = renderHarness({
+      ...existing("120"),
+      initial_investment: "5000",
+    })
+    await waitFor(() => expect(form().initial_investment).toBe("6100"))
+
+    fireEvent.click(screen.getByTestId("holding-share-change-correction"))
+
+    await waitFor(() => expect(form().initial_investment).toBe("5000"))
+    expect(form()._last_investment_field).toBe("initial")
+  })
+
   it("asks for the fees of the trade only when there are some", () => {
     api.tradeManualPosition.mockResolvedValue(null)
     const form = renderHarness(existing("120"))

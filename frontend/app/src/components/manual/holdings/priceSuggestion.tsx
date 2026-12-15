@@ -200,7 +200,7 @@ export function nextAutoPrice({
   if (!untouched) return null
   const target =
     date >= localDay()
-      ? todayPrice
+      ? todayPrice && roundPrice(todayPrice)
       : suggestion && suggestion.date === date
         ? suggestedValue(suggestion)
         : null

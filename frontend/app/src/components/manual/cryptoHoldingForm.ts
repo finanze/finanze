@@ -1,4 +1,5 @@
 import type { HoldingTransactionFields } from "./holdings/HoldingFormTransactions"
+import { roundPrice } from "./holdings/holdingUtils"
 import { parseNumberInput } from "@/utils/manualData"
 
 /** What the form of a coin keeps of its amount and cost. */
@@ -21,8 +22,10 @@ export const plainNumber = (value: number | null | undefined): string =>
         maximumFractionDigits: 20,
       })
 
-// without the binary noise of a product or a division
-const worked = (value: number) => plainNumber(Number(value.toPrecision(12)))
+/** An average price as the form shows it: exact enough for any amount, without
+ * the endless digits a division leaves. */
+export const averageInput = (value: number | null | undefined): string =>
+  value == null ? "" : plainNumber(Number(value.toPrecision(10)))
 
 /** The invested amount and average price of a coin: the one typed last, and
  * the other worked out from it and the amount held. */
@@ -42,13 +45,16 @@ export function cryptoCost(
   if (form._last_investment_field === "average") {
     const price = parseNumberInput(average)
     if (price != null) {
-      return { initial: held != null ? worked(price * held) : "", average }
+      return {
+        initial: held != null ? plainNumber(roundPrice(price * held)) : "",
+        average,
+      }
     }
   }
   if (form._last_investment_field === "initial") {
     const paid = parseNumberInput(initial)
     if (paid != null) {
-      return { initial, average: held != null ? worked(paid / held) : "" }
+      return { initial, average: held != null ? averageInput(paid / held) : "" }
     }
   }
   return { initial, average }
