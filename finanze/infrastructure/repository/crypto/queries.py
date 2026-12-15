@@ -2,7 +2,22 @@ from enum import Enum
 
 
 class CryptoAssetQueries(str, Enum):
-    GET_BY_SYMBOL = "SELECT * FROM crypto_assets WHERE symbol = ? LIMIT 1"
+    GET_BY_SYMBOL = (
+        "SELECT * FROM crypto_assets WHERE symbol = ? ORDER BY rowid LIMIT 1"
+    )
+
+    # a coin that changed its symbol may be recorded under both
+    GET_BY_EXTERNAL_ID = """
+        SELECT a.*
+        FROM crypto_assets a
+        WHERE json_valid(a.external_ids)
+          AND EXISTS (
+              SELECT 1 FROM json_each(a.external_ids) ids
+              WHERE ids.key = ? AND ids.value = ?
+          )
+        ORDER BY a.symbol = ? DESC, a.rowid
+        LIMIT 1
+    """
 
     UPSERT = """
              INSERT INTO crypto_assets (id, name, symbol, icon_urls, external_ids)

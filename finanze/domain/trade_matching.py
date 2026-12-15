@@ -13,9 +13,15 @@ from itertools import combinations
 from typing import Optional
 
 from domain.dezimal import Dezimal
+from domain.global_position import ProductType
 from domain.transactions import TxType
 
 QUANTITY_MATCH_TOLERANCE = Dezimal("0.02")
+# units added to a quantity before taking the tolerance of it, so that small
+# moves have some room for rounding. Shares are worth little each; a coin may be
+# worth tens of thousands, so there the room is only that of the last decimals
+SHARE_SLACK = Dezimal(1)
+CRYPTO_SLACK = Dezimal("0.000001")
 # beyond this many waiting trades, only the quick choice below is tried
 EXACT_SEARCH_LIMIT = 12
 
@@ -30,26 +36,31 @@ class PendingLeg:
     cash: Optional[Dezimal] = None
 
 
-def _explains(total: Dezimal, remaining: Dezimal) -> bool:
-    return abs(total - remaining) <= QUANTITY_MATCH_TOLERANCE * (
-        abs(remaining) + Dezimal(1)
-    )
+def quantity_slack(product_type: ProductType) -> Dezimal:
+    return CRYPTO_SLACK if product_type == ProductType.CRYPTO else SHARE_SLACK
 
 
-def exact_legs(legs: list[PendingLeg], remaining: Dezimal) -> Optional[set[int]]:
+def quantity_tolerance(quantity: Dezimal, slack: Dezimal = SHARE_SLACK) -> Dezimal:
+    """How far from ``quantity`` another one can be and still be the same."""
+    return QUANTITY_MATCH_TOLERANCE * (abs(quantity) + slack)
+
+
+def exact_legs(
+    legs: list[PendingLeg], remaining: Dezimal, slack: Dezimal = SHARE_SLACK
+) -> Optional[set[int]]:
     """The legs adding up to the move. The fewest legs win, then the oldest:
     of two equal trades, the earlier one is the one the move reflects."""
     if (
         not legs
         or len(legs) > EXACT_SEARCH_LIMIT
-        or abs(remaining) <= QUANTITY_MATCH_TOLERANCE
+        or abs(remaining) <= quantity_tolerance(Dezimal(0), slack)
     ):
         return None
     for size in range(1, len(legs) + 1):
         best: Optional[tuple[tuple[date, ...], tuple[int, ...]]] = None
         for combo in combinations(range(len(legs)), size):
             total = sum((legs[index].quantity for index in combo), Dezimal(0))
-            if not _explains(total, remaining):
+            if abs(total - remaining) > quantity_tolerance(remaining, slack):
                 continue
             key = tuple(sorted(legs[index].day for index in combo))
             if best is None or key < best[0]:
@@ -91,14 +102,17 @@ def greedy_legs(legs: list[PendingLeg], remaining: Dezimal) -> tuple[set[int], D
 
 
 def match_legs(
-    legs: list[PendingLeg], remaining: Dezimal, exact: bool = True
+    legs: list[PendingLeg],
+    remaining: Dezimal,
+    exact: bool = True,
+    slack: Dezimal = SHARE_SLACK,
 ) -> tuple[set[int], Dezimal]:
     """The legs the move of ``remaining`` accounts for, and what it leaves
     unexplained. With ``exact``, legs adding up to the move are preferred to
     the quick choice."""
-    exact = exact_legs(legs, remaining) if exact else None
-    if exact is not None:
-        return exact, remaining - sum(
-            (legs[index].quantity for index in exact), Dezimal(0)
+    chosen = exact_legs(legs, remaining, slack) if exact else None
+    if chosen is not None:
+        return chosen, remaining - sum(
+            (legs[index].quantity for index in chosen), Dezimal(0)
         )
     return greedy_legs(legs, remaining)

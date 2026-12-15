@@ -150,6 +150,10 @@ class AssetValuation:
     equity_type: Optional[EquityType] = None
     quantity: Optional[Dezimal] = None
     cost_basis: Optional[Dezimal] = None
+    # only when the cost was recorded in a currency other than the value's
+    cost_currency: Optional[str] = None
+    # (currency, cost) of holdings read as one whose costs cannot be added as is
+    cost_parts: tuple[tuple[str, Dezimal], ...] = ()
     interest_rate: Optional[Dezimal] = None
     start_date: Optional[date] = None
     maturity: Optional[date] = None

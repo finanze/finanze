@@ -6,7 +6,11 @@ from uuid import UUID
 
 from dateutil.tz import tzlocal
 
-from domain.crypto import CryptoAsset, CryptoCurrencyType
+from domain.crypto import (
+    CryptoAsset,
+    CryptoCurrencyType,
+    normalize_contract_address,
+)
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import MissingFieldsError
 from domain.fetch_record import DataSource
@@ -414,8 +418,10 @@ def _map_crypto(entries: list[dict]) -> CryptoCurrencies:
         if not crypto_asset_data:
             raise MissingFieldsError(["crypto_asset"])
 
-        external_ids = crypto_asset_data.get("external_ids", {})
-        if not external_ids or not any(v is not None for v in external_ids.values()):
+        external_ids = crypto_asset_data.get("external_ids") or {}
+        # coins recorded by older versions may have none, and their entries
+        # have to be saved along with the rest
+        if not e.get("id") and not any(v is not None for v in external_ids.values()):
             raise MissingFieldsError(
                 ["crypto_asset.external_ids with at least one non-null entry"]
             )
@@ -440,7 +446,7 @@ def _map_crypto(entries: list[dict]) -> CryptoCurrencies:
             crypto_asset=crypto_asset,
             market_value=_dez(e["market_value"]),
             currency=e["currency"],
-            contract_address=e.get("contract_address"),
+            contract_address=normalize_contract_address(e.get("contract_address")),
             initial_investment=init_inv,
             average_buy_price=avg_buy,
             investment_currency=inv_currency,

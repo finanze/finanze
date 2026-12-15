@@ -63,7 +63,14 @@ from domain.gains_timeline import (
 )
 from domain.global_position import EquityType, ProductType
 from domain.instrument import InstrumentDataRequest, InstrumentType
-from domain.trade_matching import PendingLeg, match_legs
+from domain.trade_matching import (
+    QUANTITY_MATCH_TOLERANCE,
+    SHARE_SLACK,
+    PendingLeg,
+    match_legs,
+    quantity_slack,
+    quantity_tolerance,
+)
 from domain.transactions import TxType
 from domain.use_cases.get_gains_timeline import GetGainsTimeline
 
@@ -160,7 +167,6 @@ _INFLOW_SETTLE_DAYS = 7
 # slow legs can still land this long after the trade
 _LATE_SETTLE_DAYS = 14
 # brokers round traded quantities more coarsely than held ones
-_QUANTITY_MATCH_TOLERANCE = Dezimal("0.02")
 
 
 @dataclass
@@ -712,6 +718,16 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             for valuation in snapshot.valuations
             if valuation.currency
         }
+        currencies.update(
+            currency
+            for snapshot in snapshots
+            for valuation in snapshot.valuations
+            for currency in (
+                valuation.cost_currency,
+                *(currency for currency, _ in valuation.cost_parts),
+            )
+            if currency
+        )
         currencies.update(flow.currency for flow in flows if flow.currency)
         currencies.update(
             settlement.currency for settlement in settlements if settlement.currency
@@ -732,7 +748,32 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             frozenset(currencies | {base}) if currencies - {base} else frozenset()
         )
         historic = await self._historic_fx(fx_currencies)
-        return CurrencyConverter(rates, historic), fx_currencies
+        converter = CurrencyConverter(rates, historic)
+        self._add_up_mixed_costs(snapshots, converter, query.base_currency)
+        return converter, fx_currencies
+
+    def _add_up_mixed_costs(
+        self, snapshots: list[AssetSnapshot], rates: CurrencyConverter, currency: str
+    ) -> None:
+        """The same coin kept more than once with costs in several currencies:
+        they are added up in the one the timeline is calculated in."""
+        for snapshot in snapshots:
+            for index, valuation in enumerate(snapshot.valuations):
+                if not valuation.cost_parts:
+                    continue
+                costs = [
+                    self._convert(
+                        cost, cost_currency, currency, rates, snapshot.moment.date()
+                    )
+                    for cost_currency, cost in valuation.cost_parts
+                ]
+                known = all(cost is not None for cost in costs)
+                snapshot.valuations[index] = replace(
+                    valuation,
+                    cost_basis=sum(costs, Dezimal(0)) if known else None,
+                    cost_currency=currency if known else None,
+                    cost_parts=(),
+                )
 
     async def _historic_fx(
         self, currencies: frozenset[str]
@@ -1159,7 +1200,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     continue
                 opening_costs[self._identity_key(identity)] = (
                     valuation.cost_basis,
-                    valuation.currency,
+                    self._cost_currency(valuation),
                 )
             for identity, position in replay_positions.items():
                 if (
@@ -1522,6 +1563,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                             snapshot_identity,
                             last_snapshot_days.get(snapshot_identity, day),
                         ),
+                        rates,
                     )
                     if overlaid is not None:
                         current_assets[snapshot_identity] = overlaid
@@ -1609,12 +1651,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 for identity, valuation in current_assets.items()
                 if valuation.cost_basis is not None
                 and (
-                    value := self._convert(
-                        valuation.cost_basis,
-                        valuation.currency,
-                        query.base_currency,
-                        rates,
-                        day,
+                    value := self._converted_cost(
+                        valuation, query.base_currency, rates, day
                     )
                 )
                 is not None
@@ -1763,12 +1801,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         and current_valuation.cost_basis is not None
                         and identity_key not in internal_transfer_targets
                     ):
-                        stored_cost = self._convert(
-                            current_valuation.cost_basis,
-                            current_valuation.currency,
-                            query.base_currency,
-                            rates,
-                            day,
+                        stored_cost = self._converted_cost(
+                            current_valuation, query.base_currency, rates, day
                         )
                         # the replayed book is native, the stored cost is converted
                         replay_book = self._convert(
@@ -2361,13 +2395,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             for identity, value in current_values.items():
                 valuation = current_assets[identity]
                 cost = (
-                    self._convert(
-                        valuation.cost_basis,
-                        valuation.currency,
-                        query.base_currency,
-                        rates,
-                        day,
-                    )
+                    self._converted_cost(valuation, query.base_currency, rates, day)
                     if valuation.cost_basis is not None
                     else None
                 )
@@ -2702,19 +2730,11 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         if has_transaction_cash:
             return None, None
         if previous.cost_basis is not None and current.cost_basis is not None:
-            previous_cost = self._convert(
-                previous.cost_basis,
-                previous.currency,
-                target_currency,
-                rates,
-                current_day,
+            previous_cost = self._converted_cost(
+                previous, target_currency, rates, current_day
             )
-            current_cost = self._convert(
-                current.cost_basis,
-                current.currency,
-                target_currency,
-                rates,
-                current_day,
+            current_cost = self._converted_cost(
+                current, target_currency, rates, current_day
             )
             if previous_cost is not None and current_cost is not None:
                 return (
@@ -3086,9 +3106,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         flow = value * unexplained / held
         contribution = flow
         if valuation.cost_basis is not None:
-            stored_cost = self._convert(
-                valuation.cost_basis, valuation.currency, target_currency, rates, day
-            )
+            stored_cost = self._converted_cost(valuation, target_currency, rates, day)
             replayed_cost = self._convert(
                 position.book_value + booked_cost,
                 valuation.currency,
@@ -3112,9 +3130,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         explain cost: its stored cost less what those trades cost."""
         if valuation is None or valuation.cost_basis is None:
             return None
-        stored_cost = self._convert(
-            valuation.cost_basis, valuation.currency, target_currency, rates, day
-        )
+        stored_cost = self._converted_cost(valuation, target_currency, rates, day)
         if stored_cost is None:
             return None
         booked = Dezimal(0)
@@ -4349,6 +4365,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         day: date,
         history_by_key: Optional[_PriceHistory],
         snapshot_day: date,
+        rates: CurrencyConverter,
     ) -> Optional[AssetValuation]:
         replay_qty = position.quantity
         if (replay_qty is None or replay_qty == 0) and position.book_value <= 0:
@@ -4376,12 +4393,19 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     snapshot.product_type, snapshot.asset_key, day
                 )
         cost_basis = snapshot.cost_basis
+        cost_currency = snapshot.cost_currency
         if position.book_value != 0:
-            cost_basis = (
-                position.book_value
-                if cost_basis is None
-                else cost_basis + position.book_value
-            )
+            if cost_basis is None:
+                cost_basis, cost_currency = position.book_value, None
+            else:
+                book_value = self._convert(
+                    position.book_value,
+                    snapshot.currency,
+                    self._cost_currency(snapshot),
+                    rates,
+                    day,
+                )
+                cost_basis = cost_basis + book_value if book_value is not None else None
         market_value = snapshot.market_value + position.book_value
         if (
             quantity is not None
@@ -4398,6 +4422,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             snapshot,
             quantity=quantity,
             cost_basis=cost_basis,
+            cost_currency=cost_currency,
             market_value=market_value,
         )
 
@@ -4642,10 +4667,18 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             if quantity * residual_quantity <= 0:
                 continue
             fraction = abs(residual_quantity / quantity)
-            if abs(fraction - 1) <= _QUANTITY_MATCH_TOLERANCE:
+            if abs(fraction - 1) <= QUANTITY_MATCH_TOLERANCE:
                 exact.append((flow, Dezimal(1)))
             elif fraction < 1:
-                if previous.cost_basis is None or current.cost_basis is None:
+                if (
+                    previous.cost_basis is None
+                    or current.cost_basis is None
+                    or previous.cost_currency != current.cost_currency
+                    or (
+                        current.cost_currency is not None
+                        and current.cost_currency != flow.currency
+                    )
+                ):
                     continue
                 if flow.transaction_type == TxType.BUY:
                     cost_change = current.cost_basis - previous.cost_basis
@@ -4699,6 +4732,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
     ) -> list[GainsFlow]:
         if anchor is None or current is None or current.quantity is None:
             return list(flows)
+        slack = quantity_slack(current.product_type)
         remaining = (
             current.quantity
             * self._split_factor(current.product_type, current.asset_key, day)
@@ -4710,9 +4744,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         ]
         if all(quantity is not None for quantity in signed):
             total = sum(signed, Dezimal(0))
-            if abs(total - remaining) <= _QUANTITY_MATCH_TOLERANCE * (
-                abs(total) + Dezimal(1)
-            ):
+            if abs(total - remaining) <= quantity_tolerance(total, slack):
                 return list(flows)
         selected, unexplained = self._match_market_flows(
             flows, signed, remaining, day, allow_stale
@@ -4726,8 +4758,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         if (
             round_trip
             and not round_trip <= selected
-            and abs(unexplained)
-            > _QUANTITY_MATCH_TOLERANCE * (abs(remaining) + Dezimal(1))
+            and abs(unexplained) > quantity_tolerance(remaining, slack)
         ):
             selected, _ = self._match_market_flows(
                 flows, signed, remaining, day, allow_stale, round_trip
@@ -4773,6 +4804,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             # hand-kept trades are often recorded late, so the legs adding up to
             # the move are the ones it shows; reported ones keep the quick choice
             exact=bool(flows) and flows[0].holder in self._reconstructed_holders,
+            slack=quantity_slack(flows[0].product_type) if flows else SHARE_SLACK,
         )
         selected.update(candidates[position] for position in chosen)
         return selected, remaining
@@ -4799,7 +4831,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         if (
             bought <= 0
             or sold <= 0
-            or abs(bought - sold) > _QUANTITY_MATCH_TOLERANCE * min(bought, sold)
+            or abs(bought - sold) > QUANTITY_MATCH_TOLERANCE * min(bought, sold)
         ):
             return set()
         return set(legs)
@@ -5336,9 +5368,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         if has_trade:
             return None, None
         if valuation.cost_basis is not None:
-            converted = self._convert(
-                valuation.cost_basis, valuation.currency, target_currency, rates, day
-            )
+            converted = self._converted_cost(valuation, target_currency, rates, day)
             if converted is None:
                 return None, GainsFlowProvenance.UNKNOWN
             return converted, GainsFlowProvenance.OPENING_BASIS
@@ -5773,6 +5803,12 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 not asset_filter.asset_keys
                 or asset_key in asset_filter.asset_keys
                 or (
+                    # coins are followed by a key written always the same way
+                    product_type == ProductType.CRYPTO
+                    and asset_key.casefold()
+                    in {key.casefold() for key in asset_filter.asset_keys}
+                )
+                or (
                     product_type == ProductType.COMMODITY
                     and (
                         # a metal group holds only the pieces already selected
@@ -5945,6 +5981,27 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 if at_day is not None and at_booking is not None:
                     restated += at_day - at_booking
         return restated
+
+    @staticmethod
+    def _cost_currency(valuation: AssetValuation) -> str:
+        return valuation.cost_currency or valuation.currency
+
+    def _converted_cost(
+        self,
+        valuation: AssetValuation,
+        target_currency: str,
+        rates: CurrencyConverter,
+        day: Optional[date] = None,
+    ) -> Optional[Dezimal]:
+        if valuation.cost_basis is None:
+            return None
+        return self._convert(
+            valuation.cost_basis,
+            self._cost_currency(valuation),
+            target_currency,
+            rates,
+            day,
+        )
 
     def _convert(
         self,

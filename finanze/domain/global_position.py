@@ -16,6 +16,7 @@ from domain.crypto import (
     CryptoPositionType,
     AddressSource,
     HDWallet,
+    normalize_contract_address,
 )
 from domain.dezimal import Dezimal
 from domain.earnings_expenses import FlowFrequency
@@ -414,6 +415,22 @@ class CryptoCurrencyPosition(BaseData):
             self.initial_investment = abp * amount
         elif abp is None and ii is not None and amount and amount != 0:
             self.average_buy_price = ii / amount
+
+
+def same_coin(one: CryptoCurrencyPosition, other: CryptoCurrencyPosition) -> bool:
+    """Told by what identifies a coin: its contract, or else the id a provider
+    knows it by, and only without either its symbol, which others may share."""
+    contract = normalize_contract_address(one.contract_address)
+    if contract != normalize_contract_address(other.contract_address):
+        return False
+    if contract is not None:
+        return True
+    ids = (one.crypto_asset.external_ids if one.crypto_asset else None) or {}
+    other_ids = (other.crypto_asset.external_ids if other.crypto_asset else None) or {}
+    shared = [provider for provider in ids if provider in other_ids]
+    if shared:
+        return any(ids[provider] == other_ids[provider] for provider in shared)
+    return (one.symbol or "").upper() == (other.symbol or "").upper()
 
 
 @dataclass

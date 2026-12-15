@@ -104,6 +104,7 @@ import {
   getCryptoAssetDetails,
 } from "@/services/api"
 import { convertCurrency } from "@/utils/financialDataUtils"
+import { cryptoAssetIdentity, cryptoUnitPrice } from "@/utils/cryptoAssets"
 import { Switch } from "@/components/ui/Switch"
 import { cn, getCurrencySymbol } from "@/lib/utils"
 import { formatDate } from "@/lib/formatters"
@@ -2566,7 +2567,8 @@ function CryptoSearchField({
       setDetailsLoadingId(loadingId)
 
       try {
-        const provider = form._provider || "coingecko"
+        // the one that listed it, which is not always the same
+        const provider = asset.provider || form._provider || "COINGECKO"
         const details = await getCryptoAssetDetails(asset.provider_id, provider)
         onAssetSelected(details, provider)
         closeDropdown()
@@ -2789,7 +2791,7 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
       updateField("entity_id", "")
       updateField("new_entity_name", platform.name)
       updateField("_new_entity_icon_url", platform.icon_url || "")
-      const provider = providerOverride || form._provider || "coingecko"
+      const provider = providerOverride || form._provider || "COINGECKO"
       updateField(
         "_net_crypto_entity_details" as keyof CryptoFormState,
         {
@@ -2896,22 +2898,11 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
     platformEntitySignatureRef.current = null
   }, [updateField])
 
-  const unitPrice = useMemo(() => {
-    if (!assetDetails) return null
-    const targetCurrency = defaultCurrency.toLowerCase()
-    const price =
-      assetDetails.price?.[targetCurrency] ??
-      assetDetails.price?.["usd"] ??
-      assetDetails.price?.["eur"]
-    if (price === undefined || price === null) {
-      const keys = Object.keys(assetDetails.price ?? {})
-      if (keys.length > 0) {
-        return assetDetails.price[keys[0]]
-      }
-      return null
-    }
-    return price
-  }, [assetDetails, defaultCurrency])
+  const quote = useMemo(
+    () => cryptoUnitPrice(assetDetails?.price, defaultCurrency),
+    [assetDetails, defaultCurrency],
+  )
+  const unitPrice = quote?.price ?? null
 
   const marketValue = useMemo(() => {
     if (unitPrice == null || !form.amount) return null
@@ -3178,7 +3169,7 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
               <span className="font-semibold">
                 {unitPrice.toLocaleString(locale, {
                   style: "currency",
-                  currency: defaultCurrency,
+                  currency: quote?.currency ?? defaultCurrency,
                   maximumFractionDigits: 6,
                 })}
               </span>
@@ -3192,7 +3183,7 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
                 <span className="font-semibold text-primary">
                   {marketValue.toLocaleString(locale, {
                     style: "currency",
-                    currency: defaultCurrency,
+                    currency: quote?.currency ?? defaultCurrency,
                   })}
                 </span>
               </div>
@@ -7023,10 +7014,11 @@ const manualPositionConfigs: ManualPositionConfigMap = {
 
       const priceKey = (draft.currency ?? "usd").toLowerCase()
 
+      const identity = cryptoAssetIdentity(cryptoAsset)
       const assetDetails: CryptoAssetDetails | null =
         hasCryptoAsset && cryptoAsset
           ? {
-              provider_id: cryptoAsset.id,
+              provider_id: identity?.providerId ?? "",
               symbol: cryptoAsset.symbol,
               name: cryptoAsset.name,
               icon_url: cryptoAsset.icon_urls?.[0] ?? null,
@@ -7034,8 +7026,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
               price: unitPriceFromDraft
                 ? { [priceKey]: unitPriceFromDraft }
                 : {},
-              provider:
-                Object.keys(cryptoAsset.external_ids ?? {})[0] ?? "coingecko",
+              provider: identity?.provider ?? "",
               type: draft.type ?? CryptoCurrencyType.NATIVE,
             }
           : null
@@ -7117,41 +7108,37 @@ const manualPositionConfigs: ManualPositionConfigMap = {
             : CryptoCurrencyType.NATIVE
           : CryptoCurrencyType.NATIVE)
 
-      let unitPrice: number | null = null
+      const quote = cryptoUnitPrice(assetDetails?.price, defaultCurrency)
+      const unitPrice = quote?.price ?? null
       let marketValue: number | null = null
-      let priceCurrency: string | null = null
-      if (assetDetails?.price) {
-        const targetCurrency = (defaultCurrency || "usd").toLowerCase()
-        const price =
-          assetDetails.price[targetCurrency] ??
-          assetDetails.price["usd"] ??
-          assetDetails.price["eur"]
-        if (price != null) {
-          unitPrice = price
-          marketValue = amount * price
-          priceCurrency = targetCurrency.toUpperCase()
-        } else {
-          const keys = Object.keys(assetDetails.price)
-          if (keys.length > 0) {
-            unitPrice = assetDetails.price[keys[0]]
-            marketValue = amount * (unitPrice ?? 0)
-            priceCurrency = keys[0].toUpperCase()
-          }
-        }
-      } else if (previousEntry) {
+      // without a price, the last one known is kept when saving
+      let priceCurrency: string | null =
+        previousEntry?.currency ?? defaultCurrency?.toUpperCase() ?? null
+      if (quote) {
+        marketValue = amount * quote.price
+        priceCurrency = quote.currency
+      } else if (!assetDetails && previousEntry) {
         marketValue = previousEntry.market_value ?? null
-        priceCurrency = previousEntry.currency ?? null
       }
 
-      const cryptoAsset: CryptoAsset | null = assetDetails
-        ? {
-            id: assetDetails.provider_id,
-            name: assetDetails.name,
-            symbol: assetDetails.symbol.toUpperCase(),
-            icon_urls: assetDetails.icon_url ? [assetDetails.icon_url] : null,
-            external_ids: { [assetDetails.provider]: assetDetails.provider_id },
-          }
-        : (previousEntry?.crypto_asset ?? null)
+      const previousAsset = previousEntry?.crypto_asset ?? null
+      const previousIdentity = cryptoAssetIdentity(previousAsset)
+      const sameAsset =
+        previousAsset !== null &&
+        (previousIdentity?.providerId ?? "") === assetDetails?.provider_id &&
+        (previousIdentity?.provider ?? "") === assetDetails?.provider
+      const cryptoAsset: CryptoAsset | null =
+        assetDetails && !sameAsset
+          ? {
+              id: assetDetails.provider_id,
+              name: assetDetails.name,
+              symbol: assetDetails.symbol.toUpperCase(),
+              icon_urls: assetDetails.icon_url ? [assetDetails.icon_url] : null,
+              external_ids: {
+                [assetDetails.provider]: assetDetails.provider_id,
+              },
+            }
+          : previousAsset
 
       const entry: CryptoCurrencyPosition & {
         _new_entity_icon_url?: string
@@ -7282,6 +7269,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
             symbol: draft.crypto_asset.symbol,
           }
         : null,
+      initial_investment: draft.initial_investment ?? null,
+      average_buy_price: draft.average_buy_price ?? null,
+      investment_currency: draft.investment_currency ?? null,
     }),
     toPayloadEntry: draft => ({
       id: draft.id || draft.originalId,

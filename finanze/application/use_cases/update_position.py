@@ -33,6 +33,7 @@ from domain.external_integration import ExternalIntegrationId
 from domain.fetch_record import DataSource
 from domain.global_position import (
     AccountType,
+    CryptoCurrencyPosition,
     GlobalPosition,
     ManualTransactionChanges,
     PositionQueryRequest,
@@ -411,42 +412,70 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
             if not hasattr(crypto_wallet, "assets"):
                 continue
             for asset in crypto_wallet.assets:
-                asset_details = await self._crypto_asset_registry_port.get_by_symbol(
-                    asset.symbol
-                )
+                asset_details = await self._registered_crypto_asset(asset)
                 if asset_details is None:
-                    (provider, provider_id) = next(
-                        iter(asset.crypto_asset.external_ids.items()), (None, None)
-                    )
-                    if provider is None or provider_id is None:
-                        self._log.warning(
-                            f"Cannot fetch crypto asset details for asset with symbol {asset.symbol} due to missing external IDs."
-                        )
-                        continue
-                    try:
-                        provider = ExternalIntegrationId(provider)
-                    except ValueError:
-                        self._log.warning(
-                            f"Cannot fetch crypto asset details for asset with symbol {asset.symbol} due to unknown provider '{provider}'."
-                        )
-                        continue
-                    asset_extended_details = (
-                        await self._crypto_asset_info_provider.get_asset_details(
-                            provider_id=provider_id,
-                            currencies=SUPPORTED_CURRENCIES,
-                            provider=provider,
-                        )
-                    )
-                    asset_details = CryptoAsset(
-                        id=uuid4(),
-                        name=asset_extended_details.name,
-                        symbol=asset_extended_details.symbol,
-                        icon_urls=[asset_extended_details.icon_url],
-                        external_ids=asset.crypto_asset.external_ids,
-                    )
-                    await self._crypto_asset_registry_port.save(asset_details)
-
+                    continue
                 asset.crypto_asset = asset_details
+
+    async def _registered_crypto_asset(
+        self, asset: CryptoCurrencyPosition
+    ) -> Optional[CryptoAsset]:
+        """The recorded coin the entry refers to, recording it the first time.
+        Its provider and the id there tell which one it is: several coins share
+        the same symbol."""
+        requested = asset.crypto_asset
+        identifiers: list[tuple[ExternalIntegrationId, str]] = []
+        for provider, external_id in (requested.external_ids or {}).items():
+            if not external_id:
+                continue
+            try:
+                identifiers.append(
+                    (ExternalIntegrationId(provider.upper()), external_id)
+                )
+            except ValueError:
+                self._log.warning(
+                    f"Ignoring id of crypto asset {asset.symbol} from unknown provider '{provider}'."
+                )
+        if not identifiers:
+            self._log.warning(
+                f"Crypto asset {asset.symbol} comes without a known external id, looking it up by symbol."
+            )
+            return await self._crypto_asset_registry_port.get_by_symbol(asset.symbol)
+
+        for provider, external_id in identifiers:
+            registered = await self._crypto_asset_registry_port.get_by_external_id(
+                provider, external_id, asset.symbol
+            )
+            if registered is not None:
+                return registered
+
+        provider, external_id = identifiers[0]
+        registered = CryptoAsset(
+            id=uuid4(),
+            name=requested.name or asset.name or asset.symbol,
+            symbol=requested.symbol or asset.symbol,
+            icon_urls=requested.icon_urls,
+            external_ids={
+                provider.value: external_id for provider, external_id in identifiers
+            },
+        )
+        try:
+            details = await self._crypto_asset_info_provider.get_asset_details(
+                provider_id=external_id,
+                currencies=SUPPORTED_CURRENCIES,
+                provider=provider,
+            )
+            registered.name = details.name
+            registered.symbol = details.symbol
+            registered.icon_urls = [details.icon_url] if details.icon_url else []
+        except Exception as e:
+            # the entry already says which coin it is, so it can be saved
+            # without the provider
+            self._log.warning(
+                f"Could not fetch details of crypto asset {external_id} from {provider.value}: {e}"
+            )
+        await self._crypto_asset_registry_port.save(registered)
+        return registered
 
     async def execute(self, request: UpdatePositionRequest) -> UpdatePositionResult:
         if request.entity_id:

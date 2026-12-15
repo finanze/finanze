@@ -303,9 +303,8 @@ class CryptoAssetInfoClient(CryptoAssetInfoProvider):
             return self._coingecko_client.get_native_entity_by_platform(
                 provider_id, provider
             )
-        raise NotImplementedError(
-            f"Native entity lookup not implemented for provider {provider}"
-        )
+        # the networks the app knows are listed by their CoinGecko id only
+        return None
 
     async def _safe_cg_dataset(
         self, max_age: timedelta = CryptoDatasetClient.LIST_MAX_AGE

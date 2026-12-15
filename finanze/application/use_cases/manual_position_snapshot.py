@@ -1,7 +1,7 @@
 import logging
 from datetime import date
 from typing import Optional
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from application.use_cases.position_snapshot_ids import regenerate_snapshot_ids
 from application.ports.loan_calculator_port import LoanCalculatorPort
@@ -12,11 +12,13 @@ from application.ports.virtual_import_registry import VirtualImportRegistry
 from domain.entity import Entity, Feature
 from domain.global_position import (
     CryptoCurrencies,
+    CryptoCurrencyPosition,
     FundInvestments,
     GlobalPosition,
     ManualPositionData,
     ProductType,
     StockInvestments,
+    same_coin,
 )
 from domain.virtual_data import VirtualDataImport, VirtualDataSource
 
@@ -70,6 +72,41 @@ class ManualPositionSnapshotWriter:
                     d.market_value is None or d.market_value == 0
                 ) and d.initial_investment is not None:
                     d.market_value = d.initial_investment
+
+    @staticmethod
+    def _crypto_assets(position: GlobalPosition) -> list[CryptoCurrencyPosition]:
+        container = position.products.get(ProductType.CRYPTO)
+        return [
+            asset
+            for wallet in getattr(container, "entries", None) or []
+            for asset in getattr(wallet, "assets", None) or []
+        ]
+
+    async def _keep_last_crypto_prices(
+        self, position: GlobalPosition, prior_position_id: Optional[UUID]
+    ) -> None:
+        """A coin saved while no price is available keeps the last one it had,
+        instead of reading as worth nothing until there is one again."""
+        unpriced = [
+            asset
+            for asset in self._crypto_assets(position)
+            if asset.market_value is None
+        ]
+        if not unpriced or prior_position_id is None:
+            return
+        prior_position = await self._position_port.get_by_id(prior_position_id)
+        if prior_position is None:
+            return
+        priced = [
+            asset
+            for asset in self._crypto_assets(prior_position)
+            if asset.market_value is not None and asset.currency and asset.amount > 0
+        ]
+        for asset in unpriced:
+            last = next((prior for prior in priced if same_coin(prior, asset)), None)
+            if last is not None:
+                asset.market_value = last.market_value / last.amount * asset.amount
+                asset.currency = last.currency
 
     @staticmethod
     def _ensure_unique(container) -> None:
@@ -196,6 +233,11 @@ class ManualPositionSnapshotWriter:
             if entry.feature == Feature.POSITION and entry.entity_id == req_entity_id:
                 prior_position_entry = entry
                 break
+
+        await self._keep_last_crypto_prices(
+            base_position,
+            prior_position_entry.global_position_id if prior_position_entry else None,
+        )
 
         if prior_position_entry:
             await self._manual_position_data_port.delete_by_position_id(

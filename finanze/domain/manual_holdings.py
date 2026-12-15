@@ -19,7 +19,12 @@ from domain.dezimal import Dezimal
 from domain.global_position import ManualTransactionChanges, ProductType
 from domain.manual_entry_options import ManualPurchase
 from domain.manual_lots import LotTrade, SplitFactor, no_splits
-from domain.trade_matching import QUANTITY_MATCH_TOLERANCE, PendingLeg, match_legs
+from domain.trade_matching import (
+    SHARE_SLACK,
+    PendingLeg,
+    match_legs,
+    quantity_tolerance,
+)
 from domain.transactions import TxType
 
 HOLDING_PRODUCT_TYPES = (ProductType.STOCK_ETF, ProductType.FUND)
@@ -189,11 +194,13 @@ def unconfirmed_trades(
     split_factor: SplitFactor = no_splits,
     today: Optional[dt.date] = None,
     held_now: Optional[Dezimal] = None,
+    slack: Dezimal = SHARE_SLACK,
 ) -> list[LotTrade]:
     """Trades no save of the holding would ever book, replaying them against
     its saves the way the gains timeline does: those up to the first save
     explain what it showed, later ones wait for a save whose move they add up
-    to. With ``held_now``, today's save shows that many shares."""
+    to. With ``held_now``, today's save shows that many shares. ``slack`` is
+    the room for rounding the asset's units leave (see ``quantity_slack``)."""
     records = list(history.records)
     if held_now is not None and today is not None:
         records = [record for record in records if record.day < today]
@@ -226,10 +233,10 @@ def unconfirmed_trades(
             ]
             remaining = held - anchor
             total = sum((leg.quantity for leg in legs), ZERO)
-            if abs(total - remaining) <= QUANTITY_MATCH_TOLERANCE * (abs(total) + 1):
+            if abs(total - remaining) <= quantity_tolerance(total, slack):
                 chosen = set(range(len(legs)))
             else:
-                chosen, _ = match_legs(legs, remaining)
+                chosen, _ = match_legs(legs, remaining, slack=slack)
             anchor += sum((legs[index].quantity for index in chosen), ZERO)
             pending = [
                 trade for index, trade in enumerate(pending) if index not in chosen
@@ -237,9 +244,9 @@ def unconfirmed_trades(
         previous = held
     left = pending + later[position:]
     # a buy and a sale cancelling out settle without moving the holding
-    if left and abs(sum((_signed(trade, split_factor) for trade in left), ZERO)) <= (
-        QUANTITY_MATCH_TOLERANCE
-    ):
+    if left and abs(
+        sum((_signed(trade, split_factor) for trade in left), ZERO)
+    ) <= quantity_tolerance(ZERO, slack):
         return []
     return left
 
@@ -250,6 +257,7 @@ def check_reconciles(
     split_factor: SplitFactor = no_splits,
     today: Optional[dt.date] = None,
     held_now: Optional[Dezimal] = None,
+    slack: Dezimal = SHARE_SLACK,
 ) -> None:
     """Refuses trades that would leave the gains timeline counting shares
     twice or waiting forever for a save that never shows them."""
@@ -269,13 +277,13 @@ def check_reconciles(
             ),
             ZERO,
         )
-        if opening > _held(first, split_factor) + QUANTITY_MATCH_TOLERANCE:
+        if opening > _held(first, split_factor) + quantity_tolerance(ZERO, slack):
             raise InvalidManualTrade(
                 InvalidManualTradeReason.EXCEEDS_HISTORY,
                 first.day,
                 limit=_held(first, split_factor),
             )
-    left = unconfirmed_trades(history, trades, split_factor, today, held_now)
+    left = unconfirmed_trades(history, trades, split_factor, today, held_now, slack)
     if left:
         raise InvalidManualTrade(InvalidManualTradeReason.UNCONFIRMED, left[0].day)
 
