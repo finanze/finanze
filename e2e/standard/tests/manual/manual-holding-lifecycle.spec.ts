@@ -135,7 +135,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         )
         await dialog.getByTestId('holding-purchase-today').click()
         await expect(dialog.getByTestId('holding-purchase-hint')).toHaveText(
-            'Records one purchase of all the shares at the average price.',
+            'Records one purchase of everything at the average price.',
         )
         await saveForm(dialog)
 
@@ -262,7 +262,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
             timeout: 10_000,
         })
         await expect(trade.getByTestId('trade-summary')).toContainText(
-            'These shares cost €3,000.00, the oldest first, and bring in €3,600.00.',
+            'What you sell cost €3,000.00, the oldest first, and brings in €3,600.00.',
         )
         await expect(trade.getByTestId('trade-summary')).toContainText(
             '60 shares left, €3,100.00 invested.',
@@ -282,7 +282,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         await trade.getByTestId('trade-sell-all').click()
         await expect(trade.getByTestId('trade-shares')).toHaveValue('60')
         await expect(trade.getByTestId('trade-summary')).toContainText(
-            'This sells every share and closes the position.',
+            'This sells everything and closes the position.',
             { timeout: 10_000 },
         )
         await trade.getByTestId('trade-confirm').click()
