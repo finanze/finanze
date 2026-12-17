@@ -1,7 +1,9 @@
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from domain.entity_login import LoginResultCode
+from infrastructure.client.entity.financial.unicaja import unicaja_client
 from infrastructure.client.entity.financial.unicaja.unicaja_client import (
     OAUTH_CLIENT_ID,
     UnicajaClient,
@@ -12,6 +14,18 @@ def _response(body: dict) -> MagicMock:
     response = MagicMock(ok=True)
     response.json = AsyncMock(return_value=body)
     return response
+
+
+def _status_response(status: int, body: dict | None = None) -> MagicMock:
+    response = MagicMock(ok=status < 400, status=status)
+    response.json = AsyncMock(return_value=body or {})
+    return response
+
+
+def _login_session(*responses) -> MagicMock:
+    session = MagicMock()
+    session.request = AsyncMock(side_effect=list(responses))
+    return session
 
 
 def _logged_client(*responses) -> UnicajaClient:
@@ -104,3 +118,42 @@ async def test_sign_movements_fails_on_error_response():
 
     assert not await client.sign_movements("003", "**", "000000")
     assert not await client.sign_movements("003", "**", "000000")
+
+
+@pytest.mark.asyncio
+async def test_login_ck_blocked_retries_then_requests_manual_login():
+    sessions = [_login_session(_status_response(403)) for _ in range(2)]
+    client = UnicajaClient()
+
+    with patch.object(
+        unicaja_client, "_create_client", side_effect=sessions
+    ) as create_client:
+        result = await client.login("user", "pass", "abck")
+
+    assert result.code == LoginResultCode.MANUAL_LOGIN
+    assert create_client.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_login_ck_blocked_recovers_with_second_impersonation():
+    blocked = _login_session(_status_response(403))
+    working = _login_session(
+        _status_response(200, {"ck": "Z8ATUNB7G7UTAL3R"}),
+        _status_response(200, {"tokenCSRF": "csrf", "confirmacion": "conf"}),
+    )
+    client = UnicajaClient()
+
+    with patch.object(unicaja_client, "_create_client", side_effect=[blocked, working]):
+        result = await client.login("user", "pass", "abck")
+
+    assert result.code == LoginResultCode.CREATED
+    auth_call = working.request.call_args_list[1]
+    assert auth_call.kwargs["headers"]["Origin"] == "https://univia.unicajabanco.es"
+
+
+def test_mobile_client_sends_browser_headers():
+    for retrying in (False, True):
+        session = unicaja_client._create_mobile_client(retrying)
+        assert session.headers["Accept"] == "application/json, text/plain, */*"
+        assert "Accept-Language" in session.headers
+        assert session.headers["User-Agent"]
