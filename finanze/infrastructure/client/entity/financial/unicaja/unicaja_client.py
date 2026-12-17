@@ -52,6 +52,16 @@ def _encrypt_password(key: str, password: str) -> str:
     raise ValueError("Unsupported key length for encryption")
 
 
+BROWSER_HEADERS = {
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+    "Referer": "https://univia.unicajabanco.es/login",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-origin",
+}
+
+
 def _create_mobile_client(retrying: bool):
     from infrastructure.client.http.http_session import new_impersonated_http_session
 
@@ -61,13 +71,16 @@ def _create_mobile_client(retrying: bool):
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:135.0) "
             "Gecko/20100101 Firefox/135.0"
         )
-        return session
+    else:
+        session = new_impersonated_http_session(impersonate="chrome146")
+        session.headers["User-Agent"] = (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
+        )
 
-    session = new_impersonated_http_session(impersonate="chrome146")
-    session.headers["User-Agent"] = (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
-    )
+    # The native TLS client sends only the headers it is given, and Unicaja's
+    # firewall blocks requests without the ones a browser always sends.
+    session.headers.update(BROWSER_HEADERS)
     return session
 
 
@@ -87,6 +100,7 @@ def _create_client(mobile: bool, retrying: bool):
 
 class UnicajaClient:
     BASE_URL = "https://univia.unicajabanco.es"
+    CK_PATH = "/services/rest/openapi/ckLogin"
     AUTH_PATH = "/services/rest/autenticacion"
     TOKEN_PATH = "/apis/externo/unicaja/univia/oauth2/token"
     MOVEMENTS_REFERER = BASE_URL + "/mfe-integration/cuentas/{ppp}/movimientos"
@@ -143,9 +157,17 @@ class UnicajaClient:
         retrying = kwargs.get("retrying", False)
         self._session = _create_client(self._use_mobile_client, retrying)
 
-        ck = await self._ck()
-
         self._set_abck_cookie(abck)
+
+        ck_response = await self._get_ck()
+        if ck_response.status == 403:
+            return await self._blocked_login(username, password, abck, retrying)
+        if not ck_response.ok:
+            return EntityLoginResult(
+                LoginResultCode.UNEXPECTED_ERROR,
+                message=f"Got unexpected response code {ck_response.status}",
+            )
+        ck = (await ck_response.json())["ck"]
 
         encoded_password = _encrypt_password(ck, password)
         auth_response = await self.auth(username, encoded_password)
@@ -171,23 +193,28 @@ class UnicajaClient:
             return EntityLoginResult(LoginResultCode.INVALID_CREDENTIALS)
 
         elif auth_response.status == 403:
-            if not retrying:
-                self._log.error(
-                    "Login failed with 403, retrying with different browser impersonation..."
-                )
-                return await self.login(username, password, abck, retrying=True)
-
-            return EntityLoginResult(
-                LoginResultCode.MANUAL_LOGIN,
-                message="abck may not be valid anymore",
-                details={"user": username, "password": password},
-            )
+            return await self._blocked_login(username, password, abck, retrying)
 
         else:
             return EntityLoginResult(
                 LoginResultCode.UNEXPECTED_ERROR,
                 message=f"Got unexpected response code {auth_response.status}",
             )
+
+    async def _blocked_login(
+        self, username: str, password: str, abck: str, retrying: bool
+    ) -> EntityLoginResult:
+        if not retrying:
+            self._log.error(
+                "Login failed with 403, retrying with different browser impersonation..."
+            )
+            return await self.login(username, password, abck, retrying=True)
+
+        return EntityLoginResult(
+            LoginResultCode.MANUAL_LOGIN,
+            message="abck may not be valid anymore",
+            details={"user": username, "password": password},
+        )
 
     async def _execute_request(
         self,
@@ -227,13 +254,19 @@ class UnicajaClient:
         self, path: str, body: object, raw=False, headers: Optional[dict] = None
     ) -> dict | HttpResponse:
         return await self._execute_request(
-            path, "POST", body=body, json=True, raw=raw, params=None, headers=headers
+            path,
+            "POST",
+            body=body,
+            json=True,
+            raw=raw,
+            params=None,
+            headers={"Origin": self.BASE_URL, **(headers or {})},
         )
 
-    async def _ck(self):
-        return (await self._get_request("/services/rest/openapi/ckLogin"))[
-            "ck"
-        ]  # /services/rest/openapi/v2/ck
+    async def _get_ck(self) -> HttpResponse:
+        return await self._execute_request(
+            self.CK_PATH, "GET", body=None, params=None, json=True, raw=True
+        )
 
     async def auth(self, username: str, encoded_password: str):
         data = {
