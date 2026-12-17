@@ -5,6 +5,11 @@ from domain.crypto import CryptoAssetDetails, CryptoAssetPlatform
 from domain.external_integration import ExternalIntegrationId
 from domain.use_cases.get_crypto_asset_details import GetCryptoAssetDetails
 
+_SUPPORTED_PROVIDERS = (
+    ExternalIntegrationId.COINGECKO,
+    ExternalIntegrationId.COINMARKETCAP,
+)
+
 
 class GetCryptoAssetDetailsImpl(GetCryptoAssetDetails):
     def __init__(
@@ -18,12 +23,13 @@ class GetCryptoAssetDetailsImpl(GetCryptoAssetDetails):
     async def execute(
         self, provider_id: str, provider: ExternalIntegrationId
     ) -> CryptoAssetDetails:
-        if provider != ExternalIntegrationId.COINGECKO:
+        if provider not in _SUPPORTED_PROVIDERS:
             raise ValueError(f"Unsupported provider: {provider}")
 
         details = await self._provider.get_asset_details(
             provider_id=provider_id,
             currencies=SUPPORTED_CURRENCIES,
+            provider=provider,
         )
 
         if not details.platforms:

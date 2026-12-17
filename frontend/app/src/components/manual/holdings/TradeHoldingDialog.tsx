@@ -18,11 +18,12 @@ import { Sensitive } from "@/components/ui/Sensitive"
 import { formatCurrency, formatDate } from "@/lib/formatters"
 import { cn, getCurrencySymbol } from "@/lib/utils"
 import { getManualHoldingLots, tradeManualPosition } from "@/services/api"
-import type {
-  HoldingProductType,
-  HoldingTradeKind,
-  TradeManualPositionRequest,
-  TradeManualPositionResponse,
+import {
+  ProductType,
+  type HoldingProductType,
+  type HoldingTradeKind,
+  type TradeManualPositionRequest,
+  type TradeManualPositionResponse,
 } from "@/types/position"
 import { localDay } from "../depositDates"
 import {
@@ -32,9 +33,12 @@ import {
   ManualDialog,
 } from "../ManualDialog"
 import {
+  formatQuantity,
+  formatUnitPrice,
   invalidTradeMessage,
   roundMoney,
-  roundTo,
+  roundPrice,
+  roundQuantity,
   unitWords,
   useTradePreview,
   withUnits,
@@ -42,6 +46,7 @@ import {
 import {
   PriceSuggestionHint,
   nextAutoPrice,
+  samePrice,
   useSuggestedPrice,
   type PriceInstrument,
 } from "./priceSuggestion"
@@ -55,6 +60,12 @@ export interface HoldingTarget {
   isin?: string | null
   ticker?: string | null
   equityType?: string | null
+  // coins
+  symbol?: string | null
+  contractAddress?: string | null
+  provider?: string | null
+  providerId?: string | null
+  // what its trades are in
   currency: string
   shares: number
   marketValue: number
@@ -69,6 +80,8 @@ export const instrumentOf = (target: HoldingTarget): PriceInstrument => ({
   ticker: target.ticker,
   name: target.name,
   equityType: target.equityType,
+  provider: target.provider,
+  providerId: target.providerId,
 })
 
 interface TradeHoldingDialogProps {
@@ -104,7 +117,7 @@ export const unitPriceOf = (target: {
   marketValue: number
 }): number | null =>
   target.shares > 0 && target.marketValue > 0
-    ? roundTo(target.marketValue / target.shares, 6)
+    ? roundPrice(target.marketValue / target.shares, 6)
     : null
 
 function TradeHoldingForm({
@@ -122,10 +135,12 @@ function TradeHoldingForm({
   const { showToast } = useAppContext()
   const ht = t.management.manualPositions.holdings
   const tt = ht.trade
-  const words = unitWords(ht.units, target.productType)
+  const words = unitWords(ht.units, target.productType, target.symbol)
   const symbol = getCurrencySymbol(target.currency)
 
   const [kind, setKind] = useState<HoldingTradeKind>(initialKind)
+  // received without paying: there is nothing to pay, only what it was worth
+  const isReward = kind === "REWARD"
   const [shares, setShares] = useState<number | null>(null)
   // an amount typed instead of shares, which the shares then follow
   const [typedAmount, setTypedAmount] = useState<number | null>(null)
@@ -155,7 +170,7 @@ function TradeHoldingForm({
   }, [target.entityId, target.productType, target.entryId])
 
   const formatShares = (value: number) =>
-    value.toLocaleString(locale, { maximumFractionDigits: 6 })
+    formatQuantity(value, locale, target.productType)
   const formatAmount = (value: number | null | undefined) =>
     formatCurrency(value ?? 0, locale, target.currency)
 
@@ -179,7 +194,7 @@ function TradeHoldingForm({
   // an amount typed buys whatever shares the price gives
   useEffect(() => {
     if (typedAmount != null && price != null && price > 0) {
-      setShares(roundTo(typedAmount / price, 6))
+      setShares(roundQuantity(typedAmount / price, target.productType))
     }
   }, [price])
 
@@ -189,9 +204,20 @@ function TradeHoldingForm({
       : null
 
   const request = useMemo<TradeManualPositionRequest | null>(() => {
-    if (shares == null || shares <= 0 || price == null || price < 0 || !date) {
-      return null
+    if (shares == null || shares <= 0 || !date) return null
+    if (price != null && price < 0) return null
+    if (isReward) {
+      return {
+        entity_id: target.entityId,
+        product_type: target.productType,
+        entry_id: target.entryId,
+        kind,
+        date,
+        shares,
+        price: price ?? 0,
+      }
     }
+    if (price == null) return null
     return {
       entity_id: target.entityId,
       product_type: target.productType,
@@ -232,6 +258,8 @@ function TradeHoldingForm({
     request !== null &&
     result !== null &&
     !preview.loading &&
+    // not with the price of another day while the close of this one is sought
+    !(suggested.loading && samePrice(price, filledPrice)) &&
     !errorMessage &&
     !isSubmitting
 
@@ -272,7 +300,11 @@ function TradeHoldingForm({
       <CardHeader className="flex shrink-0 flex-row items-start justify-between gap-4 space-y-0">
         <div className="min-w-0 space-y-1">
           <CardTitle className="text-xl">
-            {kind === "BUY" ? tt.buyTitle : tt.sellTitle}
+            {isReward
+              ? tt.rewardTitle
+              : kind === "BUY"
+                ? tt.buyTitle
+                : tt.sellTitle}
           </CardTitle>
           <p className="truncate text-sm text-muted-foreground">
             {target.name} · {target.entityName}
@@ -292,7 +324,12 @@ function TradeHoldingForm({
         <div className="flex gap-1 rounded-lg bg-muted p-1">
           {kindButton("BUY", ht.actions.buy)}
           {kindButton("SELL", ht.actions.sell)}
+          {target.productType === ProductType.CRYPTO &&
+            kindButton("REWARD", tt.reward)}
         </div>
+        {isReward && (
+          <p className="text-sm text-muted-foreground">{tt.rewardHint}</p>
+        )}
         <p className="text-xs text-muted-foreground">
           {withUnits(tt.held, words).replace(
             "{shares}",
@@ -300,7 +337,7 @@ function TradeHoldingForm({
           )}
         </p>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className={cn("grid gap-3", !isReward && "grid-cols-2")}>
           <div className="space-y-2">
             <Label htmlFor="trade-shares">{words.label}</Label>
             <DecimalInput
@@ -326,25 +363,34 @@ function TradeHoldingForm({
               </button>
             )}
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="trade-amount">{tt.amount}</Label>
-            <DecimalInput
-              id="trade-amount"
-              data-testid="trade-amount"
-              value={typedAmount ?? amount}
-              prefix={symbol}
-              onValueChange={value => {
-                setTypedAmount(value)
-                if (value == null || price == null || price <= 0) return
-                setShares(roundTo(value / price, 6))
-              }}
-            />
-          </div>
+          {!isReward && (
+            <div className="space-y-2">
+              <Label htmlFor="trade-amount">{tt.amount}</Label>
+              <DecimalInput
+                id="trade-amount"
+                data-testid="trade-amount"
+                value={typedAmount ?? amount}
+                prefix={symbol}
+                onValueChange={value => {
+                  setTypedAmount(value)
+                  if (value == null || price == null || price <= 0) return
+                  setShares(roundQuantity(value / price, target.productType))
+                }}
+              />
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="trade-price">{withUnits(tt.price, words)}</Label>
+            <Label htmlFor="trade-price">
+              {withUnits(isReward ? tt.rewardPrice : tt.price, words)}
+              {isReward && (
+                <span className="ml-1 text-xs font-normal text-muted-foreground">
+                  ({t.common.optional})
+                </span>
+              )}
+            </Label>
             <DecimalInput
               id="trade-price"
               data-testid="trade-price"
@@ -381,7 +427,7 @@ function TradeHoldingForm({
           </p>
         )}
 
-        {showFees ? (
+        {isReward ? null : showFees ? (
           <div className="space-y-2">
             <Label htmlFor="trade-fees">{tt.fees}</Label>
             <DecimalInput
@@ -419,43 +465,73 @@ function TradeHoldingForm({
             <p className="text-muted-foreground">—</p>
           ) : preview.loading || !result ? (
             <p className="text-muted-foreground">{tt.working}</p>
-          ) : kind === "BUY" ? (
+          ) : kind !== "SELL" ? (
             <Sensitive>
-              <p>
-                {withUnits(tt.buySummary, words)
+              <p data-testid="trade-result">
+                {withUnits(
+                  isReward
+                    ? tt.rewardSummary
+                    : result.initial_investment == null
+                      ? tt.holdNoCost
+                      : tt.buySummary,
+                  words,
+                )
                   .replace("{shares}", formatShares(result.shares))
                   .replace(
                     "{invested}",
                     formatAmount(result.initial_investment),
                   )
-                  .replace("{price}", formatAmount(result.average_buy_price))}
+                  .replace(
+                    "{price}",
+                    formatUnitPrice(
+                      result.average_buy_price ?? 0,
+                      locale,
+                      target.currency,
+                    ),
+                  )}
               </p>
             </Sensitive>
           ) : (
             <Sensitive>
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-muted-foreground">{tt.sellGain}</span>
-                <span
-                  className={cn(
-                    "text-lg font-semibold",
-                    (result.realized_gain ?? 0) >= 0
-                      ? "text-green-600 dark:text-green-400"
-                      : "text-red-600 dark:text-red-400",
+              {result.realized_gain == null ? (
+                <p data-testid="trade-no-cost">
+                  {tt.sellNoCost.replace(
+                    "{proceeds}",
+                    formatAmount(result.proceeds),
                   )}
-                  data-testid="trade-gain"
-                >
-                  {formatAmount(result.realized_gain)}
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {tt.sellCost
-                  .replace("{cost}", formatAmount(result.cost_sold))
-                  .replace("{proceeds}", formatAmount(result.proceeds))}
-              </p>
+                </p>
+              ) : (
+                <>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-muted-foreground">{tt.sellGain}</span>
+                    <span
+                      className={cn(
+                        "text-lg font-semibold",
+                        result.realized_gain >= 0
+                          ? "text-green-600 dark:text-green-400"
+                          : "text-red-600 dark:text-red-400",
+                      )}
+                      data-testid="trade-gain"
+                    >
+                      {formatAmount(result.realized_gain)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {tt.sellCost
+                      .replace("{cost}", formatAmount(result.cost_sold))
+                      .replace("{proceeds}", formatAmount(result.proceeds))}
+                  </p>
+                </>
+              )}
               <p className="text-xs text-muted-foreground">
                 {result.closes_position
                   ? tt.closes
-                  : withUnits(tt.sellLeft, words)
+                  : withUnits(
+                      result.initial_investment == null
+                        ? tt.sellLeftNoCost
+                        : tt.sellLeft,
+                      words,
+                    )
                       .replace("{shares}", formatShares(result.shares))
                       .replace(
                         "{invested}",
@@ -475,7 +551,11 @@ function TradeHoldingForm({
           disabled={!canSubmit}
           data-testid="trade-confirm"
         >
-          {kind === "BUY" ? tt.confirmBuy : tt.confirmSell}
+          {isReward
+            ? tt.confirmReward
+            : kind === "BUY"
+              ? tt.confirmBuy
+              : tt.confirmSell}
         </Button>
       </CardFooter>
     </Card>

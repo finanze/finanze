@@ -6,16 +6,14 @@ from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.ports.transaction_port import TransactionPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
 from application.use_cases.manual_holding_changes import revalued, save_holding
-from application.use_cases.manual_holdings_common import (
-    ManualHoldingLedger,
-    tx_asset_key,
-)
+from application.use_cases.manual_holdings_common import ManualHoldingLedger
 from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
 )
 from domain.exception.exceptions import TransactionNotFound
 from domain.fetch_record import DataSource
-from domain.transactions import FundTx, StockTx, TxType
+from domain.manual_holding_entries import HOLDING_TX_CLASSES, tx_asset_key
+from domain.transactions import HOLDING_TRADE_TX_TYPES
 from domain.use_cases.delete_manual_transaction import DeleteManualTransaction
 from domain.use_cases.update_position import UpdatePosition
 
@@ -59,12 +57,12 @@ class DeleteManualTransactionImpl(DeleteManualTransaction, AtomicUCMixin):
         await self._helper.refresh(entity_id, has_transactions=has_transactions)
 
     async def _take_off_holding(self, tx):
-        """A buy or sale deleted along with its effect on the holding."""
+        """A trade deleted along with its effect on the holding."""
         if (
             self._holding_ledger is None
             or self._update_position is None
-            or not isinstance(tx, (StockTx, FundTx))
-            or tx.type not in (TxType.BUY, TxType.SELL)
+            or not isinstance(tx, HOLDING_TX_CLASSES)
+            or tx.type not in HOLDING_TRADE_TX_TYPES
         ):
             return
         holding = await self._holding_ledger.match(

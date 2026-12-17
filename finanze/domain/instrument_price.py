@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Optional
 
@@ -11,7 +11,7 @@ PRICE_MAX_STALENESS_DAYS = 5
 
 @dataclass(frozen=True)
 class InstrumentPriceRequest:
-    """The price a stock, ETF or fund closed at on a day, in ``currency``."""
+    """The price a stock, ETF, fund or coin closed at on a day, in ``currency``."""
 
     product_type: ProductType
     day: date
@@ -20,6 +20,8 @@ class InstrumentPriceRequest:
     ticker: Optional[str] = None
     name: Optional[str] = None
     equity_type: Optional[EquityType] = None
+    # what each provider knows a coin by
+    external_ids: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -35,3 +37,5 @@ class InstrumentPriceSuggestion:
     quote_price: Dezimal
     quote_currency: str
     source: str
+    # a price of the day rather than its close
+    approximate: bool = False

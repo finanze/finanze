@@ -1,5 +1,7 @@
 from enum import Enum
 
+from infrastructure.repository.common.asset_keys import crypto_key
+
 
 class ManualPositionDataQueries(str, Enum):
     INSERT = """
@@ -146,6 +148,18 @@ class PositionWriteQueries(str, Enum):
         )
     """
 
+    DELETE_MANUAL_CRYPTO_HISTORY = f"""
+        DELETE FROM crypto_currency_positions
+        WHERE id IN (
+            SELECT c.id
+            FROM crypto_currency_positions c
+                JOIN global_positions gp ON gp.id = c.global_position_id
+            WHERE gp.entity_id = ?
+              AND gp.source = 'MANUAL'
+              AND {crypto_key("c.contract_address", "c.symbol", "c.name")} = ?
+        )
+    """
+
     DELETE_ORPHAN_MANUAL_POSITION_DATA = """
         DELETE FROM manual_position_data
         WHERE product_type = ?
@@ -154,6 +168,7 @@ class PositionWriteQueries(str, Enum):
           )
           AND entry_id NOT IN (SELECT id FROM stock_positions)
           AND entry_id NOT IN (SELECT id FROM fund_positions)
+          AND entry_id NOT IN (SELECT id FROM crypto_currency_positions)
     """
 
     INSERT_REAL_ESTATE_CF_POSITION = """

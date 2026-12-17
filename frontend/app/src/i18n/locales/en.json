@@ -3058,7 +3058,8 @@
       "FEE": "Fee",
       "SPLIT": "Split",
       "INFLOW": "Inflow",
-      "OUTFLOW": "Outflow"
+      "OUTFLOW": "Outflow",
+      "REWARD": "Reward"
     },
     "productType": {
       "ACCOUNT": "Account",
@@ -4193,21 +4194,21 @@
         "trade": {
           "buyTitle": "Buy more",
           "sellTitle": "Sell",
-          "held": "{shares} shares held",
+          "held": "{shares} {units} held",
           "shares": "Shares",
           "amount": "Amount",
-          "price": "Price per share",
+          "price": "Price per {unit}",
           "date": "Date",
           "today": "Today",
           "fees": "Fees",
           "addFees": "Add fees",
           "sellAll": "All",
           "datesAfter": "Trades have to be dated after {date}, when this position was first saved.",
-          "buySummary": "You will hold {shares} shares, {invested} invested at an average of {price}.",
+          "buySummary": "You will hold {shares} {units}, {invested} invested at an average of {price}.",
           "sellGain": "Realised gain",
-          "sellCost": "These shares cost {cost}, the oldest first, and bring in {proceeds}.",
-          "sellLeft": "{shares} shares left, {invested} invested.",
-          "closes": "This sells every share and closes the position.",
+          "sellCost": "What you sell cost {cost}, the oldest first, and brings in {proceeds}.",
+          "sellLeft": "{shares} {units} left, {invested} invested.",
+          "closes": "This sells everything and closes the position.",
           "marketValue": "Market value after: {value}",
           "working": "Working it out…",
           "confirmBuy": "Record purchase",
@@ -4215,28 +4216,41 @@
           "error": "The trade could not be saved.",
           "saveFirst": "Save or discard your changes first.",
           "bought": "Purchase recorded",
-          "sold": "Sale recorded"
+          "sold": "Sale recorded",
+          "reward": "Received",
+          "rewardTitle": "Received without paying",
+          "rewardHint": "Staking, airdrops or gifts. Adds to what you hold without changing what you invested.",
+          "rewardPrice": "Value per {unit} that day",
+          "confirmReward": "Record",
+          "rewarded": "Reward recorded",
+          "rewardSummary": "You will hold {shares} {units}. What you invested does not change.",
+          "holdNoCost": "You will hold {shares} {units}. What they cost is not known, so no invested amount is shown.",
+          "sellNoCost": "You get {proceeds}. Without knowing what it cost, the gain cannot be worked out.",
+          "sellLeftNoCost": "{shares} {units} left."
         },
         "errors": {
           "generic": "This trade cannot be recorded.",
-          "NOT_POSITIVE": "Shares have to be more than zero, and price and fees cannot be negative.",
+          "NOT_POSITIVE": "The quantity has to be more than zero, and price and fees cannot be negative.",
           "IN_FUTURE": "The date cannot be after today.",
           "BEFORE_FIRST_RECORD": "Trades that change this position have to be dated after {date}, when it was first saved. Add older purchases with Complete history.",
           "SALE_BEFORE_FIRST_RECORD": "A sale cannot be dated before {date}, when this position was first saved.",
-          "UNCONFIRMED": "No saved position shows the trade of {date}, so its gains could never be counted. Let it change the position too (Buy more, Sell or “Also update”), or date it when the number of shares changed.",
+          "UNCONFIRMED": "No saved position shows the trade of {date}, so its gains could never be counted. Let it change the position too (Buy more, Sell or “Also update”), or date it when the quantity changed.",
           "BEFORE_EARLIER_HOLDING": "This entity held this asset until {date}, so purchases have to be dated after that.",
-          "MORE_THAN_HELD": "You only hold {limit} shares.",
-          "PURCHASES_EXCEED_SHARES": "The purchases add up to more than the {limit} shares of the position.",
+          "MORE_THAN_HELD": "You only hold {limit} {units}.",
+          "PURCHASES_EXCEED_SHARES": "The purchases add up to more than the {limit} {units} of the position.",
           "OUTSIDE_HISTORY": "No saved position can show a purchase on {date}.",
-          "EXCEEDS_HISTORY": "Purchases up to {date} can explain at most {limit} shares.",
-          "NOT_HELD": "This position is no longer held."
+          "EXCEEDS_HISTORY": "Purchases up to {date} can explain at most {limit} {units}.",
+          "NOT_HELD": "This position is no longer held.",
+          "REWARD_NOT_ALLOWED": "Only coins can be received without paying for them.",
+          "MISSING_CURRENCY": "Set the currency of this position first.",
+          "RATE_UNAVAILABLE": "The exchange rate of one of its transactions is not available right now, so this cannot be worked out. Try again later."
         },
         "purchases": {
           "date": "Purchase date",
           "today": "Today",
           "clear": "Clear date",
           "noDateHint": "Without a date no purchase is recorded and its return counts from today.",
-          "oneDateHint": "Records one purchase of all the shares at the average price.",
+          "oneDateHint": "Records one purchase of everything at the average price.",
           "addAnother": "Add another purchase",
           "title": "Purchases",
           "shares": "Shares",
@@ -4244,18 +4258,21 @@
           "amount": "Amount",
           "fees": "Fees",
           "remove": "Remove purchase",
-          "totals": "{shares} shares · {invested} invested · average {price}",
-          "holdMore": "I hold more shares than these",
-          "explained": "{explained} of {shares} shares explained by these purchases",
+          "totals": "{shares} {units} · {invested} invested · average {price}",
+          "holdMore": "I hold more {units} than these",
+          "explained": "{explained} of {shares} {units} explained by these purchases",
           "unexplainedHint": "The rest counts from today, at the cost the position gives it.",
-          "exceeds": "These purchases add up to more shares than the position holds.",
+          "exceeds": "These purchases add up to more {units} than the position holds.",
           "costDiffers": "These purchases cost {purchases}; the position says {invested}.",
-          "invalidLot": "Each purchase needs a date, shares and a price.",
-          "fromPurchases": "From your purchases"
+          "invalidLot": "Each purchase needs a date, a quantity and a price.",
+          "fromPurchases": "From your purchases",
+          "received": "Received without paying",
+          "receivedPrice": "Value that day",
+          "noPriceHint": "Without a price no purchase is recorded. Enter the average price or the invested amount."
         },
         "shareChange": {
-          "increase": "+{shares} shares: purchase",
-          "decrease": "−{shares} shares: sale",
+          "increase": "+{shares} {units}: purchase",
+          "decrease": "−{shares} {units}: sale",
           "on": "on",
           "at": "at",
           "fees": "fees",
@@ -4263,25 +4280,29 @@
           "trade": "It was a trade",
           "correctionHint": "Only the count changes; no transaction is recorded.",
           "buyResult": "Invested becomes {invested}, average {price}.",
-          "sellResult": "Realised gain {gain}; {invested} stays invested."
+          "sellResult": "Realised gain {gain}; {invested} stays invested.",
+          "reward": "Received without paying",
+          "rewardHint": "Records a reward that cost nothing; what you invested does not change.",
+          "needsPrice": "Enter the price, or mark it as a correction."
         },
         "history": {
           "title": "Complete history",
-          "description": "Add the purchases behind the shares you already hold, so the gains of {name} count from when you bought them.",
-          "opening": "Purchases up to {date} can explain up to {shares} shares.",
-          "later": "Between {after} and {until} the position grew by {shares} shares.",
-          "nothing": "Every share is already explained by its transactions.",
+          "description": "Add the purchases behind what you already hold, so the gains of {name} count from when you bought it.",
+          "opening": "Purchases up to {date} can explain up to {shares} {units}.",
+          "later": "Between {after} and {until} the position grew by {shares} {units}.",
+          "nothing": "Everything you hold is already explained by its transactions.",
           "limit": "Later purchases can only explain increases the saved positions show. Record new trades with Buy more or Sell.",
           "updateCost": "Also set the invested amount to {amount}, what these purchases cost (now {current})",
           "confirm": "Record purchases",
           "recorded": "Purchases recorded",
           "error": "The purchases could not be recorded.",
-          "existing": "{explained} of {shares} shares are explained by its transactions."
+          "existing": "{explained} of {shares} {units} are explained by its transactions.",
+          "setCost": "Also set the invested amount to {amount}, what these purchases cost"
         },
         "delete": {
           "title": "What happened?",
           "sold": "I sold it",
-          "soldDescription": "Records the sale of all {shares} shares, with its gain, and closes the position.",
+          "soldDescription": "Records the sale of everything ({shares} {units}), with its gain, and closes the position.",
           "mistake": "I added it by mistake",
           "mistakeDescription": "Removes it from the history, as if it had never been added.",
           "deleteTransactionsSingle": "Also delete its transaction",
@@ -4292,14 +4313,15 @@
           "saveChangesFirst": "Save or discard your changes first."
         },
         "transactions": {
-          "adjustEdit": "Also change {name} by {shares} shares",
-          "adjustDelete": "Also take {shares} shares off {name}",
-          "adjustDeleteSale": "Also put {shares} shares back into {name}",
+          "adjustEdit": "Also change {name} by {shares} {units}",
+          "adjustDelete": "Also take {shares} {units} off {name}",
+          "adjustDeleteSale": "Also put {shares} {units} back into {name}",
           "adjustHint": "Keeps the position you track by hand matching its transactions.",
           "costFollows": "Price, fee and date changes also update what {name} cost.",
           "updatePosition": "Also update {name}",
-          "updatePositionBuy": "Adds these shares to the position you track by hand.",
-          "updatePositionSell": "Takes these shares off the position you track by hand."
+          "updatePositionBuy": "Adds this purchase to the position you track by hand.",
+          "updatePositionSell": "Takes this sale off the position you track by hand.",
+          "updatePositionReward": "Adds these units, which cost nothing, to the position you track by hand."
         },
         "units": {
           "stock": {
@@ -4311,13 +4333,19 @@
             "label": "Shares",
             "one": "share",
             "other": "shares"
+          },
+          "crypto": {
+            "label": "Amount",
+            "one": "unit",
+            "other": "units"
           }
         },
         "price": {
           "lookingUp": "Looking up the close…",
           "closeOn": "Close on {date}",
           "use": "Use {price}",
-          "farFromClose": "Far from the close on {date}"
+          "farFromClose": "Far from the close on {date}",
+          "approximateOn": "Approximate price on {date}"
         }
       }
     }

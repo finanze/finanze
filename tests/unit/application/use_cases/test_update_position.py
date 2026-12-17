@@ -762,7 +762,7 @@ class TestProcessCryptoAssets:
     @pytest.mark.asyncio
     async def test_string_provider_converted_to_enum(self):
         uc, crypto_registry, crypto_info = _build_crypto_use_case()
-        crypto_registry.get_by_symbol.return_value = None
+        crypto_registry.get_by_external_id.return_value = None
         crypto_info.get_asset_details.return_value = CryptoAssetDetails(
             name="Gram (prev. Toncoin)",
             symbol="GRAM",
@@ -786,7 +786,7 @@ class TestProcessCryptoAssets:
     @pytest.mark.asyncio
     async def test_unknown_provider_skips_without_error(self):
         uc, crypto_registry, crypto_info = _build_crypto_use_case()
-        crypto_registry.get_by_symbol.return_value = None
+        crypto_registry.get_by_external_id.return_value = None
 
         position = _make_crypto_position({"NOT_A_PROVIDER": "the-open-network"})
         await uc._process_crypto_assets_in_position(position)

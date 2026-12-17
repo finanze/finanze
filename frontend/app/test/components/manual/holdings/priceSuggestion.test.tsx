@@ -375,6 +375,7 @@ function LotsHarness({
       lots={lots}
       onChange={setLots}
       currency="EUR"
+      productType={ProductType.FUND}
       idPrefix="lots"
       instrument={{
         productType: ProductType.FUND,

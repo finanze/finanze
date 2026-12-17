@@ -31,6 +31,7 @@ import {
   ManualDialog,
 } from "../ManualDialog"
 import {
+  formatQuantity,
   invalidTradeMessage,
   unitWords,
   useTradePreview,
@@ -44,6 +45,7 @@ import {
 import {
   PriceSuggestionHint,
   nextAutoPrice,
+  samePrice,
   useSuggestedPrice,
 } from "./priceSuggestion"
 
@@ -98,7 +100,7 @@ function DeleteHoldingChoices({
   const { showToast } = useAppContext()
   const ht = t.management.manualPositions.holdings
   const dt = ht.delete
-  const words = unitWords(ht.units, target.productType)
+  const words = unitWords(ht.units, target.productType, target.symbol)
   const symbol = getCurrencySymbol(target.currency)
 
   const [choice, setChoice] = useState<Choice>(null)
@@ -138,7 +140,7 @@ function DeleteHoldingChoices({
   }, [target.entityId, target.productType, target.entryId])
 
   const formatShares = (value: number) =>
-    value.toLocaleString(locale, { maximumFractionDigits: 6 })
+    formatQuantity(value, locale, target.productType)
   const formatAmount = (value: number | null | undefined) =>
     formatCurrency(value ?? 0, locale, target.currency)
 
@@ -301,8 +303,19 @@ function DeleteHoldingChoices({
             >
               {saleError ? (
                 <p className="text-red-600 dark:text-red-400">{saleError}</p>
+              ) : !saleRequest ? (
+                <p className="text-muted-foreground">—</p>
               ) : preview.loading || !preview.result ? (
                 <p className="text-muted-foreground">{ht.trade.working}</p>
+              ) : preview.result.realized_gain == null ? (
+                <Sensitive>
+                  <p data-testid="delete-holding-no-cost">
+                    {ht.trade.sellNoCost.replace(
+                      "{proceeds}",
+                      formatAmount(preview.result.proceeds),
+                    )}
+                  </p>
+                </Sensitive>
               ) : (
                 <Sensitive>
                   <div className="flex items-baseline justify-between gap-3">
@@ -387,6 +400,7 @@ function DeleteHoldingChoices({
                 isSubmitting ||
                 !preview.result ||
                 preview.loading ||
+                (suggested.loading && samePrice(price, filledPrice)) ||
                 Boolean(saleError)
               }
               data-testid="delete-holding-confirm-sale"

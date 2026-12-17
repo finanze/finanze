@@ -1261,6 +1261,10 @@ export async function getInstrumentPrice(
   if (query.ticker) params.append("ticker", query.ticker)
   if (query.name) params.append("name", query.name)
   if (query.equity_type) params.append("equity_type", query.equity_type)
+  if (query.provider && query.provider_id) {
+    params.append("provider", query.provider)
+    params.append("provider_id", query.provider_id)
+  }
   const response: { suggestion: InstrumentPriceSuggestion | null } = await (
     await getApiClient()
   ).get(`/assets/instruments/price?${params.toString()}`)

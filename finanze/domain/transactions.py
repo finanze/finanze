@@ -25,6 +25,8 @@ class TxType(str, Enum):
     SPLIT = "SPLIT"
     SWAP_FROM = "SWAP_FROM"
     SWAP_TO = "SWAP_TO"
+    # units received without paying for them (staking, airdrops)
+    REWARD = "REWARD"
 
     TRANSFER_IN = "TRANSFER_IN"
     TRANSFER_OUT = "TRANSFER_OUT"
@@ -59,6 +61,10 @@ NET_OUTGOING_TX_TYPES = {
     TxType.SWAP_FROM,
     TxType.OUTFLOW,
 }
+
+# what changes the units of a holding kept by hand
+HOLDING_INFLOW_TX_TYPES = (TxType.BUY, TxType.REWARD)
+HOLDING_TRADE_TX_TYPES = (*HOLDING_INFLOW_TX_TYPES, TxType.SELL)
 
 TxRefKey = tuple[UUID, ProductType, str]
 
@@ -261,8 +267,9 @@ class TransactionSortOrder(str, Enum):
 
 @dataclass
 class HoldingTransactionsFilter:
-    """The hand-entered transactions of one stock or fund, by the key the
-    gains timeline follows it by (ISIN, then ticker for stocks, then name)."""
+    """The hand-entered transactions of one stock, fund or coin, by the key the
+    gains timeline follows it by (ISIN, then ticker for stocks, then name; the
+    contract, then the symbol for coins)."""
 
     product_type: ProductType
     asset_key: str
@@ -320,7 +327,7 @@ class AddManualTransactionRequest:
     historic_entry_id: Optional[UUID] = None
     external_labeling: Optional[bool] = None
     balance_account_id: Optional[UUID] = None
-    # a buy or sale of a hand-kept stock or fund also changes the holding
+    # a trade of a hand-kept stock, fund or coin also changes the holding
     update_position: Optional[bool] = None
 
 

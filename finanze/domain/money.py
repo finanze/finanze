@@ -35,6 +35,8 @@ _MINOR_UNITS = {
 
 # a share or unit can be split this finely
 SHARE_DECIMALS = 6
+# and a coin this finely, when the amount is worked out from what was paid
+CRYPTO_DECIMALS = 8
 
 
 def currency_precision(currency: Optional[str]) -> int:
@@ -48,6 +50,6 @@ def round_money(value: Dezimal, currency: Optional[str]) -> Dezimal:
     return Dezimal(value.val.quantize(exponent, rounding=ROUND_HALF_UP))
 
 
-def round_shares(value: Dezimal) -> Dezimal:
-    exponent = Decimal(1).scaleb(-SHARE_DECIMALS)
+def round_shares(value: Dezimal, decimals: int = SHARE_DECIMALS) -> Dezimal:
+    exponent = Decimal(1).scaleb(-decimals)
     return Dezimal(value.val.quantize(exponent, rounding=ROUND_HALF_UP))

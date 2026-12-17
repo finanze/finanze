@@ -15,7 +15,7 @@ from domain.manual_entry_options import (
     ManualShareChange,
     ShareChangeKind,
 )
-from domain.manual_holdings import InvalidManualTrade
+from domain.manual_holdings import HOLDING_PRODUCT_TYPES, InvalidManualTrade
 from domain.global_position import (
     AccountType,
     AssetType,
@@ -500,7 +500,7 @@ def _unlink(product_type: ProductType, entries: list[dict], target_id: str) -> b
     return unlinked
 
 
-_MISTAKE_TYPES = {ProductType.DEPOSIT, ProductType.STOCK_ETF, ProductType.FUND}
+_MISTAKE_TYPES = {ProductType.DEPOSIT, *HOLDING_PRODUCT_TYPES}
 
 
 def _entry_options(
@@ -514,7 +514,7 @@ def _entry_options(
     trade_price,
     trade_fees,
 ) -> ManualEntryOptions:
-    holding = product_type in (ProductType.STOCK_ETF, ProductType.FUND)
+    holding = product_type in HOLDING_PRODUCT_TYPES
     if creating and not holding:
         return ManualEntryOptions(
             create_transactions=create_investment_tx
@@ -533,6 +533,16 @@ def _entry_options(
                 date=trade_date,
                 price=Dezimal(trade_price),
                 fees=Dezimal(trade_fees),
+            )
+        )
+    if holding and share_change == ShareChangeKind.REWARD.value:
+        if trade_date is None:
+            raise ToolError("A REWARD share change needs trade_date.")
+        return ManualEntryOptions(
+            share_change=ManualShareChange(
+                kind=ShareChangeKind.REWARD,
+                date=trade_date,
+                price=Dezimal(trade_price) if trade_price is not None else None,
             )
         )
     return ManualEntryOptions(create_transactions=False)
@@ -594,17 +604,18 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         purchases: Annotated[
             Optional[list[PurchaseInput]],
             Field(
-                description="When creating a STOCK_ETF or FUND entry: purchases explaining its shares (up to all of them), recorded as BUY transactions. Without them nothing is recorded and its return counts from today."
+                description="When creating a STOCK_ETF, FUND or CRYPTO entry: purchases explaining its shares (up to all of them), recorded as BUY transactions (REWARD for the received ones). For CRYPTO they are in its investment_currency. Without them nothing is recorded and its return counts from today."
             ),
         ] = None,
         share_change: Annotated[
-            Optional[Literal["TRADE", "CORRECTION"]],
+            Optional[Literal["TRADE", "REWARD", "CORRECTION"]],
             Field(
-                description="When changing the shares of a STOCK_ETF or FUND entry: TRADE records the difference as a BUY or SELL at trade_price on trade_date; CORRECTION (the default) records nothing. Prefer trade_manual_position, which also works out the invested amount."
+                description="When changing the shares of a STOCK_ETF, FUND or CRYPTO entry: TRADE records the difference as a BUY or SELL at trade_price on trade_date; REWARD (CRYPTO only) as units received on trade_date without paying for them; CORRECTION (the default) records nothing. Prefer trade_manual_position, which also works out the invested amount."
             ),
         ] = None,
         trade_date: Annotated[
-            Optional[date], Field(description="Day of the TRADE share change.")
+            Optional[date],
+            Field(description="Day of the TRADE or REWARD share change."),
         ] = None,
         trade_price: Annotated[
             Optional[Decimal],
@@ -689,7 +700,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         added_by_mistake: Annotated[
             bool,
             Field(
-                description="For a DEPOSIT, STOCK_ETF or FUND that never existed: also remove it from the history and delete its transactions. Use settle_manual_deposit for a deposit that matured, and trade_manual_position with SELL for every share of a holding that was sold."
+                description="For a DEPOSIT, STOCK_ETF, FUND or CRYPTO entry that never existed: also remove it from the history and delete its transactions. Use settle_manual_deposit for a deposit that matured, and trade_manual_position with SELL for every share of a holding that was sold."
             ),
         ] = True,
     ):

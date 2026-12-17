@@ -34,6 +34,7 @@ from domain.transactions import (
     TxRefKey,
     TxType,
 )
+from infrastructure.repository.common.asset_keys import crypto_key
 from infrastructure.repository.db.client import DBClient, DBCursor
 from infrastructure.repository.labeling.common import (
     load_transfer_pairs,
@@ -671,11 +672,15 @@ class TransactionSQLRepository(TransactionPort):
             conditions.append(f"tx.id IN ({sql_placeholders(query.ids)})")
             params.extend([str(tx_id) for tx_id in query.ids])
         if query.holding:
-            asset_key = (
-                "COALESCE(NULLIF(tx.isin, ''), NULLIF(tx.ticker, ''), tx.name)"
-                if query.holding.product_type == ProductType.STOCK_ETF
-                else "COALESCE(NULLIF(tx.isin, ''), tx.name)"
-            )
+            asset_key = {
+                ProductType.STOCK_ETF: (
+                    "COALESCE(NULLIF(tx.isin, ''), NULLIF(tx.ticker, ''), tx.name)"
+                ),
+                ProductType.FUND: "COALESCE(NULLIF(tx.isin, ''), tx.name)",
+                ProductType.CRYPTO: crypto_key(
+                    "tx.asset_contract_address", "tx.ticker", "tx.name"
+                ),
+            }[query.holding.product_type]
             conditions.append(
                 f"tx.source = 'MANUAL' AND tx.product_type = ? AND {asset_key} = ?"
             )

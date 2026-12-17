@@ -72,6 +72,9 @@ from infrastructure.controller.mappers.manual_position_mapper import (
 from infrastructure.controller.mappers.transaction_mapper import (
     map_manual_transaction,
 )
+from infrastructure.repository.crypto.crypto_asset_repository import (
+    CryptoAssetRegistryRepository,
+)
 from infrastructure.repository.db.client import DBClient
 from infrastructure.repository.db.transaction_handler import TransactionHandler
 from infrastructure.repository.db.upgrader import DatabaseUpgrader
@@ -178,11 +181,13 @@ async def env(monkeypatch):
     holdings = ManualHoldingLedger(
         transactions, gains, imports, positions, networth_timeline_port=networth
     )
+    crypto_assets = CryptoAssetRegistryRepository(db)
+    crypto_info = AsyncMock()
     update = UpdatePositionImpl(
         entities,
         positions,
-        AsyncMock(),
-        AsyncMock(),
+        crypto_assets,
+        crypto_info,
         handler,
         imports,
         snapshot_writer,
@@ -192,7 +197,8 @@ async def env(monkeypatch):
     )
     labeler = AsyncMock()
     exchange_rates = AsyncMock()
-    exchange_rates.get.return_value = {}
+    rates = {}
+    exchange_rates.get.return_value = rates
     entity_port = AsyncMock()
     entity_port.get_disabled_entities.return_value = []
     metal = AsyncMock()
@@ -267,8 +273,14 @@ async def env(monkeypatch):
             save=staticmethod(save),
             manual_txs=staticmethod(manual_txs),
             timeline=staticmethod(timeline),
+            holdings=holdings,
             entities=entities,
             positions=positions,
+            crypto_assets=crypto_assets,
+            crypto_info=crypto_info,
+            rates=rates,
+            networth=networth,
+            snapshot_writer=snapshot_writer,
             transactions=transactions,
             imports=imports,
             update=update,

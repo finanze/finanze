@@ -1,7 +1,14 @@
 from datetime import date
 
 from domain.dezimal import Dezimal
-from domain.trade_matching import PendingLeg, exact_legs, match_legs
+from domain.global_position import ProductType
+from domain.trade_matching import (
+    PendingLeg,
+    exact_legs,
+    match_legs,
+    quantity_slack,
+    quantity_tolerance,
+)
 from domain.transactions import TxType
 
 D = Dezimal
@@ -52,3 +59,26 @@ class TestQuickChoice:
         legs = [leg("20", 1, "1"), leg("15", 2, "2"), leg("15", 3, "3")]
 
         assert match_legs(legs, D(30), exact=False) == ({0}, D(10))
+
+
+class TestRoomForRounding:
+    def test_shares_keep_a_fixed_room_and_coins_do_not(self):
+        shares = quantity_slack(ProductType.STOCK_ETF)
+        coins = quantity_slack(ProductType.CRYPTO)
+
+        assert quantity_tolerance(D("0.01"), shares) > D("0.02")
+        # 0.02 of a bitcoin is worth hundreds
+        assert quantity_tolerance(D("0.01"), coins) < D("0.00021")
+
+    def test_a_small_purchase_of_a_coin_is_not_taken_for_twice_as_much(self):
+        coins = quantity_slack(ProductType.CRYPTO)
+        legs = [leg("0.01", 1, "400"), leg("0.01", 2, "400")]
+
+        assert exact_legs(legs, D("0.01"), coins) == {0}
+        assert exact_legs(legs, D("0.02"), coins) == {0, 1}
+        assert exact_legs(legs, D("0.015"), coins) is None
+
+    def test_the_last_decimals_of_a_coin_do_not_matter(self):
+        coins = quantity_slack(ProductType.CRYPTO)
+
+        assert exact_legs([leg("0.01", 1)], D("0.00999999"), coins) == {0}

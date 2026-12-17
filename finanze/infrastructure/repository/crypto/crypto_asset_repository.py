@@ -4,6 +4,7 @@ from uuid import UUID
 
 from application.ports.crypto_asset_port import CryptoAssetRegistryPort
 from domain.crypto import CryptoAsset
+from domain.external_integration import ExternalIntegrationId
 from infrastructure.repository.crypto.queries import CryptoAssetQueries
 from infrastructure.repository.db.client import DBClient
 
@@ -46,6 +47,20 @@ class CryptoAssetRegistryRepository(CryptoAssetRegistryPort):
                 return None
 
             return map_crypto_asset_row(row)
+
+    async def get_by_external_id(
+        self,
+        provider: ExternalIntegrationId,
+        external_id: str,
+        symbol: Optional[str] = None,
+    ) -> Optional[CryptoAsset]:
+        async with self._db_client.read() as cursor:
+            await cursor.execute(
+                CryptoAssetQueries.GET_BY_EXTERNAL_ID,
+                (provider.value, external_id, symbol or ""),
+            )
+            row = await cursor.fetchone()
+            return map_crypto_asset_row(row) if row else None
 
     async def save(self, asset: CryptoAsset):
         icon_urls_json = json.dumps(asset.icon_urls) if asset.icon_urls else None
