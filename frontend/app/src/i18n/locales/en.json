@@ -4184,7 +4184,7 @@
       },
       "holdings": {
         "actions": {
-          "buy": "Buy more",
+          "buy": "Buy",
           "sell": "Sell",
           "history": "Complete history",
           "transactionsSingle": "1 transaction",
@@ -4248,7 +4248,6 @@
         "purchases": {
           "date": "Purchase date",
           "today": "Today",
-          "clear": "Clear date",
           "noDateHint": "Without a date no purchase is recorded and its return counts from today.",
           "oneDateHint": "Records one purchase of everything at the average price.",
           "addAnother": "Add another purchase",

@@ -4196,7 +4196,7 @@
       },
       "holdings": {
         "actions": {
-          "buy": "Comprar más",
+          "buy": "Comprar",
           "sell": "Vender",
           "history": "Completar historial",
           "transactionsSingle": "1 transacción",
@@ -4260,7 +4260,6 @@
         "purchases": {
           "date": "Fecha de compra",
           "today": "Hoy",
-          "clear": "Quitar fecha",
           "noDateHint": "Sin fecha no se registra ninguna compra y su rentabilidad cuenta desde hoy.",
           "oneDateHint": "Registra una compra de todo al precio medio.",
           "addAnother": "Añadir otra compra",

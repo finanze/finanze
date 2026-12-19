@@ -82,6 +82,7 @@ import {
 } from "@/components/manual/ManualPositionsManager"
 import { ManualPositionActions } from "@/components/manual/ManualPositionActions"
 import { HoldingRowActions } from "@/components/manual/holdings/HoldingRowActions"
+import { IconWithInitials } from "@/components/ui/IconWithInitials"
 import {
   useManualHoldingActions,
   type HoldingDraftLike,
@@ -1750,33 +1751,22 @@ function CryptoInvestmentContent({
             <div className="flex items-center gap-3">
               {(entityGroup.entity.origin === "NATIVE" ||
                 entityGroup.entity.icon_url) && (
-                <div
-                  className={`w-10 h-10 flex-shrink-0 overflow-hidden ${
+                <IconWithInitials
+                  src={
+                    entityGroup.entity.origin !== "NATIVE" &&
+                    entityGroup.entity.icon_url
+                      ? entityGroup.entity.icon_url
+                      : `entities/${entityGroup.entity.id}.png`
+                  }
+                  alt={entityGroup.entity.name}
+                  label={entityGroup.entity.name}
+                  className={`w-10 h-10 overflow-hidden ${entityGroup.entity.origin === "MANUAL" ? "rounded-full" : "rounded-md"}`}
+                  imgClassName={
                     entityGroup.entity.origin === "MANUAL"
-                      ? "rounded-full"
-                      : "rounded-md"
-                  }`}
-                >
-                  <img
-                    src={
-                      entityGroup.entity.origin !== "NATIVE" &&
-                      entityGroup.entity.icon_url
-                        ? entityGroup.entity.icon_url
-                        : `entities/${entityGroup.entity.id}.png`
-                    }
-                    alt={entityGroup.entity.name}
-                    className={`h-full w-full ${
-                      entityGroup.entity.origin === "MANUAL"
-                        ? "object-cover"
-                        : "object-contain"
-                    } pointer-events-none select-none`}
-                    draggable={false}
-                    style={{ WebkitUserSelect: "none" }}
-                    onError={event => {
-                      event.currentTarget.style.display = "none"
-                    }}
-                  />
-                </div>
+                      ? "object-cover"
+                      : "object-contain"
+                  }
+                />
               )}
               <div>
                 <h3 className="text-xl font-semibold">
@@ -2073,43 +2063,12 @@ function CryptoInvestmentContent({
                                 >
                                   <div className="flex items-center justify-between gap-3">
                                     <div className="flex items-center gap-3 min-w-0">
-                                      <div className="relative w-8 h-8 flex-shrink-0">
-                                        {assetView.iconUrl && (
-                                          <img
-                                            src={assetView.iconUrl}
-                                            alt={assetView.displayName}
-                                            className="h-full w-full object-contain pointer-events-none select-none"
-                                            draggable={false}
-                                            style={{ WebkitUserSelect: "none" }}
-                                            onError={event => {
-                                              event.currentTarget.classList.add(
-                                                "hidden",
-                                              )
-                                              const fallback =
-                                                event.currentTarget
-                                                  .nextElementSibling
-                                              if (
-                                                fallback instanceof HTMLElement
-                                              ) {
-                                                fallback.classList.remove(
-                                                  "hidden",
-                                                )
-                                              }
-                                            }}
-                                          />
-                                        )}
-                                        <div
-                                          className={`absolute inset-0 flex items-center justify-center rounded-full bg-gray-300 dark:bg-gray-600 ${
-                                            assetView.iconUrl ? "hidden" : ""
-                                          }`}
-                                        >
-                                          <span className="text-gray-700 dark:text-gray-300 text-sm font-bold">
-                                            {assetSymbol
-                                              .slice(0, 2)
-                                              .toUpperCase()}
-                                          </span>
-                                        </div>
-                                      </div>
+                                      <IconWithInitials
+                                        src={assetView.iconUrl}
+                                        alt={assetView.displayName}
+                                        label={assetSymbol}
+                                        className="w-8 h-8"
+                                      />
                                       <div className="min-w-0">
                                         <p
                                           className="font-medium truncate"
@@ -2242,43 +2201,13 @@ function CryptoInvestmentContent({
                                     }
                                   >
                                     <div className="flex items-center gap-2 min-w-0">
-                                      <div className="relative w-6 h-6 flex-shrink-0">
-                                        {assetView.iconUrl && (
-                                          <img
-                                            src={assetView.iconUrl}
-                                            alt={assetView.displayName}
-                                            className="h-full w-full object-contain pointer-events-none select-none"
-                                            draggable={false}
-                                            style={{ WebkitUserSelect: "none" }}
-                                            onError={event => {
-                                              event.currentTarget.classList.add(
-                                                "hidden",
-                                              )
-                                              const fallback =
-                                                event.currentTarget
-                                                  .nextElementSibling
-                                              if (
-                                                fallback instanceof HTMLElement
-                                              ) {
-                                                fallback.classList.remove(
-                                                  "hidden",
-                                                )
-                                              }
-                                            }}
-                                          />
-                                        )}
-                                        <div
-                                          className={`absolute inset-0 flex items-center justify-center rounded-full bg-gray-300 dark:bg-gray-600 ${
-                                            assetView.iconUrl ? "hidden" : ""
-                                          }`}
-                                        >
-                                          <span className="text-gray-700 dark:text-gray-300 text-xs font-bold">
-                                            {assetSymbol
-                                              .slice(0, 2)
-                                              .toUpperCase()}
-                                          </span>
-                                        </div>
-                                      </div>
+                                      <IconWithInitials
+                                        src={assetView.iconUrl}
+                                        alt={assetView.displayName}
+                                        label={assetSymbol}
+                                        className="w-6 h-6"
+                                        textClassName="text-xs"
+                                      />
                                       <div className="min-w-0">
                                         <p
                                           className="text-sm font-medium truncate"
@@ -2427,48 +2356,13 @@ function CryptoInvestmentContent({
                                           }
                                         >
                                           <div className="flex items-center gap-2 min-w-0">
-                                            <div className="relative w-6 h-6 flex-shrink-0">
-                                              {assetView.iconUrl && (
-                                                <img
-                                                  src={assetView.iconUrl}
-                                                  alt={assetView.displayName}
-                                                  className="h-full w-full object-contain pointer-events-none select-none"
-                                                  draggable={false}
-                                                  style={{
-                                                    WebkitUserSelect: "none",
-                                                  }}
-                                                  onError={event => {
-                                                    event.currentTarget.classList.add(
-                                                      "hidden",
-                                                    )
-                                                    const fallback =
-                                                      event.currentTarget
-                                                        .nextElementSibling
-                                                    if (
-                                                      fallback instanceof
-                                                      HTMLElement
-                                                    ) {
-                                                      fallback.classList.remove(
-                                                        "hidden",
-                                                      )
-                                                    }
-                                                  }}
-                                                />
-                                              )}
-                                              <div
-                                                className={`absolute inset-0 flex items-center justify-center rounded-full bg-gray-300 dark:bg-gray-600 ${
-                                                  assetView.iconUrl
-                                                    ? "hidden"
-                                                    : ""
-                                                }`}
-                                              >
-                                                <span className="text-gray-700 dark:text-gray-300 text-xs font-bold">
-                                                  {assetSymbol
-                                                    .slice(0, 2)
-                                                    .toUpperCase()}
-                                                </span>
-                                              </div>
-                                            </div>
+                                            <IconWithInitials
+                                              src={assetView.iconUrl}
+                                              alt={assetView.displayName}
+                                              label={assetSymbol}
+                                              className="w-6 h-6"
+                                              textClassName="text-xs"
+                                            />
                                             <div className="min-w-0">
                                               <p
                                                 className="text-sm font-medium truncate"
@@ -2595,34 +2489,12 @@ function CryptoInvestmentContent({
                       <CardContent className="space-y-4 pt-4">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="relative w-8 h-8 flex-shrink-0">
-                              {assetView.iconUrl && (
-                                <img
-                                  src={assetView.iconUrl}
-                                  alt={assetView.displayName}
-                                  className="h-full w-full object-contain pointer-events-none select-none"
-                                  draggable={false}
-                                  style={{ WebkitUserSelect: "none" }}
-                                  onError={event => {
-                                    event.currentTarget.classList.add("hidden")
-                                    const fallback =
-                                      event.currentTarget.nextElementSibling
-                                    if (fallback instanceof HTMLElement) {
-                                      fallback.classList.remove("hidden")
-                                    }
-                                  }}
-                                />
-                              )}
-                              <div
-                                className={`absolute inset-0 flex items-center justify-center rounded-full bg-gray-300 dark:bg-gray-600 ${
-                                  assetView.iconUrl ? "hidden" : ""
-                                }`}
-                              >
-                                <span className="text-gray-700 dark:text-gray-300 text-sm font-bold">
-                                  {assetSymbol.slice(0, 2).toUpperCase()}
-                                </span>
-                              </div>
-                            </div>
+                            <IconWithInitials
+                              src={assetView.iconUrl}
+                              alt={assetView.displayName}
+                              label={assetSymbol}
+                              className="w-8 h-8"
+                            />
                             <div className="min-w-0 flex flex-col gap-1">
                               <p
                                 className="font-medium truncate"
@@ -2677,51 +2549,62 @@ function CryptoInvestmentContent({
                           </div>
                         </div>
                         {isEditMode && assetView.isManual && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-200 dark:border-gray-700">
-                            {holding ? (
-                              <HoldingRowActions
-                                transactionIds={holdings.transactionsOf(
-                                  holding.originalId,
-                                )}
-                                transactionsLink={holdings.transactionsLinkOf(
-                                  holding,
-                                )}
-                                canCompleteHistory={holdings.canCompleteHistoryOf(
-                                  holding.originalId,
-                                )}
-                                blocked={holdings.blocked}
-                                onBuy={() => holdings.openTrade(holding, "BUY")}
-                                onSell={() =>
-                                  holdings.openTrade(holding, "SELL")
-                                }
-                                onCompleteHistory={() =>
-                                  holdings.openHistory(holding)
-                                }
-                              />
-                            ) : (
-                              <span />
-                            )}
-                            <div className="flex items-center gap-0.5">
-                              <ManualPositionActions
-                                onEdit={() => {
-                                  if (assetView.originalId) {
-                                    editByOriginalId(assetView.originalId)
-                                  } else if (assetView.localId) {
-                                    editByLocalId(assetView.localId)
+                          <div className="pt-2 border-t border-gray-200 dark:border-gray-700">
+                            {(() => {
+                              // edit and delete share the row of the trade actions
+                              const positionActions = (
+                                <ManualPositionActions
+                                  onEdit={() => {
+                                    if (assetView.originalId) {
+                                      editByOriginalId(assetView.originalId)
+                                    } else if (assetView.localId) {
+                                      editByLocalId(assetView.localId)
+                                    }
+                                  }}
+                                  onDelete={() => {
+                                    if (
+                                      holding &&
+                                      holdings.openDelete(holding)
+                                    ) {
+                                      return
+                                    }
+                                    if (assetView.originalId) {
+                                      deleteByOriginalId(assetView.originalId)
+                                    } else if (assetView.localId) {
+                                      deleteByLocalId(assetView.localId)
+                                    }
+                                  }}
+                                />
+                              )
+                              return holding ? (
+                                <HoldingRowActions
+                                  transactionIds={holdings.transactionsOf(
+                                    holding.originalId,
+                                  )}
+                                  transactionsLink={holdings.transactionsLinkOf(
+                                    holding,
+                                  )}
+                                  canCompleteHistory={holdings.canCompleteHistoryOf(
+                                    holding.originalId,
+                                  )}
+                                  blocked={holdings.blocked}
+                                  onBuy={() =>
+                                    holdings.openTrade(holding, "BUY")
                                   }
-                                }}
-                                onDelete={() => {
-                                  if (holding && holdings.openDelete(holding)) {
-                                    return
+                                  onSell={() =>
+                                    holdings.openTrade(holding, "SELL")
                                   }
-                                  if (assetView.originalId) {
-                                    deleteByOriginalId(assetView.originalId)
-                                  } else if (assetView.localId) {
-                                    deleteByLocalId(assetView.localId)
+                                  onCompleteHistory={() =>
+                                    holdings.openHistory(holding)
                                   }
-                                }}
-                              />
-                            </div>
+                                  trailing={positionActions}
+                                />
+                              ) : (
+                                <div className="flex justify-end gap-0.5">
+                                  {positionActions}
+                                </div>
+                              )
+                            })()}
                           </div>
                         )}
                       </CardContent>
@@ -2908,33 +2791,22 @@ function CryptoInvestmentContent({
             <div className="flex items-center gap-3">
               {(networkGroup.entity.origin === "NATIVE" ||
                 networkGroup.entity.icon_url) && (
-                <div
-                  className={`w-10 h-10 flex-shrink-0 overflow-hidden ${
+                <IconWithInitials
+                  src={
+                    networkGroup.entity.origin !== "NATIVE" &&
+                    networkGroup.entity.icon_url
+                      ? networkGroup.entity.icon_url
+                      : `entities/${networkGroup.entity.id}.png`
+                  }
+                  alt={networkGroup.entity.name}
+                  label={networkGroup.entity.name}
+                  className={`w-10 h-10 overflow-hidden ${networkGroup.entity.origin === "MANUAL" ? "rounded-full" : "rounded-md"}`}
+                  imgClassName={
                     networkGroup.entity.origin === "MANUAL"
-                      ? "rounded-full"
-                      : "rounded-md"
-                  }`}
-                >
-                  <img
-                    src={
-                      networkGroup.entity.origin !== "NATIVE" &&
-                      networkGroup.entity.icon_url
-                        ? networkGroup.entity.icon_url
-                        : `entities/${networkGroup.entity.id}.png`
-                    }
-                    alt={networkGroup.entity.name}
-                    className={`h-full w-full ${
-                      networkGroup.entity.origin === "MANUAL"
-                        ? "object-cover"
-                        : "object-contain"
-                    } pointer-events-none select-none`}
-                    draggable={false}
-                    style={{ WebkitUserSelect: "none" }}
-                    onError={event => {
-                      event.currentTarget.style.display = "none"
-                    }}
-                  />
-                </div>
+                      ? "object-cover"
+                      : "object-contain"
+                  }
+                />
               )}
               <div>
                 <h3 className="text-xl font-semibold">
@@ -3005,36 +2877,12 @@ function CryptoInvestmentContent({
                       <CardContent className="space-y-4 pt-4">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="relative w-8 h-8 flex-shrink-0">
-                              {assetSummary.iconUrl && (
-                                <img
-                                  src={assetSummary.iconUrl}
-                                  alt={assetSummary.displayName}
-                                  className="h-full w-full object-contain pointer-events-none select-none"
-                                  draggable={false}
-                                  style={{ WebkitUserSelect: "none" }}
-                                  onError={event => {
-                                    event.currentTarget.classList.add("hidden")
-                                    const fallback =
-                                      event.currentTarget.nextElementSibling
-                                    if (fallback instanceof HTMLElement) {
-                                      fallback.classList.remove("hidden")
-                                    }
-                                  }}
-                                />
-                              )}
-                              <div
-                                className={`absolute inset-0 flex items-center justify-center rounded-full bg-gray-300 dark:bg-gray-600 ${
-                                  assetSummary.iconUrl ? "hidden" : ""
-                                }`}
-                              >
-                                <span className="text-gray-700 dark:text-gray-300 text-sm font-bold">
-                                  {assetSummary.symbol
-                                    .slice(0, 2)
-                                    .toUpperCase()}
-                                </span>
-                              </div>
-                            </div>
+                            <IconWithInitials
+                              src={assetSummary.iconUrl}
+                              alt={assetSummary.displayName}
+                              label={assetSummary.symbol}
+                              className="w-8 h-8"
+                            />
                             <div className="min-w-0 flex flex-col gap-1">
                               <div className="flex items-center gap-2 min-w-0">
                                 <p

@@ -450,15 +450,6 @@ function HoldingPurchases<Form extends HoldingForm>({
               {pt.today}
             </button>
           )}
-          {form._purchase_date && (
-            <button
-              type="button"
-              className="text-xs text-muted-foreground hover:underline"
-              onClick={() => set("_purchase_date", "")}
-            >
-              {pt.clear}
-            </button>
-          )}
         </div>
         <p
           className="text-xs text-muted-foreground"

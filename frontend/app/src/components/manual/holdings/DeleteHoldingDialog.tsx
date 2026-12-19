@@ -297,7 +297,7 @@ function DeleteHoldingChoices({
               </button>
             )}
             <div
-              className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
+              className="-ml-7 -mr-6 border-y border-border bg-muted/40 py-3 pl-7 pr-6 text-sm sm:mx-0 sm:rounded-md sm:border sm:px-3 sm:py-2"
               data-testid="delete-holding-sale-summary"
               aria-live="polite"
             >

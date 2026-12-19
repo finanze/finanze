@@ -450,7 +450,7 @@ function TradeHoldingForm({
         )}
 
         <div
-          className="space-y-1 rounded-md border border-border bg-muted/40 px-4 py-3 text-sm"
+          className="-mx-6 space-y-1 border-y border-border bg-muted/40 px-6 py-3 text-sm last:!-mb-6 last:border-b-0 sm:mx-0 sm:rounded-md sm:border sm:px-4 sm:last:!mb-0 sm:last:border-b"
           data-testid="trade-summary"
           aria-live="polite"
         >

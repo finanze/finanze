@@ -145,7 +145,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
             ),
         ).toBeVisible({ timeout: 10_000 })
         const card = await expand(page, input.name)
-        await expect(card.getByTestId('holding-transactions')).toHaveText(
+        await expect(card.getByTestId('holding-transactions')).toHaveAccessibleName(
             '1 transaction',
             { timeout: 10_000 },
         )
@@ -185,7 +185,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
             ),
         ).toBeVisible({ timeout: 10_000 })
         const card = await expand(page, input.name)
-        await expect(card.getByTestId('holding-transactions')).toHaveText(
+        await expect(card.getByTestId('holding-transactions')).toHaveAccessibleName(
             '2 transactions',
             { timeout: 10_000 },
         )
@@ -273,7 +273,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         ).toBeVisible({ timeout: 10_000 })
 
         card = await expand(page, input.name)
-        await expect(card.getByTestId('holding-transactions')).toHaveText(
+        await expect(card.getByTestId('holding-transactions')).toHaveAccessibleName(
             '2 transactions',
             { timeout: 10_000 },
         )
@@ -365,7 +365,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         ).toBeVisible({ timeout: 10_000 })
         const saved = await expand(page, input.name)
         await expect(saved).toContainText('110')
-        await expect(saved.getByTestId('holding-transactions')).toHaveText(
+        await expect(saved.getByTestId('holding-transactions')).toHaveAccessibleName(
             'No transactions',
         )
     })
@@ -384,7 +384,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         ).toBeVisible({ timeout: 10_000 })
 
         let card = await expand(page, input.name)
-        await expect(card.getByTestId('holding-transactions')).toHaveText(
+        await expect(card.getByTestId('holding-transactions')).toHaveAccessibleName(
             '1 transaction',
             { timeout: 10_000 },
         )
@@ -432,7 +432,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         card = stockCard(page, input.name)
         await expect(card).toContainText('100')
         await expand(page, input.name)
-        await expect(card.getByTestId('holding-transactions')).toHaveText(
+        await expect(card.getByTestId('holding-transactions')).toHaveAccessibleName(
             'No transactions',
             { timeout: 10_000 },
         )

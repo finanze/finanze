@@ -1,8 +1,13 @@
+import type { ReactNode } from "react"
 import { History, Minus, Plus, ReceiptText } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 
 import { useI18n } from "@/i18n"
-import { Button } from "@/components/ui/Button"
+import { cn } from "@/lib/utils"
+
+// as tall and round as the edit and delete buttons that share the row
+const BADGE_CLASS =
+  "inline-flex h-7 items-center gap-1 rounded-full border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-background"
 
 interface HoldingRowActionsProps {
   transactionIds: string[] | undefined
@@ -15,6 +20,8 @@ interface HoldingRowActionsProps {
   onBuy: () => void
   onSell: () => void
   onCompleteHistory: () => void
+  // the edit and delete buttons, kept at the end of the same row
+  trailing?: ReactNode
 }
 
 export function HoldingRowActions({
@@ -25,25 +32,31 @@ export function HoldingRowActions({
   onBuy,
   onSell,
   onCompleteHistory,
+  trailing,
 }: HoldingRowActionsProps) {
   const { t } = useI18n()
   const navigate = useNavigate()
   const at = t.management.manualPositions.holdings.actions
   const count = transactionIds?.length ?? 0
+  const transactionsLabel =
+    count === 0
+      ? at.noTransactions
+      : count === 1
+        ? at.transactionsSingle
+        : at.transactionsPlural.replace("{count}", String(count))
   const blockedTitle = blocked
     ? t.management.manualPositions.holdings.trade.saveFirst
     : undefined
 
   return (
     <div
-      className="flex flex-wrap items-center gap-x-3 gap-y-2"
+      className="flex flex-wrap items-center gap-1.5"
       data-no-expand
       data-testid="holding-row-actions"
     >
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-8 gap-1"
+      <button
+        type="button"
+        className={BADGE_CLASS}
         onClick={onBuy}
         disabled={blocked}
         title={blockedTitle}
@@ -51,11 +64,10 @@ export function HoldingRowActions({
       >
         <Plus className="h-3.5 w-3.5" />
         {at.buy}
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-8 gap-1"
+      </button>
+      <button
+        type="button"
+        className={BADGE_CLASS}
         onClick={onSell}
         disabled={blocked}
         title={blockedTitle}
@@ -63,11 +75,11 @@ export function HoldingRowActions({
       >
         <Minus className="h-3.5 w-3.5" />
         {at.sell}
-      </Button>
+      </button>
       {canCompleteHistory !== false && (
         <button
           type="button"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+          className={BADGE_CLASS}
           onClick={onCompleteHistory}
           disabled={blocked}
           title={blockedTitle}
@@ -80,18 +92,23 @@ export function HoldingRowActions({
       {transactionIds !== undefined && (
         <button
           type="button"
-          className="inline-flex items-center gap-1 text-xs text-primary hover:underline disabled:cursor-default disabled:text-muted-foreground disabled:no-underline"
+          className={cn(
+            BADGE_CLASS,
+            "disabled:cursor-default disabled:text-muted-foreground disabled:opacity-100",
+          )}
           onClick={() => navigate(transactionsLink)}
           disabled={count === 0}
+          // the count alone keeps the row short, the label says what it is
+          aria-label={transactionsLabel}
+          title={transactionsLabel}
           data-testid="holding-transactions"
         >
           <ReceiptText className="h-3.5 w-3.5" />
-          {count === 0
-            ? at.noTransactions
-            : count === 1
-              ? at.transactionsSingle
-              : at.transactionsPlural.replace("{count}", String(count))}
+          <span aria-hidden="true">{count}</span>
         </button>
+      )}
+      {trailing && (
+        <div className="ml-auto flex items-center gap-0.5">{trailing}</div>
       )}
     </div>
   )
