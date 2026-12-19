@@ -629,7 +629,7 @@ function HoldingShareChange<Form extends HoldingForm>({
   const quoted = instrument?.currentPrice
   const unitPrice =
     original && originalValue
-      ? roundPrice(originalValue / original, 6)
+      ? roundPrice(originalValue / original)
       : quoted == null
         ? null
         : roundPrice(quoted)

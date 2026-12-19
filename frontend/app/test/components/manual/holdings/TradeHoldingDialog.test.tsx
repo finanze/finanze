@@ -234,6 +234,22 @@ describe("TradeHoldingDialog", () => {
       )
     })
 
+    it("fills the price of today with the digits a price is kept with", () => {
+      answer({ kind: "REWARD" })
+      renderDialog("BUY", {
+        ...coin,
+        name: "Bitcoin",
+        symbol: "BTC",
+        providerId: "bitcoin",
+        shares: 0.05,
+        marketValue: 2201.89767915,
+      })
+
+      expect(screen.getByTestId("trade-price")).toHaveValue("44037.9536")
+      fireEvent.click(screen.getByTestId("trade-kind-reward"))
+      expect(screen.getByTestId("trade-price")).toHaveValue("44037.9536")
+    })
+
     it("records what was received without asking for an amount", async () => {
       answer({ kind: "REWARD", initial_investment: null })
       const { onTraded } = renderDialog("BUY", coin)

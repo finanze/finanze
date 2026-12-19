@@ -117,7 +117,7 @@ export const unitPriceOf = (target: {
   marketValue: number
 }): number | null =>
   target.shares > 0 && target.marketValue > 0
-    ? roundPrice(target.marketValue / target.shares, 6)
+    ? roundPrice(target.marketValue / target.shares)
     : null
 
 function TradeHoldingForm({
