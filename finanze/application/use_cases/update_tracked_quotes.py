@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from dateutil.tz import tzlocal
 
+from application.ports.config_port import ConfigPort
 from application.ports.exchange_rate_provider import ExchangeRateProvider
 from application.ports.exchange_rate_storage import ExchangeRateStorage
 from application.ports.error_reporter_port import ErrorReporterPort
@@ -38,6 +39,7 @@ from domain.global_position import (
 )
 from domain.instrument import InstrumentDataRequest, InstrumentInfo, InstrumentType
 from domain.native_entities import COMMODITIES
+from domain.settings import DEFAULT_TRACKED_QUOTES_INTERVAL, SettingsSection
 from domain.tracking import UpdateTrackedResult
 from domain.use_cases.update_tracked_quotes import UpdateTrackedQuotes
 from domain.virtual_data import VirtualDataSource
@@ -45,7 +47,6 @@ from domain.virtual_data import VirtualDataSource
 _TRACKABLE_PRODUCTS = (ProductType.STOCK_ETF, ProductType.FUND)
 
 _THROTTLE_KEY = "TRACKED_QUOTES"
-_THROTTLE_INTERVAL = timedelta(hours=8)
 
 
 class UpdateTrackedQuotesImpl(UpdateTrackedQuotes):
@@ -59,6 +60,7 @@ class UpdateTrackedQuotesImpl(UpdateTrackedQuotes):
         virtual_import_registry: VirtualImportRegistry,
         snapshot_writer: ManualPositionSnapshotWriter,
         throttle_port: TrackedUpdatesPort,
+        config_port: ConfigPort,
         transaction_handler_port: TransactionHandlerPort,
         error_reporter: Optional[ErrorReporterPort] = None,
     ):
@@ -70,6 +72,7 @@ class UpdateTrackedQuotesImpl(UpdateTrackedQuotes):
         self._virtual_import_registry = virtual_import_registry
         self._snapshot_writer = snapshot_writer
         self._throttle_port = throttle_port
+        self._config_port = config_port
         self._transaction_handler_port = transaction_handler_port
         self._error_reporter = error_reporter
 
@@ -82,12 +85,13 @@ class UpdateTrackedQuotesImpl(UpdateTrackedQuotes):
 
         async with self._lock:
             now = datetime.now(tzlocal())
+            interval = await self._get_interval()
             last_executed = await self._throttle_port.get_last_executed(_THROTTLE_KEY)
-            if last_executed is not None and (now - last_executed) < _THROTTLE_INTERVAL:
+            if last_executed is not None and (now - last_executed) < interval:
                 self._log.info(
                     "Skipping tracked quotes update, last run %s within %s",
                     last_executed,
-                    _THROTTLE_INTERVAL,
+                    interval,
                 )
                 return UpdateTrackedResult(had_tracked=False, throttled=True)
             await self._throttle_port.update_last_executed(_THROTTLE_KEY, now)
@@ -220,6 +224,17 @@ class UpdateTrackedQuotesImpl(UpdateTrackedQuotes):
             return UpdateTrackedResult(
                 had_tracked=True, changed_entities=list(changed_entities)
             )
+
+    async def _get_interval(self) -> timedelta:
+        try:
+            settings = await self._config_port.load_sections({SettingsSection.DATA})
+            return settings.data.trackedQuotes.interval.duration
+        except Exception:
+            self._log.warning(
+                "Could not load the tracked quotes interval, using the default",
+                exc_info=True,
+            )
+            return DEFAULT_TRACKED_QUOTES_INTERVAL.duration
 
     async def _get_manual_crypto_position_ids(self) -> set[UUID]:
         records = await self._virtual_import_registry.get_last_import_records(

@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from dateutil.tz import tzlocal
 
+from application.ports.config_port import ConfigPort
 from application.ports.tracked_updates_port import TrackedUpdatesPort
 from application.use_cases.update_tracked_quotes import UpdateTrackedQuotesImpl
 from domain.commodity import CommodityType, WeightUnit, WEIGHT_CONVERSIONS
@@ -32,6 +33,13 @@ from domain.global_position import (
 )
 from domain.instrument import InstrumentDataRequest, InstrumentInfo, InstrumentType
 from domain.native_entities import COMMODITIES
+from domain.settings import (
+    DataConfig,
+    PartialSettings,
+    SettingsSection,
+    TrackedQuotesConfig,
+    TrackedQuotesInterval,
+)
 from domain.virtual_data import VirtualDataImport, VirtualDataSource
 
 
@@ -60,6 +68,14 @@ def _make_entity() -> Entity:
     )
 
 
+def _config_port(interval: TrackedQuotesInterval = TrackedQuotesInterval.EIGHT_HOURS):
+    config_port = AsyncMock(spec=ConfigPort)
+    config_port.load_sections.return_value = PartialSettings(
+        data=DataConfig(trackedQuotes=TrackedQuotesConfig(interval=interval))
+    )
+    return config_port
+
+
 def _build_use_case(
     position_port=None,
     manual_position_data_port=None,
@@ -69,6 +85,7 @@ def _build_use_case(
     virtual_import_registry=None,
     snapshot_writer=None,
     throttle_port=None,
+    config_port=None,
     transaction_handler_port=None,
     error_reporter=None,
 ):
@@ -99,6 +116,8 @@ def _build_use_case(
     if throttle_port is None:
         throttle_port = AsyncMock(spec=TrackedUpdatesPort)
         throttle_port.get_last_executed.return_value = None
+    if config_port is None:
+        config_port = _config_port()
     if transaction_handler_port is None:
         transaction_handler_port = _make_transaction_handler()
 
@@ -111,6 +130,7 @@ def _build_use_case(
         virtual_import_registry=virtual_import_registry,
         snapshot_writer=snapshot_writer,
         throttle_port=throttle_port,
+        config_port=config_port,
         transaction_handler_port=transaction_handler_port,
         error_reporter=error_reporter,
     )
@@ -1452,6 +1472,80 @@ class TestThrottle:
         result = await use_case.execute()
 
         assert result.throttled is False
+        throttle.update_last_executed.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("interval", "elapsed", "throttled"),
+        [
+            (TrackedQuotesInterval.FIVE_MINUTES, timedelta(minutes=4), True),
+            (TrackedQuotesInterval.FIVE_MINUTES, timedelta(minutes=6), False),
+            (TrackedQuotesInterval.THIRTY_MINUTES, timedelta(minutes=29), True),
+            (TrackedQuotesInterval.THIRTY_MINUTES, timedelta(minutes=31), False),
+            (TrackedQuotesInterval.ONE_HOUR, timedelta(minutes=59), True),
+            (TrackedQuotesInterval.ONE_HOUR, timedelta(minutes=61), False),
+            (TrackedQuotesInterval.FOUR_HOURS, timedelta(hours=3, minutes=59), True),
+            (TrackedQuotesInterval.FOUR_HOURS, timedelta(hours=4, minutes=1), False),
+            (TrackedQuotesInterval.EIGHT_HOURS, timedelta(hours=7), True),
+            (TrackedQuotesInterval.EIGHT_HOURS, timedelta(hours=9), False),
+            (TrackedQuotesInterval.DAY, timedelta(hours=23), True),
+            (TrackedQuotesInterval.DAY, timedelta(hours=25), False),
+        ],
+    )
+    async def test_uses_configured_interval(self, interval, elapsed, throttled):
+        throttle = AsyncMock(spec=TrackedUpdatesPort)
+        throttle.get_last_executed.return_value = datetime.now(tzlocal()) - elapsed
+        config_port = _config_port(interval)
+
+        use_case = _build_use_case(throttle_port=throttle, config_port=config_port)
+
+        result = await use_case.execute()
+
+        assert result.throttled is throttled
+        config_port.load_sections.assert_awaited_once_with({SettingsSection.DATA})
+        if throttled:
+            throttle.update_last_executed.assert_not_awaited()
+        else:
+            throttle.update_last_executed.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_falls_back_to_default_interval_when_settings_fail(self):
+        throttle = AsyncMock(spec=TrackedUpdatesPort)
+        config_port = AsyncMock(spec=ConfigPort)
+        config_port.load_sections.side_effect = RuntimeError("db locked")
+
+        throttle.get_last_executed.return_value = datetime.now(tzlocal()) - timedelta(
+            hours=7
+        )
+        use_case = _build_use_case(throttle_port=throttle, config_port=config_port)
+        assert (await use_case.execute()).throttled is True
+
+        throttle.get_last_executed.return_value = datetime.now(tzlocal()) - timedelta(
+            hours=9
+        )
+        use_case = _build_use_case(throttle_port=throttle, config_port=config_port)
+        assert (await use_case.execute()).throttled is False
+
+    @pytest.mark.asyncio
+    async def test_shorter_interval_applies_on_next_call(self):
+        throttle = AsyncMock(spec=TrackedUpdatesPort)
+        throttle.get_last_executed.return_value = datetime.now(tzlocal()) - timedelta(
+            minutes=45
+        )
+        config_port = _config_port(TrackedQuotesInterval.EIGHT_HOURS)
+        use_case = _build_use_case(throttle_port=throttle, config_port=config_port)
+
+        assert (await use_case.execute()).throttled is True
+
+        config_port.load_sections.return_value = PartialSettings(
+            data=DataConfig(
+                trackedQuotes=TrackedQuotesConfig(
+                    interval=TrackedQuotesInterval.THIRTY_MINUTES
+                )
+            )
+        )
+
+        assert (await use_case.execute()).throttled is False
         throttle.update_last_executed.assert_awaited_once()
 
 

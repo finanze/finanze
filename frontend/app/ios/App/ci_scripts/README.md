@@ -2,7 +2,8 @@
 
 `ci_post_clone.sh` prepares the build on Xcode Cloud: it installs Node, pnpm, Go (the minor
 in `native/tlsclient/go.mod`, like the GitHub builds) and Python, builds the native TLS client, the Pyodide assets and the web bundle, writes the
-build metadata and the store version, and runs `cap sync ios`.
+build metadata and the store version, and runs `cap sync ios`. The Homebrew toolchain is installed one
+download at a time and retried once, because parallel downloads of a shared dependency can race.
 
 ## Versions
 - **App version** (what Finanze shows, and what its update and backup checks use) comes

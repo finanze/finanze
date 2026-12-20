@@ -10,6 +10,7 @@ These instructions apply to the entire repository. All paths are relative to the
 - Never launch the backend or frontend for preview; the user does that themselves.
 - Keep performance in mind: this is a local, self-hosted application that also runs on mobile through Pyodide and Capacitor. Extra requests and queries can have a significant impact.
 - Use the `finanze` pyenv environment for Python work: `pyenv activate finanze`.
+- Pull request titles follow the same Conventional Commits naming as commits (`type(scope): lowercase description`), for example `feat: allow configuring manual asset price refresh intervals`.
 
 ## Testing
 

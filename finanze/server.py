@@ -1355,6 +1355,7 @@ class FinanzeServer:
             virtual_import_registry=virtual_import_registry,
             snapshot_writer=manual_position_snapshot_writer,
             throttle_port=tracked_updates_repository,
+            config_port=settings_repository,
             transaction_handler_port=transaction_handler,
             error_reporter=self._error_reporter,
         )
