@@ -186,7 +186,7 @@ jobs:
 
       - name: Build Android debug APK
         working-directory: frontend/app/android
-        run: ./gradlew assembleFullDebug
+        run: bash ../../../.github/scripts/retry.sh ./gradlew assembleFullDebug
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v7
