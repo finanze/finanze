@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { Label } from "@/components/ui/Label"
+import { Collapse } from "@/components/ui/Collapse"
 import { Switch } from "@/components/ui/Switch"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
 import { StepSlider, type StepSliderOption } from "@/components/ui/StepSlider"
@@ -18,7 +19,6 @@ import { motion } from "framer-motion"
 import {
   PlusCircle,
   ChevronDown,
-  ChevronUp,
   Coins,
   Edit2,
   X,
@@ -806,13 +806,14 @@ export function GeneralTab() {
                       </p>
                     </div>
                   </div>
-                  {expandedSections.dataAutoRefresh ? (
-                    <ChevronUp className="h-4 w-4" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4" />
-                  )}
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 transition-transform duration-200",
+                      expandedSections.dataAutoRefresh && "rotate-180",
+                    )}
+                  />
                 </div>
-                {expandedSections.dataAutoRefresh && (
+                <Collapse open={!!expandedSections.dataAutoRefresh}>
                   <div className="space-y-4 rounded-md border border-dashed border-border/60 bg-background/60 p-4 dark:bg-muted/10">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="space-y-1">
@@ -940,7 +941,7 @@ export function GeneralTab() {
                       </>
                     )}
                   </div>
-                )}
+                </Collapse>
               </div>
             )}
           </CardContent>
@@ -982,13 +983,14 @@ export function GeneralTab() {
                     </p>
                   </div>
                 </div>
-                {expandedSections.assetsCrypto ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 transition-transform duration-200",
+                    expandedSections.assetsCrypto && "rotate-180",
+                  )}
+                />
               </div>
-              {expandedSections.assetsCrypto && (
+              <Collapse open={!!expandedSections.assetsCrypto}>
                 <div className="space-y-4 rounded-md border border-dashed border-border/60 bg-background/60 p-4 dark:bg-muted/10">
                   <div className="space-y-1">
                     <Label htmlFor="assets-stablecoins">
@@ -1164,7 +1166,7 @@ export function GeneralTab() {
                     </div>
                   </div>
                 </div>
-              )}
+              </Collapse>
             </div>
           </CardContent>
         </Card>

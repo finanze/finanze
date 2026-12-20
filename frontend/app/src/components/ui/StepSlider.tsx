@@ -74,8 +74,10 @@ function StepSlider<T extends string>({
         disabled={disabled}
         className={cn(
           "relative flex h-6 w-full touch-none select-none items-center data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
-          !dragging &&
-            "[&>span:nth-child(2)]:transition-[left] [&>span:nth-child(2)]:duration-150 [&>span:nth-child(2)]:ease-out motion-reduce:[&>span:nth-child(2)]:transition-none",
+          "[&>span:nth-child(2)]:transition-[left] [&>span:nth-child(2)]:ease-out motion-reduce:[&>span:nth-child(2)]:transition-none",
+          dragging
+            ? "[&>span:nth-child(2)]:duration-100"
+            : "[&>span:nth-child(2)]:duration-200",
         )}
       >
         <SliderPrimitive.Track className="relative h-1 w-full grow rounded-full bg-muted">
@@ -96,7 +98,8 @@ function StepSlider<T extends string>({
               key={option.value}
               aria-hidden
               className={cn(
-                "absolute top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
+                "absolute top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[background-color,transform] duration-200",
+                index === shownIndex && "scale-0",
                 option.warning
                   ? "bg-amber-600 dark:bg-amber-400"
                   : "bg-muted-foreground/45",
@@ -110,7 +113,12 @@ function StepSlider<T extends string>({
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           aria-valuetext={options[shownIndex]?.label}
-          className="relative block h-4 w-4 cursor-grab rounded-full border-2 border-primary bg-background shadow-md transition-transform after:absolute after:-inset-3 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-110 active:cursor-grabbing data-[disabled]:cursor-not-allowed"
+          className={cn(
+            "relative block h-4 w-4 cursor-grab rounded-full border-2 bg-background shadow-md transition-[transform,border-color,box-shadow] duration-200 after:absolute after:-inset-3 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-125 active:cursor-grabbing active:shadow-lg data-[disabled]:cursor-not-allowed",
+            options[shownIndex]?.warning
+              ? "border-amber-500 dark:border-amber-400"
+              : "border-primary",
+          )}
         />
       </SliderPrimitive.Root>
       <div aria-hidden className="relative h-6">
@@ -123,9 +131,9 @@ function StepSlider<T extends string>({
             data-testid={testId ? `${testId}-${option.value}` : undefined}
             onClick={() => commit(index)}
             className={cn(
-              "absolute top-0 -translate-x-1/2 whitespace-nowrap rounded px-1 py-0.5 text-xs tabular-nums transition-colors disabled:cursor-not-allowed",
+              "absolute top-0 -translate-x-1/2 whitespace-nowrap rounded px-1 py-0.5 text-xs tabular-nums transition-[color,transform] duration-200 disabled:cursor-not-allowed",
               index === shownIndex
-                ? "font-semibold text-foreground"
+                ? "scale-110 font-semibold text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
             style={{ left: stopPosition(index, count) }}

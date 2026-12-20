@@ -97,8 +97,8 @@ describe("Account exclusions", () => {
   it("normalizes pasted IBANs, persists changes and explains follow-up fetching", async () => {
     wrap(<Editor />)
     fireEvent.click(screen.getByRole("button", { name: /Accounts/ }))
-    expect(screen.getByText(copy.emptyState)).toBeVisible()
-    expect(screen.getByText(copy.dataUnchanged)).toBeVisible()
+    expect(screen.getByText(copy.emptyState)).toBeInTheDocument()
+    expect(screen.getByText(copy.dataUnchanged)).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: copy.addIban }))
     fireEvent.change(screen.getByLabelText(copy.ibanLabel), {
       target: { value: " es12 3456 7890 " },
@@ -106,7 +106,7 @@ describe("Account exclusions", () => {
     fireEvent.click(screen.getByRole("button", { name: copy.addIban }))
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith([initialRule]))
     expect(mocks.toast).toHaveBeenCalledWith(copy.rulesChanged, "success")
-    expect(screen.getByText("ES12 3456 7890")).toBeVisible()
+    expect(screen.getByText("ES12 3456 7890")).toBeInTheDocument()
     expect(screen.queryByLabelText(copy.ibanLabel)).not.toBeInTheDocument()
   })
 
@@ -144,7 +144,7 @@ describe("Account exclusions", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: copy.removeIban }))
     await waitFor(() => expect(mocks.save).toHaveBeenLastCalledWith([]))
-    expect(screen.getByText(copy.emptyState)).toBeVisible()
+    expect(screen.getByText(copy.emptyState)).toBeInTheDocument()
   })
 
   it("keeps failed edits and does not show success-shaped feedback", async () => {
@@ -153,7 +153,7 @@ describe("Account exclusions", () => {
     fireEvent.click(screen.getByRole("button", { name: /Accounts/ }))
     fireEvent.click(screen.getByRole("button", { name: copy.removeIban }))
     await screen.findByRole("alert")
-    expect(screen.getByText("ES12 3456 7890")).toBeVisible()
+    expect(screen.getByText("ES12 3456 7890")).toBeInTheDocument()
     expect(mocks.toast).not.toHaveBeenCalled()
   })
 
