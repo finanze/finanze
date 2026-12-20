@@ -11,6 +11,7 @@ from domain.crypto import (
     CryptoFetchResults,
 )
 from domain.dezimal import Dezimal
+from domain.exception.exceptions import TooManyRequests
 from infrastructure.client.entity.crypto.litecoin.litecoin_fetcher import (
     LitecoinFetcher,
 )
@@ -69,3 +70,21 @@ class TestLitecoinFetcherChain:
         )
 
         _assert_litecoin_position(results)
+
+    @pytest.mark.asyncio
+    async def test_rate_limited_blockcypher_only_sends_the_rest_to_space(self):
+        other = "ltc1qfake000000000000000000000000000000a02"
+        fetcher = LitecoinFetcher()
+        fetcher._bc_client.fetch = AsyncMock(
+            side_effect=TooManyRequests(_client_results())
+        )
+        fetcher._s_client.fetch = AsyncMock(
+            return_value=CryptoFetchResults(results={other: None})
+        )
+
+        results = await fetcher.fetch(
+            CryptoFetchRequest(integrations={}, addresses=[FAKE_ADDRESS, other])
+        )
+
+        _assert_litecoin_position(results)
+        assert fetcher._s_client.fetch.await_args.args[0].addresses == [other]

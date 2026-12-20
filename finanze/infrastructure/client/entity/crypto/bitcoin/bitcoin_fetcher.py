@@ -7,6 +7,8 @@ from domain.crypto import (
 )
 from domain.dezimal import Dezimal
 from infrastructure.client.crypto.blockchain.blockchain_client import BlockchainClient
+from infrastructure.client.crypto.space.space_client import SpaceClient
+from infrastructure.client.entity.crypto.provider_fallback import fetch_with_fallback
 
 CHAIN = "bitcoin"
 
@@ -25,9 +27,14 @@ class BitcoinFetcher(CryptoEntityFetcher):
 
     def __init__(self):
         self._bc_client = BlockchainClient(self.SCALE)
-        # self._bstr_client = BlockstreamClient(self.SCALE)
-        # self._mps_client = SpaceClient("btc", "BTC", self.SCALE)
+        # One request per address instead of blockchain.info's 80, so it is only
+        # asked when blockchain.info fails or rate limits.
+        self._mps_client = SpaceClient("btc", "BTC", self.SCALE)
         self._log = logging.getLogger(__name__)
 
     async def fetch(self, request: CryptoFetchRequest) -> CryptoFetchResults:
-        return _set_chain(await self._bc_client.fetch(request))
+        return _set_chain(
+            await fetch_with_fallback(
+                self._bc_client, self._mps_client, request, self._log, "Bitcoin"
+            )
+        )

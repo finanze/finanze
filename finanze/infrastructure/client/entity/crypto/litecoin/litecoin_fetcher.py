@@ -6,11 +6,11 @@ from domain.crypto import (
     CryptoFetchResults,
 )
 from domain.dezimal import Dezimal
-from domain.exception.exceptions import TooManyRequests
 from infrastructure.client.crypto.blockcypher.blockcypher_client import (
     BlockcypherClient,
 )
 from infrastructure.client.crypto.space.space_client import SpaceClient
+from infrastructure.client.entity.crypto.provider_fallback import fetch_with_fallback
 
 CHAIN = "litecoin"
 
@@ -35,34 +35,8 @@ class LitecoinFetcher(CryptoEntityFetcher):
         self._log = logging.getLogger(__name__)
 
     async def fetch(self, request: CryptoFetchRequest) -> CryptoFetchResults:
-        return _set_chain(await self._fetch_positions(request))
-
-    async def _fetch_positions(self, request: CryptoFetchRequest) -> CryptoFetchResults:
-        results: CryptoFetchResults | None = None
-
-        try:
-            return await self._bc_client.fetch(request)
-        except Exception as e:
-            if isinstance(e, TooManyRequests):
-                results = e.completed
-                self._log.warning("Rate limit hit for Litecoin Blockcypher API")
-            else:
-                self._log.error(f"Error fetching from Blockcypher for Litecoin: {e}")
-
-        if not results:
-            results = CryptoFetchResults(results={})
-
-        remaining_addresses = (
-            [addr for addr in request.addresses if addr not in results.results]
-            if results
-            else request.addresses
+        return _set_chain(
+            await fetch_with_fallback(
+                self._bc_client, self._s_client, request, self._log, "Litecoin"
+            )
         )
-
-        request = CryptoFetchRequest(
-            integrations=request.integrations,
-            addresses=remaining_addresses,
-            txs=request.txs,
-        )
-        results += await self._s_client.fetch(request)
-
-        return results
