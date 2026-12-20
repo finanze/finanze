@@ -9,18 +9,39 @@ from infrastructure.client.http.http_session import new_impersonated_http_sessio
 _ISIN_REGEX = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 _CURRENCY_REGEX = re.compile(r"^[A-Z]{3}$")
 
+# FT is behind Cloudflare, which answers 403 to the TLS fingerprint of older
+# Firefox versions, so a second profile is tried on a 403. Each one carries a
+# User-Agent of its own browser: the mobile TLS client sends only the headers
+# it is given, and a request without one is rejected too.
+_PROFILES = (
+    (
+        "chrome146",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+    ),
+    (
+        "safari184_ios",
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) "
+        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 "
+        "Safari/604.1",
+    ),
+)
+
 
 class FtClient:
     BASE_URL = "https://www.ft.com/search-api/suggestions"
 
     def __init__(self):
-        self._session = new_impersonated_http_session()
-        self._session.headers.update(
-            {
-                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:144.0) Gecko/20100101 Firefox/144.0"
-            }
-        )
+        self._sessions = []
         self._log = logging.getLogger(__name__)
+
+    def _session(self, index: int):
+        while len(self._sessions) <= index:
+            impersonate, user_agent = _PROFILES[len(self._sessions)]
+            session = new_impersonated_http_session(impersonate=impersonate)
+            session.headers.update({"User-Agent": user_agent})
+            self._sessions.append(session)
+        return self._sessions[index]
 
     async def search(self, request: InstrumentDataRequest) -> list[InstrumentOverview]:
         query = request.isin or request.ticker or request.name
@@ -70,9 +91,16 @@ class FtClient:
             return []
 
         params = {"partial": partial, "only": "equities", "count": str(count)}
-        response = await self._session.request(
-            "GET", self.BASE_URL, params=params, timeout=10
-        )
+        for index, (impersonate, _) in enumerate(_PROFILES):
+            response = await self._session(index).request(
+                "GET", self.BASE_URL, params=params, timeout=10
+            )
+            if response.status != 403 or index == len(_PROFILES) - 1:
+                break
+            self._log.warning(
+                "FT rejected the %s profile (403), trying the next one", impersonate
+            )
+
         if response.ok:
             data = await response.json()
             if (
