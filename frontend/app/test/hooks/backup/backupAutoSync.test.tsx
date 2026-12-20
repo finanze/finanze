@@ -123,13 +123,21 @@ describe("auto-sync interval (AUTO mode, Plus)", () => {
     mockUploadBackup.mockResolvedValue(
       buildSyncResult([BackupFileType.DATA], SyncStatus.SYNC),
     )
+    const initialSyncDone = new Promise<void>(resolve =>
+      window.addEventListener("backup-auto-sync-complete", () => resolve(), {
+        once: true,
+      }),
+    )
 
     const { unmount } = renderBackupUI()
 
-    await waitFor(() => {
-      expect(mockGetBackupsInfo).toHaveBeenCalled()
+    // The interval tick is skipped while the first sync still holds its
+    // in-flight guards, so let it finish and re-render before moving the clock
+    await act(async () => {
+      await initialSyncDone
     })
 
+    expect(mockGetBackupsInfo).toHaveBeenCalled()
     expect(mockUploadBackup).toHaveBeenCalledWith({
       types: [BackupFileType.DATA],
     })
@@ -141,19 +149,20 @@ describe("auto-sync interval (AUTO mode, Plus)", () => {
     mockUploadBackup.mockResolvedValue(
       buildSyncResult([BackupFileType.DATA], SyncStatus.SYNC),
     )
+    const intervalSyncDone = new Promise<void>(resolve =>
+      window.addEventListener("backup-auto-sync-complete", () => resolve(), {
+        once: true,
+      }),
+    )
 
     await act(async () => {
       vi.advanceTimersByTime(10 * 60_000)
+      await intervalSyncDone
     })
 
-    await waitFor(() => {
-      expect(mockGetBackupsInfo).toHaveBeenCalled()
-    })
-
-    await waitFor(() => {
-      expect(mockUploadBackup).toHaveBeenCalledWith({
-        types: [BackupFileType.DATA],
-      })
+    expect(mockGetBackupsInfo).toHaveBeenCalled()
+    expect(mockUploadBackup).toHaveBeenCalledWith({
+      types: [BackupFileType.DATA],
     })
 
     unmount()
