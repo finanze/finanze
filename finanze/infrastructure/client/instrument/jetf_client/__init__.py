@@ -33,14 +33,15 @@ class JustEtfClient:
         )
 
         name = overview.get("name")
-        currency = overview.get("fund_currency")
 
+        # The price is gettex's, which justETF streams in EUR, so it carries the
+        # quote's currency: the fund currency (USD for many ETFs) is another one.
         price_val = None
+        currency = None
         quote = overview.get("gettex")
         if quote is not None:
             price_val = getattr(quote, "mid", None) or getattr(quote, "last", None)
-            if currency is None:
-                currency = getattr(quote, "currency", None)
+            currency = getattr(quote, "currency", None)
 
         if name is None or currency is None or price_val is None:
             return None
