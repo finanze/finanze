@@ -423,7 +423,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleFullRelease bundleFullRelease
+        run: bash ../../../.github/scripts/retry.sh ./gradlew assembleFullRelease bundleFullRelease
 
       - name: Build store variant
         working-directory: frontend/app
@@ -448,7 +448,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleStoreRelease bundleStoreRelease
+        run: bash ../../../.github/scripts/retry.sh ./gradlew assembleStoreRelease bundleStoreRelease
 
       - name: Rename outputs
         shell: bash
