@@ -96,3 +96,60 @@ def test_a_correction_needs_nothing_else():
     assert options[ProductType.FUND][0].share_change == ManualShareChange(
         kind=ShareChangeKind.CORRECTION
     )
+
+
+def _coin(**tx_options):
+    return {"CRYPTO": {"entries": [{"assets": [{"tx_options": tx_options}]}]}}
+
+
+def test_the_coins_of_every_wallet_are_parsed_in_order():
+    options = map_manual_entry_options(
+        {
+            "CRYPTO": {
+                "entries": [
+                    {
+                        "assets": [
+                            {"name": "untouched"},
+                            {
+                                "tx_options": {
+                                    "purchases": [
+                                        {
+                                            "date": "2025-01-10",
+                                            "shares": "0.12345678",
+                                            "price": "45000",
+                                        },
+                                        {
+                                            "date": "2025-02-10",
+                                            "shares": "0.001",
+                                            "price": 0,
+                                            "received": True,
+                                        },
+                                    ]
+                                }
+                            },
+                        ]
+                    }
+                ]
+            }
+        }
+    )
+
+    [untouched, bitcoin] = options[ProductType.CRYPTO]
+    assert untouched is None
+    assert bitcoin.purchases == [
+        ManualPurchase(date(2025, 1, 10), Dezimal("0.12345678"), Dezimal(45000)),
+        ManualPurchase(date(2025, 2, 10), Dezimal("0.001"), Dezimal(0), received=True),
+    ]
+
+
+def test_units_received_need_their_day_but_not_a_price():
+    options = map_manual_entry_options(
+        _coin(share_change={"kind": "REWARD", "date": "2025-03-01"})
+    )
+
+    [change] = options[ProductType.CRYPTO]
+    assert change.share_change.kind == ShareChangeKind.REWARD
+    assert change.share_change.date == date(2025, 3, 1)
+
+    with pytest.raises(MissingFieldsError):
+        map_manual_entry_options(_coin(share_change={"kind": "REWARD"}))

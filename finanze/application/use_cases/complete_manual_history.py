@@ -1,10 +1,9 @@
-from dataclasses import replace
-
 from application.mixins.atomic_use_case import AtomicUCMixin
 from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.use_cases.manual_holdings_common import ManualHoldingLedger, today
 from domain.dezimal import Dezimal
-from domain.global_position import UpdatePositionRequest
+from domain.global_position import ProductType, UpdatePositionRequest
+from domain.manual_holding_entries import container_with, entry_with
 from domain.manual_holdings import (
     CompleteManualHistoryRequest,
     CompleteManualHistoryResult,
@@ -15,13 +14,14 @@ from domain.manual_holdings import (
 )
 from domain.money import round_money
 from domain.manual_lots import LotTrade, build_lot_book
+from domain.trade_matching import quantity_dust
 from domain.transactions import TxType
 from domain.use_cases.complete_manual_history import CompleteManualHistory
 from domain.use_cases.update_position import UpdatePosition
 
 
 class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
-    """Records purchases explaining shares a hand-kept stock or fund already
+    """Records purchases explaining shares a hand-kept stock, fund or coin already
     holds, where its saves leave room for them. The holding stays as it is,
     unless asked to take the cost of purchases that explain all of it."""
 
@@ -43,41 +43,55 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
         holding = await self._ledger.find(
             request.entity_id, request.product_type, request.entry_id
         )
+        if holding.product_type != ProductType.CRYPTO and any(
+            purchase.received for purchase in request.purchases
+        ):
+            raise InvalidManualTrade(InvalidManualTradeReason.REWARD_NOT_ALLOWED)
+        currency = holding.currency
+        if not currency:
+            raise InvalidManualTrade(InvalidManualTradeReason.MISSING_CURRENCY)
         state = await self._ledger.holding_state(holding)
+        dust = quantity_dust(holding.product_type)
         check_history_purchases(
             request.purchases,
-            purchase_windows(state.history, state.trades, state.split_factor),
+            purchase_windows(state.history, state.trades, state.split_factor, dust),
             today(),
             state.split_factor,
+            dust,
         )
 
         entry = holding.entry
-        current_cost = entry.initial_investment or Dezimal(0)
+        current_cost = holding.cost
         completed = build_lot_book(
-            entry.shares,
-            current_cost,
+            holding.shares,
+            current_cost or Dezimal(0),
             state.trades
             + [
                 LotTrade(
-                    TxType.BUY,
+                    TxType.REWARD if purchase.received else TxType.BUY,
                     purchase.date,
                     purchase.shares,
-                    purchase.amount_in(entry.currency),
+                    purchase.amount_in(currency),
                     purchase.fees,
                 )
                 for purchase in request.purchases
             ],
             state.split_factor,
+            dust,
         )
         explains_everything = (
-            completed.consistent
-            and completed.unexplained_shares == 0
+            # the trades of an asset kept as several holdings, or of which some
+            # have no known cost, do not say what this one cost
+            state.lots_known
+            and holding.shares_elsewhere is None
+            and completed.consistent_within(dust)
+            and completed.unexplained_shares <= dust
             and completed.explained_shares > 0
         )
         result = CompleteManualHistoryResult(
             explains_everything=explains_everything,
             cost=(
-                round_money(completed.cost, entry.currency)
+                round_money(completed.cost, currency)
                 if explains_everything
                 else current_cost
             ),
@@ -88,14 +102,12 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
 
         result.entry_id = entry.id
         if request.update_cost and result.can_update_cost:
-            entries = list(holding.entries)
-            entries[holding.index] = replace(
-                entry,
-                initial_investment=result.cost,
-                average_buy_price=result.cost / entry.shares,
+            entries = holding.entries
+            entries[holding.index] = entry_with(
+                entry, holding.shares, result.cost, entry.market_value
             )
-            container = type(holding.position.products[holding.product_type])(
-                entries=entries
+            container = container_with(
+                holding.position.products[holding.product_type], entries
             )
             saved = await self._update_position.execute(
                 UpdatePositionRequest(
@@ -104,22 +116,14 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
                 )
             )
             result.transactions.extend(saved.transactions)
-            result.entry_id = container.entries[holding.index].id
+            result.entry_id = entries[holding.index].id
 
         result.transactions.created.extend(
             await self._ledger.save_transactions(
                 holding.entity.id,
                 [
-                    self._ledger.trade_tx(
-                        holding.entity,
-                        holding.product_type,
-                        entry,
-                        TxType.BUY,
-                        purchase.date,
-                        purchase.shares,
-                        purchase.price,
-                        purchase.fees,
-                        purchase.amount,
+                    self._ledger.purchase_tx(
+                        holding.entity, holding.product_type, entry, purchase
                     )
                     for purchase in request.purchases
                 ],

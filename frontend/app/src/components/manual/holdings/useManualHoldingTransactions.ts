@@ -6,7 +6,7 @@ import type {
   ManualHoldingTransactions,
 } from "@/types/position"
 
-/** The hand-entered transactions behind each hand-kept stock or fund, and
+/** The hand-entered transactions behind each hand-kept stock, fund or coin, and
  * whether its history can still be completed, by entry id. Reloads when
  * ``version`` changes. */
 export function useManualHoldingTransactions(

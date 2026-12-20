@@ -558,7 +558,7 @@ export interface SettleManualDepositResponse {
   transactions: ManualTransactionChanges
 }
 
-/** A purchase explaining shares of a stock or fund kept by hand. */
+/** A purchase explaining shares of a stock, fund or coin kept by hand. */
 export interface ManualPurchasePayload {
   date: string
   shares: number
@@ -566,9 +566,12 @@ export interface ManualPurchasePayload {
   fees?: number
   // what was paid, when typed rather than shares times price
   amount?: number
+  // received without paying for it (coins only): its price is what a unit was
+  // worth that day, when known
+  received?: boolean
 }
 
-export type ShareChangeKind = "TRADE" | "CORRECTION"
+export type ShareChangeKind = "TRADE" | "REWARD" | "CORRECTION"
 
 export interface ShareChangePayload {
   kind: ShareChangeKind
@@ -584,8 +587,10 @@ export interface ManualEntryTxOptions {
   share_change?: ShareChangePayload
 }
 
-export type HoldingProductType = ProductType.STOCK_ETF | ProductType.FUND
-export type HoldingTradeKind = "BUY" | "SELL"
+export type HoldingProductType =
+  ProductType.STOCK_ETF | ProductType.FUND | ProductType.CRYPTO
+// REWARD: coins received without paying for them
+export type HoldingTradeKind = "BUY" | "SELL" | "REWARD"
 
 export interface TradeManualPositionRequest {
   entity_id: string
@@ -604,9 +609,10 @@ export interface TradeManualPositionRequest {
 export interface TradeManualPositionResponse {
   kind: HoldingTradeKind
   shares: number
-  initial_investment: number
+  // null when what a coin cost, or is worth, is not known
+  initial_investment: number | null
   average_buy_price: number | null
-  market_value: number
+  market_value: number | null
   closes_position: boolean
   realized_gain: number | null
   cost_sold: number | null
@@ -618,15 +624,16 @@ export interface TradeManualPositionResponse {
 export interface HoldingLot {
   date: string | null
   shares: number
-  cost: number
+  cost: number | null
   tx_id: string | null
+  received?: boolean
 }
 
 export interface HoldingSale {
   date: string
   shares: number
   proceeds: number
-  cost: number
+  cost: number | null
   tx_id: string | null
 }
 
@@ -638,10 +645,10 @@ export interface PurchaseWindow {
 
 export interface ManualHoldingLots {
   shares: number
-  cost: number
+  cost: number | null
   explained_shares: number
   unexplained_shares: number
-  unexplained_unit_cost: number
+  unexplained_unit_cost: number | null
   unexplained_cost_estimated: boolean
   excess_shares: number
   cost_mismatch: boolean
@@ -664,15 +671,16 @@ export interface CompleteManualHistoryRequest {
 
 export interface CompleteManualHistoryResponse {
   explains_everything: boolean
-  cost: number
-  current_cost: number
+  cost: number | null
+  current_cost: number | null
   can_update_cost: boolean
   // the holding's id once saved, which changes when its cost is updated
   entry_id?: string | null
   transactions: ManualTransactionChanges
 }
 
-/** The close of a stock, ETF or fund on a day, to suggest as a trade price. */
+/** The close of a stock, ETF, fund or coin on a day, to suggest as a trade
+ * price. */
 export interface InstrumentPriceSuggestion {
   // the day asked for
   date: string
@@ -684,6 +692,8 @@ export interface InstrumentPriceSuggestion {
   quote_price: number
   quote_currency: string
   source: string
+  // a price of that day, but not its close
+  approximate?: boolean
 }
 
 export interface CommodityPriceSuggestion {
@@ -719,6 +729,9 @@ export interface InstrumentPriceQuery {
   ticker?: string | null
   name?: string | null
   equity_type?: string | null
+  // a coin: who knows it, and by which id
+  provider?: string | null
+  provider_id?: string | null
 }
 
 export interface ManualHoldingTransactions {
@@ -742,6 +755,9 @@ export type InvalidTradeReason =
   | "OUTSIDE_HISTORY"
   | "EXCEEDS_HISTORY"
   | "NOT_HELD"
+  | "REWARD_NOT_ALLOWED"
+  | "MISSING_CURRENCY"
+  | "RATE_UNAVAILABLE"
 
 export interface InvalidTrade {
   reason: InvalidTradeReason

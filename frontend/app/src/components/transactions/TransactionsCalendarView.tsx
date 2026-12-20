@@ -25,6 +25,7 @@ import {
   getTransactionDisplayAmount,
   getTransactionDisplaySign,
   getTransactionDisplayType,
+  getReceivedUnits,
   shouldDisplayTransactionAmount,
 } from "@/utils/financialDataUtils"
 import {
@@ -528,6 +529,8 @@ function DayDetailModal({
       case TxType.DIVIDEND:
       case TxType.INTEREST:
         return "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-100"
+      case TxType.REWARD:
+        return "bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-100"
       case TxType.SWAP_FROM:
       case TxType.SWAP_TO:
       case TxType.TRANSFER_IN:
@@ -1201,6 +1204,7 @@ function DayDetailModal({
                 tx.type,
                 displayAmount,
               )
+              const receivedUnits = getReceivedUnits(tx as any, locale)
 
               return (
                 <div
@@ -1229,22 +1233,30 @@ function DayDetailModal({
                                 ? "text-red-600 dark:text-red-400"
                                 : "text-gray-900 dark:text-gray-100"
                           } ${hasDetails ? "cursor-pointer" : ""} ${
+                            !receivedUnits &&
                             !shouldDisplayTransactionAmount(tx.type, tx.amount)
                               ? "hidden"
                               : ""
                           }`}
                         >
                           <Sensitive>
-                            {getTransactionDisplaySign(tx.type, displayAmount)}
-                            <FormattedMarketValue
-                              value={formatCurrency(
-                                Math.abs(displayAmount),
-                                locale,
-                                settings.general.defaultCurrency,
-                                tx.currency,
-                              )}
-                              locale={locale}
-                            />
+                            {receivedUnits ?? (
+                              <>
+                                {getTransactionDisplaySign(
+                                  tx.type,
+                                  displayAmount,
+                                )}
+                                <FormattedMarketValue
+                                  value={formatCurrency(
+                                    Math.abs(displayAmount),
+                                    locale,
+                                    settings.general.defaultCurrency,
+                                    tx.currency,
+                                  )}
+                                  locale={locale}
+                                />
+                              </>
+                            )}
                           </Sensitive>
                         </span>
                       </div>

@@ -393,6 +393,7 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                     cost_basis=Dezimal(row["cost_basis"])
                     if row["cost_basis"] is not None
                     else None,
+                    cost_currency=self._cost_currency(row),
                     interest_rate=Dezimal(row["interest_rate"])
                     if row["interest_rate"] is not None
                     else None,
@@ -455,15 +456,18 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
             if previous is None:
                 merged[key] = valuation
                 continue
+            cost, cost_currency, cost_parts = GainsTimelineSQLRepository._sum_costs(
+                previous, valuation
+            )
             merged[key] = replace(
                 previous,
                 market_value=previous.market_value + valuation.market_value,
                 quantity=GainsTimelineSQLRepository._sum_optional(
                     previous.quantity, valuation.quantity
                 ),
-                cost_basis=GainsTimelineSQLRepository._sum_optional(
-                    previous.cost_basis, valuation.cost_basis
-                ),
+                cost_basis=cost,
+                cost_currency=cost_currency,
+                cost_parts=cost_parts,
             )
         return [*remaining, *merged.values()]
 
@@ -485,6 +489,43 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 piece_key=row["piece_key"],
             ),
         )
+
+    @staticmethod
+    def _cost_currency(row) -> Optional[str]:
+        cost_currency = row["cost_currency"]
+        if (
+            row["cost_basis"] is None
+            or not cost_currency
+            or cost_currency.upper() == (row["currency"] or "").upper()
+        ):
+            return None
+        return cost_currency.upper()
+
+    @staticmethod
+    def _sum_costs(
+        previous: AssetValuation, current: AssetValuation
+    ) -> tuple[Optional[Dezimal], Optional[str], tuple[tuple[str, Dezimal], ...]]:
+        """Costs recorded in different currencies are kept apart, to be added up
+        once the exchange rates are known."""
+        parts: dict[str, Dezimal] = {}
+        for valuation in (previous, current):
+            known = valuation.cost_parts or (
+                ()
+                if valuation.cost_basis is None
+                else (
+                    (
+                        valuation.cost_currency or valuation.currency,
+                        valuation.cost_basis,
+                    ),
+                )
+            )
+            for currency, cost in known:
+                parts[currency] = parts.get(currency, Dezimal(0)) + cost
+        if len(parts) > 1:
+            return None, None, tuple(parts.items())
+        for currency, cost in parts.items():
+            return cost, currency if currency != previous.currency else None, ()
+        return None, None, ()
 
     @staticmethod
     def _sum_optional(

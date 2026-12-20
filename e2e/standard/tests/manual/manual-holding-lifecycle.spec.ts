@@ -135,7 +135,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         )
         await dialog.getByTestId('holding-purchase-today').click()
         await expect(dialog.getByTestId('holding-purchase-hint')).toHaveText(
-            'Records one purchase of all the shares at the average price.',
+            'Records one purchase of everything at the average price.',
         )
         await saveForm(dialog)
 
@@ -145,7 +145,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
             ),
         ).toBeVisible({ timeout: 10_000 })
         const card = await expand(page, input.name)
-        await expect(card.getByTestId('holding-transactions')).toHaveText(
+        await expect(card.getByTestId('holding-transactions')).toHaveAccessibleName(
             '1 transaction',
             { timeout: 10_000 },
         )
@@ -185,7 +185,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
             ),
         ).toBeVisible({ timeout: 10_000 })
         const card = await expand(page, input.name)
-        await expect(card.getByTestId('holding-transactions')).toHaveText(
+        await expect(card.getByTestId('holding-transactions')).toHaveAccessibleName(
             '2 transactions',
             { timeout: 10_000 },
         )
@@ -262,7 +262,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
             timeout: 10_000,
         })
         await expect(trade.getByTestId('trade-summary')).toContainText(
-            'These shares cost €3,000.00, the oldest first, and bring in €3,600.00.',
+            'What you sell cost €3,000.00, the oldest first, and brings in €3,600.00.',
         )
         await expect(trade.getByTestId('trade-summary')).toContainText(
             '60 shares left, €3,100.00 invested.',
@@ -273,7 +273,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         ).toBeVisible({ timeout: 10_000 })
 
         card = await expand(page, input.name)
-        await expect(card.getByTestId('holding-transactions')).toHaveText(
+        await expect(card.getByTestId('holding-transactions')).toHaveAccessibleName(
             '2 transactions',
             { timeout: 10_000 },
         )
@@ -282,7 +282,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         await trade.getByTestId('trade-sell-all').click()
         await expect(trade.getByTestId('trade-shares')).toHaveValue('60')
         await expect(trade.getByTestId('trade-summary')).toContainText(
-            'This sells every share and closes the position.',
+            'This sells everything and closes the position.',
             { timeout: 10_000 },
         )
         await trade.getByTestId('trade-confirm').click()
@@ -365,7 +365,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         ).toBeVisible({ timeout: 10_000 })
         const saved = await expand(page, input.name)
         await expect(saved).toContainText('110')
-        await expect(saved.getByTestId('holding-transactions')).toHaveText(
+        await expect(saved.getByTestId('holding-transactions')).toHaveAccessibleName(
             'No transactions',
         )
     })
@@ -384,7 +384,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         ).toBeVisible({ timeout: 10_000 })
 
         let card = await expand(page, input.name)
-        await expect(card.getByTestId('holding-transactions')).toHaveText(
+        await expect(card.getByTestId('holding-transactions')).toHaveAccessibleName(
             '1 transaction',
             { timeout: 10_000 },
         )
@@ -432,7 +432,7 @@ test.describe('Manual stocks - transactions from their changes', () => {
         card = stockCard(page, input.name)
         await expect(card).toContainText('100')
         await expand(page, input.name)
-        await expect(card.getByTestId('holding-transactions')).toHaveText(
+        await expect(card.getByTestId('holding-transactions')).toHaveAccessibleName(
             'No transactions',
             { timeout: 10_000 },
         )

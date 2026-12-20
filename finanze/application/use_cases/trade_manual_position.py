@@ -6,6 +6,7 @@ from application.use_cases.manual_holding_changes import (
     trade_outcome,
 )
 from application.use_cases.manual_holdings_common import ManualHoldingLedger, today
+from domain.dezimal import Dezimal
 from domain.global_position import ManualTransactionChanges
 from domain.manual_holdings import (
     InvalidManualTrade,
@@ -16,14 +17,16 @@ from domain.manual_holdings import (
     check_trade_day,
 )
 from domain.manual_lots import LotTrade
-from domain.transactions import TxType
+from domain.trade_matching import quantity_slack
+from domain.transactions import HOLDING_TRADE_TX_TYPES
 from domain.use_cases.trade_manual_position import TradeManualPosition
 from domain.use_cases.update_position import UpdatePosition
 
 
 class TradeManualPositionImpl(TradeManualPosition, AtomicUCMixin):
-    """Buys more of, or sells, a hand-kept stock or fund: the holding and its
-    transaction change in the same save."""
+    """Buys more of, or sells, a hand-kept stock, fund or coin, or adds units of
+    a coin received without paying: the holding and its transaction change in the
+    same save."""
 
     def __init__(
         self,
@@ -36,8 +39,8 @@ class TradeManualPositionImpl(TradeManualPosition, AtomicUCMixin):
         self._update_position = update_position
 
     async def execute(self, request: TradeManualPositionRequest) -> ManualTradeResult:
-        if request.kind not in (TxType.BUY, TxType.SELL):
-            raise ValueError(f"Only buys and sales, not {request.kind.value}")
+        if request.kind not in HOLDING_TRADE_TX_TYPES:
+            raise ValueError(f"Only buys, sales and rewards, not {request.kind.value}")
         if (
             request.shares <= 0
             or request.price < 0
@@ -73,14 +76,16 @@ class TradeManualPositionImpl(TradeManualPosition, AtomicUCMixin):
                         request.shares,
                         request.price,
                         request.amount,
-                        holding.entry.currency,
+                        holding.currency,
                     ),
                     request.fees,
                 )
             ],
             state.split_factor,
             today(),
-            held_now=result.shares,
+            # the saves show every holding of the asset together
+            held_now=result.shares + (holding.shares_elsewhere or Dezimal(0)),
+            slack=quantity_slack(holding.product_type),
         )
         if request.preview:
             return result

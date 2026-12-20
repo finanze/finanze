@@ -342,15 +342,16 @@ test.describe('Manual Crypto Positions', () => {
         const deleteBtn = page.locator('button[aria-label="Delete"]')
         await deleteBtn.last().click()
 
-        // Confirmation dialog
-        await expect(page.getByText('Delete manual position')).toBeVisible({
+        // A coin kept by hand asks whether it was sold or added by mistake
+        const remove = page.getByTestId('delete-holding-dialog')
+        await expect(remove.getByText('What happened?')).toBeVisible({
             timeout: 3_000,
         })
-        await page
-            .locator('.fixed.inset-0')
-            .last()
-            .getByRole('button', { name: 'Delete' })
-            .click()
+        await remove.getByTestId('delete-holding-mistake').click()
+        await expect(remove.getByTestId('delete-holding-confirm')).toBeEnabled({
+            timeout: 5_000,
+        })
+        await remove.getByTestId('delete-holding-confirm').click()
         await page.waitForTimeout(300)
 
         // Save
@@ -395,14 +396,16 @@ test.describe('Manual Crypto Positions', () => {
 
         const deleteBtn = page.locator('button[aria-label="Delete"]')
         await deleteBtn.last().click()
-        await expect(page.getByText('Delete manual position')).toBeVisible({
+        // A coin kept by hand asks whether it was sold or added by mistake
+        const remove = page.getByTestId('delete-holding-dialog')
+        await expect(remove.getByText('What happened?')).toBeVisible({
             timeout: 3_000,
         })
-        await page
-            .locator('.fixed.inset-0')
-            .last()
-            .getByRole('button', { name: 'Delete' })
-            .click()
+        await remove.getByTestId('delete-holding-mistake').click()
+        await expect(remove.getByTestId('delete-holding-confirm')).toBeEnabled({
+            timeout: 5_000,
+        })
+        await remove.getByTestId('delete-holding-confirm').click()
         await page.waitForTimeout(300)
         const cleanupSaveBtn = page.getByTestId('save-positions')
         await expect(cleanupSaveBtn).toBeVisible({ timeout: 5_000 })

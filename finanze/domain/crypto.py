@@ -41,6 +41,14 @@ def crypto_rate_key(
     return None
 
 
+def normalize_contract_address(contract_address: Optional[str]) -> Optional[str]:
+    """Letter case is only a checksum in 0x addresses; in the rest it counts."""
+    address = (contract_address or "").strip()
+    if address[:2].lower() == "0x":
+        address = address.lower()
+    return address or None
+
+
 @dataclass
 class CryptoAsset:
     name: str

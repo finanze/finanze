@@ -23,6 +23,9 @@ export enum TxType {
 
   FEE = "FEE",
 
+  // coins received without paying for them, as staking or an airdrop
+  REWARD = "REWARD",
+
   INFLOW = "INFLOW",
   OUTFLOW = "OUTFLOW",
 }
