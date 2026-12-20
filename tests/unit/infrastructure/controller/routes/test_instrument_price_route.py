@@ -45,6 +45,7 @@ class TestInstrumentPriceRoute:
                 "quote_price": 37.2,
                 "quote_currency": "USD",
                 "source": "yfinance",
+                "approximate": False,
             }
         }
         request = use_case.execute.await_args.args[0]
@@ -53,6 +54,33 @@ class TestInstrumentPriceRoute:
         assert request.isin == "US0378331005"
         assert request.ticker == "AAPL"
         assert request.equity_type == EquityType.STOCK
+
+    @pytest.mark.asyncio
+    async def test_a_coin_goes_by_the_id_of_its_provider(self):
+        use_case = AsyncMock()
+        use_case.execute.return_value = InstrumentPriceSuggestion(
+            day=date(2017, 12, 17),
+            quote_date=date(2017, 12, 17),
+            price=Dezimal("0.0000078123456789"),
+            currency="EUR",
+            quote_price=Dezimal("0.00001"),
+            quote_currency="USD",
+            source="defillama",
+            approximate=True,
+        )
+
+        async with _app().test_request_context(
+            "/?product_type=CRYPTO&date=2017-12-17&currency=EUR"
+            "&provider=COINGECKO&provider_id=bitcoin"
+        ):
+            response, status = await instrument_price(use_case)
+
+        assert status == 200
+        suggestion = (await response.get_json())["suggestion"]
+        assert suggestion["price"] == 0.0000078123457
+        assert suggestion["approximate"] is True
+        request = use_case.execute.await_args.args[0]
+        assert request.external_ids == {"COINGECKO": "bitcoin"}
 
     @pytest.mark.asyncio
     async def test_no_trustworthy_price_is_not_an_error(self):
@@ -75,6 +103,7 @@ class TestInstrumentPriceRoute:
             "product_type=FUND&date=12/03/2023&currency=EUR",
             "product_type=FUND&date=2023-03-12",
             "product_type=STOCK_ETF&date=2023-03-12&currency=EUR&equity_type=BOND",
+            "product_type=CRYPTO&date=2023-03-12&currency=EUR&provider=X&provider_id=btc",
         ],
     )
     async def test_rejects_what_is_not_a_price_question(self, query):

@@ -9,6 +9,7 @@ import {
   getCryptoPositions,
   getCurrencyDisplayValue,
   getFundAssetKey,
+  getReceivedUnits,
   getStockAssetKey,
   getCryptoRateKey,
   getTotalCreditCardUsed,
@@ -27,6 +28,7 @@ import {
   type ProductPositions,
 } from "@/types/position"
 import { DataSource, EntityOrigin } from "@/types"
+import { TxType } from "@/types/transactions"
 import type { ExchangeRates } from "@/types"
 import { formatCurrency } from "@/lib/formatters"
 
@@ -650,5 +652,30 @@ describe("getStockAssetKey", () => {
       "AAPL",
     )
     expect(getStockAssetKey({ symbol: "", name: "Apple" })).toBe("Apple")
+  })
+})
+
+describe("getReceivedUnits", () => {
+  const reward = {
+    type: TxType.REWARD,
+    amount: 0,
+    currency_amount: 0.00554322,
+    symbol: "BTC",
+  }
+
+  it("says what came in, which moved no money", () => {
+    expect(getReceivedUnits(reward, "en-US")).toBe("+0.00554322 BTC")
+    expect(
+      getReceivedUnits({ ...reward, currency_amount: 1e-8 }, "en-US"),
+    ).toBe("+0.00000001 BTC")
+  })
+
+  it("leaves everything else with its amount", () => {
+    expect(
+      getReceivedUnits({ ...reward, type: TxType.BUY }, "en-US"),
+    ).toBeNull()
+    expect(
+      getReceivedUnits({ ...reward, currency_amount: null }, "en-US"),
+    ).toBeNull()
   })
 })

@@ -58,7 +58,8 @@ describe("HoldingRowActions", () => {
     renderActions(Array.from({ length: 150 }, (_, index) => `tx-${index}`))
 
     const link = screen.getByTestId("holding-transactions")
-    expect(link).toHaveTextContent("150 transactions")
+    expect(link).toHaveAccessibleName("150 transactions")
+    expect(link).toHaveTextContent(/^150$/)
     fireEvent.click(link)
 
     expect(screen.getByTestId("location")).toHaveTextContent(
@@ -70,7 +71,7 @@ describe("HoldingRowActions", () => {
     renderActions([])
 
     expect(screen.getByTestId("holding-transactions")).toBeDisabled()
-    expect(screen.getByTestId("holding-transactions")).toHaveTextContent(
+    expect(screen.getByTestId("holding-transactions")).toHaveAccessibleName(
       "No transactions",
     )
   })
@@ -96,5 +97,25 @@ describe("HoldingRowActions", () => {
     renderActions(["tx-1"], false, false)
     expect(screen.queryByTestId("holding-history")).not.toBeInTheDocument()
     expect(screen.getByTestId("holding-buy")).toBeInTheDocument()
+  })
+
+  it("keeps the edit and delete buttons in the same row", () => {
+    render(
+      <MemoryRouter>
+        <HoldingRowActions
+          transactionIds={[]}
+          transactionsLink="/transactions"
+          blocked={false}
+          onBuy={vi.fn()}
+          onSell={vi.fn()}
+          onCompleteHistory={vi.fn()}
+          trailing={<button type="button">Edit</button>}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByTestId("holding-row-actions")).toContainElement(
+      screen.getByRole("button", { name: "Edit" }),
+    )
   })
 })

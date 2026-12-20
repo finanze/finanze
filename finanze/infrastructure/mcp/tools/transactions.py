@@ -47,7 +47,7 @@ class ManualTransactionInput(BaseModel):
     entity_id: UUID = Field(description="Entity ID (see list_entities).")
     product_type: ManualProductType
     type: TxType = Field(
-        description="ACCOUNT: INFLOW, OUTFLOW, INTEREST, FEE, TRANSFER_IN, TRANSFER_OUT. Investments: BUY, SELL, DIVIDEND, INTEREST, FEE, INVESTMENT, REPAYMENT, SPLIT, TRANSFER_IN, TRANSFER_OUT."
+        description="ACCOUNT: INFLOW, OUTFLOW, INTEREST, FEE, TRANSFER_IN, TRANSFER_OUT. Investments: BUY, SELL, DIVIDEND, INTEREST, FEE, INVESTMENT, REPAYMENT, SPLIT, TRANSFER_IN, TRANSFER_OUT. CRYPTO also REWARD, for units received without paying for them (staking, airdrop): its amount is always 0."
     )
     date: str = Field(description="ISO 8601 date or datetime.")
     name: str = Field(min_length=1)
@@ -197,7 +197,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         update_position: Annotated[
             bool,
             Field(
-                description="When adding a single BUY or SELL of a stock or fund the entity tracks manually, also change that holding (shares, invested amount, market value). Ignored otherwise."
+                description="When adding a single BUY, SELL or REWARD of a stock, fund or coin the entity tracks manually, also change that holding (shares, invested amount, market value). Ignored otherwise."
             ),
         ] = True,
     ):
@@ -225,7 +225,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         adjust_position: Annotated[
             bool,
             Field(
-                description="For a BUY or SELL of a manually tracked stock or fund whose share count changes, also change the holding's shares. Price, fee and date changes always update its invested amount."
+                description="For a BUY, SELL or REWARD of a manually tracked stock, fund or coin whose share count changes, also change the holding's shares. Price, fee and date changes always update its invested amount."
             ),
         ] = True,
     ):
@@ -251,7 +251,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         adjust_position: Annotated[
             bool,
             Field(
-                description="For a BUY or SELL of a manually tracked stock or fund, also take its shares off (or back onto) the holding."
+                description="For a BUY, SELL or REWARD of a manually tracked stock, fund or coin, also take its shares off (or back onto) the holding."
             ),
         ] = True,
     ):

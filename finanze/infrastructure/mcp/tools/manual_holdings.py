@@ -27,9 +27,11 @@ from infrastructure.mcp.use_cases import McpUseCases
 EntityId = Annotated[UUID, Field(description="Entity of the holding.")]
 EntryId = Annotated[
     UUID,
-    Field(description="Stock or fund entry ID, from get_positions with real=false."),
+    Field(
+        description="Stock, fund or crypto entry ID, from get_positions with real=false."
+    ),
 ]
-HoldingType = Literal["STOCK_ETF", "FUND"]
+HoldingType = Literal["STOCK_ETF", "FUND", "CRYPTO"]
 
 _REASONS = {
     "NOT_POSITIVE": "Shares must be positive and price and fees not negative.",
@@ -43,6 +45,9 @@ _REASONS = {
     "OUTSIDE_HISTORY": "No save of the holding can show a purchase on {date}. Check purchase_windows in get_manual_holding_lots.",
     "EXCEEDS_HISTORY": "Purchases up to {date} can explain at most {limit} shares.",
     "NOT_HELD": "The holding is not held.",
+    "REWARD_NOT_ALLOWED": "Only more units of a CRYPTO holding can be received without paying for them.",
+    "MISSING_CURRENCY": "The holding has no currency yet. Set its investment_currency and what it cost first.",
+    "RATE_UNAVAILABLE": "There is no exchange rate to bring every transaction of the holding to its currency. Try again later, or record them in the same currency.",
 }
 
 
@@ -66,6 +71,10 @@ class PurchaseInput(BaseModel):
         ge=0,
         description="What was paid, when known exactly; kept as it is.",
     )
+    received: bool = Field(
+        default=False,
+        description="CRYPTO only: received without paying for it (staking, airdrop). Recorded as a REWARD that cost nothing; price is then what a unit was worth that day, or 0.",
+    )
 
     def to_domain(self) -> ManualPurchase:
         return ManualPurchase(
@@ -74,6 +83,7 @@ class PurchaseInput(BaseModel):
             price=Dezimal(self.price),
             fees=Dezimal(self.fees),
             amount=Dezimal(self.amount) if self.amount is not None else None,
+            received=self.received,
         )
 
 
@@ -82,7 +92,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
     async def get_manual_holding_lots(
         entity_id: EntityId, product_type: HoldingType, entry_id: EntryId
     ):
-        """First in, first out lots of a manually tracked stock, ETF or fund: which shares its purchases explain (shares without history come first, at the cost the holding implies), past sales with their realised gain, its transactions, the day after which new trades must be dated (trades_after) and where purchases completing its history fit (purchase_windows)."""
+        """First in, first out lots of a manually tracked stock, ETF, fund or coin: which shares its purchases explain (shares without history come first, at the cost the holding implies), past sales with their realised gain, its transactions, the day after which new trades must be dated (trades_after) and where purchases completing its history fit (purchase_windows)."""
         lots = await ucs.get_manual_holding_lots.execute(
             ManualHoldingRequest(
                 entity_id=entity_id,
@@ -98,10 +108,19 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         product_type: HoldingType,
         entry_id: EntryId,
         kind: Annotated[
-            Literal["BUY", "SELL"], Field(description="Buy more or sell shares.")
+            Literal["BUY", "SELL", "REWARD"],
+            Field(
+                description="Buy more, sell, or (CRYPTO only) add units received without paying for them, as staking or an airdrop."
+            ),
         ],
         shares: Annotated[Decimal, Field(gt=0)],
-        price: Annotated[Decimal, Field(ge=0, description="Price per share.")],
+        price: Annotated[
+            Decimal,
+            Field(
+                ge=0,
+                description="Price per share. For a REWARD, what a unit was worth that day, or 0 when not known.",
+            ),
+        ],
         trade_date: Annotated[
             date,
             Field(
@@ -113,7 +132,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             bool, Field(description="Only work out the result, save nothing.")
         ] = False,
     ):
-        """Buy more of, or sell, a manually tracked stock, ETF or fund. Updates its shares, invested amount (sales take the oldest lots first) and market value, and records the BUY or SELL transaction in the same save. Selling every share closes the holding. Entry IDs change after every save."""
+        """Buy more of, or sell, a manually tracked stock, ETF, fund or coin. Updates its shares, invested amount (sales take the oldest lots first) and market value, and records the BUY, SELL or REWARD transaction in the same save. Selling every share closes the holding. Entry IDs change after every save."""
         try:
             result = await ucs.trade_manual_position.execute(
                 TradeManualPositionRequest(
@@ -151,7 +170,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             ),
         ] = False,
     ):
-        """Record purchases that explain shares a manually tracked stock, ETF or fund already holds, so its gains count from when it was bought. They must fit the purchase_windows from get_manual_holding_lots: dated up to its first save for what it held then, or between two saves where the share count grew. The holding itself does not change unless update_cost."""
+        """Record purchases that explain shares a manually tracked stock, ETF, fund or coin already holds, so its gains count from when it was bought. They must fit the purchase_windows from get_manual_holding_lots: dated up to its first save for what it held then, or between two saves where the share count grew. The holding itself does not change unless update_cost."""
         try:
             result = await ucs.complete_manual_history.execute(
                 CompleteManualHistoryRequest(

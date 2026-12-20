@@ -175,6 +175,7 @@ async def test_feature_services_are_created_only_in_lazy(
         deferred.inst_provider,
         components.constructors["HistoricExchangeRateClient"].return_value,
         components.constructors["GainsTimelineSQLRepository"].return_value,
+        components.constructors["CryptoPriceHistoryAdapter"].return_value,
     )
     components.constructors["MetalHistoryDatasetClient"].assert_called_once_with(
         store=components.constructors["MobileStaticDatasetStore"].return_value

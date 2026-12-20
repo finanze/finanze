@@ -28,6 +28,7 @@ import {
   FlaskConical,
   ChartCandlestick,
   TrendingUpDown,
+  Gift,
 } from "lucide-react"
 import { TxType } from "@/types/transactions"
 import { AccountType, ProductType } from "@/types/position"
@@ -240,6 +241,8 @@ export const getIconForTxType = (txType: TxType, size: string = "h-4 w-4") => {
       return <Undo className={iconClass} />
     case TxType.FEE:
       return <FileMinus className={iconClass} />
+    case TxType.REWARD:
+      return <Gift className={iconClass} />
     case TxType.INFLOW:
       return <ArrowDownLeft className={iconClass} />
     case TxType.OUTFLOW:

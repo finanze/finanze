@@ -4,7 +4,8 @@ The holding itself (shares and invested amount) is the source of truth. Its
 buy and sell transactions explain part of it as dated lots; whatever no
 purchase explains counts as the oldest lot, at the cost the holding implies
 for it. Sales consume lots oldest first, which gives their realised gain and
-the cost of what is left.
+the cost of what is left. Units received as a reward are a lot that cost
+nothing.
 
 Shares are compared in today's units: a trade's shares are multiplied by the
 splits that happened after it.
@@ -16,11 +17,14 @@ from typing import Callable, Iterable, Optional
 from uuid import UUID
 
 from domain.dezimal import Dezimal
-from domain.transactions import TxType
+from domain.trade_matching import SHARE_DUST
+from domain.transactions import (
+    HOLDING_INFLOW_TX_TYPES,
+    HOLDING_TRADE_TX_TYPES,
+    TxType,
+)
 
 ZERO = Dezimal(0)
-# below this many shares a lot is spent
-_SHARE_EPSILON = Dezimal("0.000001")
 
 SplitFactor = Callable[[date], Dezimal]
 
@@ -44,7 +48,7 @@ def split_factor_from(splits: dict[date, Dezimal]) -> SplitFactor:
 
 @dataclass(frozen=True)
 class LotTrade:
-    """A buy or sell transaction of the holding."""
+    """A buy, sale or reward of the holding."""
 
     kind: TxType
     day: date
@@ -54,12 +58,21 @@ class LotTrade:
     tx_id: Optional[UUID] = None
 
     def __post_init__(self):
-        if self.kind not in (TxType.BUY, TxType.SELL):
-            raise ValueError(f"Lots only follow buys and sells, not {self.kind}")
+        if self.kind not in HOLDING_TRADE_TX_TYPES:
+            raise ValueError(
+                f"Lots only follow buys, sales and rewards, not {self.kind}"
+            )
+
+    @property
+    def incoming(self) -> bool:
+        return self.kind in HOLDING_INFLOW_TX_TYPES
 
     @property
     def cash(self) -> Dezimal:
-        """What a buy cost or a sale brought in, fees included."""
+        """What a buy cost or a sale brought in, fees included. A reward is
+        never paid for, whatever it was worth."""
+        if self.kind == TxType.REWARD:
+            return ZERO
         if self.kind == TxType.BUY:
             return self.amount + self.fees
         return self.amount - self.fees
@@ -72,6 +85,8 @@ class Lot:
     shares: Dezimal
     cost: Dezimal
     tx_id: Optional[UUID] = None
+    # received without paying for it
+    received: bool = False
 
     @property
     def explained(self) -> bool:
@@ -134,6 +149,8 @@ class LotBook:
     oversold_shares: Dezimal = ZERO
     # the explained lots cost more than the holding says it cost
     cost_mismatch: bool = False
+    # below this many shares a lot is spent
+    dust: Dezimal = SHARE_DUST
 
     @property
     def shares(self) -> Dezimal:
@@ -156,16 +173,19 @@ class LotBook:
     def consistent(self) -> bool:
         return self.excess_shares == 0 and self.oversold_shares == 0
 
+    def consistent_within(self, dust: Dezimal) -> bool:
+        return self.excess_shares <= dust and self.oversold_shares <= dust
+
     def preview_sale(
         self, shares: Dezimal, amount: Dezimal, fees: Dezimal = ZERO
     ) -> SaleOutcome:
         """Selling ``shares`` (today's units) for ``amount`` before ``fees``."""
         if shares <= 0:
             raise ValueError("A sale needs a positive number of shares")
-        if shares > self.shares + _SHARE_EPSILON:
+        if shares > self.shares + self.dust:
             raise ValueError("Cannot sell more shares than are held")
         lots = [replace(lot) for lot in self.lots]
-        cost, missing = _consume(lots, shares)
+        cost, missing = _consume(lots, shares, self.dust)
         return SaleOutcome(
             shares=shares,
             proceeds=amount - fees,
@@ -184,7 +204,9 @@ class LotBook:
         )
 
 
-def _consume(lots: list[Lot], shares: Dezimal) -> tuple[Dezimal, Dezimal]:
+def _consume(
+    lots: list[Lot], shares: Dezimal, dust: Dezimal = SHARE_DUST
+) -> tuple[Dezimal, Dezimal]:
     """Takes ``shares`` from the oldest lots. Returns their cost and the shares
     there were no lots for."""
     remaining = shares
@@ -198,7 +220,7 @@ def _consume(lots: list[Lot], shares: Dezimal) -> tuple[Dezimal, Dezimal]:
         taken_cost = lot.cost * taken / lot.shares
         lot.shares -= taken
         lot.cost -= taken_cost
-        if lot.shares <= _SHARE_EPSILON:
+        if lot.shares <= dust:
             lot.shares = ZERO
             lot.cost = ZERO
         cost += taken_cost
@@ -217,6 +239,7 @@ def replay_lots(
     unexplained_unit_cost: Dezimal,
     trades: Iterable[LotTrade],
     split_factor: SplitFactor = no_splits,
+    dust: Dezimal = SHARE_DUST,
 ) -> LotBook:
     """Lots left after ``trades``, starting from the unexplained lot."""
     lots: list[Lot] = []
@@ -234,12 +257,18 @@ def replay_lots(
         shares = trade.shares * split_factor(trade.day)
         if shares <= 0:
             continue
-        if trade.kind == TxType.BUY:
+        if trade.incoming:
             lots.append(
-                Lot(day=trade.day, shares=shares, cost=trade.cash, tx_id=trade.tx_id)
+                Lot(
+                    day=trade.day,
+                    shares=shares,
+                    cost=trade.cash,
+                    tx_id=trade.tx_id,
+                    received=trade.kind == TxType.REWARD,
+                )
             )
             continue
-        cost, missing = _consume(lots, shares)
+        cost, missing = _consume(lots, shares, dust)
         oversold += missing
         sales.append(
             LotSale(
@@ -256,6 +285,7 @@ def replay_lots(
         unexplained_shares=max(unexplained_shares, ZERO),
         unexplained_unit_cost=unexplained_unit_cost,
         oversold_shares=oversold,
+        dust=dust,
     )
 
 
@@ -264,15 +294,14 @@ def build_lot_book(
     held_cost: Dezimal,
     trades: Iterable[LotTrade],
     split_factor: SplitFactor = no_splits,
+    dust: Dezimal = SHARE_DUST,
 ) -> LotBook:
     """Lots of a holding of ``held_shares`` that cost ``held_cost``, as its
     ``trades`` explain them."""
     trades = _ordered(trades)
     net = sum(
         (
-            trade.shares
-            * split_factor(trade.day)
-            * (1 if trade.kind == TxType.BUY else -1)
+            trade.shares * split_factor(trade.day) * (1 if trade.incoming else -1)
             for trade in trades
         ),
         ZERO,
@@ -282,9 +311,9 @@ def build_lot_book(
     unexplained = max(unexplained, ZERO)
 
     # the unexplained lot goes first, so its cost only moves what is left of it
-    book = replay_lots(unexplained, ZERO, trades, split_factor)
+    book = replay_lots(unexplained, ZERO, trades, split_factor, dust)
     if excess > 0:
-        _consume(book.lots, excess)
+        _consume(book.lots, excess, dust)
     left_unexplained = sum((lot.shares for lot in book.lots if not lot.explained), ZERO)
     explained_cost = sum((lot.cost for lot in book.lots if lot.explained), ZERO)
 
@@ -301,9 +330,9 @@ def build_lot_book(
         # every share is explained, so the holding should cost what they did
         mismatch = held_shares > 0 and abs(explained_cost - held_cost) > Dezimal("0.01")
 
-    book = replay_lots(unexplained, unit_cost, trades, split_factor)
+    book = replay_lots(unexplained, unit_cost, trades, split_factor, dust)
     if excess > 0:
-        _consume(book.lots, excess)
+        _consume(book.lots, excess, dust)
     book.excess_shares = excess
     book.unexplained_cost_estimated = estimated
     book.cost_mismatch = mismatch

@@ -592,7 +592,25 @@ export const shouldDisplayTransactionAmount = (
     TxType.RIGHT_ISSUE,
     TxType.RIGHT_SELL,
     TxType.SPLIT,
+    TxType.REWARD,
   ].includes(txType)
+
+/** What was received without paying, in units of the coin: it moved no money
+ * to show. */
+export const getReceivedUnits = (
+  tx: {
+    type: TxType
+    amount: number
+    currency_amount?: number | null
+    symbol?: string | null
+  },
+  locale: string,
+): string | null => {
+  const units = Number(tx.currency_amount)
+  if (tx.type !== TxType.REWARD || tx.amount !== 0 || !(units > 0)) return null
+  const shown = units.toLocaleString(locale, { maximumFractionDigits: 8 })
+  return `+${shown} ${tx.symbol ?? ""}`.trim()
+}
 
 export const getTransactionDisplayAmount = (
   amount: number,
@@ -746,6 +764,7 @@ export interface GroupedTransaction {
   product_type: string
   displayType: "in" | "out" | "neutral"
   displaySign: "+" | "-" | ""
+  receivedUnits?: string | null
   entity: string
 }
 
@@ -2917,6 +2936,7 @@ export const getRecentTransactions = (
         product_type: tx.product_type,
         displayType: getTransactionDisplayType(tx.type, displayAmount),
         displaySign: getTransactionDisplaySign(tx.type, displayAmount),
+        receivedUnits: getReceivedUnits(tx as any, locale),
         entity: tx.entity.name,
       }
     })

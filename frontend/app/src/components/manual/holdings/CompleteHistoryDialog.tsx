@@ -31,6 +31,7 @@ import {
   ManualDialog,
 } from "../ManualDialog"
 import {
+  formatQuantity,
   invalidTradeMessage,
   invalidTradeOf,
   unitWords,
@@ -88,7 +89,7 @@ function CompleteHistoryForm({
   const { showToast } = useAppContext()
   const ht = t.management.manualPositions.holdings
   const hh = ht.history
-  const words = unitWords(ht.units, target.productType)
+  const words = unitWords(ht.units, target.productType, target.symbol)
   const instrument = useMemo(() => instrumentOf(target), [target])
 
   const [lots, setLots] = useState<ManualHoldingLots | null>(null)
@@ -98,7 +99,7 @@ function CompleteHistoryForm({
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const formatShares = (value: number) =>
-    value.toLocaleString(locale, { maximumFractionDigits: 6 })
+    formatQuantity(value, locale, target.productType)
   const errors = ht.errors as Record<string, string>
 
   useEffect(() => {
@@ -294,6 +295,7 @@ function CompleteHistoryForm({
                   currency={target.currency}
                   idPrefix="complete-history"
                   lotErrors={lotErrors}
+                  productType={target.productType}
                   sharesLabel={words.label}
                   instrument={instrument}
                   bleed
@@ -319,11 +321,14 @@ function CompleteHistoryForm({
                       className="cursor-pointer text-sm"
                     >
                       <Sensitive>
-                        {hh.updateCost
+                        {(preview.current_cost == null
+                          ? hh.setCost
+                          : hh.updateCost
+                        )
                           .replace(
                             "{amount}",
                             formatCurrency(
-                              preview.cost,
+                              preview.cost ?? 0,
                               locale,
                               target.currency,
                             ),
@@ -331,7 +336,7 @@ function CompleteHistoryForm({
                           .replace(
                             "{current}",
                             formatCurrency(
-                              preview.current_cost,
+                              preview.current_cost ?? 0,
                               locale,
                               target.currency,
                             ),
