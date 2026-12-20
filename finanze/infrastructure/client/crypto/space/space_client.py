@@ -49,8 +49,9 @@ class SpaceClient:
     @cached(
         cache=Cache.MEMORY,
         ttl=TTL,
+        # P2SH addresses ("3...") can be valid on more than one chain
         key_builder=lambda f, self, address, fetched_results: (
-            f"space_address_{address}"
+            f"space_address_{self.base_url}_{address}"
         ),
     )
     async def _fetch_address(
@@ -61,11 +62,19 @@ class SpaceClient:
         if data is None:
             return None
 
-        chain_stats = data.get("chain_stats")
-        balance = Dezimal(chain_stats.get("funded_txo_sum", 0)) * self.scale
+        # Esplora splits the activity into confirmed (chain_stats) and
+        # unconfirmed (mempool_stats) outputs. Unconfirmed ones count too, as
+        # blockchain.info (final_balance) and BlockCypher (final_balance) do.
+        stats = [data.get("chain_stats") or {}, data.get("mempool_stats") or {}]
+        satoshis = sum(
+            int(s.get("funded_txo_sum", 0)) - int(s.get("spent_txo_sum", 0))
+            for s in stats
+        )
+        tx_count = sum(int(s.get("tx_count", 0)) for s in stats)
+        balance = Dezimal(satoshis) * self.scale
         return CryptoFetchResult(
             address=address,
-            has_txs=chain_stats.get("tx_count", 0) > 0,
+            has_txs=tx_count > 0,
             assets=[
                 CryptoFetchedPosition(
                     id=uuid4(),

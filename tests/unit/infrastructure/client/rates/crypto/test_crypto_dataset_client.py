@@ -307,3 +307,77 @@ class TestFreshness:
         await client.load_coingecko(max_age=CryptoDatasetClient.PRICE_MAX_AGE)
         session.get.assert_awaited_once()
         store.save.assert_awaited_once()
+
+
+def _raw_without_updated_at(raw: dict, value=None) -> dict:
+    clone = copy.deepcopy(raw)
+    if value is None:
+        clone.pop("updated_at", None)
+    else:
+        clone["updated_at"] = value
+    return clone
+
+
+class TestUnknownUpdatedAt:
+    @pytest.mark.parametrize("value", [None, "", "yesterday", 1750000000])
+    def test_dataset_without_valid_date_is_outdated(self, value):
+        client = CryptoDatasetClient()
+        dataset = client._build(_raw_without_updated_at(CG_RAW, value))
+
+        assert dataset is not None
+        assert dataset.updated_at == CryptoDatasetClient.UNKNOWN_UPDATED_AT
+        assert not client._is_fresh(dataset, CryptoDatasetClient.LIST_MAX_AGE)
+        assert not client._is_fresh(dataset, CryptoDatasetClient.PRICE_MAX_AGE)
+
+    def test_naive_date_is_read_as_utc(self):
+        raw = _raw_without_updated_at(CG_RAW, "2026-06-22T16:59:18")
+        dataset = CryptoDatasetClient()._build(raw)
+
+        assert dataset.updated_at == datetime(
+            2026, 6, 22, 16, 59, 18, tzinfo=timezone.utc
+        )
+
+    @pytest.mark.asyncio
+    async def test_stored_copy_without_date_looks_for_a_newer_one(self):
+        store = AsyncMock()
+        store.load.return_value = json.dumps(_raw_without_updated_at(CG_RAW))
+        client = CryptoDatasetClient(store=store)
+        fresh = _raw_with_age(CG_RAW, timedelta(minutes=5))
+        session = _stub_session(client, fresh)
+
+        dataset = await client.load_coingecko(max_age=CryptoDatasetClient.PRICE_MAX_AGE)
+
+        session.get.assert_awaited_once()
+        store.save.assert_awaited_once()
+        assert dataset.updated_at > datetime.now(timezone.utc) - timedelta(hours=1)
+
+    @pytest.mark.asyncio
+    async def test_stored_copy_without_date_still_served_offline(self):
+        store = AsyncMock()
+        store.load.return_value = json.dumps(_raw_without_updated_at(CG_RAW))
+        client = CryptoDatasetClient(store=store)
+        session = _stub_session(client, None, ok=False)
+
+        dataset = await client.load_coingecko(max_age=CryptoDatasetClient.PRICE_MAX_AGE)
+
+        session.get.assert_awaited_once()
+        assert dataset is not None
+        assert dataset.prices_by_symbols(["BTC"], ["EUR"]) == {
+            "BTC": {"EUR": Dezimal("56575.39")}
+        }
+
+    @pytest.mark.asyncio
+    async def test_download_without_date_is_retried_after_cooldown(self):
+        client = CryptoDatasetClient()
+        session = _stub_session(client, _raw_without_updated_at(CG_RAW))
+
+        first = await client.load_coingecko()
+        second = await client.load_coingecko()
+        assert first is not None and second is first
+        assert session.get.await_count == 1
+
+        client._last_attempt[CryptoDatasetClient.COINGECKO] -= (
+            CryptoDatasetClient.REFRESH_COOLDOWN
+        )
+        await client.load_coingecko()
+        assert session.get.await_count == 2

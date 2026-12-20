@@ -10,6 +10,7 @@ from domain.crypto import (
 )
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import AddressNotFound
+from domain.external_integration import ExternalIntegrationId
 from infrastructure.client.crypto.ethplorer.ethplorer_client import EthplorerClient
 
 
@@ -37,11 +38,15 @@ class EthplorerFetcher:
 
     async def fetch(self, request: CryptoFetchRequest) -> CryptoFetchResults:
         results: dict[str, CryptoFetchResult | None] = {}
+        # The same key serves every Ethplorer explorer (Ethereum, BNB Chain...).
+        # Without it the client uses "freekey": 100 requests/hour and at most
+        # 100 tokens per address.
+        credentials = request.integrations.get(ExternalIntegrationId.ETHPLORER)
 
         for address in request.addresses:
             try:
                 data = await self._ethplorer_client.fetch_address_info(
-                    self.base_url, address
+                    self.base_url, address, credentials
                 )
             except AddressNotFound:
                 results[address] = None

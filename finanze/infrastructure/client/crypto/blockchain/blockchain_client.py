@@ -38,7 +38,11 @@ class BlockchainClient:
 
         for i in range(0, len(request.addresses), self.MAX_ADDRESSES_PER_REQUEST):
             batch = request.addresses[i : i + self.MAX_ADDRESSES_PER_REQUEST]
-            data = await self._fetch_multiaddr(batch, txs_number)
+            try:
+                data = await self._fetch_multiaddr(batch, txs_number)
+            except TooManyRequests:
+                # hand over the batches already answered, as the other clients do
+                raise TooManyRequests(CryptoFetchResults(results=dict(results)))
 
             for addr_info in data.get("addresses", []):
                 addr = addr_info.get("address")
