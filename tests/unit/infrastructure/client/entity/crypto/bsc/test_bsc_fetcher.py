@@ -117,3 +117,21 @@ class TestBSCFetcherChain:
         )
 
         assert results.results == {FAKE_ADDRESS: None}
+
+
+class TestBSCFetcherApiKey:
+    @pytest.mark.asyncio
+    async def test_binplorer_gets_the_ethplorer_key(self):
+        fetcher, ethplorer_client = _build()
+
+        await fetcher.fetch(
+            CryptoFetchRequest(
+                integrations=ETHPLORER_INTEGRATIONS, addresses=[FAKE_ADDRESS]
+            )
+        )
+
+        ethplorer_client.fetch_address_info.assert_awaited_once_with(
+            "https://api.binplorer.com",
+            FAKE_ADDRESS,
+            {"api_key": "fake-ethplorer-key"},
+        )

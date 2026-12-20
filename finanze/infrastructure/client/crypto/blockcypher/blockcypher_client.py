@@ -74,8 +74,12 @@ class BlockcypherClient:
                 continue
 
             addr = item.get("address")
-            balance = Dezimal(item.get("balance", 0)) * self.scale
-            tx_amount = item.get("n_tx", 0)
+            # "balance" and "n_tx" only cover what BlockCypher has seen confirmed,
+            # and it can lag a block behind the tip; the final_* fields add the
+            # unconfirmed part, as the other UTXO providers do.
+            balance = Dezimal(item.get("final_balance", item.get("balance", 0)))
+            balance *= self.scale
+            tx_amount = item.get("final_n_tx", item.get("n_tx", 0))
             results[addr] = CryptoFetchResult(
                 address=addr,
                 has_txs=bool(tx_amount),

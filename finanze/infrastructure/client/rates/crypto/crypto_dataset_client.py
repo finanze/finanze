@@ -137,6 +137,10 @@ class CryptoDatasetClient:
     # Guards against hammering the static endpoint when the upstream snapshot itself
     # has not been refreshed yet (its updated_at stays stale between publishes).
     REFRESH_COOLDOWN = timedelta(hours=1)
+    # Age given to a dataset without a valid updated_at: it is still served as
+    # a last resort, but counts as outdated so a newer copy keeps being looked
+    # for instead of passing for one published just now.
+    UNKNOWN_UPDATED_AT = datetime.fromtimestamp(0, timezone.utc)
 
     COINGECKO = "cg"
     COINMARKETCAP = "cmc"
@@ -276,6 +280,11 @@ class CryptoDatasetClient:
         coin_icon_base = raw.get("coin_icon_base") or ""
         platform_icon_base = raw.get("platform_icon_base") or ""
         updated_at = self._parse_updated_at(raw.get("updated_at"))
+        if updated_at is None:
+            self._log.warning(
+                "Crypto dataset without a valid updated_at, treating it as outdated"
+            )
+            updated_at = self.UNKNOWN_UPDATED_AT
 
         coins: list[CryptoDatasetCoin] = []
         for entry in coins_raw:
@@ -346,13 +355,13 @@ class CryptoDatasetClient:
         return icon
 
     @staticmethod
-    def _parse_updated_at(raw: Any) -> datetime:
-        if isinstance(raw, str) and raw:
-            try:
-                parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-                if parsed.tzinfo is None:
-                    parsed = parsed.replace(tzinfo=timezone.utc)
-                return parsed
-            except Exception:
-                pass
-        return datetime.now(timezone.utc)
+    def _parse_updated_at(raw: Any) -> Optional[datetime]:
+        if not isinstance(raw, str) or not raw:
+            return None
+        try:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed

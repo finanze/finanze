@@ -119,3 +119,36 @@ class TestEthereumFetcherChain:
         )
 
         assert results.results == {FAKE_ADDRESS: None}
+
+
+class TestEthereumFetcherApiKey:
+    @pytest.mark.asyncio
+    async def test_ethplorer_gets_the_user_key(self):
+        fetcher, ethplorer_client = _build()
+
+        await fetcher.fetch(
+            CryptoFetchRequest(
+                integrations=ETHPLORER_INTEGRATIONS, addresses=[FAKE_ADDRESS]
+            )
+        )
+
+        ethplorer_client.fetch_address_info.assert_awaited_once_with(
+            "https://api.ethplorer.io",
+            FAKE_ADDRESS,
+            {"api_key": "fake-ethplorer-key"},
+        )
+
+    @pytest.mark.asyncio
+    async def test_etherscan_fallback_without_ethplorer_key_uses_freekey(self):
+        fetcher, ethplorer_client = _build()
+        fetcher._etherscan_fetcher.fetch = AsyncMock(side_effect=RuntimeError("down"))
+
+        await fetcher.fetch(
+            CryptoFetchRequest(
+                integrations=ETHERSCAN_INTEGRATIONS, addresses=[FAKE_ADDRESS]
+            )
+        )
+
+        ethplorer_client.fetch_address_info.assert_awaited_once_with(
+            "https://api.ethplorer.io", FAKE_ADDRESS, None
+        )

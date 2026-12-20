@@ -11,6 +11,15 @@ from infrastructure.client.http.http_session import get_http_session
 
 T = TypeVar("T")
 
+_NOT_MODIFIED = object()
+
+
+def _header(headers: dict[str, str], name: str) -> Optional[str]:
+    for key, value in headers.items():
+        if key.lower() == name:
+            return value or None
+    return None
+
 
 def previous_weekday(today: date) -> date:
     """Latest weekday strictly before ``today``: the newest daily close a
@@ -28,7 +37,8 @@ class StaticDatasetLoader(Generic[T]):
     re-downloaded when ``is_fresh`` says it is outdated, at most once per
     cooldown, and the last good copy keeps being served when the remote is
     unreachable or publishes something invalid. A key the remote does not
-    publish (404) is retried less often.
+    publish (404) is retried less often. Re-downloads are conditional on the
+    ETag of the copy in memory, so an unchanged dataset costs a 304.
     """
 
     TIMEOUT = 15
@@ -53,6 +63,7 @@ class StaticDatasetLoader(Generic[T]):
         self._datasets: dict[str, T] = {}
         self._last_attempt: dict[str, datetime] = {}
         self._cooldowns: dict[str, timedelta] = {}
+        self._etags: dict[str, str] = {}
         self._locks: dict[str, asyncio.Lock] = {}
 
     async def load(self, key: str) -> Optional[T]:
@@ -77,15 +88,21 @@ class StaticDatasetLoader(Generic[T]):
 
         self._last_attempt[key] = datetime.now(timezone.utc)
         self._cooldowns.pop(key, None)
-        raw = await self._fetch_remote(key)
-        if raw is None:
+        etag = self._etags.get(key) if latest is not None else None
+        fetched = await self._fetch_remote(key, etag)
+        if fetched is None or fetched is _NOT_MODIFIED:
             return latest
 
+        raw, new_etag = fetched
         dataset = self._safe_parse(key, raw)
         if dataset is None:
             return latest
 
         self._datasets[key] = dataset
+        if new_etag:
+            self._etags[key] = new_etag
+        else:
+            self._etags.pop(key, None)
         await self._persist(key, raw)
         return dataset
 
@@ -96,10 +113,14 @@ class StaticDatasetLoader(Generic[T]):
         cooldown = self._cooldowns.get(key, self.REFRESH_COOLDOWN)
         return datetime.now(timezone.utc) - last >= cooldown
 
-    async def _fetch_remote(self, key: str) -> Optional[Any]:
+    async def _fetch_remote(self, key: str, etag: Optional[str] = None) -> Any:
+        """Returns ``(raw, etag)``, ``_NOT_MODIFIED`` or None on failure."""
         url = f"{self._base_url}/{key}.json"
+        kwargs = {"headers": {"If-None-Match": etag}} if etag else {}
         try:
-            response = await self._session.get(url, timeout=self.TIMEOUT)
+            response = await self._session.get(url, timeout=self.TIMEOUT, **kwargs)
+            if response.status == 304 and etag:
+                return _NOT_MODIFIED
             if response.status == 404:
                 self._cooldowns[key] = self.NOT_PUBLISHED_COOLDOWN
                 self._log.warning(f"{self._name} dataset {key} is not published")
@@ -111,7 +132,8 @@ class StaticDatasetLoader(Generic[T]):
                     f"{response.status} {body[:200]}"
                 )
                 return None
-            return await response.json()
+            raw = await response.json()
+            return raw, _header(response.headers, "etag")
         except (httpx.RequestError, TimeoutError) as e:
             self._log.error(f"Failed fetching {self._name} dataset {key}: {e}")
             return None
