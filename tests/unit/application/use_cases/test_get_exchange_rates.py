@@ -860,3 +860,29 @@ class TestInitialLoadCryptoWarmup:
         exchange_rates_provider.get_matrix.assert_awaited_once_with(timeout=2)
         assert matrix["EUR"]["USD"] == Dezimal("1.1")
         assert matrix["EUR"]["BTC"] == Dezimal("0.00002")
+
+
+class TestStoragePersistence:
+    def _use_case(self, last_saved):
+        storage = AsyncMock()
+        storage.get_last_saved = AsyncMock(return_value=last_saved)
+        storage.save = AsyncMock()
+        uc = _build_use_case(exchange_rates_storage=storage)
+        uc._fiat_matrix = {"EUR": {"USD": Dezimal("1.1")}}
+        return uc, storage
+
+    @pytest.mark.asyncio
+    async def test_persists_rates_saved_over_fifteen_minutes_ago(self):
+        uc, storage = self._use_case(datetime.now(tzlocal()) - timedelta(minutes=16))
+
+        await uc._save_rates_to_storage()
+
+        storage.save.assert_awaited_once_with({"EUR": {"USD": Dezimal("1.1")}})
+
+    @pytest.mark.asyncio
+    async def test_keeps_rates_saved_within_fifteen_minutes(self):
+        uc, storage = self._use_case(datetime.now(tzlocal()) - timedelta(minutes=14))
+
+        await uc._save_rates_to_storage()
+
+        storage.save.assert_not_awaited()

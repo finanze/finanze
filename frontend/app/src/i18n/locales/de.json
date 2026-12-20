@@ -823,6 +823,19 @@
     "dataSettings": {
       "title": "Daten",
       "description": "Einstellungen für Datenaktualisierung und Synchronisierung konfigurieren",
+      "trackedQuotes": {
+        "title": "Preise manueller Vermögenswerte",
+        "description": "Mindestzeit zwischen Preisaktualisierungen für manuell hinzugefügte Aktien, Fonds, Krypto und Edelmetalle. Wird beim Öffnen der App geprüft.",
+        "options": {
+          "FIVE_MINUTES": "5 min",
+          "THIRTY_MINUTES": "30 min",
+          "ONE_HOUR": "1 h",
+          "FOUR_HOURS": "4 h",
+          "EIGHT_HOURS": "8 h",
+          "DAY": "1 Tag"
+        },
+        "warning": "Bei so kurzen Intervallen können Datenanbieter die Anfragen begrenzen."
+      },
       "autoRefresh": {
         "title": "Automatische Aktualisierung",
         "description": "Daten deiner verbundenen Institute automatisch aktualisieren",

@@ -823,6 +823,19 @@
     "dataSettings": {
       "title": "Données",
       "description": "Configurer l'actualisation et la synchronisation des données",
+      "trackedQuotes": {
+        "title": "Prix des actifs manuels",
+        "description": "Délai minimum entre les mises à jour des prix des actions, fonds, cryptos et métaux ajoutés manuellement. Vérifié à l'ouverture de l'application.",
+        "options": {
+          "FIVE_MINUTES": "5 min",
+          "THIRTY_MINUTES": "30 min",
+          "ONE_HOUR": "1 h",
+          "FOUR_HOURS": "4 h",
+          "EIGHT_HOURS": "8 h",
+          "DAY": "1 jour"
+        },
+        "warning": "Avec des intervalles aussi courts, les fournisseurs de données peuvent limiter les requêtes."
+      },
       "autoRefresh": {
         "title": "Actualisation automatique",
         "description": "Actualiser automatiquement les données de vos entités connectées",

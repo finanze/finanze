@@ -12,6 +12,7 @@ import {
   EditMode,
   AutoRefreshMode,
   AutoRefreshMaxOutdatedTime,
+  DEFAULT_TRACKED_QUOTES_INTERVAL,
   type Entity,
   type ExchangeRates,
   type ExternalIntegration,
@@ -158,6 +159,7 @@ const defaultSettings: AppSettings = {
       max_outdated: AutoRefreshMaxOutdatedTime.TWELVE_HOURS,
       entities: [],
     },
+    trackedQuotes: { interval: DEFAULT_TRACKED_QUOTES_INTERVAL },
   },
 }
 
@@ -252,6 +254,11 @@ const mergeSettingsWithDefaults = (
         ...incoming?.data?.autoRefresh,
         entities: incoming?.data?.autoRefresh?.entities ?? [],
       },
+      trackedQuotes: {
+        interval:
+          incoming?.data?.trackedQuotes?.interval ??
+          DEFAULT_TRACKED_QUOTES_INTERVAL,
+      },
     },
     labeling: {
       external: {
@@ -312,9 +319,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ((entityIds: string[]) => Promise<void>) | null
   >(null)
 
-  const LAST_UPDATE_QUOTES_KEY = "lastUpdateQuotesTime"
   const LAST_UPDATE_LOANS_KEY = "lastUpdateLoansTime"
-  const QUOTES_UPDATE_INTERVAL_MS = 8 * 60 * 60 * 1000
   const LOANS_UPDATE_INTERVAL_MS = 18 * 60 * 60 * 1000
   const EXCHANGE_RATES_REFRESH_INTERVAL_MS = 10 * 60 * 1000
 
@@ -592,33 +597,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  // The backend throttles this call with the interval stored in the settings
   const updateQuotesIfNeeded = useCallback(async () => {
-    const now = Date.now()
-
-    const lastCallTimeStr = localStorage.getItem(LAST_UPDATE_QUOTES_KEY)
-    const lastCallTime = lastCallTimeStr ? parseInt(lastCallTimeStr, 10) : null
-
-    if (
-      lastCallTime === null ||
-      now - lastCallTime >= QUOTES_UPDATE_INTERVAL_MS
-    ) {
-      try {
-        await fetchExchangeRatesSilently()
-        const result = await updateQuotesManualPositions()
-        localStorage.setItem(LAST_UPDATE_QUOTES_KEY, now.toString())
-        if (result?.changed) {
-          await onTrackedUpdateCompletedRef.current?.(result.changedEntities)
-        }
-      } catch (error) {
-        console.error("Error updating manual positions quotes:", error)
-        reportError(error, { phase: "update_tracked_quotes" })
+    try {
+      await fetchExchangeRatesSilently()
+      const result = await updateQuotesManualPositions()
+      if (result?.changed) {
+        await onTrackedUpdateCompletedRef.current?.(result.changedEntities)
       }
+    } catch (error) {
+      console.error("Error updating manual positions quotes:", error)
+      reportError(error, { phase: "update_tracked_quotes" })
     }
-  }, [
-    LAST_UPDATE_QUOTES_KEY,
-    QUOTES_UPDATE_INTERVAL_MS,
-    fetchExchangeRatesSilently,
-  ])
+  }, [fetchExchangeRatesSilently])
 
   const updateLoansIfNeeded = useCallback(async () => {
     const now = Date.now()

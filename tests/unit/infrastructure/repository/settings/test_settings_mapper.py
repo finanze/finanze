@@ -15,6 +15,7 @@ from domain.settings import (
     ExternalLabelingConfig,
     PartialSettings,
     SettingsSection,
+    TrackedQuotesInterval,
 )
 from domain.transactions import LabelOrigin
 from infrastructure.config.base_config import BASE_CONFIG
@@ -395,3 +396,50 @@ class TestParseTimestamp:
     @pytest.mark.parametrize("value", [None, "", "garbage", 123, ["2026-01-01"]])
     def test_invalid_values_return_none(self, value):
         assert parse_timestamp(value) is None
+
+
+class TestTrackedQuotesSettings:
+    AUTO_REFRESH = {"mode": "OFF", "max_outdated": "DAY", "entities": [{"id": "e1"}]}
+
+    def _data(self, raw_data):
+        return sections_to_settings({"data": raw_data}, "x").data
+
+    def test_missing_interval_uses_default_and_keeps_auto_refresh(self):
+        data = self._data({"autoRefresh": self.AUTO_REFRESH})
+
+        assert data.trackedQuotes.interval == TrackedQuotesInterval.EIGHT_HOURS
+        assert data.autoRefresh.mode == AutoRefreshMode.OFF
+        assert data.autoRefresh.max_outdated == AutoRefreshMaxOutdatedTime.DAY
+
+    @pytest.mark.parametrize("interval", list(TrackedQuotesInterval))
+    def test_stored_interval_is_loaded(self, interval):
+        data = self._data(
+            {"autoRefresh": self.AUTO_REFRESH, "trackedQuotes": {"interval": interval}}
+        )
+
+        assert data.trackedQuotes.interval == interval
+
+    @pytest.mark.parametrize(
+        "tracked_quotes",
+        [{"interval": "TWO_MINUTES"}, {"interval": None}, "FIVE_MINUTES", []],
+    )
+    def test_invalid_interval_falls_back_without_losing_auto_refresh(
+        self, tracked_quotes
+    ):
+        data = self._data(
+            {"autoRefresh": self.AUTO_REFRESH, "trackedQuotes": tracked_quotes}
+        )
+
+        assert data.trackedQuotes.interval == TrackedQuotesInterval.EIGHT_HOURS
+        assert data.autoRefresh.mode == AutoRefreshMode.OFF
+        assert [e.id for e in data.autoRefresh.entities] == ["e1"]
+
+    def test_interval_is_serialized_as_value(self):
+        settings = sections_to_settings(
+            {"data": {"trackedQuotes": {"interval": "THIRTY_MINUTES"}}}, "x"
+        )
+
+        sections = settings_to_sections(settings)
+
+        assert sections["data"]["trackedQuotes"] == {"interval": "THIRTY_MINUTES"}
+        json.loads(serialize_section(sections["data"]))

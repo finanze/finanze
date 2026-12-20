@@ -93,6 +93,7 @@ async def test_purchase_date_survives_saves_and_the_daily_refresh(client, db_cli
         AsyncMock(),
         AsyncMock(),
         AsyncMock(),
+        AsyncMock(),
         transactions,
     )
     rates = {"EUR": {"XAU": Dezimal(1) / Dezimal("3100"), "XAG": Dezimal("0.03")}}
@@ -162,6 +163,7 @@ async def test_saves_keep_the_key_of_each_piece_edited(client, db_client):
 
     refresh = UpdateTrackedQuotesImpl(
         position_repo,
+        AsyncMock(),
         AsyncMock(),
         AsyncMock(),
         AsyncMock(),

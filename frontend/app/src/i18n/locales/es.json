@@ -821,6 +821,19 @@
     "dataSettings": {
       "title": "Datos",
       "description": "Configura la actualización y sincronización de datos",
+      "trackedQuotes": {
+        "title": "Precios de activos manuales",
+        "description": "Tiempo mínimo entre actualizaciones de los precios de acciones, fondos, cripto y metales añadidos a mano. Se comprueba al abrir la app.",
+        "options": {
+          "FIVE_MINUTES": "5 min",
+          "THIRTY_MINUTES": "30 min",
+          "ONE_HOUR": "1 h",
+          "FOUR_HOURS": "4 h",
+          "EIGHT_HOURS": "8 h",
+          "DAY": "1 día"
+        },
+        "warning": "Con intervalos tan cortos, los proveedores de datos pueden limitar las consultas."
+      },
       "autoRefresh": {
         "title": "Auto-actualización",
         "description": "Actualiza automáticamente los datos de tus entidades conectadas",

@@ -21,8 +21,6 @@ KNOWN_UNRESOLVED = {
     ("main", "finanze.build_config"),
     ("background", "finanze.build_config"),
     ("background", "infrastructure.cloud.backup.capacitor_backup_processor"),
-    ("background", "application.ports.config_port"),
-    ("background", "infrastructure.repository.settings.settings_mapper"),
 }
 
 

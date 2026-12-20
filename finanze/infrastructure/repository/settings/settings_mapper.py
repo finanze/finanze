@@ -18,6 +18,7 @@ from domain.settings import (
     LabelingConfig,
     PartialSettings,
     Settings,
+    TrackedQuotesConfig,
 )
 from infrastructure.config.base_config import BASE_CONFIG
 from infrastructure.config.config_migrator import ConfigMigrator
@@ -76,7 +77,21 @@ def parse_section(key: str, value: Any):
                 else []
             )
         value = {**value, "external": external}
+    if key == "data" and "trackedQuotes" in value:
+        value = _without_invalid_tracked_quotes(value)
     return SECTION_TYPES[key](**value)
+
+
+def _without_invalid_tracked_quotes(value: dict) -> dict:
+    tracked_quotes = value["trackedQuotes"]
+    try:
+        if not isinstance(tracked_quotes, dict):
+            raise ValueError("must be an object")
+        TrackedQuotesConfig(**tracked_quotes)
+        return value
+    except Exception as e:
+        _log.warning("Invalid stored tracked quotes settings, using defaults: %s", e)
+        return {k: v for k, v in value.items() if k != "trackedQuotes"}
 
 
 def serialize_section(section: dict) -> str:
