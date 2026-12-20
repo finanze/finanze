@@ -872,16 +872,16 @@ class TestStoragePersistence:
         return uc, storage
 
     @pytest.mark.asyncio
-    async def test_persists_rates_saved_over_fifteen_minutes_ago(self):
-        uc, storage = self._use_case(datetime.now(tzlocal()) - timedelta(minutes=16))
+    async def test_persists_rates_saved_over_ten_minutes_ago(self):
+        uc, storage = self._use_case(datetime.now(tzlocal()) - timedelta(minutes=11))
 
         await uc._save_rates_to_storage()
 
         storage.save.assert_awaited_once_with({"EUR": {"USD": Dezimal("1.1")}})
 
     @pytest.mark.asyncio
-    async def test_keeps_rates_saved_within_fifteen_minutes(self):
-        uc, storage = self._use_case(datetime.now(tzlocal()) - timedelta(minutes=14))
+    async def test_keeps_rates_saved_within_ten_minutes(self):
+        uc, storage = self._use_case(datetime.now(tzlocal()) - timedelta(minutes=9))
 
         await uc._save_rates_to_storage()
 

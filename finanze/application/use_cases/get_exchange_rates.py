@@ -105,7 +105,7 @@ class GetExchangeRatesImpl(GetExchangeRates):
     IGNORED_CRYPTO_SYMBOLS = {"BNFCR"}
     DEFAULT_TIMEOUT = 8
     CACHE_TTL_SECONDS = 300
-    STORAGE_REFRESH_SECONDS = 15 * 60
+    STORAGE_REFRESH_SECONDS = 10 * 60
 
     def __init__(
         self,
