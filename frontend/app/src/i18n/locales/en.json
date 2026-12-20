@@ -823,6 +823,19 @@
     "dataSettings": {
       "title": "Data",
       "description": "Configure data refresh and synchronization settings",
+      "trackedQuotes": {
+        "title": "Manual asset prices",
+        "description": "Minimum time between price updates for manually added stocks, funds, crypto and metals. Checked when the app opens.",
+        "options": {
+          "FIVE_MINUTES": "5 min",
+          "THIRTY_MINUTES": "30 min",
+          "ONE_HOUR": "1 h",
+          "FOUR_HOURS": "4 h",
+          "EIGHT_HOURS": "8 h",
+          "DAY": "1 day"
+        },
+        "warning": "With intervals this short, data providers may limit requests."
+      },
       "autoRefresh": {
         "title": "Auto-refresh",
         "description": "Automatically refresh data from your connected entities",

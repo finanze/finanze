@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { useI18n } from "@/i18n"
 import { Badge } from "@/components/ui/Badge"
 import {
@@ -11,19 +11,22 @@ import {
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { Label } from "@/components/ui/Label"
+import { Collapse } from "@/components/ui/Collapse"
 import { Switch } from "@/components/ui/Switch"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
+import { StepSlider, type StepSliderOption } from "@/components/ui/StepSlider"
 import { motion } from "framer-motion"
 import {
   PlusCircle,
   ChevronDown,
-  ChevronUp,
   Coins,
   Edit2,
   X,
   Check,
   AlertTriangle,
+  ChartLine,
   Database,
+  RefreshCw,
   Settings2,
   WalletCards,
   User,
@@ -36,7 +39,13 @@ import {
 import { AppSettings, useAppContext } from "@/context/AppContext"
 import { useAuth } from "@/context/AuthContext"
 import { WeightUnit } from "@/types/position"
-import { AutoRefreshMaxOutdatedTime, AutoRefreshMode, EditMode } from "@/types"
+import {
+  AutoRefreshMaxOutdatedTime,
+  AutoRefreshMode,
+  DEFAULT_TRACKED_QUOTES_INTERVAL,
+  EditMode,
+  TrackedQuotesInterval,
+} from "@/types"
 import { EntitySelector } from "@/components/EntitySelector"
 import {
   getAutoRefreshCompatibleEntities,
@@ -91,6 +100,12 @@ const normalizeStablecoinSymbol = (value: string) =>
   value.toUpperCase().replace(STABLECOIN_ALLOWED_CHARS, "")
 
 const AUTO_SAVE_DEBOUNCE_MS = 500
+
+const RATE_LIMIT_RISK_INTERVALS = new Set<TrackedQuotesInterval>([
+  TrackedQuotesInterval.FIVE_MINUTES,
+  TrackedQuotesInterval.THIRTY_MINUTES,
+])
+
 const CURRENCY_OPTIONS = ["EUR", "USD"] as const
 
 export function GeneralTab() {
@@ -142,6 +157,19 @@ export function GeneralTab() {
     AutoRefreshMaxOutdatedTime.TWELVE_HOURS
   const autoRefreshEntityIds = (settings.data?.autoRefresh?.entities ?? []).map(
     entry => entry.id,
+  )
+  const trackedQuotesInterval =
+    settings.data?.trackedQuotes?.interval ?? DEFAULT_TRACKED_QUOTES_INTERVAL
+  const trackedQuotesOptions = useMemo<
+    StepSliderOption<TrackedQuotesInterval>[]
+  >(
+    () =>
+      Object.values(TrackedQuotesInterval).map(interval => ({
+        value: interval,
+        label: t.settings.dataSettings.trackedQuotes.options[interval],
+        warning: RATE_LIMIT_RISK_INTERVALS.has(interval),
+      })),
+    [t],
   )
 
   useEffect(() => {
@@ -325,6 +353,27 @@ export function GeneralTab() {
       },
     }))
   }, [])
+
+  const handleTrackedQuotesIntervalChange = useCallback(
+    (interval: TrackedQuotesInterval) => {
+      setSettings(prev => ({
+        ...prev,
+        data: {
+          ...prev.data,
+          autoRefresh: {
+            ...prev.data?.autoRefresh,
+            mode: prev.data?.autoRefresh?.mode ?? AutoRefreshMode.OFF,
+            max_outdated:
+              prev.data?.autoRefresh?.max_outdated ??
+              AutoRefreshMaxOutdatedTime.TWELVE_HOURS,
+            entities: prev.data?.autoRefresh?.entities ?? [],
+          },
+          trackedQuotes: { interval },
+        },
+      }))
+    },
+    [],
+  )
 
   const handleAddStablecoin = useCallback(() => {
     const value = normalizeStablecoinSymbol(newStablecoin.trim())
@@ -687,30 +736,67 @@ export function GeneralTab() {
           </CardContent>
         </Card>
       </motion.div>
-      {__CONNECTIONS__ && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.3, delay: 0.05 }}
-        >
-          <Card className="-mx-6 md:mx-0 rounded-none md:rounded-lg border-x-0 md:border-x">
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Database className="h-5 w-5 text-primary" />
-                <CardTitle>{t.settings.dataSettings.title}</CardTitle>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.3, delay: 0.05 }}
+      >
+        <Card className="-mx-6 md:mx-0 rounded-none md:rounded-lg border-x-0 md:border-x">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Database className="h-5 w-5 text-primary" />
+              <CardTitle>{t.settings.dataSettings.title}</CardTitle>
+            </div>
+            <CardDescription>
+              {t.settings.dataSettings.description}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div data-testid="tracked-quotes-interval" className="space-y-3">
+              <div className="flex items-start gap-3">
+                <ChartLine
+                  aria-hidden="true"
+                  className="mt-0.5 h-5 w-5 shrink-0 text-primary"
+                />
+                <div>
+                  <p id="tracked-quotes-interval-label" className="font-medium">
+                    {t.settings.dataSettings.trackedQuotes.title}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t.settings.dataSettings.trackedQuotes.description}
+                  </p>
+                </div>
               </div>
-              <CardDescription>
-                {t.settings.dataSettings.description}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+              <StepSlider
+                options={trackedQuotesOptions}
+                value={trackedQuotesInterval}
+                onValueChange={handleTrackedQuotesIntervalChange}
+                aria-labelledby="tracked-quotes-interval-label"
+                data-testid="tracked-quotes-interval-option"
+              />
+              <div aria-live="polite">
+                {RATE_LIMIT_RISK_INTERVALS.has(trackedQuotesInterval) && (
+                  <div
+                    data-testid="tracked-quotes-interval-warning"
+                    className="flex items-start gap-2 rounded-md bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-400"
+                  >
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+                    <p>{t.settings.dataSettings.trackedQuotes.warning}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+            {__CONNECTIONS__ && (
               <div className="space-y-3">
                 <div
                   className="flex cursor-pointer items-center justify-between rounded-md border border-border/50 bg-muted/20 px-3 py-2 transition-colors hover:bg-muted/30 dark:bg-muted/10 dark:hover:bg-muted/20"
                   onClick={() => toggleSection("dataAutoRefresh")}
                 >
                   <div className="flex items-start gap-3">
-                    <Database className="mt-0.5 h-5 w-5 text-primary" />
+                    <RefreshCw
+                      aria-hidden="true"
+                      className="mt-0.5 h-5 w-5 shrink-0 text-primary"
+                    />
                     <div>
                       <p className="font-medium">
                         {t.settings.dataSettings.autoRefresh.title}
@@ -720,13 +806,14 @@ export function GeneralTab() {
                       </p>
                     </div>
                   </div>
-                  {expandedSections.dataAutoRefresh ? (
-                    <ChevronUp className="h-4 w-4" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4" />
-                  )}
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 transition-transform duration-200",
+                      expandedSections.dataAutoRefresh && "rotate-180",
+                    )}
+                  />
                 </div>
-                {expandedSections.dataAutoRefresh && (
+                <Collapse open={!!expandedSections.dataAutoRefresh}>
                   <div className="space-y-4 rounded-md border border-dashed border-border/60 bg-background/60 p-4 dark:bg-muted/10">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="space-y-1">
@@ -854,12 +941,12 @@ export function GeneralTab() {
                       </>
                     )}
                   </div>
-                )}
+                </Collapse>
               </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-      )}
+            )}
+          </CardContent>
+        </Card>
+      </motion.div>
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -896,13 +983,14 @@ export function GeneralTab() {
                     </p>
                   </div>
                 </div>
-                {expandedSections.assetsCrypto ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 transition-transform duration-200",
+                    expandedSections.assetsCrypto && "rotate-180",
+                  )}
+                />
               </div>
-              {expandedSections.assetsCrypto && (
+              <Collapse open={!!expandedSections.assetsCrypto}>
                 <div className="space-y-4 rounded-md border border-dashed border-border/60 bg-background/60 p-4 dark:bg-muted/10">
                   <div className="space-y-1">
                     <Label htmlFor="assets-stablecoins">
@@ -1078,7 +1166,7 @@ export function GeneralTab() {
                     </div>
                   </div>
                 </div>
-              )}
+              </Collapse>
             </div>
           </CardContent>
         </Card>

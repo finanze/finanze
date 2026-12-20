@@ -1621,8 +1621,24 @@ export interface AutoRefresh {
   entities: AutoRefreshEntityEntry[]
 }
 
+export enum TrackedQuotesInterval {
+  FIVE_MINUTES = "FIVE_MINUTES",
+  THIRTY_MINUTES = "THIRTY_MINUTES",
+  ONE_HOUR = "ONE_HOUR",
+  FOUR_HOURS = "FOUR_HOURS",
+  EIGHT_HOURS = "EIGHT_HOURS",
+  DAY = "DAY",
+}
+
+export const DEFAULT_TRACKED_QUOTES_INTERVAL = TrackedQuotesInterval.EIGHT_HOURS
+
+export interface TrackedQuotesConfig {
+  interval: TrackedQuotesInterval
+}
+
 export interface DataConfig {
   autoRefresh: AutoRefresh
+  trackedQuotes?: TrackedQuotesConfig
 }
 
 // Savings Calculations

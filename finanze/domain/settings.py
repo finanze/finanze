@@ -1,4 +1,5 @@
 from dataclasses import field
+from datetime import timedelta
 from enum import Enum
 from typing import Literal, Optional
 
@@ -245,9 +246,40 @@ class AutoRefresh:
     entities: list[AutoRefreshEntityEntry] = field(default_factory=list)
 
 
+class TrackedQuotesInterval(str, Enum):
+    FIVE_MINUTES = "FIVE_MINUTES"
+    THIRTY_MINUTES = "THIRTY_MINUTES"
+    ONE_HOUR = "ONE_HOUR"
+    FOUR_HOURS = "FOUR_HOURS"
+    EIGHT_HOURS = "EIGHT_HOURS"
+    DAY = "DAY"
+
+    @property
+    def duration(self) -> timedelta:
+        return _TRACKED_QUOTES_INTERVAL_DURATIONS[self]
+
+
+_TRACKED_QUOTES_INTERVAL_DURATIONS = {
+    TrackedQuotesInterval.FIVE_MINUTES: timedelta(minutes=5),
+    TrackedQuotesInterval.THIRTY_MINUTES: timedelta(minutes=30),
+    TrackedQuotesInterval.ONE_HOUR: timedelta(hours=1),
+    TrackedQuotesInterval.FOUR_HOURS: timedelta(hours=4),
+    TrackedQuotesInterval.EIGHT_HOURS: timedelta(hours=8),
+    TrackedQuotesInterval.DAY: timedelta(days=1),
+}
+
+DEFAULT_TRACKED_QUOTES_INTERVAL = TrackedQuotesInterval.EIGHT_HOURS
+
+
+@dataclass
+class TrackedQuotesConfig:
+    interval: TrackedQuotesInterval = DEFAULT_TRACKED_QUOTES_INTERVAL
+
+
 @dataclass
 class DataConfig:
     autoRefresh: AutoRefresh = field(default_factory=AutoRefresh)
+    trackedQuotes: TrackedQuotesConfig = field(default_factory=TrackedQuotesConfig)
 
 
 @dataclass

@@ -19,6 +19,9 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
     eval "$(/opt/homebrew/bin/brew shellenv)"
 fi
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
+# Homebrew downloads in parallel and two formulae sharing a dependency (readline for node and python)
+# race on the same file: brew then fails although everything was poured
+export HOMEBREW_DOWNLOAD_CONCURRENCY=1
 
 NODE_MAJOR="$(tr -d 'v\n ' < "$APP_DIR/.nvmrc")"
 PNPM_VERSION="$(sed -n 's/.*"packageManager": "pnpm@\([^"]*\)".*/\1/p' "$APP_DIR/package.json")"
@@ -45,7 +48,8 @@ if [[ "${CI_WORKFLOW:-}" == "Full" && -z "${CI_TAG:-}" && ! "${CI_BRANCH:-}" =~ 
 fi
 
 log "Installing toolchain (node@$NODE_MAJOR, $GO_FORMULA, python@3.14, pnpm@$PNPM_VERSION)"
-brew install "node@$NODE_MAJOR" "$GO_FORMULA" python@3.14
+# Idempotent, so a second attempt also covers a network failure
+brew install "node@$NODE_MAJOR" "$GO_FORMULA" python@3.14 || brew install "node@$NODE_MAJOR" "$GO_FORMULA" python@3.14
 export PATH="$(brew --prefix "node@$NODE_MAJOR")/bin:$(brew --prefix "$GO_FORMULA")/bin:$(brew --prefix python@3.14)/libexec/bin:$PATH"
 export GOTOOLCHAIN=local
 go version

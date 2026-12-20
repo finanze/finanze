@@ -22,6 +22,7 @@ def _build_settings(
     edit_mode="QUICK",
     stablecoins=None,
     hide_unknown_tokens=False,
+    tracked_quotes_interval="EIGHT_HOURS",
 ):
     return {
         "lastUpdate": "2025-01-01T00:00:00+00:00",
@@ -37,6 +38,7 @@ def _build_settings(
                 "max_outdated": "TWELVE_HOURS",
                 "entities": [],
             },
+            "trackedQuotes": {"interval": tracked_quotes_interval},
         },
         "export": {},
         "importing": {},
@@ -182,6 +184,41 @@ class TestUpdateSettings:
 
         body = await (await client.get(SETTINGS_URL)).get_json()
         assert body["data"]["autoRefresh"]["mode"] == "OFF"
+
+    @pytest.mark.asyncio
+    async def test_default_tracked_quotes_interval(self, client):
+        await _signup_and_stay_logged_in(client)
+
+        body = await (await client.get(SETTINGS_URL)).get_json()
+        assert body["data"]["trackedQuotes"] == {"interval": "EIGHT_HOURS"}
+
+    @pytest.mark.asyncio
+    async def test_update_tracked_quotes_interval(self, client):
+        await _signup_and_stay_logged_in(client)
+        new_settings = _build_settings(
+            auto_refresh_mode="OFF", tracked_quotes_interval="FIVE_MINUTES"
+        )
+        response = await client.post(SETTINGS_URL, json=new_settings)
+        assert response.status_code == 204
+
+        body = await (await client.get(SETTINGS_URL)).get_json()
+        assert body["data"]["trackedQuotes"] == {"interval": "FIVE_MINUTES"}
+        assert body["data"]["autoRefresh"]["mode"] == "OFF"
+
+    @pytest.mark.asyncio
+    async def test_unknown_tracked_quotes_interval_returns_400(self, client):
+        await _signup_and_stay_logged_in(client)
+        response = await client.post(
+            SETTINGS_URL,
+            json=_build_settings(
+                auto_refresh_mode="OFF", tracked_quotes_interval="TWO_MINUTES"
+            ),
+        )
+        assert response.status_code == 400
+
+        body = await (await client.get(SETTINGS_URL)).get_json()
+        assert body["data"]["trackedQuotes"] == {"interval": "EIGHT_HOURS"}
+        assert body["data"]["autoRefresh"]["mode"] == "NO_2FA"
 
     @pytest.mark.asyncio
     async def test_update_crypto_stablecoins(self, client):

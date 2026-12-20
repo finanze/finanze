@@ -2,7 +2,6 @@ import { useId, useState } from "react"
 import {
   Check,
   ChevronDown,
-  ChevronUp,
   Edit2,
   Info,
   Landmark,
@@ -14,7 +13,9 @@ import { useI18n } from "@/i18n"
 import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
+import { Collapse } from "@/components/ui/Collapse"
 import { Label } from "@/components/ui/Label"
+import { cn } from "@/lib/utils"
 import { formatIban } from "@/lib/formatters"
 import { isValidExclusionIban, normalizeIban } from "@/lib/accountExclusions"
 import type { AccountExclusion } from "@/types/accountExclusions"
@@ -165,18 +166,16 @@ export function AccountExclusionsEditor({
               {rules.length}
             </Badge>
           )}
-          {expanded ? (
-            <ChevronUp className="h-4 w-4" />
-          ) : (
-            <ChevronDown className="h-4 w-4" />
-          )}
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 transition-transform duration-200",
+              expanded && "rotate-180",
+            )}
+          />
         </div>
       </button>
-      {expanded && (
-        <div
-          id={id}
-          className="space-y-4 rounded-md border border-dashed border-border/60 bg-background/60 p-4 dark:bg-muted/10"
-        >
+      <Collapse open={expanded} id={id}>
+        <div className="space-y-4 rounded-md border border-dashed border-border/60 bg-background/60 p-4 dark:bg-muted/10">
           <div className="space-y-1">
             <Label>{copy.exclusionsLabel}</Label>
             <p className="text-sm text-muted-foreground">
@@ -266,7 +265,7 @@ export function AccountExclusionsEditor({
             <p>{copy.dataUnchanged}</p>
           </div>
         </div>
-      )}
+      </Collapse>
     </div>
   )
 }

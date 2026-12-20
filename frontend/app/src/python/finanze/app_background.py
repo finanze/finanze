@@ -89,6 +89,12 @@ class MobileBackgroundApp:
         from infrastructure.repository.tracked_updates.tracked_updates_repository import (
             TrackedUpdatesRepository,
         )
+        from infrastructure.repository.settings.settings_repository import (
+            SettingsRepository,
+        )
+        from infrastructure.config.capacitor_legacy_config_source import (
+            CapacitorLegacyConfigSource,
+        )
         from infrastructure.repository.entity.entity_repository import (
             EntitySQLRepository as EntityRepository,
         )
@@ -134,6 +140,9 @@ class MobileBackgroundApp:
         virtual_repo = VirtualImportRepository(client=self.db_client)
         re_repo = RealEstateRepository(client=self.db_client)
         throttle_repo = TrackedUpdatesRepository(client=self.db_client)
+        settings_repo = SettingsRepository(
+            self.db_client, CapacitorLegacyConfigSource()
+        )
         entity_repo = EntityRepository(client=self.db_client)
         networth_repo = NetworthTimelineSQLRepository(client=self.db_client)
         gains_timeline_repo = GainsTimelineSQLRepository(client=self.db_client)
@@ -174,6 +183,7 @@ class MobileBackgroundApp:
             virtual_repo,
             snapshot_writer,
             throttle_repo,
+            settings_repo,
             tx_handler,
             self.error_reporter,
         )

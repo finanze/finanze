@@ -2592,7 +2592,7 @@ def _weekdays(start: date, end: date) -> list[date]:
     return days
 
 
-_METAL_DAYS = _weekdays(date(2026, 2, 2), date(2026, 12, 11))
+_METAL_DAYS = _weekdays(date(2026, 2, 2), datetime.now(tzlocal()).date())
 _METAL_EUR = {day: Dezimal(2000 + 10 * index) for index, day in enumerate(_METAL_DAYS)}
 
 
