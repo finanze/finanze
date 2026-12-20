@@ -14,7 +14,7 @@ from infrastructure.client.http.http_session import get_http_session
 
 
 class ExtraEtfClient:
-    BASE_URL = "https://extraetf.com/"
+    BASE_URL = "https://extraetf.com"
 
     def __init__(self):
         self._session = get_http_session()
@@ -96,7 +96,7 @@ class ExtraEtfClient:
         isin = query.strip()
         params = {"isin": isin, "extraetf_locale": "es"}
         response = await self._session.get(
-            f"{self.BASE_URL}api-v2/detail/",
+            f"{self.BASE_URL}/api-v2/detail/",
             params=params,
             timeout=6,
         )
@@ -180,7 +180,7 @@ class ExtraEtfClient:
             "enable_promotions": "false",
         }
         response = await self._session.get(
-            self.BASE_URL + "/api-v3/search/full/", params=params, timeout=15
+            f"{self.BASE_URL}/api-v3/search/full/", params=params, timeout=15
         )
 
         if not response.ok:
