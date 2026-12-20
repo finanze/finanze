@@ -33,7 +33,10 @@ class SearchCryptoAssetsImpl(SearchCryptoAssets):
         page_assets = all_matches[start:end]
 
         return AvailableCryptoAssetsResult(
-            provider=ExternalIntegrationId.COINGECKO,
+            # all come from the one provider that answered
+            provider=all_matches[0].provider
+            if all_matches
+            else ExternalIntegrationId.COINGECKO,
             assets=page_assets,
             page=request.page,
             limit=request.limit,

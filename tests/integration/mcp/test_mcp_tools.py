@@ -1027,6 +1027,96 @@ class TestManualHoldingTools:
         assert result["realized_gain"] == 1000
 
     @pytest.mark.asyncio
+    async def test_coins_received_are_a_reward(self, tools, mcp_env):
+        entity_id, entry_id = uuid4(), uuid4()
+        mcp_env.ucs.trade_manual_position.execute.return_value = ManualTradeResult(
+            kind=TxType.REWARD,
+            shares=Dezimal("1.00000001"),
+            initial_investment=None,
+            average_buy_price=None,
+            market_value=None,
+            closes_position=False,
+        )
+
+        result = await tools.ok(
+            "trade_manual_position",
+            entity_id=str(entity_id),
+            product_type="CRYPTO",
+            entry_id=str(entry_id),
+            kind="REWARD",
+            shares="0.00000001",
+            price="0",
+            trade_date="2025-03-15",
+        )
+
+        request = mcp_env.ucs.trade_manual_position.execute.await_args.args[0]
+        assert request.kind == TxType.REWARD
+        assert request.product_type == ProductType.CRYPTO
+        assert request.shares == Dezimal("0.00000001")
+        assert request.price == Dezimal(0)
+        # what is not known is not said to be zero
+        assert "initial_investment" not in result
+        assert "market_value" not in result
+
+    @pytest.mark.asyncio
+    async def test_a_new_coin_records_what_was_bought_and_received(self, tools, manual):
+        await tools.ok(
+            "save_manual_position",
+            entity_id=str(manual.entity_id),
+            position={
+                "product_type": "CRYPTO",
+                "name": "Solana",
+                "symbol": "SOL",
+                "type": "NATIVE",
+                "provider": "COINGECKO",
+                "provider_id": "solana",
+                "amount": "10.5",
+                "market_value": "1500",
+                "currency": "EUR",
+                "initial_investment": "1000",
+                "investment_currency": "EUR",
+            },
+            purchases=[
+                {"date": "2025-01-10", "shares": "10", "price": "100"},
+                {
+                    "date": "2025-02-10",
+                    "shares": "0.5",
+                    "price": "0",
+                    "received": True,
+                },
+            ],
+        )
+
+        request = manual.request()
+        assert [
+            o.purchases
+            for o in request.entry_options[ProductType.CRYPTO]
+            if o is not None
+        ] == [
+            [
+                ManualPurchase(date(2025, 1, 10), Dezimal(10), Dezimal(100)),
+                ManualPurchase(
+                    date(2025, 2, 10), Dezimal("0.5"), Dezimal(0), received=True
+                ),
+            ]
+        ]
+
+    @pytest.mark.asyncio
+    async def test_delete_a_coin_added_by_mistake(self, tools, manual):
+        coin = _entries(manual.products, ProductType.CRYPTO)[0]
+
+        await tools.ok(
+            "delete_manual_position",
+            entity_id=str(manual.entity_id),
+            product_type="CRYPTO",
+            entry_id=str(coin.id),
+        )
+
+        request = manual.request()
+        assert request.discard_transactions_of == [coin.id]
+        assert request.entries_added_by_mistake == [coin.id]
+
+    @pytest.mark.asyncio
     async def test_a_refused_trade_says_why(self, tools, mcp_env):
         mcp_env.ucs.trade_manual_position.execute.side_effect = InvalidManualTrade(
             InvalidManualTradeReason.BEFORE_FIRST_RECORD, date(2025, 3, 1)

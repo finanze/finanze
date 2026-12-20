@@ -33,6 +33,7 @@ import { DatePicker } from "@/components/ui/DatePicker"
 import { Switch } from "@/components/ui/Switch"
 import {
   findManualHolding,
+  quantityDecimals,
   unitWords,
   withUnits,
 } from "@/components/manual/holdings/holdingUtils"
@@ -121,6 +122,7 @@ const NO_ORDER_DATE_TX_TYPES = new Set<TxType>([
   TxType.SPLIT,
   TxType.FEE,
   TxType.DIVIDEND,
+  TxType.REWARD,
 ])
 
 const MANUAL_INPUT_EXCLUDED_TX_TYPES = new Set<TxType>([
@@ -232,7 +234,13 @@ const TX_TYPES_BY_PRODUCT: Record<
   [ProductType.FACTORING]: INVESTMENT_FLOW_TX_TYPES,
   [ProductType.REAL_ESTATE_CF]: INVESTMENT_FLOW_TX_TYPES,
   [ProductType.DEPOSIT]: INVESTMENT_FLOW_TX_TYPES,
-  [ProductType.CRYPTO]: [TxType.BUY, TxType.SELL, TxType.DIVIDEND, TxType.FEE],
+  [ProductType.CRYPTO]: [
+    TxType.BUY,
+    TxType.SELL,
+    TxType.REWARD,
+    TxType.DIVIDEND,
+    TxType.FEE,
+  ],
 }
 
 const getTxTypesForProduct = (
@@ -533,6 +541,7 @@ const getFieldConfigs = (
   txType: ManualTxTypeOption,
 ): FieldConfig[] => {
   const isSplit = txType === TxType.SPLIT
+  const isReward = txType === TxType.REWARD
   switch (productType) {
     case ProductType.ACCOUNT:
       if (txType === TxType.INFLOW || txType === TxType.OUTFLOW) {
@@ -754,10 +763,13 @@ const getFieldConfigs = (
         },
         {
           name: "price",
-          labelKey: t.transactions.price,
+          // a reward cost nothing: at most, what it was worth is known
+          labelKey: isReward
+            ? `${t.management.manualPositions.holdings.purchases.receivedPrice} (${t.common.optional})`
+            : t.transactions.price,
           type: "number",
-          required: true,
-          numericType: "positive",
+          required: !isReward,
+          numericType: isReward ? "nonNegative" : "positive",
           step: "0.0001",
         },
         {
@@ -1515,6 +1527,8 @@ export function ManualTransactionDialog({
 
   const isFeeType = formState.type === TxType.FEE
   const isSplitType = formState.type === TxType.SPLIT
+  // received without paying: there is no amount to ask for
+  const isRewardType = formState.type === TxType.REWARD
 
   const netAmount = useMemo(() => {
     if (!supportsNetAmount) {
@@ -1995,7 +2009,10 @@ export function ManualTransactionDialog({
       isSwapCreate ||
       (isDomainTxType(type) && NO_ORDER_DATE_TX_TYPES.has(type))
     return configs.filter(field => {
-      if (isFeeType && (field.name === "fees" || field.name === "retentions")) {
+      if (
+        (isFeeType || isRewardType) &&
+        (field.name === "fees" || field.name === "retentions")
+      ) {
         return false
       }
       if (hideOrderDate && field.name === "order_date") {
@@ -2014,6 +2031,7 @@ export function ManualTransactionDialog({
     formState.type,
     isSplitType,
     isFeeType,
+    isRewardType,
     isTransferCreate,
     isSwapCreate,
     t,
@@ -2308,9 +2326,10 @@ export function ManualTransactionDialog({
     const amountValue = Number.parseFloat(amountRaw.replace(",", "."))
     const splitAmount = amountRaw ? amountValue : 0
     if (
-      isSplitType
+      !isRewardType &&
+      (isSplitType
         ? !Number.isFinite(splitAmount) || splitAmount < 0
-        : !amountRaw || !Number.isFinite(amountValue) || amountValue <= 0
+        : !amountRaw || !Number.isFinite(amountValue) || amountValue <= 0)
     ) {
       newErrors.amount = isSplitType
         ? t.transactions.form.errors.nonNegative
@@ -2519,7 +2538,7 @@ export function ManualTransactionDialog({
 
   const buildPayload = ():
     ManualTransactionPayload | ManualTransactionPayload[] => {
-    const amountValue = parseNumberValue(formState.amount)
+    const amountValue = isRewardType ? 0 : parseNumberValue(formState.amount)
     if (isSwapCreate) {
       return [
         buildInvestmentPayload(
@@ -2735,17 +2754,23 @@ export function ManualTransactionDialog({
     }
   }
 
-  // a buy or sale of a stock or fund the entity keeps by hand can move it too
+  // a trade of a stock, fund or coin the entity keeps by hand can move it too
   const manualHolding = useMemo(
     () =>
-      formState.type === TxType.BUY || formState.type === TxType.SELL
+      formState.type === TxType.BUY ||
+      formState.type === TxType.SELL ||
+      formState.type === TxType.REWARD
         ? findManualHolding(
             positionsData,
             formState.entityId,
             formState.productType,
-            formState.extra.isin,
-            formState.extra.ticker,
-            formState.name,
+            {
+              name: formState.name,
+              isin: formState.extra.isin,
+              ticker: formState.extra.ticker,
+              symbol: formState.extra.symbol?.trim(),
+              contractAddress: formState.extra.contract_address,
+            },
           )
         : null,
     [
@@ -2755,14 +2780,20 @@ export function ManualTransactionDialog({
       formState.productType,
       formState.extra.isin,
       formState.extra.ticker,
+      formState.extra.symbol,
+      formState.extra.contract_address,
       formState.name,
     ],
   )
+  const isCrypto = formState.productType === ProductType.CRYPTO
+  const savedShares = isCrypto
+    ? transaction?.currency_amount
+    : transaction?.shares
   const originalShares =
-    mode === "edit" && transaction?.shares != null
-      ? Number(transaction.shares)
-      : null
-  const editedShares = parseOptionalNumber(formState.extra.shares ?? "")
+    mode === "edit" && savedShares != null ? Number(savedShares) : null
+  const editedShares = parseOptionalNumber(
+    (isCrypto ? formState.extra.currency_amount : formState.extra.shares) ?? "",
+  )
   const holdingShareChange =
     originalShares != null && editedShares != null
       ? (editedShares - originalShares) *
@@ -3158,52 +3189,54 @@ export function ManualTransactionDialog({
                       )}
                     </div>
 
-                    <div className="space-y-1.5">
-                      <Label htmlFor="transaction-amount">
-                        {isSplitType
-                          ? t.transactions.form.cashInLieuAmount
-                          : t.transactions.amount}
-                      </Label>
-                      <div className="relative">
-                        <DecimalInput
-                          id="transaction-amount"
-                          value={formState.amount}
-                          onStringChange={value =>
-                            handleBaseChange("amount", value)
-                          }
-                          className={cn(
-                            "pr-10",
-                            errors.amount && "border-red-500",
-                          )}
-                        />
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">
-                          {currencySymbol}
-                        </span>
-                      </div>
-                      {isSplitType && (
-                        <p className="text-xs text-muted-foreground">
-                          {t.transactions.form.cashInLieuAmountHint}
-                        </p>
-                      )}
-                      {errors.amount && (
-                        <p className="text-xs text-red-600 dark:text-red-400">
-                          {errors.amount}
-                        </p>
-                      )}
-                      {supportsNetAmount &&
-                        formattedNetAmount &&
-                        !isPairedCreate && (
+                    {!isRewardType && (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="transaction-amount">
+                          {isSplitType
+                            ? t.transactions.form.cashInLieuAmount
+                            : t.transactions.amount}
+                        </Label>
+                        <div className="relative">
+                          <DecimalInput
+                            id="transaction-amount"
+                            value={formState.amount}
+                            onStringChange={value =>
+                              handleBaseChange("amount", value)
+                            }
+                            className={cn(
+                              "pr-10",
+                              errors.amount && "border-red-500",
+                            )}
+                          />
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">
+                            {currencySymbol}
+                          </span>
+                        </div>
+                        {isSplitType && (
                           <p className="text-xs text-muted-foreground">
-                            <span className="font-medium">
-                              {t.transactions.form.netAmountLabel}
-                            </span>{" "}
-                            {formattedNetAmount}
-                            <span className="ml-1 text-[11px] tracking-wide">
-                              ({netAmountFormulaText})
-                            </span>
+                            {t.transactions.form.cashInLieuAmountHint}
                           </p>
                         )}
-                    </div>
+                        {errors.amount && (
+                          <p className="text-xs text-red-600 dark:text-red-400">
+                            {errors.amount}
+                          </p>
+                        )}
+                        {supportsNetAmount &&
+                          formattedNetAmount &&
+                          !isPairedCreate && (
+                            <p className="text-xs text-muted-foreground">
+                              <span className="font-medium">
+                                {t.transactions.form.netAmountLabel}
+                              </span>{" "}
+                              {formattedNetAmount}
+                              <span className="ml-1 text-[11px] tracking-wide">
+                                ({netAmountFormulaText})
+                              </span>
+                            </p>
+                          )}
+                      </div>
+                    )}
 
                     <div className="space-y-1.5">
                       <Label htmlFor="transaction-currency">
@@ -3688,6 +3721,7 @@ export function ManualTransactionDialog({
                             isSubmitting={isSubmitting}
                             locale={locale}
                             isSplit={isSplitType}
+                            showAutoAmountHint={!isRewardType}
                           />
                         )}
                         {moreDetailsFieldConfigs.length > 0 && (
@@ -3822,6 +3856,7 @@ export function ManualTransactionDialog({
                                   unitWords(
                                     t.management.manualPositions.holdings.units,
                                     formState.productType,
+                                    formState.extra.symbol,
                                   ),
                                 )
                                   .replace("{name}", manualHolding.name)
@@ -3830,7 +3865,9 @@ export function ManualTransactionDialog({
                                     `${holdingShareChange > 0 ? "+" : "−"}${Math.abs(
                                       holdingShareChange,
                                     ).toLocaleString(locale, {
-                                      maximumFractionDigits: 6,
+                                      maximumFractionDigits: quantityDecimals(
+                                        formState.productType,
+                                      ),
                                     })}`,
                                   )}
                           </Label>
@@ -3838,7 +3875,9 @@ export function ManualTransactionDialog({
                             {mode === "create"
                               ? formState.type === TxType.SELL
                                 ? holdingCopy.updatePositionSell
-                                : holdingCopy.updatePositionBuy
+                                : isRewardType
+                                  ? holdingCopy.updatePositionReward
+                                  : holdingCopy.updatePositionBuy
                               : holdingCopy.adjustHint}
                           </p>
                         </div>
@@ -3846,6 +3885,7 @@ export function ManualTransactionDialog({
                     )}
                   {manualHolding &&
                     mode === "edit" &&
+                    !isRewardType &&
                     holdingShareChange === 0 && (
                       <p
                         className="text-xs text-muted-foreground"

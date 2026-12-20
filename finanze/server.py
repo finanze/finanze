@@ -312,6 +312,9 @@ from infrastructure.client.benchmark.benchmark_dataset_client import (
 from infrastructure.client.dataset.file_static_dataset_store import (
     FileStaticDatasetStore,
 )
+from infrastructure.client.rates.crypto.crypto_price_history_adapter import (
+    CryptoPriceHistoryAdapter,
+)
 from infrastructure.client.rates.fx.historic_exchange_rate_client import (
     HistoricExchangeRateClient,
 )
@@ -1123,6 +1126,7 @@ class FinanzeServer:
             instrument_info_provider=instrument_provider,
             historic_exchange_rate_provider=historic_exchange_rate_client,
             gains_timeline_port=gains_timeline_repository,
+            crypto_price_history=CryptoPriceHistoryAdapter(),
         )
         get_commodity_price = GetCommodityPriceImpl(
             metal_history_client, historic_exchange_rate_client
@@ -1232,6 +1236,7 @@ class FinanzeServer:
             position_port=position_repository,
             instrument_price_history=instrument_price_history_repository,
             networth_timeline_port=networth_timeline_repository,
+            historic_exchange_rate_provider=historic_exchange_rate_client,
         )
         update_position = UpdatePositionImpl(
             entity_port=entity_repository,

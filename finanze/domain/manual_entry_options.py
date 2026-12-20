@@ -19,9 +19,14 @@ class ManualPurchase:
     fees: Dezimal = Dezimal(0)
     # what was paid, when it was typed rather than shares times price
     amount: Optional[Dezimal] = None
+    # received without paying for it (staking, airdrops): the price only tells
+    # what it was worth that day
+    received: bool = False
 
     def amount_in(self, currency: Optional[str]) -> Dezimal:
         """What the shares cost, as an amount of ``currency``."""
+        if self.received:
+            return Dezimal(0)
         paid = self.amount if self.amount is not None else self.shares * self.price
         return round_money(paid, currency)
 
@@ -31,6 +36,8 @@ class ShareChangeKind(str, Enum):
     TRADE = "TRADE"
     # the previous count was wrong, nothing was traded
     CORRECTION = "CORRECTION"
+    # more units came in without paying for them (staking, airdrops)
+    REWARD = "REWARD"
 
 
 @dataclass

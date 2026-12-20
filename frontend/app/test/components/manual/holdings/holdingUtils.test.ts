@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  type HoldingIdentity,
   findManualHolding,
+  formatUnitPrice,
   holdingAssetKey,
   invalidTradeMessage,
   invalidTradeOf,
+  priceInput,
+  quantityInput,
+  roundPrice,
   unitWords,
   withUnits,
 } from "@/components/manual/holdings/holdingUtils"
@@ -30,13 +35,110 @@ const positions = (
 
 describe("holdingAssetKey", () => {
   it("follows the backend: ISIN, then ticker for stocks, then name", () => {
-    expect(holdingAssetKey(ProductType.STOCK_ETF, "IE00X", "X", "N")).toBe(
-      "IE00X",
+    expect(
+      holdingAssetKey(ProductType.STOCK_ETF, {
+        isin: "IE00X",
+        ticker: "X",
+        name: "N",
+      }),
+    ).toBe("IE00X")
+    expect(
+      holdingAssetKey(ProductType.STOCK_ETF, {
+        isin: " ",
+        ticker: "MSFT",
+        name: "N",
+      }),
+    ).toBe("MSFT")
+    expect(
+      holdingAssetKey(ProductType.FUND, {
+        isin: "",
+        ticker: "T",
+        name: "Fund",
+      }),
+    ).toBe("Fund")
+  })
+})
+
+describe("coins", () => {
+  const wallet = (assets: object[], source = DataSource.MANUAL) =>
+    ({
+      positions: {
+        "entity-1": [
+          {
+            source,
+            products: { [ProductType.CRYPTO]: { entries: [{ assets }] } },
+          },
+        ],
+      },
+    }) as unknown as EntitiesPosition
+
+  it("are followed by contract, then symbol, then name, as the backend does", () => {
+    const key = (asset: HoldingIdentity) =>
+      holdingAssetKey(ProductType.CRYPTO, asset)
+
+    expect(key({ contractAddress: "0xABc1", symbol: "USDC" })).toBe("0xabc1")
+    expect(key({ contractAddress: "EPjFWdd5", symbol: "USDC" })).toBe(
+      "EPjFWdd5",
     )
-    expect(holdingAssetKey(ProductType.STOCK_ETF, " ", "MSFT", "N")).toBe(
-      "MSFT",
+    expect(key({ contractAddress: " ", symbol: "btc", name: "Bitcoin" })).toBe(
+      "BTC",
     )
-    expect(holdingAssetKey(ProductType.FUND, "", "T", "Fund")).toBe("Fund")
+    expect(key({ symbol: "ñandú", name: "x" })).toBe("ñANDú")
+    expect(key({ symbol: "", name: "Thing" })).toBe("Thing")
+  })
+
+  it("are found inside the wallet they are kept in", () => {
+    const data = wallet([
+      { id: "a", name: "Bitcoin", symbol: "BTC", amount: 0.5 },
+      { id: "b", name: "Solana", symbol: "SOL", amount: 12 },
+    ])
+
+    expect(
+      findManualHolding(data, "entity-1", ProductType.CRYPTO, {
+        symbol: "btc",
+        name: "anything",
+      }),
+    ).toEqual({ entryId: "a", name: "Bitcoin", shares: 0.5 })
+    expect(
+      findManualHolding(data, "entity-1", ProductType.CRYPTO, {
+        symbol: "BTC",
+        contractAddress: "0x1",
+      }),
+    ).toBeNull()
+  })
+
+  it("are counted by their symbol", () => {
+    const words = unitWords(
+      es.management.manualPositions.holdings.units,
+      ProductType.CRYPTO,
+      "btc",
+    )
+
+    expect(withUnits("Precio por {unit}", words)).toBe("Precio por BTC")
+    expect(words.label).toBe("Cantidad")
+    // a symbol is taken as it is, whatever it has in it
+    expect(
+      withUnits(
+        "{shares} {units}",
+        unitWords(
+          es.management.manualPositions.holdings.units,
+          ProductType.CRYPTO,
+          "$$$&",
+        ),
+      ),
+    ).toBe("{shares} $$$&")
+  })
+
+  it("keep the digits of prices far below a cent", () => {
+    expect(roundPrice(0.0000078123456789)).toBe(0.0000078123457)
+    expect(roundPrice(41234.56789)).toBe(41234.5679)
+    expect(roundPrice(0)).toBe(0)
+    expect(priceInput(0.0000078123456789)).toBe("0.0000078123457")
+    expect(priceInput(null)).toBe("")
+    expect(formatUnitPrice(0.0000078123, "en-US", "EUR")).toBe("€0.000007812")
+    expect(formatUnitPrice(41234.5, "en-US", "EUR")).toBe("€41,234.50")
+    expect(quantityInput(0.123456789, ProductType.CRYPTO)).toBe("0.12345679")
+    expect(quantityInput(0.123456789, ProductType.FUND)).toBe("0.123457")
   })
 })
 
@@ -48,14 +150,10 @@ describe("findManualHolding", () => {
     ])
 
     expect(
-      findManualHolding(
-        data,
-        "entity-1",
-        ProductType.STOCK_ETF,
-        "IE00WORLD001",
-        null,
-        "anything",
-      ),
+      findManualHolding(data, "entity-1", ProductType.STOCK_ETF, {
+        isin: "IE00WORLD001",
+        name: "anything",
+      }),
     ).toEqual({ entryId: "a", name: "World ETF", shares: 10 })
   })
 
@@ -65,27 +163,23 @@ describe("findManualHolding", () => {
       { id: "b", name: "World ETF", isin: "IE00WORLD001", shares: 5 },
     ])
     expect(
-      findManualHolding(
-        twice,
-        "entity-1",
-        ProductType.STOCK_ETF,
-        "IE00WORLD001",
-      ),
+      findManualHolding(twice, "entity-1", ProductType.STOCK_ETF, {
+        isin: "IE00WORLD001",
+      }),
     ).toBeNull()
     const reported = positions(
       [{ id: "a", name: "World ETF", isin: "IE00WORLD001", shares: 10 }],
       DataSource.REAL,
     )
     expect(
-      findManualHolding(
-        reported,
-        "entity-1",
-        ProductType.STOCK_ETF,
-        "IE00WORLD001",
-      ),
+      findManualHolding(reported, "entity-1", ProductType.STOCK_ETF, {
+        isin: "IE00WORLD001",
+      }),
     ).toBeNull()
     expect(
-      findManualHolding(twice, "entity-1", ProductType.DEPOSIT, "IE00WORLD001"),
+      findManualHolding(twice, "entity-1", ProductType.DEPOSIT, {
+        isin: "IE00WORLD001",
+      }),
     ).toBeNull()
   })
 })

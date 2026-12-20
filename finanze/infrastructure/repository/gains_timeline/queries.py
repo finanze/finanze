@@ -1,5 +1,7 @@
 from enum import Enum
 
+from infrastructure.repository.common.asset_keys import crypto_key
+
 
 def _account_key(alias: str) -> str:
     # rows recorded without an account still belong to the entity's own account
@@ -33,7 +35,7 @@ class GainsTimelineQueries(str, Enum):
           AND (vdi.feature = 'POSITION' OR vdi.feature IS NULL)
     """
 
-    GET_ASSET_VALUATIONS_BASE = """
+    GET_ASSET_VALUATIONS_BASE = f"""
         SELECT global_position_id,
                'STOCK_ETF' AS product_type,
                COALESCE(NULLIF(isin, ''), NULLIF(ticker, ''), name) AS asset_key,
@@ -56,7 +58,8 @@ class GainsTimelineQueries(str, Enum):
              NULL AS wallet_id,
              NULL AS purchase_date,
              NULL AS piece_row_id,
-             NULL AS piece_key
+             NULL AS piece_key,
+             NULL AS cost_currency
         FROM stock_positions
         UNION ALL
          SELECT f.global_position_id,
@@ -81,13 +84,14 @@ class GainsTimelineQueries(str, Enum):
                NULL AS wallet_id,
              NULL AS purchase_date,
              NULL AS piece_row_id,
-             NULL AS piece_key
+             NULL AS piece_key,
+             NULL AS cost_currency
          FROM fund_positions f
              LEFT JOIN fund_portfolios p ON p.id = f.portfolio_id
         UNION ALL
         SELECT p.global_position_id,
                'CRYPTO' AS product_type,
-               COALESCE(NULLIF(p.contract_address, ''), NULLIF(p.symbol, ''), p.name) AS asset_key,
+               {crypto_key("p.contract_address", "p.symbol", "p.name")} AS asset_key,
                NULL AS portfolio_name,
                NULL AS equity_type,
                p.currency,
@@ -107,7 +111,8 @@ class GainsTimelineQueries(str, Enum):
              p.wallet_id,
              NULL AS purchase_date,
              NULL AS piece_row_id,
-             NULL AS piece_key
+             NULL AS piece_key,
+             i.currency AS cost_currency
         FROM crypto_currency_positions p
             LEFT JOIN crypto_currency_initial_investments i
                 ON p.id = i.crypto_currency_position
@@ -134,7 +139,8 @@ class GainsTimelineQueries(str, Enum):
              NULL AS wallet_id,
              purchase_date,
              id AS piece_row_id,
-             piece_key
+             piece_key,
+             NULL AS cost_currency
         FROM commodity_positions
         UNION ALL
         SELECT global_position_id,
@@ -159,7 +165,8 @@ class GainsTimelineQueries(str, Enum):
              NULL AS wallet_id,
              NULL AS purchase_date,
              NULL AS piece_row_id,
-             NULL AS piece_key
+             NULL AS piece_key,
+             NULL AS cost_currency
         FROM deposit_positions
         UNION ALL
         SELECT global_position_id,
@@ -184,7 +191,8 @@ class GainsTimelineQueries(str, Enum):
              NULL AS wallet_id,
              NULL AS purchase_date,
              NULL AS piece_row_id,
-             NULL AS piece_key
+             NULL AS piece_key,
+             NULL AS cost_currency
         FROM factoring_positions
         UNION ALL
         SELECT global_position_id,
@@ -209,7 +217,8 @@ class GainsTimelineQueries(str, Enum):
              NULL AS wallet_id,
              NULL AS purchase_date,
              NULL AS piece_row_id,
-             NULL AS piece_key
+             NULL AS piece_key,
+             NULL AS cost_currency
         FROM real_estate_cf_positions
     """
 
@@ -235,7 +244,7 @@ class GainsTimelineQueries(str, Enum):
                    WHEN it.product_type = 'FUND' THEN
                        COALESCE(NULLIF(it.isin, ''), it.name)
                    WHEN it.product_type = 'CRYPTO' THEN
-                       COALESCE(NULLIF(it.asset_contract_address, ''), NULLIF(it.ticker, ''), it.name)
+                       {crypto_key("it.asset_contract_address", "it.ticker", "it.name")}
                    WHEN it.product_type = 'DEPOSIT' AND it.source = 'REAL' THEN (
                        SELECT 'DEPOSIT:' || substr(d.creation, 1, 10) || ':' || d.maturity || ':' || d.amount || ':' || d.currency
                        FROM deposit_positions d

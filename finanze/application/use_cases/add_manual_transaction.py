@@ -13,10 +13,8 @@ from application.use_cases.manual_account_balance import ManualAccountBalanceUpd
 from application.use_cases.manual_holding_changes import save_holding, trade_outcome
 from application.use_cases.manual_holdings_common import (
     ManualHoldingLedger,
-    local_day,
     today,
     trade_of,
-    tx_asset_key,
 )
 from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
@@ -31,13 +29,12 @@ from domain.transactions import (
     AddManualTransactionRequest,
     BaseInvestmentTx,
     BaseTx,
-    FundTx,
-    StockTx,
     Transactions,
-    TxType,
     account_balance_delta,
 )
-from domain.manual_holdings import check_reconciles, check_trade_day
+from domain.manual_holding_entries import HOLDING_TX_CLASSES, tx_asset_key
+from domain.manual_holdings import check_reconciles, check_trade_day, reconciles
+from domain.trade_matching import quantity_slack
 from domain.use_cases.add_manual_transaction import AddManualTransaction
 from domain.use_cases.update_position import UpdatePosition
 
@@ -168,15 +165,14 @@ class AddManualTransactionImpl(AddManualTransaction):
         return resolved[0].id
 
     async def _apply_to_holding(self, tx: BaseInvestmentTx, update_position: bool):
-        """A buy or sale of a stock or fund the entity keeps by hand changes
+        """A trade of a stock, fund or coin the entity keeps by hand changes
         the holding as the buy and sell actions do. Without changing it, the
         trade has to fit what its saves already show."""
         if (
             self._holding_ledger is None
             or self._update_position is None
-            or not isinstance(tx, (StockTx, FundTx))
-            or tx.type not in (TxType.BUY, TxType.SELL)
-            or not tx.shares
+            or not isinstance(tx, HOLDING_TX_CLASSES)
+            or trade_of(tx) is None
         ):
             return
         holding = await self._holding_ledger.match(
@@ -185,14 +181,34 @@ class AddManualTransactionImpl(AddManualTransaction):
         if holding is None:
             return
         state = await self._holding_ledger.holding_state(holding)
-        day = local_day(tx.date)
-        trades = state.trades + [trade_of(tx)]
+        slack = quantity_slack(holding.product_type)
         if not update_position:
-            check_reconciles(state.history, trades, state.split_factor, today())
+            # trades that no save showed already say nothing about this one
+            if reconciles(
+                state.history, state.trades, state.split_factor, today(), slack=slack
+            ):
+                check_reconciles(
+                    state.history,
+                    state.trades + [trade_of(tx)],
+                    state.split_factor,
+                    today(),
+                    slack=slack,
+                )
             return
-        check_trade_day(state.history, tx.type, day, today())
+        trade = await self._holding_ledger.trade_in(holding, tx)
+        trades = state.trades + [trade]
+        check_trade_day(state.history, tx.type, trade.day, today())
         outcome = trade_outcome(
-            holding, state, tx.type, day, tx.shares, tx.price, tx.fees or 0
+            holding,
+            state,
+            trade.kind,
+            trade.day,
+            trade.shares,
+            tx.price
+            if tx.currency == holding.currency
+            else trade.amount / trade.shares,
+            trade.fees,
+            trade.amount,
         )
         check_reconciles(
             state.history,
@@ -200,6 +216,7 @@ class AddManualTransactionImpl(AddManualTransaction):
             state.split_factor,
             today(),
             held_now=outcome.shares,
+            slack=slack,
         )
         await save_holding(
             self._update_position,

@@ -1506,67 +1506,77 @@ function FundsInvestmentPageContent({
                               </div>
                               {showActions && (
                                 <div
-                                  className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/30"
+                                  className="pt-2 border-t border-border/30"
                                   data-no-expand
                                 >
-                                  {manualDraft?.originalId && !isDirty ? (
-                                    <HoldingRowActions
-                                      transactionIds={holdings.transactionsOf(
-                                        manualDraft.originalId,
-                                      )}
-                                      transactionsLink={holdings.transactionsLinkOf(
-                                        manualDraft,
-                                      )}
-                                      canCompleteHistory={holdings.canCompleteHistoryOf(
-                                        manualDraft.originalId,
-                                      )}
-                                      blocked={holdings.blocked}
-                                      onBuy={() =>
-                                        holdings.openTrade(manualDraft, "BUY")
-                                      }
-                                      onSell={() =>
-                                        holdings.openTrade(manualDraft, "SELL")
-                                      }
-                                      onCompleteHistory={() =>
-                                        holdings.openHistory(manualDraft)
-                                      }
-                                    />
-                                  ) : (
-                                    <span />
-                                  )}
-                                  <div className="flex items-center gap-0.5">
-                                    <ManualPositionActions
-                                      onEdit={() => {
-                                        if (manualDraft?.originalId) {
-                                          editByOriginalId(
-                                            manualDraft.originalId,
+                                  {(() => {
+                                    // edit and delete share the row of the trade actions
+                                    const positionActions = (
+                                      <ManualPositionActions
+                                        onEdit={() => {
+                                          if (manualDraft?.originalId) {
+                                            editByOriginalId(
+                                              manualDraft.originalId,
+                                            )
+                                          } else if (manualDraft) {
+                                            editByLocalId(manualDraft.localId)
+                                          } else if (item.originalId) {
+                                            editByOriginalId(item.originalId)
+                                          }
+                                        }}
+                                        onDelete={() => {
+                                          if (
+                                            manualDraft?.originalId &&
+                                            !isDirty &&
+                                            holdings.openDelete(manualDraft)
+                                          ) {
+                                            return
+                                          }
+                                          if (manualDraft?.originalId) {
+                                            deleteByOriginalId(
+                                              manualDraft.originalId,
+                                            )
+                                          } else if (manualDraft) {
+                                            deleteByLocalId(manualDraft.localId)
+                                          } else if (item.originalId) {
+                                            deleteByOriginalId(item.originalId)
+                                          }
+                                        }}
+                                      />
+                                    )
+                                    return manualDraft?.originalId &&
+                                      !isDirty ? (
+                                      <HoldingRowActions
+                                        transactionIds={holdings.transactionsOf(
+                                          manualDraft.originalId,
+                                        )}
+                                        transactionsLink={holdings.transactionsLinkOf(
+                                          manualDraft,
+                                        )}
+                                        canCompleteHistory={holdings.canCompleteHistoryOf(
+                                          manualDraft.originalId,
+                                        )}
+                                        blocked={holdings.blocked}
+                                        onBuy={() =>
+                                          holdings.openTrade(manualDraft, "BUY")
+                                        }
+                                        onSell={() =>
+                                          holdings.openTrade(
+                                            manualDraft,
+                                            "SELL",
                                           )
-                                        } else if (manualDraft) {
-                                          editByLocalId(manualDraft.localId)
-                                        } else if (item.originalId) {
-                                          editByOriginalId(item.originalId)
                                         }
-                                      }}
-                                      onDelete={() => {
-                                        if (
-                                          manualDraft?.originalId &&
-                                          !isDirty &&
-                                          holdings.openDelete(manualDraft)
-                                        ) {
-                                          return
+                                        onCompleteHistory={() =>
+                                          holdings.openHistory(manualDraft)
                                         }
-                                        if (manualDraft?.originalId) {
-                                          deleteByOriginalId(
-                                            manualDraft.originalId,
-                                          )
-                                        } else if (manualDraft) {
-                                          deleteByLocalId(manualDraft.localId)
-                                        } else if (item.originalId) {
-                                          deleteByOriginalId(item.originalId)
-                                        }
-                                      }}
-                                    />
-                                  </div>
+                                        trailing={positionActions}
+                                      />
+                                    ) : (
+                                      <div className="flex justify-end gap-0.5">
+                                        {positionActions}
+                                      </div>
+                                    )
+                                  })()}
                                 </div>
                               )}
                             </div>

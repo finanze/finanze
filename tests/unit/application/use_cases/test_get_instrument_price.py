@@ -6,7 +6,9 @@ import pytest
 import application.use_cases.get_instrument_price as price_module
 from application.use_cases.get_instrument_price import GetInstrumentPriceImpl
 from application.use_cases.instrument_history_common import InstrumentHistoryLoader
+from domain.crypto_price_history import CryptoDailyClose
 from domain.dezimal import Dezimal
+from domain.exception.exceptions import InstrumentProviderUnavailable
 from domain.exchange_rate import HistoricExchangeRates, HistoricExchangeRateSeries
 from domain.gains_timeline import GainsSplit
 from domain.global_position import EquityType, ProductType
@@ -337,3 +339,83 @@ class TestSplits:
         assert (await use_case.execute(_ask(date(2025, 4, 2)))).price == _close(
             date(2025, 4, 2)
         )
+
+
+class TestCoins:
+    DAY = date(2025, 3, 12)
+
+    def _coins(self, close=None, rates=None, storage=None):
+        use_case, _ = _use_case(storage=storage, rates=rates)
+        history = AsyncMock()
+        if isinstance(close, Exception):
+            history.get_close.side_effect = close
+        else:
+            history.get_close.return_value = close
+        use_case._crypto = history
+        return use_case, history
+
+    def _ask(self, currency="USD", **overrides):
+        return InstrumentPriceRequest(
+            **{
+                "product_type": ProductType.CRYPTO,
+                "day": self.DAY,
+                "currency": currency,
+                "external_ids": {"COINGECKO": "shiba-inu"},
+                **overrides,
+            }
+        )
+
+    @pytest.mark.asyncio
+    async def test_converts_the_close_at_the_rate_of_its_day(self):
+        use_case, _ = self._coins(
+            CryptoDailyClose(self.DAY, D("0.00001"), "coingecko"),
+            _rates(USD=[(self.DAY, "1.25")]),
+        )
+
+        suggestion = await use_case.execute(self._ask("EUR"))
+
+        assert suggestion.price == D("0.000008")
+        assert (suggestion.quote_price, suggestion.quote_currency) == (
+            D("0.00001"),
+            "USD",
+        )
+
+    @pytest.mark.asyncio
+    async def test_without_a_rate_says_nothing(self):
+        use_case, _ = self._coins(CryptoDailyClose(self.DAY, D(1), "coingecko"))
+        assert await use_case.execute(self._ask("EUR")) is None
+
+    @pytest.mark.asyncio
+    async def test_a_known_close_is_asked_once(self):
+        storage = MemoryPriceHistory()
+        use_case, history = self._coins(
+            CryptoDailyClose(self.DAY, D(1), "defillama", approximate=True),
+            storage=storage,
+        )
+
+        first = await use_case.execute(self._ask())
+        second = await use_case.execute(self._ask())
+
+        assert first == second
+        assert second.approximate and second.source == "defillama"
+        assert history.get_close.await_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("close", [None, InstrumentProviderUnavailable("down")])
+    async def test_an_unknown_close_is_asked_again(self, close):
+        use_case, history = self._coins(close)
+
+        assert await use_case.execute(self._ask()) is None
+        assert await use_case.execute(self._ask()) is None
+        assert history.get_close.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_never_looks_a_coin_up_by_its_symbol(self):
+        use_case, history = self._coins(CryptoDailyClose(self.DAY, D(1), "coingecko"))
+        assert (
+            await use_case.execute(
+                self._ask(external_ids={}, ticker="BTC", name="Bitcoin")
+            )
+            is None
+        )
+        history.get_close.assert_not_awaited()

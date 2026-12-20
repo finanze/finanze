@@ -25,14 +25,20 @@ export interface HoldingDraftLike {
   ticker?: string | null
   // STOCK or ETF, for stocks
   type?: string | null
+  // coins
+  symbol?: string | null
+  contract_address?: string | null
+  provider?: string | null
+  providerId?: string | null
+  // what its trades are in, as its values here
   currency: string
   shares: number
   market_value?: number | null
   initial_investment?: number | null
 }
 
-/** Buy, sell, complete the history of and delete the hand-kept stocks or
- * funds of a page, with the dialogs for it. */
+/** Buy, sell, complete the history of and delete the hand-kept stocks, funds
+ * or coins of a page, with the dialogs for it. */
 export function useManualHoldingActions(
   productType: HoldingProductType,
   // the manager of the holdings, when the page sits inside another one
@@ -76,6 +82,10 @@ export function useManualHoldingActions(
               productType === ProductType.STOCK_ETF
                 ? (draft.type ?? null)
                 : null,
+            symbol: draft.symbol ?? null,
+            contractAddress: draft.contract_address ?? null,
+            provider: draft.provider ?? null,
+            providerId: draft.providerId ?? null,
             currency: draft.currency,
             shares: Number(draft.shares) || 0,
             marketValue: Number(draft.market_value ?? 0),
@@ -112,7 +122,11 @@ export function useManualHoldingActions(
           if (!trade) return
           done(
             trade.target,
-            result.kind === "BUY" ? ht.trade.bought : ht.trade.sold,
+            result.kind === "REWARD"
+              ? ht.trade.rewarded
+              : result.kind === "BUY"
+                ? ht.trade.bought
+                : ht.trade.sold,
             result.transactions,
             result.entry_id,
           )
@@ -163,12 +177,13 @@ export function useManualHoldingActions(
     transactionsLinkOf: (draft: HoldingDraftLike) => {
       const params = new URLSearchParams({
         entity: draft.entityId,
-        holding: `${productType}:${holdingAssetKey(
-          productType,
-          draft.isin,
-          draft.ticker,
-          draft.name,
-        )}`,
+        holding: `${productType}:${holdingAssetKey(productType, {
+          name: draft.name,
+          isin: draft.isin,
+          ticker: draft.ticker,
+          symbol: draft.symbol,
+          contractAddress: draft.contract_address,
+        })}`,
         holding_name: draft.name,
       })
       return `/transactions?${params.toString()}`

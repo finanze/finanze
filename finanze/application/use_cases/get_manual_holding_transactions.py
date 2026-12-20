@@ -3,19 +3,23 @@ from application.ports.virtual_import_registry import VirtualImportRegistry
 from application.ports.position_port import PositionPort
 from application.use_cases.manual_holdings_common import (
     ManualHoldingLedger,
-    entry_asset_key,
     trade_of,
-    tx_asset_key,
 )
 from domain.entity import Feature
 from domain.fetch_record import DataSource
 from domain.global_position import ProductType
+from domain.manual_holding_entries import (
+    HOLDING_TX_CLASSES,
+    container_entries,
+    entry_asset_key,
+    tx_asset_key,
+)
 from domain.manual_holdings import (
     HOLDING_PRODUCT_TYPES,
     ManualHoldingTransactionsSummary,
     purchase_windows,
 )
-from domain.transactions import FundTx, StockTx
+from domain.trade_matching import quantity_dust
 from domain.use_cases.get_manual_holding_transactions import (
     GetManualHoldingTransactions,
 )
@@ -23,7 +27,7 @@ from domain.virtual_data import VirtualDataSource
 
 
 class GetManualHoldingTransactionsImpl(GetManualHoldingTransactions):
-    """The hand-entered transactions behind each hand-kept stock or fund, and
+    """The hand-entered transactions behind each hand-kept stock, fund or coin, and
     whether its history can still be completed."""
 
     def __init__(
@@ -52,7 +56,7 @@ class GetManualHoldingTransactionsImpl(GetManualHoldingTransactions):
                 continue
             position = await self._position_port.get_by_id(record.global_position_id)
             container = position.products.get(product_type) if position else None
-            entries = getattr(container, "entries", None) or []
+            entries = container_entries(container)
             if not entries:
                 continue
             stored = await self._transaction_port.get_by_entity_and_source(
@@ -61,7 +65,7 @@ class GetManualHoldingTransactionsImpl(GetManualHoldingTransactions):
             by_key: dict[str, list] = {}
             for tx in stored.investment or []:
                 if (
-                    isinstance(tx, (StockTx, FundTx))
+                    isinstance(tx, HOLDING_TX_CLASSES)
                     and tx.product_type == product_type
                 ):
                     by_key.setdefault(tx_asset_key(tx), []).append(tx)
@@ -76,6 +80,7 @@ class GetManualHoldingTransactionsImpl(GetManualHoldingTransactions):
                     await self._ledger.split_factor(
                         product_type, asset_key, transactions
                     ),
+                    quantity_dust(product_type),
                 )
                 summaries.append(
                     ManualHoldingTransactionsSummary(

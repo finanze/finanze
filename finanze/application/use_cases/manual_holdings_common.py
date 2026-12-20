@@ -1,11 +1,15 @@
-from dataclasses import dataclass, field
+import logging
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
-from typing import Optional, Union
+from typing import Optional
 from uuid import UUID, uuid4
 
 from dateutil.tz import tzlocal
 
 from application.ports.gains_timeline_port import GainsTimelinePort
+from application.ports.historic_exchange_rate_provider import (
+    HistoricExchangeRateProvider,
+)
 from application.ports.instrument_price_history_port import (
     InstrumentPriceHistoryPort,
 )
@@ -23,14 +27,24 @@ from domain.exception.exceptions import ManualInvestmentNotFound
 from domain.fetch_record import DataSource
 from domain.gains_timeline import GainsAssetFilter
 from domain.global_position import (
-    FundDetail,
+    CryptoCurrencyPosition,
     GlobalPosition,
     ManualTransactionChanges,
     ProductType,
-    StockDetail,
     UpdatePositionRequest,
 )
-from domain.manual_entry_options import ShareChangeKind
+from domain.manual_entry_options import ManualPurchase, ShareChangeKind
+from domain.manual_holding_entries import (
+    HOLDING_TX_CLASSES,
+    HoldingEntry,
+    HoldingTx,
+    container_entries,
+    entry_asset_key,
+    entry_currency,
+    entry_shares,
+    tx_asset_key,
+    tx_shares,
+)
 from domain.manual_holdings import (
     HOLDING_PRODUCT_TYPES,
     TRADE_TX_REF_PREFIX,
@@ -41,9 +55,7 @@ from domain.manual_holdings import (
     check_new_holding_purchases,
     check_reconciles,
     check_trade_day,
-    holding_asset_key,
 )
-from domain.money import round_money
 from domain.manual_lots import (
     LotBook,
     LotTrade,
@@ -51,16 +63,17 @@ from domain.manual_lots import (
     build_lot_book,
     split_factor_from,
 )
+from domain.money import round_money
+from domain.trade_matching import quantity_dust, quantity_slack
 from domain.transactions import (
+    HOLDING_TRADE_TX_TYPES,
+    CryptoCurrencyTx,
     FundTx,
     StockTx,
     Transactions,
     TxType,
     compute_net_amount,
 )
-
-HoldingEntry = Union[StockDetail, FundDetail]
-HoldingTx = Union[StockTx, FundTx]
 
 
 def local_day(moment: datetime) -> date:
@@ -77,18 +90,6 @@ def today() -> date:
     return datetime.now(tzlocal()).date()
 
 
-def entry_asset_key(product_type: ProductType, entry: HoldingEntry) -> str:
-    return holding_asset_key(
-        product_type, entry.isin, getattr(entry, "ticker", None), entry.name
-    )
-
-
-def tx_asset_key(tx: HoldingTx) -> str:
-    return holding_asset_key(
-        tx.product_type, tx.isin, getattr(tx, "ticker", None), tx.name
-    )
-
-
 @dataclass
 class ManualHolding:
     entity: Entity
@@ -100,27 +101,58 @@ class ManualHolding:
 
     @property
     def entries(self) -> list[HoldingEntry]:
-        return self.position.products[self.product_type].entries
+        return container_entries(self.position.products[self.product_type])
+
+    @property
+    def shares(self) -> Dezimal:
+        return entry_shares(self.entry)
+
+    @property
+    def cost(self) -> Optional[Dezimal]:
+        return self.entry.initial_investment
+
+    @property
+    def currency(self) -> Optional[str]:
+        return entry_currency(self.entry)
+
+    @property
+    def shares_elsewhere(self) -> Optional[Dezimal]:
+        """Units of the same asset the entity keeps as another holding, None
+        when this is the only one. Its trades tell both apart no more than its
+        saves do."""
+        others = [
+            entry_shares(entry)
+            for index, entry in enumerate(self.entries)
+            if index != self.index
+            and entry_asset_key(self.product_type, entry) == self.asset_key
+        ]
+        return sum(others, Dezimal(0)) if others else None
 
 
 @dataclass
 class HoldingState:
-    """What is known about a hand-kept holding: its trades, lots and saves."""
+    """What is known about a hand-kept holding: its trades, lots and saves.
+
+    The trades are in the holding's currency. ``lots_known`` is False when some
+    could not be brought to it: what each unit cost cannot be told then."""
 
     transactions: list[HoldingTx]
     trades: list[LotTrade]
     split_factor: SplitFactor
     history: HoldingHistory
     book: LotBook
+    lots_known: bool = True
 
 
 def trade_of(tx: HoldingTx) -> Optional[LotTrade]:
-    if tx.type not in (TxType.BUY, TxType.SELL) or not tx.shares:
+    """The trade a transaction records, in the currency it was recorded in."""
+    shares = tx_shares(tx)
+    if tx.type not in HOLDING_TRADE_TX_TYPES or not shares or shares <= 0:
         return None
     return LotTrade(
         kind=tx.type,
         day=local_day(tx.date),
-        shares=tx.shares,
+        shares=shares,
         amount=tx.amount,
         fees=tx.fees or Dezimal(0),
         tx_id=tx.id,
@@ -128,7 +160,8 @@ def trade_of(tx: HoldingTx) -> Optional[LotTrade]:
 
 
 class ManualHoldingLedger:
-    """Keeps the hand-kept stocks and funds and their transactions coherent."""
+    """Keeps the hand-kept stocks, funds and coins and their transactions
+    coherent."""
 
     def __init__(
         self,
@@ -138,6 +171,7 @@ class ManualHoldingLedger:
         position_port: PositionPort,
         instrument_price_history: Optional[InstrumentPriceHistoryPort] = None,
         networth_timeline_port: Optional[NetworthTimelinePort] = None,
+        historic_exchange_rate_provider: Optional[HistoricExchangeRateProvider] = None,
     ):
         self._transaction_port = transaction_port
         self._gains_timeline_port = gains_timeline_port
@@ -145,7 +179,9 @@ class ManualHoldingLedger:
         self._position_port = position_port
         self._instrument_price_history = instrument_price_history
         self._networth_timeline_port = networth_timeline_port
+        self._fx = historic_exchange_rate_provider
         self._tx_helper = ManualTransactionVirtualImportHelper(virtual_import_registry)
+        self._log = logging.getLogger(__name__)
 
     async def find(
         self, entity_id: UUID, product_type: ProductType, entry_id: UUID
@@ -156,7 +192,7 @@ class ManualHoldingLedger:
             self._virtual_import_registry, self._position_port, entity_id
         )
         container = position.products.get(product_type) if position else None
-        for index, entry in enumerate(getattr(container, "entries", None) or []):
+        for index, entry in enumerate(container_entries(container)):
             if entry.id == entry_id:
                 return ManualHolding(
                     entity=position.entity,
@@ -181,7 +217,7 @@ class ManualHoldingLedger:
         container = position.products.get(product_type) if position else None
         matches = [
             (index, entry)
-            for index, entry in enumerate(getattr(container, "entries", None) or [])
+            for index, entry in enumerate(container_entries(container))
             if entry_asset_key(product_type, entry) == asset_key
         ]
         if len(matches) != 1:
@@ -206,7 +242,7 @@ class ManualHoldingLedger:
             (
                 tx
                 for tx in stored.investment or []
-                if isinstance(tx, (StockTx, FundTx))
+                if isinstance(tx, HOLDING_TX_CLASSES)
                 and tx.product_type == product_type
                 and tx_asset_key(tx) == asset_key
             ),
@@ -270,33 +306,77 @@ class ManualHoldingLedger:
             HoldingRecord(day, shares) for day, (_, shares) in latest.items()
         )
 
-    async def state(
-        self,
-        entity_id: UUID,
-        product_type: ProductType,
-        asset_key: str,
-        shares: Dezimal,
-        cost: Dezimal,
-    ) -> HoldingState:
-        transactions = await self.transactions(entity_id, product_type, asset_key)
-        trades = [trade for tx in transactions if (trade := trade_of(tx))]
+    async def in_currency(
+        self, trade: LotTrade, currency: Optional[str], target: Optional[str]
+    ) -> Optional[LotTrade]:
+        """``trade`` with its money in ``target`` at the reference rate of its
+        day, None when there is none. Never at today's rate."""
+        source = (currency or "").upper()
+        target = (target or "").upper()
+        if source == target or trade.kind == TxType.REWARD:
+            return trade
+        if not source or not target or self._fx is None:
+            return None
+        try:
+            rates = await self._fx.get_historic_rates({source, target})
+        except Exception:
+            self._log.exception("Could not load historic exchange rates")
+            return None
+        if rates is None:
+            return None
+        source_units = rates.units_per_eur(source, trade.day)
+        target_units = rates.units_per_eur(target, trade.day)
+        if not source_units or not target_units:
+            return None
+        rate = target_units / source_units
+        return replace(
+            trade,
+            amount=round_money(trade.amount * rate, target),
+            fees=round_money(trade.fees * rate, target),
+        )
+
+    async def trade_in(self, holding: ManualHolding, tx: HoldingTx) -> LotTrade:
+        """The trade a transaction of the holding records, in its currency."""
+        trade = trade_of(tx)
+        if trade is None:
+            raise InvalidManualTrade(InvalidManualTradeReason.NOT_POSITIVE)
+        converted = await self.in_currency(trade, tx.currency, holding.currency)
+        if converted is None:
+            raise InvalidManualTrade(
+                InvalidManualTradeReason.RATE_UNAVAILABLE, trade.day
+            )
+        return converted
+
+    async def holding_state(self, holding: ManualHolding) -> HoldingState:
+        product_type, asset_key = holding.product_type, holding.asset_key
+        transactions = await self.transactions(
+            holding.entity.id, product_type, asset_key
+        )
+        trades: list[LotTrade] = []
+        lots_known = True
+        for tx in transactions:
+            trade = trade_of(tx)
+            if trade is None:
+                continue
+            converted = await self.in_currency(trade, tx.currency, holding.currency)
+            lots_known = lots_known and converted is not None
+            trades.append(converted or trade)
         split_factor = await self.split_factor(product_type, asset_key, transactions)
-        history = await self.history(entity_id, product_type, asset_key)
         return HoldingState(
             transactions=transactions,
             trades=trades,
             split_factor=split_factor,
-            history=history,
-            book=build_lot_book(shares, cost, trades, split_factor),
-        )
-
-    async def holding_state(self, holding: ManualHolding) -> HoldingState:
-        return await self.state(
-            holding.entity.id,
-            holding.product_type,
-            holding.asset_key,
-            holding.entry.shares,
-            holding.entry.initial_investment or Dezimal(0),
+            history=await self.history(holding.entity.id, product_type, asset_key),
+            book=build_lot_book(
+                holding.shares,
+                holding.cost or Dezimal(0),
+                # the trades of an asset kept as several holdings do not say
+                # which one they are of, so each goes by its average cost
+                trades if lots_known and holding.shares_elsewhere is None else [],
+                split_factor,
+                quantity_dust(product_type),
+            ),
+            lots_known=lots_known,
         )
 
     @staticmethod
@@ -311,33 +391,51 @@ class ManualHoldingLedger:
         fees: Dezimal = Dezimal(0),
         amount: Optional[Dezimal] = None,
     ) -> HoldingTx:
-        """A BUY or SELL of the holding: the amount typed as it is, or shares
-        times price, in the currency's precision."""
-        amount = round_money(
-            amount if amount is not None else shares * price, entry.currency
-        )
+        """A BUY, SELL or REWARD of the holding: the amount typed as it is, or
+        shares times price, in the currency's precision. A reward moves no money
+        and keeps the price only to tell what it was worth."""
+        currency = entry_currency(entry)
+        if not currency:
+            raise InvalidManualTrade(InvalidManualTradeReason.MISSING_CURRENCY)
+        if kind == TxType.REWARD:
+            amount = fees = Dezimal(0)
+        else:
+            amount = round_money(
+                amount if amount is not None else shares * price, currency
+            )
         common = dict(
             id=uuid4(),
             ref=f"{TRADE_TX_REF_PREFIX}{uuid4().hex}",
-            name=entry.name,
+            name=entry.name or getattr(entry, "symbol", None) or "",
             amount=amount,
-            currency=entry.currency,
+            currency=currency,
             type=kind,
             date=local_midnight(day),
             entity=entity,
             source=DataSource.MANUAL,
             product_type=product_type,
-            shares=shares,
             price=price,
             fees=fees,
             retentions=Dezimal(0),
-            isin=entry.isin or None,
-            market=entry.market or None,
         )
-        if product_type == ProductType.STOCK_ETF:
-            tx = StockTx(**common, ticker=entry.ticker or None, equity_type=entry.type)
+        if isinstance(entry, CryptoCurrencyPosition):
+            tx = CryptoCurrencyTx(
+                **common,
+                currency_amount=shares,
+                symbol=entry.symbol,
+                contract_address=entry.contract_address or None,
+            )
+        elif kind == TxType.REWARD:
+            raise InvalidManualTrade(InvalidManualTradeReason.REWARD_NOT_ALLOWED)
         else:
-            tx = FundTx(**common, fund_type=entry.type)
+            common.update(
+                shares=shares, isin=entry.isin or None, market=entry.market or None
+            )
+            tx = (
+                StockTx(**common, ticker=entry.ticker or None, equity_type=entry.type)
+                if product_type == ProductType.STOCK_ETF
+                else FundTx(**common, fund_type=entry.type)
+            )
         tx.net_amount = compute_net_amount(tx)
         return tx
 
@@ -364,17 +462,42 @@ class ManualHoldingLedger:
                 ),
             )
 
+    def purchase_tx(
+        self,
+        entity: Entity,
+        product_type: ProductType,
+        entry: HoldingEntry,
+        purchase: ManualPurchase,
+    ) -> HoldingTx:
+        return self.trade_tx(
+            entity,
+            product_type,
+            entry,
+            TxType.REWARD if purchase.received else TxType.BUY,
+            purchase.date,
+            purchase.shares,
+            purchase.price,
+            purchase.fees,
+            purchase.amount,
+        )
+
     @staticmethod
     def market_value_after(
         entry: HoldingEntry, shares: Dezimal, price: Dezimal, day: date
-    ) -> Dezimal:
+    ) -> Optional[Dezimal]:
         """A trade dated today prices the whole holding; an older one keeps
-        the price it had."""
+        the price it had. A coin has a quote of its own, maybe in another
+        currency, so a trade only prices it when it had none."""
         if shares <= 0:
             return Dezimal(0)
-        if day == today() or not entry.shares or entry.shares <= 0:
+        held = entry_shares(entry)
+        if isinstance(entry, CryptoCurrencyPosition):
+            if entry.market_value is not None and held > 0:
+                return entry.market_value * shares / held
+            return shares * price if day == today() and price > 0 else None
+        if day == today() or not held or held <= 0:
             return shares * price
-        return entry.market_value * shares / entry.shares
+        return entry.market_value * shares / held
 
     # -- manual position saves -------------------------------------------
 
@@ -392,15 +515,12 @@ class ManualHoldingLedger:
         for product_type in HOLDING_PRODUCT_TYPES:
             if product_type not in request.products:
                 continue
-            entries = list(
-                getattr(request.products[product_type], "entries", None) or []
-            )
+            entries = container_entries(request.products[product_type])
             prior_container = (
                 prior_position.products.get(product_type) if prior_position else None
             )
             previous_entries = {
-                entry.id: entry
-                for entry in getattr(prior_container, "entries", None) or []
+                entry.id: entry for entry in container_entries(prior_container)
             }
             for index, entry in enumerate(entries):
                 previous = previous_entries.get(entry.id) if entry.id else None
@@ -409,6 +529,7 @@ class ManualHoldingLedger:
                         entity,
                         product_type,
                         entry,
+                        entries,
                         previous,
                         request.options_for(product_type, index),
                         creates_transactions(entry),
@@ -454,6 +575,7 @@ class ManualHoldingLedger:
         entity: Entity,
         product_type: ProductType,
         entry: HoldingEntry,
+        entries: list[HoldingEntry],
         previous: Optional[HoldingEntry],
         options,
         creates_transactions: bool,
@@ -468,36 +590,41 @@ class ManualHoldingLedger:
                 entity.id, product_type, entry_asset_key(product_type, entry)
             )
             check_new_holding_purchases(
-                options.purchases, entry.shares, history, current_day
+                options.purchases,
+                entry_shares(entry),
+                history,
+                current_day,
+                quantity_dust(product_type),
             )
             return [
-                self.trade_tx(
-                    entity,
-                    product_type,
-                    entry,
-                    TxType.BUY,
-                    purchase.date,
-                    purchase.shares,
-                    purchase.price,
-                    purchase.fees,
-                    purchase.amount,
-                )
+                self.purchase_tx(entity, product_type, entry, purchase)
                 for purchase in options.purchases
             ]
         change = options.share_change
-        if change is None or change.kind != ShareChangeKind.TRADE:
+        if change is None or change.kind == ShareChangeKind.CORRECTION:
             return []
-        difference = entry.shares - previous.shares
+        difference = entry_shares(entry) - entry_shares(previous)
         if difference == 0:
             return []
-        if change.date is None or change.price is None or change.price < 0:
+        received = change.kind == ShareChangeKind.REWARD
+        price = change.price
+        if price is None and received:
+            # what it was worth is only told when known
+            price = Dezimal(0)
+        if change.date is None or price is None or price < 0:
             raise InvalidManualTrade(InvalidManualTradeReason.NOT_POSITIVE)
-        kind = TxType.BUY if difference > 0 else TxType.SELL
+        if received:
+            if difference < 0:
+                raise InvalidManualTrade(InvalidManualTradeReason.REWARD_NOT_ALLOWED)
+            kind = TxType.REWARD
+        else:
+            kind = TxType.BUY if difference > 0 else TxType.SELL
         history = await self.history(
             entity.id, product_type, entry_asset_key(product_type, previous)
         )
         check_trade_day(history, kind, change.date, current_day)
         key = entry_asset_key(product_type, previous)
+        keys = {key, entry_asset_key(product_type, entry)}
         transactions = await self.transactions(entity.id, product_type, key)
         check_reconciles(
             history,
@@ -507,13 +634,22 @@ class ManualHoldingLedger:
                     kind,
                     change.date,
                     abs(difference),
-                    round_money(abs(difference) * change.price, entry.currency),
+                    round_money(abs(difference) * price, entry_currency(entry)),
                     change.fees,
                 )
             ],
             await self.split_factor(product_type, key, transactions),
             current_day,
-            held_now=entry.shares,
+            # the saves show every holding of the asset together
+            held_now=sum(
+                (
+                    entry_shares(other)
+                    for other in entries
+                    if entry_asset_key(product_type, other) in keys
+                ),
+                Dezimal(0),
+            ),
+            slack=quantity_slack(product_type),
         )
         return [
             self.trade_tx(
@@ -523,7 +659,7 @@ class ManualHoldingLedger:
                 kind,
                 change.date,
                 abs(difference),
-                change.price,
+                price,
                 change.fees,
             )
         ]

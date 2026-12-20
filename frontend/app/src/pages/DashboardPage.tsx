@@ -3296,11 +3296,15 @@ export default function DashboardPage() {
                                             }`}
                                           >
                                             <Sensitive>
-                                              {tx.displaySign}
-                                              <FormattedMarketValue
-                                                value={tx.formattedAmount}
-                                                locale={locale}
-                                              />
+                                              {tx.receivedUnits ?? (
+                                                <>
+                                                  {tx.displaySign}
+                                                  <FormattedMarketValue
+                                                    value={tx.formattedAmount}
+                                                    locale={locale}
+                                                  />
+                                                </>
+                                              )}
                                             </Sensitive>
                                           </p>
                                         </div>

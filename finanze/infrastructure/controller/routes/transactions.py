@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from domain.global_position import ProductType
+from domain.manual_holdings import HOLDING_PRODUCT_TYPES
 from domain.transactions import HoldingTransactionsFilter, TransactionQueryRequest
 from quart import jsonify, request
 
@@ -45,14 +46,7 @@ async def transactions(get_transactions_uc):
             )
         except ValueError:
             return jsonify({"error": "Invalid holding format"}), 400
-        if (
-            holding.product_type
-            not in (
-                ProductType.STOCK_ETF,
-                ProductType.FUND,
-            )
-            or not asset_key
-        ):
+        if holding.product_type not in HOLDING_PRODUCT_TYPES or not asset_key:
             return jsonify({"error": "Invalid holding format"}), 400
 
     query = TransactionQueryRequest(

@@ -1,7 +1,10 @@
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
+from application.ports.crypto_price_history_provider import (
+    CryptoPriceHistoryProvider,
+)
 from application.ports.gains_timeline_port import GainsTimelinePort
 from application.ports.historic_exchange_rate_provider import (
     HistoricExchangeRateProvider,
@@ -11,7 +14,13 @@ from application.ports.instrument_info_provider import InstrumentInfoProvider
 from application.ports.instrument_price_history_port import InstrumentPriceHistoryPort
 from application.use_cases.instrument_history_common import InstrumentHistoryLoader
 from dateutil.tz import tzlocal
+from domain.crypto_price_history import (
+    CRYPTO_HISTORY_CURRENCY,
+    CryptoDailyClose,
+    is_settled,
+)
 from domain.dezimal import Dezimal
+from domain.exception.exceptions import InstrumentProviderUnavailable
 from domain.gains_timeline import GainsAssetFilter
 from domain.global_position import EquityType, ProductType
 from domain.instrument import InstrumentDataRequest, InstrumentType
@@ -33,6 +42,8 @@ _LABELLED_SOURCES = {"yfinance", "justetf"}
 _CONFIRMED_SOURCES = {"finect"}
 # providers known to report closes in today's units after a split
 _SPLIT_ADJUSTED_SOURCES = {"yfinance"}
+# after the source of a cached price that is not a close
+_APPROXIMATE = "approximate"
 
 
 def _today() -> date:
@@ -48,7 +59,7 @@ def _pence(currency: str) -> bool:
 
 
 class GetInstrumentPriceImpl(GetInstrumentPrice):
-    """The close of a stock, ETF or fund on a day, to suggest as the price of a
+    """The close of a stock, ETF, fund or coin on a day, to suggest as the price of a
     purchase or sale. Reads the price cache the gains timeline keeps and fills
     it the same way, and says nothing rather than something wrong: the
     currency has to be known, a split after the day has to be accounted for
@@ -61,6 +72,7 @@ class GetInstrumentPriceImpl(GetInstrumentPrice):
         instrument_info_provider: Optional[InstrumentInfoProvider],
         historic_exchange_rate_provider: Optional[HistoricExchangeRateProvider],
         gains_timeline_port: Optional[GainsTimelinePort] = None,
+        crypto_price_history: Optional[CryptoPriceHistoryProvider] = None,
     ):
         self._history = InstrumentHistoryLoader(
             instrument_history_provider, instrument_price_history
@@ -68,6 +80,8 @@ class GetInstrumentPriceImpl(GetInstrumentPrice):
         self._info = instrument_info_provider
         self._fx = historic_exchange_rate_provider
         self._gains_timeline_port = gains_timeline_port
+        self._price_cache = instrument_price_history
+        self._crypto = crypto_price_history
         self._log = logging.getLogger(__name__)
 
     async def execute(
@@ -82,6 +96,8 @@ class GetInstrumentPriceImpl(GetInstrumentPrice):
         # today's price is the current one, which the holding already has
         if request.day >= today:
             return None
+        if request.product_type == ProductType.CRYPTO:
+            return await self._crypto_price(request, currency)
         isin = (request.isin or "").strip().upper()
         ticker = (request.ticker or "").strip()
         # never look an instrument up by its name: it could be another one
@@ -143,6 +159,70 @@ class GetInstrumentPriceImpl(GetInstrumentPrice):
             quote_currency=quote_currency,
             source=point.source or "",
         )
+
+    async def _crypto_price(
+        self, request: InstrumentPriceRequest, currency: str
+    ) -> Optional[InstrumentPriceSuggestion]:
+        """Coins are told by the id a provider gave them, never by a symbol that
+        others may share, and priced in dollars."""
+        close = await self._crypto_close(request.external_ids, request.day)
+        if close is None:
+            return None
+        price = await self._convert(
+            close.price, CRYPTO_HISTORY_CURRENCY, currency, close.day
+        )
+        if price is None or price <= 0:
+            return None
+        return InstrumentPriceSuggestion(
+            day=request.day,
+            quote_date=close.day,
+            price=price,
+            currency=currency,
+            quote_price=close.price,
+            quote_currency=CRYPTO_HISTORY_CURRENCY,
+            source=close.source,
+            approximate=close.approximate,
+        )
+
+    async def _crypto_close(
+        self, external_ids: dict[str, str], day: date
+    ) -> Optional[CryptoDailyClose]:
+        ids = {provider: value for provider, value in external_ids.items() if value}
+        if (
+            self._crypto is None
+            or not ids
+            or not is_settled(day, datetime.now(timezone.utc))
+        ):
+            return None
+        provider, external_id = sorted(ids.items())[0]
+        key = f"{ProductType.CRYPTO.value}:{provider}:{external_id}"
+        if self._price_cache is not None:
+            for point in await self._price_cache.get_history(key, day, day):
+                source, _, precision = (point.source or "").partition(":")
+                return CryptoDailyClose(
+                    day=day,
+                    price=point.price,
+                    source=source,
+                    approximate=precision == _APPROXIMATE,
+                )
+        try:
+            close = await self._crypto.get_close(ids, day)
+        except InstrumentProviderUnavailable:
+            # it says nothing about the coin, so it is asked again next time
+            return None
+        if close is not None and self._price_cache is not None:
+            await self._price_cache.upsert(
+                key,
+                [
+                    InstrumentPricePoint(
+                        date=day, price=close.price, currency=CRYPTO_HISTORY_CURRENCY
+                    )
+                ],
+                source=f"{close.source}:{_APPROXIMATE}"
+                if close.approximate
+                else close.source,
+            )
+        return close
 
     async def _quote(
         self, point: InstrumentPricePoint, request: InstrumentDataRequest

@@ -269,8 +269,20 @@ def map_manual_transaction(body: dict, tx_id: Optional[UUID] = None) -> BaseTx:
     ):
         raise ValueError("SPLIT is only supported for STOCK_ETF and FUND")
 
+    if tx_type == TxType.REWARD and product_type != ProductType.CRYPTO:
+        raise ValueError("REWARD is only supported for CRYPTO")
+
     raw_amount = body.get("amount")
-    if tx_type == TxType.SPLIT and raw_amount in (None, ""):
+    if tx_type == TxType.REWARD:
+        # nothing is paid for a reward, whatever it was worth
+        raw_amount = 0
+        body = {
+            **body,
+            "fees": 0,
+            "retentions": None,
+            "price": body.get("price") or 0,
+        }
+    elif tx_type == TxType.SPLIT and raw_amount in (None, ""):
         raw_amount = 0
     elif raw_amount is None:
         raise ValueError("Missing required field: amount")
