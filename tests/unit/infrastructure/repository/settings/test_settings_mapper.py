@@ -443,3 +443,38 @@ class TestTrackedQuotesSettings:
 
         assert sections["data"]["trackedQuotes"] == {"interval": "THIRTY_MINUTES"}
         json.loads(serialize_section(sections["data"]))
+
+
+class TestTaxResidenceCountrySettings:
+    GENERAL = {
+        "defaultCurrency": "USD",
+        "defaultCommodityWeightUnit": "TROY_OUNCE",
+        "editMode": "DRAFT",
+    }
+
+    def _general(self, extra):
+        return sections_to_settings({"general": {**self.GENERAL, **extra}}, "x").general
+
+    @pytest.mark.parametrize("extra", [{}, {"taxResidenceCountry": None}])
+    def test_country_is_undefined_until_chosen(self, extra):
+        assert self._general(extra).taxResidenceCountry is None
+
+    def test_stored_country_survives_a_round_trip(self):
+        settings = sections_to_settings(
+            {"general": {**self.GENERAL, "taxResidenceCountry": "ES"}}, "x"
+        )
+
+        stored = deserialize_section(
+            serialize_section(settings_to_sections(settings)["general"])
+        )
+
+        assert stored["taxResidenceCountry"] == "ES"
+        assert parse_section("general", stored).taxResidenceCountry == "ES"
+
+    @pytest.mark.parametrize("country", ["es", "ESP", "", "E1", "ES\n", 34, ["ES"]])
+    def test_invalid_country_is_dropped_without_losing_general_settings(self, country):
+        general = self._general({"taxResidenceCountry": country})
+
+        assert general.taxResidenceCountry is None
+        assert general.defaultCurrency == "USD"
+        assert general.editMode == EditMode.DRAFT

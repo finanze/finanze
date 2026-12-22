@@ -63,6 +63,7 @@ export interface AppSettings {
     defaultCurrency: string
     defaultCommodityWeightUnit: string
     editMode: EditMode
+    taxResidenceCountry?: string | null
   }
   assets: {
     accounts?: AccountAssetConfig

@@ -760,6 +760,14 @@
       "fr-FR": "French"
     },
     "defaultCurrency": "Main Currency",
+    "taxResidence": {
+      "label": "Country of tax residence",
+      "description": "The country where you pay your taxes.",
+      "bankHint": "It will be preselected when you connect a bank.",
+      "detected": "Detected",
+      "byDefault": "Default",
+      "clear": "Clear country of tax residence"
+    },
     "defaultCommodityWeightUnit": "Default commodity weight unit",
     "currencyOptions": {
       "EUR": "EUR - Euro",
@@ -3335,6 +3343,10 @@
     "fieldError": "Field {field}: invalid value {value}",
     "duplicatedMessage": "Skipped in {entry}: reference {ref} is already used by another transaction of this entity.",
     "unknownErrorMessage": "Unknown error in {entry}"
+  },
+  "countryGroups": {
+    "europeanUnion": "European Union",
+    "otherCountries": "Other countries"
   },
   "countries": {
     "AT": "Austria",

@@ -760,6 +760,14 @@
       "fr-FR": "Français"
     },
     "defaultCurrency": "Devise principale",
+    "taxResidence": {
+      "label": "Pays de résidence fiscale",
+      "description": "Le pays où vous payez vos impôts.",
+      "bankHint": "Il sera présélectionné lorsque vous connecterez une banque.",
+      "detected": "Détecté",
+      "byDefault": "Par défaut",
+      "clear": "Supprimer le pays de résidence fiscale"
+    },
     "defaultCommodityWeightUnit": "Unité de poids par défaut des matières premières",
     "currencyOptions": {
       "EUR": "EUR - Euro",
@@ -3291,6 +3299,10 @@
     "fieldError": "Champ {field} : valeur invalide {value}",
     "duplicatedMessage": "Ignoré dans {entry} : la référence {ref} est déjà utilisée par une autre transaction de cette entité.",
     "unknownErrorMessage": "Erreur inconnue dans {entry}"
+  },
+  "countryGroups": {
+    "europeanUnion": "Union européenne",
+    "otherCountries": "Autres pays"
   },
   "countries": {
     "AT": "Autriche",

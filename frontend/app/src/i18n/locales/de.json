@@ -760,6 +760,14 @@
       "fr-FR": "Französisch"
     },
     "defaultCurrency": "Hauptwährung",
+    "taxResidence": {
+      "label": "Land der steuerlichen Ansässigkeit",
+      "description": "Das Land, in dem du deine Steuern zahlst.",
+      "bankHint": "Beim Verbinden einer Bank wird es automatisch ausgewählt.",
+      "detected": "Erkannt",
+      "byDefault": "Standard",
+      "clear": "Land der steuerlichen Ansässigkeit entfernen"
+    },
     "defaultCommodityWeightUnit": "Standard-Gewichtseinheit für Rohstoffe",
     "currencyOptions": {
       "EUR": "EUR - Euro",
@@ -3335,6 +3343,10 @@
     "fieldError": "Feld {field}: ungültiger Wert {value}",
     "duplicatedMessage": "In {entry} übersprungen: Die Referenz {ref} wird bereits von einer anderen Transaktion dieses Instituts verwendet.",
     "unknownErrorMessage": "Unbekannter Fehler in {entry}"
+  },
+  "countryGroups": {
+    "europeanUnion": "Europäische Union",
+    "otherCountries": "Andere Länder"
   },
   "countries": {
     "AT": "Österreich",

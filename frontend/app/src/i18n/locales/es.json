@@ -758,6 +758,14 @@
       "fr-FR": "Francés"
     },
     "defaultCurrency": "Moneda principal",
+    "taxResidence": {
+      "label": "País de residencia fiscal",
+      "description": "El país donde pagas tus impuestos.",
+      "bankHint": "Al conectar un banco se elegirá automáticamente.",
+      "detected": "Detectado",
+      "byDefault": "Por defecto",
+      "clear": "Quitar país de residencia fiscal"
+    },
     "defaultCommodityWeightUnit": "Unidad de peso materias primas",
     "currencyOptions": {
       "EUR": "EUR - Euro",
@@ -3334,6 +3342,10 @@
     "fieldError": "Campo {field}: valor inválido {value}",
     "duplicatedMessage": "Omitida en {entry}: la referencia {ref} ya la usa otra transacción de esta entidad.",
     "unknownErrorMessage": "Error desconocido en {entry}"
+  },
+  "countryGroups": {
+    "europeanUnion": "Unión Europea",
+    "otherCountries": "Otros países"
   },
   "countries": {
     "AT": "Austria",

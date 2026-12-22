@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from warnings import deprecated
 
 from domain.settings import (
@@ -77,21 +77,30 @@ def parse_section(key: str, value: Any):
                 else []
             )
         value = {**value, "external": external}
-    if key == "data" and "trackedQuotes" in value:
-        value = _without_invalid_tracked_quotes(value)
+    if key == "data":
+        value = _without_invalid_field(
+            value, "trackedQuotes", lambda stored: TrackedQuotesConfig(**stored)
+        )
+    if key == "general":
+        value = _without_invalid_field(
+            value,
+            "taxResidenceCountry",
+            lambda stored: GeneralConfig(taxResidenceCountry=stored),
+        )
     return SECTION_TYPES[key](**value)
 
 
-def _without_invalid_tracked_quotes(value: dict) -> dict:
-    tracked_quotes = value["trackedQuotes"]
+def _without_invalid_field(
+    value: dict, field: str, validate: Callable[[Any], Any]
+) -> dict:
+    if field not in value:
+        return value
     try:
-        if not isinstance(tracked_quotes, dict):
-            raise ValueError("must be an object")
-        TrackedQuotesConfig(**tracked_quotes)
+        validate(value[field])
         return value
     except Exception as e:
-        _log.warning("Invalid stored tracked quotes settings, using defaults: %s", e)
-        return {k: v for k, v in value.items() if k != "trackedQuotes"}
+        _log.warning("Invalid stored setting '%s', using its default: %s", field, e)
+        return {k: v for k, v in value.items() if k != field}
 
 
 def serialize_section(section: dict) -> str:

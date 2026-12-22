@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
 import type { PluginListenerHandle } from "@capacitor/core"
 import { useAppContext } from "@/context/AppContext"
 import { useEntityWorkflow } from "@/context/EntityWorkflowContext"
+import { useDetectedCountry } from "@/hooks/useDetectedCountry"
 import { useI18n } from "@/i18n"
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
@@ -35,7 +36,7 @@ import {
   getImageUrl,
   disconnectExternalEntity,
 } from "@/services/api"
-import { AVAILABLE_COUNTRIES } from "@/constants/countries"
+import { AVAILABLE_COUNTRIES, isBankCountry } from "@/constants/countries"
 import { isNativeMobile, isWeb } from "@/lib/platform"
 import {
   INTEGRATION_OAUTH_PARAM,
@@ -75,14 +76,17 @@ export function useExternalEntityConnection() {
     showToast,
     externalIntegrations,
     fetchExternalIntegrations,
+    settings,
   } = useAppContext()
   const { setView } = useEntityWorkflow()
   const { t } = useI18n()
+  const detectedCountry = useDetectedCountry()
 
   const [showAddExternalEntity, setShowAddExternalEntity] = useState(false)
   const [selectedProvider, setSelectedProvider] = useState<string | null>(null)
   const [selectedCountry, setSelectedCountry] = useState<string | null>(null)
   const [candidatesLoading, setCandidatesLoading] = useState(false)
+  const candidatesRequestRef = useRef(0)
   const [candidatesError, setCandidatesError] = useState<string | null>(null)
   const [candidatesNoLinkedAccounts, setCandidatesNoLinkedAccounts] =
     useState(false)
@@ -145,18 +149,28 @@ export function useExternalEntityConnection() {
       integ.type === ExternalIntegrationType.ENTITY_PROVIDER && integ.available,
   )
 
+  const taxResidenceCountry =
+    settings.general.taxResidenceCountry ?? detectedCountry?.code
+  const defaultCountry =
+    taxResidenceCountry && isBankCountry(taxResidenceCountry)
+      ? taxResidenceCountry
+      : null
+
+  const startCountrySelection = (provider: string | null) => {
+    setSelectedProvider(provider)
+    setAlreadyLinked(false)
+    if (provider && defaultCountry) {
+      void fetchCandidates(defaultCountry, provider)
+    } else {
+      handleChangeCountry()
+    }
+  }
+
   const openAddExternalEntity = () => {
     setShowAddExternalEntity(true)
-    // Reset state
-    setSelectedProvider(
+    startCountrySelection(
       enabledEntityProviders.length === 1 ? enabledEntityProviders[0].id : null,
     )
-    setSelectedCountry(null)
-    setExternalCandidates([])
-    setCandidatesError(null)
-    setCandidatesNoLinkedAccounts(false)
-    setInstitutionSearch("")
-    setAlreadyLinked(false)
   }
 
   const closeAddExternalEntity = () => {
@@ -166,16 +180,15 @@ export function useExternalEntityConnection() {
   }
 
   const handleSelectProvider = (providerId: string) => {
-    setSelectedProvider(providerId)
-    setSelectedCountry(null)
-    setExternalCandidates([])
-    setCandidatesError(null)
-    setCandidatesNoLinkedAccounts(false)
-    setInstitutionSearch("")
-    setAlreadyLinked(false)
+    startCountrySelection(providerId)
   }
 
-  const fetchCandidates = async (country: string) => {
+  const fetchCandidates = async (
+    country: string,
+    provider: string | null = selectedProvider,
+  ) => {
+    const request = ++candidatesRequestRef.current
+    const isStale = () => request !== candidatesRequestRef.current
     setSelectedCountry(country)
     setCandidatesLoading(true)
     setCandidatesError(null)
@@ -184,23 +197,27 @@ export function useExternalEntityConnection() {
     setInstitutionSearch("")
     setExpandedPsuInstitutionId(null)
     try {
-      const res = await getExternalEntityCandidates(country, selectedProvider)
+      const res = await getExternalEntityCandidates(country, provider)
+      if (isStale()) return
       const sorted = [...(res.entities || [])].sort((a, b) =>
         a.name.localeCompare(b.name),
       )
       setExternalCandidates(sorted)
     } catch (e: any) {
+      if (isStale()) return
       if (e?.code === "EXTERNAL_PROVIDER_APP_NOT_LINKED") {
         setCandidatesNoLinkedAccounts(true)
       } else {
         setCandidatesError(e?.message || "error")
       }
     } finally {
-      setCandidatesLoading(false)
+      if (!isStale()) setCandidatesLoading(false)
     }
   }
 
   const handleChangeCountry = () => {
+    candidatesRequestRef.current += 1
+    setCandidatesLoading(false)
     setSelectedCountry(null)
     setExternalCandidates([])
     setCandidatesError(null)
