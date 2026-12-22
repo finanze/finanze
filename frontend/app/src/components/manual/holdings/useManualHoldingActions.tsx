@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 import { useI18n } from "@/i18n"
 import { useFinancialData } from "@/context/FinancialDataContext"
@@ -6,9 +6,11 @@ import {
   ProductType,
   type HoldingProductType,
   type HoldingTradeKind,
+  type EntitiesPosition,
   type ManualTransactionChanges,
   type SavedEntryIds,
 } from "@/types/position"
+import { DataSource } from "@/types"
 import { useManualPositions } from "../ManualPositionsManager"
 import { useTransactionChangesToast } from "../useTransactionChangesToast"
 import { CompleteHistoryDialog } from "./CompleteHistoryDialog"
@@ -41,6 +43,13 @@ export interface HoldingDraftLike {
   initial_investment?: number | null
 }
 
+interface HoldingEntryLike {
+  id: string
+  name: string
+  isin?: string | null
+  ticker?: string | null
+}
+
 /** The targets once one of them was saved, which gives a new id to it and to
  * the others of its entity. */
 function withChanged(
@@ -53,6 +62,27 @@ function withChanged(
     entryId: entryIds[other.entryId] ?? other.entryId,
   })
   return { targets: targets.map(saved), changed: saved(target) }
+}
+
+/** The target with the id it has now: a save made elsewhere, as when the quotes
+ * are updated, gives new ones to every holding of the entity. */
+function withCurrentId(
+  target: HoldingTarget,
+  positionsData: EntitiesPosition | null,
+): HoldingTarget {
+  const entries = (positionsData?.positions[target.entityId] ?? [])
+    .filter(position => position.source === DataSource.MANUAL)
+    .flatMap(({ products }) => {
+      const product = products[target.productType] as
+        { entries?: HoldingEntryLike[] } | undefined
+      return product?.entries ?? []
+    })
+  if (entries.some(({ id }) => id === target.entryId)) return target
+  const key = holdingAssetKey(target.productType, target)
+  const saved = entries.find(
+    entry => holdingAssetKey(target.productType, entry) === key,
+  )
+  return saved ? { ...target, entryId: saved.id } : target
 }
 
 /** Buy, sell, complete the history of and delete the hand-kept stocks, funds
@@ -88,6 +118,18 @@ export function useManualHoldingActions(
     targets: HoldingTarget[]
     changed: HoldingTarget | null
   } | null>(null)
+
+  useEffect(() => {
+    setDividends(current => {
+      if (!current) return current
+      const targets = current.targets.map(target =>
+        withCurrentId(target, positionsData),
+      )
+      return targets.every((target, i) => target === current.targets[i])
+        ? current
+        : { ...current, targets }
+    })
+  }, [positionsData])
 
   const targetOf = useCallback(
     (draft: HoldingDraftLike): HoldingTarget | null =>

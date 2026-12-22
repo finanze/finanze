@@ -137,6 +137,10 @@ const renderDialog = (targets: HoldingTarget[] = [target()]) => {
   )
   return {
     ...handlers,
+    open: (others: HoldingTarget[] | null) =>
+      view.rerender(
+        <FindDividendsDialog targets={others} changed={null} {...handlers} />,
+      ),
     change: (changed: HoldingTarget) =>
       view.rerender(
         <FindDividendsDialog
@@ -773,6 +777,45 @@ describe("FindDividendsDialog", () => {
       )
       // not until all of them are known
       expect(confirmButton()).toBeDisabled()
+    })
+
+    it("is asked again only once however many times it is retried", async () => {
+      const names = ["ES1", "ES2", "ES3", "ES4", "ES5"]
+      api.findManualDividends.mockRejectedValue(new Error("offline"))
+      renderDialog(names.map(isin => target({ entryId: isin, isin })))
+      const retry = await screen.findByTestId("dividends-retry")
+      await waitFor(() =>
+        expect(screen.queryByTestId("dividends-searching")).toBeNull(),
+      )
+      api.findManualDividends.mockClear()
+      api.findManualDividends.mockResolvedValue(result())
+
+      fireEvent.click(retry)
+
+      // also gone for the ones waiting for their turn
+      expect(screen.queryByTestId("dividends-retry")).toBeNull()
+      await waitFor(() => expect(confirmButton()).toBeEnabled())
+      expect(api.findManualDividends).toHaveBeenCalledTimes(names.length)
+    })
+
+    it("leaves alone the one opened while it was still recording", async () => {
+      let finish = () => {}
+      api.recordManualDividends.mockImplementation(
+        () =>
+          new Promise(resolve => {
+            finish = () => resolve(saved("tx-1"))
+          }),
+      )
+      const { onClose, onRecorded, open } = renderDialog([bank])
+      await waitFor(() => expect(confirmButton()).toBeEnabled())
+      fireEvent.click(confirmButton())
+
+      open([oil])
+      await waitFor(() => expect(confirmButton()).toBeEnabled())
+      finish()
+
+      await waitFor(() => expect(onRecorded).toHaveBeenCalledOnce())
+      expect(onClose).not.toHaveBeenCalled()
     })
 
     it("starts from what each had withheld and applies the general one to all", async () => {

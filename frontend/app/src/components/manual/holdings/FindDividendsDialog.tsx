@@ -213,11 +213,20 @@ function FindDividendsForm({
     [patch],
   )
 
+  const searchAll = useCallback(
+    (list: HoldingTarget[]) => {
+      // the ones waiting for their turn are under way too
+      list.forEach(target => patch(dividendTargetKey(target), () => SEARCHING))
+      void forEachLimited(list, SEARCHES_AT_ONCE, async target => {
+        if (mounted.current) await search(target)
+      })
+    },
+    [patch, search],
+  )
+
   useEffect(() => {
     mounted.current = true
-    void forEachLimited(assets, SEARCHES_AT_ONCE, async ({ target }) => {
-      if (mounted.current) await search(target)
-    })
+    searchAll(assets.map(({ target }) => target))
     return () => {
       mounted.current = false
     }
@@ -467,8 +476,11 @@ function FindDividendsForm({
       setHasSaved(true)
       onRecorded(saved, changes)
     }
-    // the splits left to decide on keep it open
-    if (!failed && !found.some(({ split }) => split)) onClose()
+    // the splits left to decide on keep it open, and if it was closed in the
+    // meantime another one may be open
+    if (mounted.current && !failed && !found.some(({ split }) => split)) {
+      onClose()
+    }
   }
 
   const plural = (
@@ -489,11 +501,7 @@ function FindDividendsForm({
       <button
         type="button"
         className="font-medium text-primary hover:underline"
-        onClick={() =>
-          void forEachLimited(list, SEARCHES_AT_ONCE, ({ target }) =>
-            search(target),
-          )
-        }
+        onClick={() => searchAll(list.map(({ target }) => target))}
         data-testid="dividends-retry"
       >
         {t.common.retry}
@@ -575,14 +583,14 @@ function FindDividendsForm({
             )}
             <div className="min-w-0">
               {several && (
-                <p className="flex items-center gap-1.5 text-sm font-semibold">
+                <div className="flex items-center gap-1.5 text-sm font-semibold">
                   <HoldingLogo
                     target={target}
                     size="sm"
                     className="sm:hidden"
                   />
                   <span className="truncate">{target.name}</span>
-                </p>
+                </div>
               )}
               <p className="text-xs text-muted-foreground">
                 {[

@@ -1,8 +1,20 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { formatDate, lowercaseLabel } from "@/lib/formatters"
 
 describe("formatDate", () => {
   const date = "2024-02-05T12:00:00"
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each(["America/New_York", "Europe/Madrid", "Asia/Tokyo"])(
+    "keeps a day without time in %s",
+    timeZone => {
+      vi.stubEnv("TZ", timeZone)
+
+      expect(formatDate("2024-02-05", "en-US")).toBe("Feb 5, 2024")
+      expect(formatDate("2024-02-01", "pt-PT")).toBe("1 fev. 2024")
+    },
+  )
 
   it("uses an abbreviated Portuguese month in the Spanish compact layout", () => {
     expect(formatDate(date, "pt-PT")).toBe("5 fev. 2024")

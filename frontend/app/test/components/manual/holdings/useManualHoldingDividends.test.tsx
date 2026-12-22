@@ -15,6 +15,7 @@ import {
   useManualHoldingActions,
   type HoldingDraftLike,
 } from "@/components/manual/holdings/useManualHoldingActions"
+import { DataSource } from "@/types"
 import { ProductType } from "@/types/position"
 
 const api = vi.hoisted(() => ({
@@ -34,6 +35,7 @@ const state = vi.hoisted(() => ({
     hasLocalChanges: false,
     removeByOriginalId: vi.fn(),
   },
+  positionsData: null as unknown,
   refreshEntity: vi.fn(),
   showToast: vi.fn(),
 }))
@@ -48,7 +50,7 @@ vi.mock("@/context/AppContext", () => ({
 }))
 vi.mock("@/context/FinancialDataContext", () => ({
   useFinancialData: () => ({
-    positionsData: null,
+    positionsData: state.positionsData,
     refreshEntity: state.refreshEntity,
   }),
 }))
@@ -122,6 +124,7 @@ const renderPage = (drafts: (HoldingDraftLike | null)[]) =>
 
 describe("the dividends of the holdings of a page", () => {
   beforeEach(() => {
+    state.positionsData = null
     state.manual.isEditMode = false
     state.manual.isQuickMode = true
     state.manual.hasLocalChanges = false
@@ -221,6 +224,63 @@ describe("the dividends of the holdings of a page", () => {
     ).toBeInTheDocument()
     expect(onEntryMoved).toHaveBeenCalledWith("entry-1", "entry-9")
     expect(api.findManualDividends.mock.calls.at(-1)?.[2]).toBe("entry-9")
+  })
+
+  it("records them on the ids an update of the quotes leaves", async () => {
+    const positions = (first: string, second: string) => ({
+      positions: {
+        "entity-1": [
+          {
+            source: DataSource.REAL,
+            products: {
+              [ProductType.STOCK_ETF]: {
+                entries: [{ id: "synced", name: "Big Bank", isin: "ES01" }],
+              },
+            },
+          },
+          {
+            source: DataSource.MANUAL,
+            products: {
+              [ProductType.STOCK_ETF]: {
+                entries: [
+                  { id: first, name: "Big Bank", isin: "ES01" },
+                  { id: second, name: "Oil", isin: "ES02" },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    })
+    api.recordManualDividends.mockResolvedValue({
+      transactions: { created: ["tx"], updated: [], deleted: [] },
+    })
+    const drafts = [draft(), draft({ originalId: "entry-2", isin: "ES02" })]
+    state.positionsData = positions("entry-1", "entry-2")
+    const { rerender } = renderPage(drafts)
+    fireEvent.click(screen.getByTestId("find-all-dividends"))
+    await waitFor(() =>
+      expect(screen.getByTestId("dividends-confirm")).toBeEnabled(),
+    )
+    fireEvent.click(screen.getByTestId("dividends-0-2025-04-10-details"))
+
+    state.positionsData = positions("entry-8", "entry-9")
+    rerender(
+      <MemoryRouter>
+        <Page drafts={drafts} />
+      </MemoryRouter>,
+    )
+
+    // what was under way stays as it was
+    expect(
+      screen.getByTestId("dividends-0-2025-04-10-details"),
+    ).toHaveAttribute("aria-expanded", "true")
+    fireEvent.click(screen.getByTestId("dividends-confirm"))
+    await waitFor(() =>
+      expect(
+        api.recordManualDividends.mock.calls.map(([{ entry_id }]) => entry_id),
+      ).toEqual(["entry-8", "entry-9"]),
+    )
   })
 
   it("follows every holding of the entity once a split is applied", async () => {
