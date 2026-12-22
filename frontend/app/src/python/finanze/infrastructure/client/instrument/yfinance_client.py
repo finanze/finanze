@@ -225,15 +225,16 @@ class YFinanceClient:
         to_date,
         preferred_symbol: Optional[str] = None,
     ) -> Optional[list]:
+        """None when it does not know the instrument or cannot say."""
         symbol = preferred_symbol
         if not symbol:
-            query = request.isin or request.ticker or request.name
-            if not query:
-                return []
-            candidates = await self._resolve_candidates(query, request.type)
+            if request.isin or request.ticker:
+                candidates = await self._listings(request)
+            else:
+                candidates = await self._symbol_candidates(request.name, request.type)
             symbol = candidates[0] if candidates else None
         if not symbol:
-            return []
+            return None
 
         try:
             raw = await js.jsBridge.yahooFinance.getSplits(
@@ -258,7 +259,7 @@ class YFinanceClient:
         preferred_symbol: Optional[str] = None,
     ) -> Optional[InstrumentDividends]:
         """None when it does not know the instrument."""
-        listings = await self._dividend_listings(request, preferred_symbol)
+        listings = await self._listings(request, preferred_symbol)
         known: Optional[str] = None
         failed = False
         for symbol in listings[:_MAX_DIVIDEND_LISTINGS]:
@@ -272,7 +273,10 @@ class YFinanceClient:
                 return InstrumentDividends(dividends, "yfinance", symbol)
             if dividends is not None:
                 known = known or symbol
-        if failed:
+        if failed and (
+            listings != [request.ticker]
+            or await self._search_symbols(request.ticker, request.type)
+        ):
             raise InstrumentProviderUnavailable(request.isin or request.ticker or "")
         return InstrumentDividends([], "yfinance", known) if known else None
 
@@ -283,22 +287,31 @@ class YFinanceClient:
         symbols = json.loads(raw)
         if symbols is None:
             raise InstrumentProviderUnavailable(query)
+        return symbols
+
+    @cached(ttl=86400)
+    async def _symbol_candidates(
+        self, query: Optional[str], instrument_type: InstrumentType
+    ) -> list[str]:
+        if not query:
+            return []
+        symbols = await self._search_symbols(query, instrument_type)
         if not symbols:
             return [query] if self._looks_like_ticker(query) else []
         return sorted(symbols, key=self._exchange_priority)
 
-    async def _dividend_listings(
-        self, request: InstrumentDataRequest, preferred_symbol: Optional[str]
+    async def _listings(
+        self, request: InstrumentDataRequest, preferred_symbol: Optional[str] = None
     ) -> list[str]:
         """The listings of the instrument, the ones its ISIN gives first: they
         say what was announced, not a conversion of it. A ticker is shared by
         others, so only the listings with that same one count."""
         listings: list[str] = []
         if request.isin:
-            listings = await self._search_symbols(request.isin, request.type)
+            listings = await self._symbol_candidates(request.isin, request.type)
         if not listings and request.ticker:
             root = request.ticker.split(".")[0].upper()
-            candidates = await self._search_symbols(request.ticker, request.type)
+            candidates = await self._symbol_candidates(request.ticker, request.type)
             listings = [request.ticker] if request.ticker in candidates else []
             listings += [
                 symbol

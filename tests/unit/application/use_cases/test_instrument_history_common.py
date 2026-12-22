@@ -139,6 +139,20 @@ class TestSplits:
         assert len(provider.split_calls) == 1
 
     @pytest.mark.asyncio
+    async def test_not_knowing_is_not_having_none(self):
+        storage = MemoryPriceHistory()
+        provider = FakeHistoryProvider(splits=None)
+        loader = InstrumentHistoryLoader(provider, storage)
+        requests = {"IE00B4L5Y983": _request()}
+        windows = {"IE00B4L5Y983": (date(2025, 3, 1), YESTERDAY)}
+
+        for _ in range(2):
+            assert await loader.splits(requests, windows, YESTERDAY) == {}
+
+        assert len(provider.split_calls) == 2
+        assert storage.split_checked == {}
+
+    @pytest.mark.asyncio
     async def test_one_just_found_has_the_prices_kept_before_it_asked_again(self):
         storage = MemoryPriceHistory()
         storage.today = date(2025, 4, 30)

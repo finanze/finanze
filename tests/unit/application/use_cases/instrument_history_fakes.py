@@ -88,7 +88,8 @@ class FakeHistoryProvider:
         self.points = list(points)
         self.source = source
         self.symbol = symbol
-        self.splits = list(splits)
+        # None when it cannot say
+        self.splits = None if splits is None else list(splits)
         self.calls: list[tuple] = []
         self.split_calls: list[tuple] = []
 
@@ -122,4 +123,4 @@ class FakeHistoryProvider:
         preferred_source=None,
     ):
         self.split_calls.append((request, from_date, to_date))
-        return list(self.splits)
+        return None if self.splits is None else list(self.splits)

@@ -6,7 +6,11 @@ from unittest.mock import AsyncMock
 
 import pandas as pd
 import pytest
-from yfinance.exceptions import YFPricesMissingError, YFRateLimitError
+from yfinance.exceptions import (
+    YFPricesMissingError,
+    YFRateLimitError,
+    YFTzMissingError,
+)
 
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import InstrumentProviderUnavailable
@@ -218,7 +222,7 @@ def _frame(rows):
 def yahoo(monkeypatch):
     """Yahoo with the listings given: symbol to history frame or error."""
 
-    def build(listings, currencies=None, symbols=None, raw=None):
+    def build(listings, currencies=None, symbols=None, raw=None, searched=None):
         asked = []
 
         class _Ticker:
@@ -243,6 +247,9 @@ def yahoo(monkeypatch):
             return list((symbols or {}).get(query, listings))
 
         monkeypatch.setattr(client, "_resolve_symbol_candidates", resolve)
+        monkeypatch.setattr(
+            client, "_search_symbols", lambda query, _: list(searched or [])
+        )
         client.asked = asked
         return client
 
@@ -329,6 +336,15 @@ class TestYahoo:
             await client.get_dividends(STOCK, SINCE)
 
     @pytest.mark.asyncio
+    async def test_a_ticker_its_search_does_not_know_either(self, yahoo):
+        request = _request(InstrumentType.STOCK, None, "ZZQQXY")
+        listings = {"ZZQQXY": YFTzMissingError("ZZQQXY")}
+
+        assert await yahoo(listings).get_dividends(request, SINCE) is None
+        with pytest.raises(InstrumentProviderUnavailable):
+            await yahoo(listings, searched=["ZZQQXY"]).get_dividends(request, SINCE)
+
+    @pytest.mark.asyncio
     async def test_a_ticker_only_finds_listings_with_that_ticker(self, yahoo):
         paying = _frame([("2025-08-14", 0.1, 0.0)])
         client = yahoo(
@@ -389,3 +405,26 @@ class TestYahooSplits:
     @pytest.mark.asyncio
     async def test_not_knowing_it_is_not_having_none(self, yahoo):
         assert await yahoo({}).get_splits(STOCK, SINCE, self.UNTIL) is None
+
+    @pytest.mark.asyncio
+    async def test_a_ticker_is_not_of_whatever_its_search_finds_first(self, yahoo):
+        client = yahoo(
+            {
+                "NVIS.DE": _frame([("2025-08-14", 0.0, 0.0)]),
+                "NVDA": _frame([("2025-08-14", 0.0, 10.0)]),
+            }
+        )
+        request = _request(InstrumentType.STOCK, None, "NVDA")
+
+        assert len(await client.get_splits(request, SINCE, self.UNTIL)) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("error", "expected"),
+        [(MISSING, []), (YFRateLimitError(), None), (YFTzMissingError("SYM"), None)],
+    )
+    async def test_failing_is_not_having_none(self, yahoo, error, expected):
+        client = yahoo({"SYM": error})
+
+        assert await client.get_splits(STOCK, SINCE, self.UNTIL) == expected
+        assert client.asked[0][1]["raise_errors"] is True

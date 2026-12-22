@@ -77,9 +77,13 @@ class YFinanceClient:
     async def _resolve_symbol_candidates(
         self, query: str, instrument_type: InstrumentType
     ) -> list[str]:
-        if not query:
-            return []
+        symbols = self._search_symbols(query, instrument_type) if query else []
+        if not symbols:
+            return [query] if self._looks_like_ticker(query) else []
+        return sorted(symbols, key=self._exchange_priority)
 
+    @staticmethod
+    def _search_symbols(query: str, instrument_type: InstrumentType) -> list[str]:
         result = yf.Lookup(query)
         df = None
         if instrument_type == InstrumentType.MUTUAL_FUND:
@@ -89,10 +93,7 @@ class YFinanceClient:
         elif instrument_type == InstrumentType.STOCK:
             df = result.get_stock()
 
-        if df is None or df.empty:
-            return [query] if self._looks_like_ticker(query) else []
-        symbols = list(df.index)
-        return sorted(symbols, key=self._exchange_priority)
+        return [] if df is None or df.empty else list(df.index)
 
     @staticmethod
     def _looks_like_isin(query: str) -> bool:
@@ -269,11 +270,11 @@ class YFinanceClient:
         """None when it does not know the instrument or cannot say."""
         symbol = preferred_symbol
         if not symbol:
-            if request.isin:
+            if request.isin or request.ticker:
                 candidates = await self._listings(request)
             else:
                 candidates = await self._resolve_symbol_candidates(
-                    request.ticker or request.name, request.type
+                    request.name, request.type
                 )
             symbol = candidates[0] if candidates else None
         if not symbol:
@@ -281,7 +282,11 @@ class YFinanceClient:
 
         try:
             ticker = yf.Ticker(symbol)
-            history = ticker.history(start=from_date, end=to_date, auto_adjust=False)
+            history = ticker.history(
+                start=from_date, end=to_date, auto_adjust=False, raise_errors=True
+            )
+        except YFPricesMissingError:
+            return []
         except Exception:
             self._log.exception("get_splits failed for %s", symbol)
             return None
@@ -317,7 +322,10 @@ class YFinanceClient:
                 return InstrumentDividends(dividends, "yfinance", symbol)
             if dividends is not None:
                 known = known or symbol
-        if failed:
+        if failed and (
+            listings != [request.ticker]
+            or self._search_symbols(request.ticker, request.type)
+        ):
             raise InstrumentProviderUnavailable(request.isin or request.ticker or "")
         return InstrumentDividends([], "yfinance", known) if known else None
 
