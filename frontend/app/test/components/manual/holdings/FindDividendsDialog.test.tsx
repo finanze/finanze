@@ -664,7 +664,11 @@ describe("FindDividendsDialog", () => {
   describe("for several holdings", () => {
     const bank = target()
     const oil = target({ entryId: "entry-oil", name: "Oil", isin: "ES02" })
-    const growth = target({ entryId: "entry-g", name: "Growth", isin: "US03" })
+    const growth = target({
+      entryId: "entry-g",
+      name: "Growth Inc.",
+      isin: "US03",
+    })
     const nameless = target({ entryId: "entry-n", name: "Mystery", isin: null })
     let byEntry: Record<string, ManualDividends>
 
@@ -691,7 +695,7 @@ describe("FindDividendsDialog", () => {
       expect(screen.getByTestId("dividends-1")).toHaveTextContent("Oil")
       const rest = screen.getByTestId("dividends-rest")
       expect(rest).toHaveTextContent(
-        "Without dividends left to record: Growth.",
+        /Without dividends left to record: Growth Inc\.(?!\.)/,
       )
       expect(rest).toHaveTextContent(
         "Cannot be looked up, check their ISIN or ticker: Mystery.",

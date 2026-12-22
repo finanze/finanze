@@ -477,7 +477,11 @@ function FindDividendsForm({
   ): string =>
     amount === 1 ? texts.single : texts.plural.replace("{count}", `${amount}`)
   const names = (list: Found[]) =>
-    list.map(({ target }) => target.name).join(", ")
+    // the sentence they close has its own full stop
+    list
+      .map(({ target }) => target.name)
+      .join(", ")
+      .replace(/\.$/, "")
 
   const unavailable = (list: Found[], text: string) => (
     <p className="text-sm text-muted-foreground">
