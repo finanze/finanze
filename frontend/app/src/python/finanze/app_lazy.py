@@ -349,8 +349,11 @@ class LazyComponents:
         from application.use_cases.discard_manual_dividend import (
             DiscardManualDividendImpl,
         )
-        from infrastructure.repository.dividend.discarded_dividend_repository import (
-            DiscardedDividendRepository,
+        from application.use_cases.find_manual_splits import FindManualSplitsImpl
+        from application.use_cases.apply_manual_split import ApplyManualSplitImpl
+        from application.use_cases.discard_manual_split import DiscardManualSplitImpl
+        from infrastructure.repository.suggestion.discarded_suggestion_repository import (
+            DiscardedSuggestionRepository,
         )
         from infrastructure.repository.gains_timeline.gains_timeline_repository import (
             GainsTimelineSQLRepository,
@@ -852,12 +855,15 @@ class LazyComponents:
         self.get_manual_holding_txs = GetManualHoldingTransactionsImpl(
             d.tx_repo, d.virtual_repo, d.position_repo, manual_holding_ledger
         )
-        discarded_dividend_repo = DiscardedDividendRepository(client=db_client)
+        discarded_suggestion_repo = DiscardedSuggestionRepository(client=db_client)
+        holding_events_provider = InstrumentProviderAdapter(
+            enabled_clients=["yf", "ee", "tv"]
+        )
         self.find_manual_dividends = FindManualDividendsImpl(
             manual_holding_ledger,
             d.tx_repo,
-            discarded_dividend_repo,
-            InstrumentProviderAdapter(enabled_clients=["yf", "ee", "tv"]),
+            discarded_suggestion_repo,
+            holding_events_provider,
             InstrumentPriceHistorySQLRepository(client=db_client),
             historic_fx,
         )
@@ -865,7 +871,25 @@ class LazyComponents:
             manual_holding_ledger, transaction_labeler, d.tx_handler
         )
         self.discard_manual_dividend = DiscardManualDividendImpl(
-            manual_holding_ledger, discarded_dividend_repo
+            manual_holding_ledger, discarded_suggestion_repo
+        )
+        self.find_manual_splits = FindManualSplitsImpl(
+            manual_holding_ledger,
+            d.position_repo,
+            discarded_suggestion_repo,
+            holding_events_provider,
+            InstrumentPriceHistorySQLRepository(client=db_client),
+        )
+        self.apply_manual_split = ApplyManualSplitImpl(
+            manual_holding_ledger,
+            self.up_pos,
+            d.position_repo,
+            d.virtual_repo,
+            networth_timeline_repo,
+            d.tx_handler,
+        )
+        self.discard_manual_split = DiscardManualSplitImpl(
+            manual_holding_ledger, discarded_suggestion_repo
         )
         self.settle_manual_deposit = SettleManualDepositImpl(
             d.entity_repo,

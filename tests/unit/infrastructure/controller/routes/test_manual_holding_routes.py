@@ -211,6 +211,7 @@ class TestHistoryRoute:
     @pytest.mark.asyncio
     async def test_records_the_purchases(self):
         created = [uuid4()]
+        previous_id, new_id = uuid4(), uuid4()
         use_case = AsyncMock()
         use_case.execute.return_value = CompleteManualHistoryResult(
             explains_everything=True,
@@ -219,6 +220,7 @@ class TestHistoryRoute:
             transactions=ManualTransactionChanges(
                 created=created, updated=[], deleted=[]
             ),
+            entry_ids={previous_id: new_id},
         )
         body = {
             "entity_id": str(uuid4()),
@@ -238,6 +240,7 @@ class TestHistoryRoute:
         assert payload["current_cost"] == 4000
         assert payload["can_update_cost"] is True
         assert payload["entry_id"] is None
+        assert payload["entry_ids"] == {str(previous_id): str(new_id)}
         request = use_case.execute.await_args.args[0]
         assert request.purchases[0].shares == Dezimal(80)
         assert request.update_cost is True

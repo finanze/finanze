@@ -29,11 +29,14 @@ from domain.fetch_record import DataSource
 from domain.gains_timeline import GainsAssetFilter
 from domain.global_position import (
     CryptoCurrencyPosition,
+    EquityType,
     GlobalPosition,
     ManualTransactionChanges,
     ProductType,
+    StockDetail,
     UpdatePositionRequest,
 )
+from domain.instrument import InstrumentDataRequest, InstrumentType
 from domain.manual_entry_options import ManualPurchase, ShareChangeKind
 from domain.manual_holding_entries import (
     HOLDING_TX_CLASSES,
@@ -65,6 +68,14 @@ from domain.manual_lots import (
     split_factor_from,
 )
 from domain.money import round_money, round_shares
+from domain.splits import (
+    ShareCounts,
+    ShareMove,
+    ShareSplit,
+    followed_splits,
+    split_tx_ref,
+    with_splits,
+)
 from domain.trade_matching import quantity_dust, quantity_slack
 from domain.transactions import (
     HOLDING_TRADE_TX_TYPES,
@@ -145,6 +156,23 @@ class HoldingState:
     lots_known: bool = True
 
 
+def instrument_of(holding: ManualHolding) -> Optional[InstrumentDataRequest]:
+    """How to look a stock, ETF or fund up. Never by its name, which others may
+    share."""
+    entry = holding.entry
+    isin = (entry.isin or "").strip().upper() or None
+    ticker = (getattr(entry, "ticker", None) or "").strip() or None
+    if isin is None and ticker is None:
+        return None
+    if holding.product_type == ProductType.FUND:
+        instrument_type = InstrumentType.MUTUAL_FUND
+    elif entry.type == EquityType.ETF:
+        instrument_type = InstrumentType.ETF
+    else:
+        instrument_type = InstrumentType.STOCK
+    return InstrumentDataRequest(type=instrument_type, isin=isin, ticker=ticker)
+
+
 def trade_of(tx: HoldingTx) -> Optional[LotTrade]:
     """The trade a transaction records, in the currency it was recorded in."""
     shares = tx_shares(tx)
@@ -157,6 +185,28 @@ def trade_of(tx: HoldingTx) -> Optional[LotTrade]:
         amount=tx.amount,
         fees=tx.fees or Dezimal(0),
         tx_id=tx.id,
+    )
+
+
+def splits_of(transactions: list[HoldingTx]) -> dict[date, Dezimal]:
+    return {
+        local_day(tx.date): tx.split_ratio
+        for tx in transactions
+        if tx.type == TxType.SPLIT and tx.split_ratio and tx.split_ratio > 0
+    }
+
+
+def share_counts(history: HoldingHistory, transactions: list[HoldingTx]) -> ShareCounts:
+    """What the saves of the holding and its trades tell of its splits, leaving
+    out an earlier time it was held."""
+    trades = [trade for tx in transactions if (trade := trade_of(tx))]
+    return ShareCounts(
+        records=history.records,
+        moves=[
+            ShareMove(trade.day, trade.shares if trade.incoming else -trade.shares)
+            for trade in trades
+            if history.absent_since is None or trade.day > history.absent_since
+        ],
     )
 
 
@@ -256,35 +306,52 @@ class ManualHoldingLedger:
         asset_key: str,
         transactions: list[HoldingTx],
     ) -> dict[date, Dezimal]:
-        """The splits transactions of the asset tell, by day."""
-        splits: dict[date, Dezimal] = {}
-        for split in await self._gains_timeline_port.get_split_ratios(
-            [GainsAssetFilter(product_type=product_type, asset_keys=[asset_key])]
+        """The splits transactions of the asset tell, by day: the ones of the
+        holding and then any other."""
+        elsewhere = {
+            split.day: split.ratio
+            for split in await self._gains_timeline_port.get_split_ratios(
+                [GainsAssetFilter(product_type=product_type, asset_keys=[asset_key])]
+            )
+            if split.asset_key == asset_key
+        }
+        return with_splits(splits_of(transactions), elsewhere)
+
+    async def followed_splits(
+        self,
+        product_type: ProductType,
+        asset_key: str,
+        transactions: list[HoldingTx],
+        history: HoldingHistory,
+        reported: Optional[dict[date, Dezimal]] = None,
+    ) -> dict[date, Dezimal]:
+        """Splits from the same sources as the gains timeline: split
+        transactions of the asset, then the ones the provider reports, cached
+        unless they are given, that the holding went through."""
+        recorded = await self.recorded_splits(product_type, asset_key, transactions)
+        if (
+            reported is None
+            and product_type == ProductType.STOCK_ETF
+            and self._instrument_price_history is not None
         ):
-            if split.asset_key == asset_key and split.ratio > 0:
-                splits[split.day] = split.ratio
-        for tx in transactions:
-            if tx.type == TxType.SPLIT and tx.split_ratio and tx.split_ratio > 0:
-                splits[local_day(tx.date)] = tx.split_ratio
-        return splits
+            reported = {
+                split.date: split.ratio
+                for split in await self._instrument_price_history.get_splits(asset_key)
+            }
+        return followed_splits(
+            recorded, reported or {}, [share_counts(history, transactions)]
+        )
 
     async def split_factor(
         self,
         product_type: ProductType,
         asset_key: str,
         transactions: list[HoldingTx],
+        history: HoldingHistory,
     ) -> SplitFactor:
-        """Splits from the same sources as the gains timeline: split
-        transactions of the asset, then the ones cached from the provider."""
-        splits = await self.recorded_splits(product_type, asset_key, transactions)
-        if (
-            product_type == ProductType.STOCK_ETF
-            and self._instrument_price_history is not None
-        ):
-            for split in await self._instrument_price_history.get_splits(asset_key):
-                if split.ratio > 0:
-                    splits.setdefault(split.date, split.ratio)
-        return split_factor_from(splits)
+        return split_factor_from(
+            await self.followed_splits(product_type, asset_key, transactions, history)
+        )
 
     async def history(
         self, entity_id: UUID, product_type: ProductType, asset_key: str
@@ -372,12 +439,15 @@ class ManualHoldingLedger:
             converted = await self.in_currency(trade, tx.currency, holding.currency)
             lots_known = lots_known and converted is not None
             trades.append(converted or trade)
-        split_factor = await self.split_factor(product_type, asset_key, transactions)
+        history = await self.history(holding.entity.id, product_type, asset_key)
+        split_factor = await self.split_factor(
+            product_type, asset_key, transactions, history
+        )
         return HoldingState(
             transactions=transactions,
             trades=trades,
             split_factor=split_factor,
-            history=await self.history(holding.entity.id, product_type, asset_key),
+            history=history,
             book=build_lot_book(
                 holding.shares,
                 holding.cost or Dezimal(0),
@@ -486,6 +556,32 @@ class ManualHoldingLedger:
             StockTx(**common, ticker=entry.ticker or None, equity_type=entry.type)
             if product_type == ProductType.STOCK_ETF
             else FundTx(**common, fund_type=entry.type)
+        )
+        tx.net_amount = compute_net_amount(tx)
+        return tx
+
+    @staticmethod
+    def split_tx(entity: Entity, entry: StockDetail, split: ShareSplit) -> StockTx:
+        tx = StockTx(
+            id=uuid4(),
+            ref=split_tx_ref(split.day, uuid4().hex),
+            name=entry.name or "",
+            amount=Dezimal(0),
+            currency=entry.currency,
+            type=TxType.SPLIT,
+            date=local_midnight(split.day),
+            entity=entity,
+            source=DataSource.MANUAL,
+            product_type=ProductType.STOCK_ETF,
+            shares=None,
+            price=Dezimal(0),
+            fees=Dezimal(0),
+            retentions=Dezimal(0),
+            isin=entry.isin or None,
+            market=entry.market or None,
+            ticker=entry.ticker or None,
+            equity_type=entry.type,
+            split_ratio=split.ratio,
         )
         tx.net_amount = compute_net_amount(tx)
         return tx
@@ -689,7 +785,7 @@ class ManualHoldingLedger:
                     change.fees,
                 )
             ],
-            await self.split_factor(product_type, key, transactions),
+            await self.split_factor(product_type, key, transactions, history),
             current_day,
             # the saves show every holding of the asset together
             held_now=sum(

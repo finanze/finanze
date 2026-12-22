@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Optional
 
-from application.ports.discarded_dividend_port import DiscardedDividendPort
+from application.ports.discarded_suggestion_port import DiscardedSuggestionPort
 from application.ports.historic_exchange_rate_provider import (
     HistoricExchangeRateProvider,
 )
@@ -14,6 +14,7 @@ from application.use_cases.instrument_history_common import InstrumentHistoryLoa
 from application.use_cases.manual_holdings_common import (
     ManualHolding,
     ManualHoldingLedger,
+    instrument_of,
     local_day,
     today,
     trade_of,
@@ -34,16 +35,16 @@ from domain.dividends import (
 from domain.exception.exceptions import InstrumentProviderUnavailable
 from domain.exchange_rate import HistoricExchangeRates
 from domain.fetch_record import DataSource
-from domain.global_position import EquityType, ProductType
-from domain.instrument import InstrumentDataRequest, InstrumentType
-from domain.instrument_history import (
-    InstrumentDividend,
-    InstrumentDividends,
-    changes_share_count,
-)
+from domain.instrument import InstrumentDataRequest
+from domain.instrument_history import InstrumentDividend, InstrumentDividends
 from domain.manual_holding_entries import HOLDING_TX_CLASSES, HoldingTx, tx_asset_key
-from domain.manual_holdings import HoldingHistory, HoldingRecord, ManualHoldingRequest
-from domain.manual_lots import split_factor_from
+from domain.manual_holdings import (
+    HoldingHistory,
+    HoldingRecord,
+    ManualHoldingRequest,
+    SuggestionKind,
+)
+from domain.manual_lots import SplitFactor, split_factor_from
 from domain.money import round_money, round_shares
 from domain.trade_matching import quantity_dust, quantity_slack
 from domain.transactions import TxType
@@ -68,14 +69,14 @@ class FindManualDividendsImpl(FindManualDividends):
         self,
         holding_ledger: ManualHoldingLedger,
         transaction_port: TransactionPort,
-        discarded_dividend_port: DiscardedDividendPort,
+        discarded_suggestion_port: DiscardedSuggestionPort,
         instrument_history_provider: InstrumentHistoryProvider,
         instrument_price_history: InstrumentPriceHistoryPort,
         historic_exchange_rate_provider: HistoricExchangeRateProvider,
     ):
         self._ledger = holding_ledger
         self._transaction_port = transaction_port
-        self._discarded = discarded_dividend_port
+        self._discarded = discarded_suggestion_port
         self._provider = instrument_history_provider
         self._price_history = instrument_price_history
         self._history_loader = InstrumentHistoryLoader(
@@ -95,7 +96,7 @@ class FindManualDividendsImpl(FindManualDividends):
             status=DividendSearchStatus.DONE,
             retention_rate=self._usual_retention(holding, stored),
         )
-        instrument = self._instrument(holding)
+        instrument = instrument_of(holding)
         if instrument is None:
             result.status = DividendSearchStatus.NOT_IDENTIFIED
             return result
@@ -134,12 +135,17 @@ class FindManualDividendsImpl(FindManualDividends):
         held = HeldShares(
             history,
             [trade for tx in stored.of_holding if (trade := trade_of(tx))],
-            await self._split_factor(holding, instrument, stored.of_holding, since),
+            await self._split_factor(
+                holding, instrument, stored.of_holding, history, since
+            ),
             quantity_dust(holding.product_type),
             quantity_slack(holding.product_type),
         )
-        discarded = await self._discarded.get_ex_dates(
-            holding.entity.id, holding.product_type, holding.asset_key
+        discarded = await self._discarded.get_days(
+            SuggestionKind.DIVIDEND,
+            holding.entity.id,
+            holding.product_type,
+            holding.asset_key,
         )
         rates = await self._rates(holding.currency, pending)
         for dividend in pending:
@@ -172,22 +178,6 @@ class FindManualDividendsImpl(FindManualDividends):
                 )
             )
         return result
-
-    @staticmethod
-    def _instrument(holding: ManualHolding) -> Optional[InstrumentDataRequest]:
-        """How to look the asset up. Never by its name, which others may share."""
-        entry = holding.entry
-        isin = (entry.isin or "").strip().upper() or None
-        ticker = (getattr(entry, "ticker", None) or "").strip() or None
-        if isin is None and ticker is None:
-            return None
-        if holding.product_type == ProductType.FUND:
-            instrument_type = InstrumentType.MUTUAL_FUND
-        elif entry.type == EquityType.ETF:
-            instrument_type = InstrumentType.ETF
-        else:
-            instrument_type = InstrumentType.STOCK
-        return InstrumentDataRequest(type=instrument_type, isin=isin, ticker=ticker)
 
     @staticmethod
     def _search_start(history: HoldingHistory, transactions: list[HoldingTx]) -> date:
@@ -283,20 +273,23 @@ class FindManualDividendsImpl(FindManualDividends):
         holding: ManualHolding,
         instrument: InstrumentDataRequest,
         transactions: list[HoldingTx],
+        history: HoldingHistory,
         since: date,
-    ):
-        splits = await self._ledger.recorded_splits(
-            holding.product_type, holding.asset_key, transactions
-        )
+    ) -> SplitFactor:
         reported = await self._history_loader.splits(
             {holding.asset_key: instrument},
             {holding.asset_key: (since, today() - timedelta(days=1))},
             today(),
         )
-        for day, ratio in reported.get(holding.asset_key, {}).items():
-            if changes_share_count(ratio):
-                splits.setdefault(day, ratio)
-        return split_factor_from(splits)
+        return split_factor_from(
+            await self._ledger.followed_splits(
+                holding.product_type,
+                holding.asset_key,
+                transactions,
+                history,
+                reported.get(holding.asset_key, {}),
+            )
+        )
 
     async def _rates(
         self, currency: Optional[str], dividends: list[InstrumentDividend]

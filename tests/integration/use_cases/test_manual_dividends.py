@@ -42,8 +42,8 @@ from domain.transactions import AddManualTransactionRequest, TxType
 from infrastructure.controller.mappers.transaction_mapper import (
     map_manual_transaction,
 )
-from infrastructure.repository.dividend.discarded_dividend_repository import (
-    DiscardedDividendRepository,
+from infrastructure.repository.suggestion.discarded_suggestion_repository import (
+    DiscardedSuggestionRepository,
 )
 from infrastructure.repository.instrument_history.instrument_price_history_repository import (
     InstrumentPriceHistorySQLRepository,
@@ -114,7 +114,7 @@ class _Rates:
 @pytest_asyncio.fixture
 async def dividends(env):  # noqa: F811
     provider = _Provider()
-    discarded = DiscardedDividendRepository(env.db)
+    discarded = DiscardedSuggestionRepository(env.db)
     prices = InstrumentPriceHistorySQLRepository(env.db)
 
     async def request_of(entity_id, product_type=ProductType.STOCK_ETF):

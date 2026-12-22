@@ -103,6 +103,7 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
         result.entry_id = entry.id
         if request.update_cost and result.can_update_cost:
             entries = holding.entries
+            previous_ids = [saved_entry.id for saved_entry in entries]
             entries[holding.index] = entry_with(
                 entry, holding.shares, result.cost, entry.market_value
             )
@@ -117,6 +118,9 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
             )
             result.transactions.extend(saved.transactions)
             result.entry_id = entries[holding.index].id
+            result.entry_ids = dict(
+                zip(previous_ids, (saved_entry.id for saved_entry in entries))
+            )
 
         result.transactions.created.extend(
             await self._ledger.save_transactions(

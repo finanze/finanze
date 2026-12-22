@@ -86,6 +86,9 @@ from infrastructure.repository.gains_timeline.gains_timeline_repository import (
 from infrastructure.repository.historic.historic_repository import (
     HistoricSQLRepository,
 )
+from infrastructure.repository.instrument_history.instrument_price_history_repository import (
+    InstrumentPriceHistorySQLRepository,
+)
 from infrastructure.repository.networth_timeline.networth_timeline_repository import (
     NetworthTimelineSQLRepository,
 )
@@ -178,8 +181,9 @@ async def env(monkeypatch):
         real_estate_port=AsyncMock(),
         loan_calculator=AsyncMock(),
     )
+    prices = InstrumentPriceHistorySQLRepository(db)
     holdings = ManualHoldingLedger(
-        transactions, gains, imports, positions, networth_timeline_port=networth
+        transactions, gains, imports, positions, prices, networth_timeline_port=networth
     )
     crypto_assets = CryptoAssetRegistryRepository(db)
     crypto_info = AsyncMock()
@@ -283,6 +287,7 @@ async def env(monkeypatch):
             crypto_info=crypto_info,
             rates=rates,
             networth=networth,
+            prices=prices,
             snapshot_writer=snapshot_writer,
             transactions=transactions,
             imports=imports,
@@ -935,6 +940,7 @@ class TestCompletingTheHistory:
         assert holding.shares == D(100)
         # the page follows the saved holding by its new id
         assert result.entry_id == holding.id
+        assert result.entry_ids == {entry.id: holding.id}
 
 
 class TestTransactionsPage:

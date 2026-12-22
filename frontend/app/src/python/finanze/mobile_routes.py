@@ -576,6 +576,27 @@ def setup_lazy_routes(router: "Router", lazy: "LazyComponents") -> None:
             lz.discard_manual_dividend,
         ),
         (
+            "GET",
+            "/api/v1/data/manual/holdings/<entry_id>/splits",
+            "find_manual_splits",
+            "find_manual_splits",
+            lz.find_manual_splits,
+        ),
+        (
+            "POST",
+            "/api/v1/data/manual/holdings/splits",
+            "apply_manual_split",
+            "apply_manual_split",
+            lz.apply_manual_split,
+        ),
+        (
+            "PUT",
+            "/api/v1/data/manual/holdings/splits/discarded",
+            "discard_manual_split",
+            "discard_manual_split",
+            lz.discard_manual_split,
+        ),
+        (
             "POST",
             "/api/v1/data/manual/investments/amortize",
             "partial_amortize_manual_investment",

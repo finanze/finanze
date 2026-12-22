@@ -26,6 +26,11 @@ def _number(value: Optional[Dezimal]) -> Optional[float]:
     return float(value) if value is not None else None
 
 
+def map_entry_ids(entry_ids: dict[UUID, UUID]) -> dict[str, str]:
+    """The id a save gave each entry, by the one it had."""
+    return {str(previous): str(current) for previous, current in entry_ids.items()}
+
+
 def _dezimal(value: Any, field: str) -> Dezimal:
     if value is None or value == "":
         raise ValueError(f"Missing {field}")
@@ -196,6 +201,7 @@ def map_history_result(result: CompleteManualHistoryResult) -> dict:
         "current_cost": _number(result.current_cost),
         "can_update_cost": result.can_update_cost,
         "entry_id": str(result.entry_id) if result.entry_id else None,
+        "entry_ids": map_entry_ids(result.entry_ids),
         "transactions": map_manual_transaction_changes(result.transactions),
     }
 

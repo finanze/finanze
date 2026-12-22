@@ -132,8 +132,11 @@ from application.use_cases.manual_holdings_common import ManualHoldingLedger
 from application.use_cases.trade_manual_position import TradeManualPositionImpl
 from application.use_cases.get_manual_holding_lots import GetManualHoldingLotsImpl
 from application.use_cases.complete_manual_history import CompleteManualHistoryImpl
+from application.use_cases.apply_manual_split import ApplyManualSplitImpl
 from application.use_cases.discard_manual_dividend import DiscardManualDividendImpl
+from application.use_cases.discard_manual_split import DiscardManualSplitImpl
 from application.use_cases.find_manual_dividends import FindManualDividendsImpl
+from application.use_cases.find_manual_splits import FindManualSplitsImpl
 from application.use_cases.record_manual_dividends import RecordManualDividendsImpl
 from application.use_cases.get_manual_holding_transactions import (
     GetManualHoldingTransactionsImpl,
@@ -426,8 +429,8 @@ from infrastructure.repository.fetch.fetch_pointers_repository import (
 from infrastructure.repository.keychain.public_keychain_repository import (
     PublicKeychainRepository,
 )
-from infrastructure.repository.dividend.discarded_dividend_repository import (
-    DiscardedDividendRepository,
+from infrastructure.repository.suggestion.discarded_suggestion_repository import (
+    DiscardedSuggestionRepository,
 )
 from infrastructure.repository.goals.goal_repository import GoalRepository
 from infrastructure.repository.labeling.label_repository import LabelRepository
@@ -745,7 +748,9 @@ class FinanzeServer:
         entity_account_repository = EntityAccountRepository(client=db_client)
         label_repository = LabelRepository(client=db_client)
         goal_repository = GoalRepository(client=db_client)
-        discarded_dividend_repository = DiscardedDividendRepository(client=db_client)
+        discarded_suggestion_repository = DiscardedSuggestionRepository(
+            client=db_client
+        )
         labeling_rule_repository = LabelingRuleRepository(client=db_client)
         transaction_label_repository = TransactionLabelRepository(client=db_client)
         ignored_recurring_movement_repository = IgnoredRecurringMovementRepository(
@@ -1279,7 +1284,7 @@ class FinanzeServer:
         find_manual_dividends = FindManualDividendsImpl(
             holding_ledger=manual_holding_ledger,
             transaction_port=transaction_repository,
-            discarded_dividend_port=discarded_dividend_repository,
+            discarded_suggestion_port=discarded_suggestion_repository,
             instrument_history_provider=instrument_provider,
             instrument_price_history=instrument_price_history_repository,
             historic_exchange_rate_provider=historic_exchange_rate_client,
@@ -1291,7 +1296,26 @@ class FinanzeServer:
         )
         discard_manual_dividend = DiscardManualDividendImpl(
             holding_ledger=manual_holding_ledger,
-            discarded_dividend_port=discarded_dividend_repository,
+            discarded_suggestion_port=discarded_suggestion_repository,
+        )
+        find_manual_splits = FindManualSplitsImpl(
+            holding_ledger=manual_holding_ledger,
+            position_port=position_repository,
+            discarded_suggestion_port=discarded_suggestion_repository,
+            instrument_history_provider=instrument_provider,
+            instrument_price_history=instrument_price_history_repository,
+        )
+        apply_manual_split = ApplyManualSplitImpl(
+            holding_ledger=manual_holding_ledger,
+            update_position=update_position,
+            position_port=position_repository,
+            virtual_import_registry=virtual_import_registry,
+            networth_timeline_port=networth_timeline_repository,
+            transaction_handler_port=transaction_handler,
+        )
+        discard_manual_split = DiscardManualSplitImpl(
+            holding_ledger=manual_holding_ledger,
+            discarded_suggestion_port=discarded_suggestion_repository,
         )
         add_manual_transaction = AddManualTransactionImpl(
             entity_port=entity_repository,
@@ -1702,6 +1726,9 @@ class FinanzeServer:
             find_manual_dividends_uc=find_manual_dividends,
             record_manual_dividends_uc=record_manual_dividends,
             discard_manual_dividend_uc=discard_manual_dividend,
+            find_manual_splits_uc=find_manual_splits,
+            apply_manual_split_uc=apply_manual_split,
+            discard_manual_split_uc=discard_manual_split,
             get_instrument_price_uc=get_instrument_price,
             get_benchmark_history_uc=get_benchmark_history,
             get_commodity_price_uc=get_commodity_price,

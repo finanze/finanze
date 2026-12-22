@@ -181,13 +181,13 @@ async def test_feature_services_are_created_only_in_lazy(
     components.constructors["InstrumentProviderAdapter"].assert_any_call(
         enabled_clients=["yf", "ee", "tv"]
     )
-    discarded_dividends = components.constructors["DiscardedDividendRepository"]
-    discarded_dividends.assert_called_once_with(client=components.core.db_client)
+    discarded_suggestions = components.constructors["DiscardedSuggestionRepository"]
+    discarded_suggestions.assert_called_once_with(client=components.core.db_client)
     ledger = components.constructors["ManualHoldingLedger"].return_value
     components.constructors["FindManualDividendsImpl"].assert_called_once_with(
         ledger,
         deferred.tx_repo,
-        discarded_dividends.return_value,
+        discarded_suggestions.return_value,
         components.constructors["InstrumentProviderAdapter"].return_value,
         components.constructors["InstrumentPriceHistorySQLRepository"].return_value,
         components.constructors["HistoricExchangeRateClient"].return_value,
@@ -198,7 +198,25 @@ async def test_feature_services_are_created_only_in_lazy(
         deferred.tx_handler,
     )
     components.constructors["DiscardManualDividendImpl"].assert_called_once_with(
-        ledger, discarded_dividends.return_value
+        ledger, discarded_suggestions.return_value
+    )
+    components.constructors["FindManualSplitsImpl"].assert_called_once_with(
+        ledger,
+        deferred.position_repo,
+        discarded_suggestions.return_value,
+        components.constructors["InstrumentProviderAdapter"].return_value,
+        components.constructors["InstrumentPriceHistorySQLRepository"].return_value,
+    )
+    components.constructors["ApplyManualSplitImpl"].assert_called_once_with(
+        ledger,
+        components.constructors["UpdatePositionImpl"].return_value,
+        deferred.position_repo,
+        deferred.virtual_repo,
+        components.constructors["NetworthTimelineSQLRepository"].return_value,
+        deferred.tx_handler,
+    )
+    components.constructors["DiscardManualSplitImpl"].assert_called_once_with(
+        ledger, discarded_suggestions.return_value
     )
     components.constructors["MetalHistoryDatasetClient"].assert_called_once_with(
         store=components.constructors["MobileStaticDatasetStore"].return_value

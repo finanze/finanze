@@ -72,13 +72,14 @@ class GetManualHoldingTransactionsImpl(GetManualHoldingTransactions):
             for entry in entries:
                 asset_key = entry_asset_key(product_type, entry)
                 transactions = sorted(by_key.get(asset_key, []), key=lambda tx: tx.date)
+                history = await self._ledger.history(
+                    position.entity.id, product_type, asset_key
+                )
                 windows = purchase_windows(
-                    await self._ledger.history(
-                        position.entity.id, product_type, asset_key
-                    ),
+                    history,
                     [trade for tx in transactions if (trade := trade_of(tx))],
                     await self._ledger.split_factor(
-                        product_type, asset_key, transactions
+                        product_type, asset_key, transactions, history
                     ),
                     quantity_dust(product_type),
                 )

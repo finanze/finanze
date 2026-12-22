@@ -268,6 +268,9 @@ from infrastructure.repository.db.versions.v0.v13.v0130_2_commodity_purchase_dat
 from infrastructure.repository.db.versions.v0.v13.v0130_3_discarded_dividends import (
     V01303DiscardedDividends,
 )
+from infrastructure.repository.db.versions.v0.v13.v0130_4_discarded_suggestions import (
+    V01304DiscardedSuggestions,
+)
 
 versions = [
     V0Genesis(),
@@ -369,6 +372,7 @@ versions = [
     V01301InvestmentGoals(),
     V01302CommodityPurchaseDate(),
     V01303DiscardedDividends(),
+    V01304DiscardedSuggestions(),
 ]
 
 

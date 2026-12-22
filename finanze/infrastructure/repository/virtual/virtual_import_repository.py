@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 from uuid import UUID, uuid4
 
@@ -74,6 +74,15 @@ class VirtualImportRepository(VirtualImportRegistry):
             await cursor.execute(
                 VirtualImportQueries.DELETE_BY_IMPORT_FEATURE_AND_ENTITY,
                 (str(import_id), feature, str(entity_id)),
+            )
+
+    async def replace_position_since(
+        self, position_id: UUID, replacement_id: UUID, since: date
+    ):
+        async with self._db_client.tx() as cursor:
+            await cursor.execute(
+                VirtualImportQueries.REPLACE_POSITION_SINCE,
+                (str(replacement_id), str(position_id), since.isoformat()),
             )
 
     async def is_position_shared(
