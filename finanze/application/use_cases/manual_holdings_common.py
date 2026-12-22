@@ -22,6 +22,7 @@ from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
 )
 from domain.dezimal import Dezimal
+from domain.dividends import NewManualDividend, dividend_tx_ref
 from domain.entity import Entity
 from domain.exception.exceptions import ManualInvestmentNotFound
 from domain.fetch_record import DataSource
@@ -63,7 +64,7 @@ from domain.manual_lots import (
     build_lot_book,
     split_factor_from,
 )
-from domain.money import round_money
+from domain.money import round_money, round_shares
 from domain.trade_matching import quantity_dust, quantity_slack
 from domain.transactions import (
     HOLDING_TRADE_TX_TYPES,
@@ -249,14 +250,13 @@ class ManualHoldingLedger:
             key=lambda tx: tx.date,
         )
 
-    async def split_factor(
+    async def recorded_splits(
         self,
         product_type: ProductType,
         asset_key: str,
         transactions: list[HoldingTx],
-    ) -> SplitFactor:
-        """Splits from the same sources as the gains timeline: split
-        transactions of the asset, then the ones cached from the provider."""
+    ) -> dict[date, Dezimal]:
+        """The splits transactions of the asset tell, by day."""
         splits: dict[date, Dezimal] = {}
         for split in await self._gains_timeline_port.get_split_ratios(
             [GainsAssetFilter(product_type=product_type, asset_keys=[asset_key])]
@@ -266,6 +266,17 @@ class ManualHoldingLedger:
         for tx in transactions:
             if tx.type == TxType.SPLIT and tx.split_ratio and tx.split_ratio > 0:
                 splits[local_day(tx.date)] = tx.split_ratio
+        return splits
+
+    async def split_factor(
+        self,
+        product_type: ProductType,
+        asset_key: str,
+        transactions: list[HoldingTx],
+    ) -> SplitFactor:
+        """Splits from the same sources as the gains timeline: split
+        transactions of the asset, then the ones cached from the provider."""
+        splits = await self.recorded_splits(product_type, asset_key, transactions)
         if (
             product_type == ProductType.STOCK_ETF
             and self._instrument_price_history is not None
@@ -436,6 +447,46 @@ class ManualHoldingLedger:
                 if product_type == ProductType.STOCK_ETF
                 else FundTx(**common, fund_type=entry.type)
             )
+        tx.net_amount = compute_net_amount(tx)
+        return tx
+
+    @staticmethod
+    def dividend_tx(
+        entity: Entity,
+        product_type: ProductType,
+        entry: HoldingEntry,
+        dividend: NewManualDividend,
+    ) -> HoldingTx:
+        amount = round_money(dividend.amount, dividend.currency)
+        price = dividend.price
+        if (
+            price is None
+            or round_money(dividend.shares * price, dividend.currency) != amount
+        ):
+            price = round_shares(amount / dividend.shares)
+        common = dict(
+            id=uuid4(),
+            ref=dividend_tx_ref(dividend.ex_date, uuid4().hex),
+            name=entry.name or "",
+            amount=amount,
+            currency=dividend.currency,
+            type=TxType.DIVIDEND,
+            date=local_midnight(dividend.date),
+            entity=entity,
+            source=DataSource.MANUAL,
+            product_type=product_type,
+            shares=dividend.shares,
+            price=price,
+            fees=Dezimal(0),
+            retentions=round_money(dividend.retentions, dividend.currency),
+            isin=entry.isin or None,
+            market=entry.market or None,
+        )
+        tx = (
+            StockTx(**common, ticker=entry.ticker or None, equity_type=entry.type)
+            if product_type == ProductType.STOCK_ETF
+            else FundTx(**common, fund_type=entry.type)
+        )
         tx.net_amount = compute_net_amount(tx)
         return tx
 

@@ -1,8 +1,11 @@
+import asyncio
 import logging
+from datetime import date, timedelta
 from typing import Optional
 
 import yfinance as yf
 from aiocache import cached
+from yfinance.exceptions import YFPricesMissingError
 
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import InstrumentProviderUnavailable
@@ -12,10 +15,16 @@ from domain.instrument import (
     InstrumentOverview,
     InstrumentType,
 )
-
+from domain.instrument_history import (
+    InstrumentDividend,
+    InstrumentDividends,
+    InstrumentSplit,
+    dividends_as_paid,
+)
 
 _LIQUID_EXCHANGES = ("MC", "MI", "XD", "XC", "F", "DE", "AS", "VI", "L")
 _STALE_EXCHANGES = ("MU", "HA", "HM", "DU", "SG", "OQX", "MX")
+_MAX_DIVIDEND_LISTINGS = 4
 
 
 class YFinanceClient:
@@ -257,8 +266,6 @@ class YFinanceClient:
         to_date,
         preferred_symbol: Optional[str] = None,
     ) -> Optional[list]:
-        from domain.instrument_history import InstrumentSplit
-
         symbol = preferred_symbol
         if not symbol:
             query = request.isin or request.ticker or request.name
@@ -283,6 +290,108 @@ class YFinanceClient:
             for moment, ratio in splits.items()
             if ratio and ratio > 0
         ]
+
+    async def get_dividends(
+        self,
+        request: InstrumentDataRequest,
+        from_date: date,
+        preferred_symbol: Optional[str] = None,
+    ) -> Optional[InstrumentDividends]:
+        """None when it does not know the instrument."""
+        listings = await self._dividend_listings(request, preferred_symbol)
+        known: Optional[str] = None
+        failed = False
+        for symbol in listings[:_MAX_DIVIDEND_LISTINGS]:
+            try:
+                dividends = await asyncio.to_thread(
+                    self._fetch_dividends, symbol, from_date
+                )
+            except Exception:
+                self._log.exception("_fetch_dividends failed for %s", symbol)
+                failed = True
+                continue
+            if dividends:
+                return InstrumentDividends(dividends, "yfinance", symbol)
+            if dividends is not None:
+                known = known or symbol
+        if failed:
+            raise InstrumentProviderUnavailable(request.isin or request.ticker or "")
+        return InstrumentDividends([], "yfinance", known) if known else None
+
+    async def _dividend_listings(
+        self, request: InstrumentDataRequest, preferred_symbol: Optional[str]
+    ) -> list[str]:
+        """The listings of the instrument, the ones its ISIN gives first: they
+        say what was announced, not a conversion of it. A ticker is shared by
+        others, so only the listings with that same one count."""
+        listings: list[str] = []
+        if request.isin:
+            listings = await self._resolve_symbol_candidates(request.isin, request.type)
+        if not listings and request.ticker:
+            root = request.ticker.split(".")[0].upper()
+            candidates = await self._resolve_symbol_candidates(
+                request.ticker, request.type
+            )
+            listings = [request.ticker] if request.ticker in candidates else []
+            listings += [
+                symbol
+                for symbol in candidates
+                if symbol.split(".")[0].upper() == root and symbol not in listings
+            ]
+        if preferred_symbol and preferred_symbol not in listings:
+            listings = [*listings, preferred_symbol]
+        return listings
+
+    @staticmethod
+    def _fetch_dividends(
+        symbol: str, from_date: date
+    ) -> Optional[list[InstrumentDividend]]:
+        """None when the listing has nothing in those years. The splits up to
+        today are needed, as old dividends are adjusted by them."""
+        ticker = yf.Ticker(symbol)
+        try:
+            history = ticker.history(
+                start=from_date,
+                end=date.today() + timedelta(days=1),
+                auto_adjust=False,
+                raise_errors=True,
+            )
+        except YFPricesMissingError:
+            return None
+        if history is None or history.empty or "Dividends" not in history.columns:
+            return None
+        currency = (ticker.history_metadata or {}).get("currency")
+        if not currency:
+            raise InstrumentProviderUnavailable(f"No currency for {symbol}")
+        paid_in = YFinanceClient._dividend_currencies(ticker)
+        dividends = [
+            InstrumentDividend(
+                ex_date=moment.date(),
+                amount=Dezimal(str(amount)),
+                currency=paid_in.get(moment.date()) or str(currency),
+            )
+            for moment, amount in history["Dividends"].items()
+            if amount and amount > 0
+        ]
+        splits = [
+            InstrumentSplit(date=moment.date(), ratio=Dezimal(str(ratio)))
+            for moment, ratio in history["Stock Splits"].items()
+            if ratio and ratio > 0
+        ]
+        return dividends_as_paid(dividends, splits)
+
+    @staticmethod
+    def _dividend_currencies(ticker) -> dict[date, str]:
+        """Of the few dividends paid in another currency than the listing's.
+        yfinance knows them but leaves them out of the history it returns."""
+        raw = getattr(getattr(ticker, "_price_history", None), "_dividends", None)
+        if "currency" not in getattr(raw, "columns", ()):
+            return {}
+        return {
+            moment.date(): currency
+            for moment, currency in raw["currency"].items()
+            if currency
+        }
 
     @staticmethod
     def _is_liquid(points: list) -> bool:

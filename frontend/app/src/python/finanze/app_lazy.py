@@ -340,6 +340,18 @@ class LazyComponents:
         from application.use_cases.get_manual_holding_transactions import (
             GetManualHoldingTransactionsImpl,
         )
+        from application.use_cases.find_manual_dividends import (
+            FindManualDividendsImpl,
+        )
+        from application.use_cases.record_manual_dividends import (
+            RecordManualDividendsImpl,
+        )
+        from application.use_cases.discard_manual_dividend import (
+            DiscardManualDividendImpl,
+        )
+        from infrastructure.repository.dividend.discarded_dividend_repository import (
+            DiscardedDividendRepository,
+        )
         from infrastructure.repository.gains_timeline.gains_timeline_repository import (
             GainsTimelineSQLRepository,
         )
@@ -839,6 +851,21 @@ class LazyComponents:
         )
         self.get_manual_holding_txs = GetManualHoldingTransactionsImpl(
             d.tx_repo, d.virtual_repo, d.position_repo, manual_holding_ledger
+        )
+        discarded_dividend_repo = DiscardedDividendRepository(client=db_client)
+        self.find_manual_dividends = FindManualDividendsImpl(
+            manual_holding_ledger,
+            d.tx_repo,
+            discarded_dividend_repo,
+            InstrumentProviderAdapter(enabled_clients=["yf", "ee"]),
+            InstrumentPriceHistorySQLRepository(client=db_client),
+            historic_fx,
+        )
+        self.record_manual_dividends = RecordManualDividendsImpl(
+            manual_holding_ledger, transaction_labeler, d.tx_handler
+        )
+        self.discard_manual_dividend = DiscardManualDividendImpl(
+            manual_holding_ledger, discarded_dividend_repo
         )
         self.settle_manual_deposit = SettleManualDepositImpl(
             d.entity_repo,

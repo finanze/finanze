@@ -555,6 +555,27 @@ def setup_lazy_routes(router: "Router", lazy: "LazyComponents") -> None:
             lz.get_manual_holding_txs,
         ),
         (
+            "GET",
+            "/api/v1/data/manual/holdings/<entry_id>/dividends",
+            "find_manual_dividends",
+            "find_manual_dividends",
+            lz.find_manual_dividends,
+        ),
+        (
+            "POST",
+            "/api/v1/data/manual/holdings/dividends",
+            "record_manual_dividends",
+            "record_manual_dividends",
+            lz.record_manual_dividends,
+        ),
+        (
+            "PUT",
+            "/api/v1/data/manual/holdings/dividends/discarded",
+            "discard_manual_dividend",
+            "discard_manual_dividend",
+            lz.discard_manual_dividend,
+        ),
+        (
             "POST",
             "/api/v1/data/manual/investments/amortize",
             "partial_amortize_manual_investment",

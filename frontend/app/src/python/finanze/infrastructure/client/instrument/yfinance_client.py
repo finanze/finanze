@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import date, timedelta
 from typing import Optional
 
 import js
@@ -13,10 +14,17 @@ from domain.instrument import (
     InstrumentOverview,
     InstrumentType,
 )
-from domain.instrument_history import InstrumentPricePoint, InstrumentSplit
+from domain.instrument_history import (
+    InstrumentDividend,
+    InstrumentDividends,
+    InstrumentPricePoint,
+    InstrumentSplit,
+    dividends_as_paid,
+)
 
 _LIQUID_EXCHANGES = ("MC", "MI", "XD", "XC", "F", "DE", "AS", "VI", "L")
 _STALE_EXCHANGES = ("MU", "HA", "HM", "DU", "SG", "OQX", "MX")
+_MAX_DIVIDEND_LISTINGS = 4
 
 
 class YFinanceClient:
@@ -242,3 +250,96 @@ class YFinanceClient:
         except Exception:
             self._log.exception("yahooFinance bridge getSplits failed")
             return None
+
+    async def get_dividends(
+        self,
+        request: InstrumentDataRequest,
+        from_date: date,
+        preferred_symbol: Optional[str] = None,
+    ) -> Optional[InstrumentDividends]:
+        """None when it does not know the instrument."""
+        listings = await self._dividend_listings(request, preferred_symbol)
+        known: Optional[str] = None
+        failed = False
+        for symbol in listings[:_MAX_DIVIDEND_LISTINGS]:
+            try:
+                dividends = await self._fetch_dividends(symbol, from_date)
+            except Exception:
+                self._log.exception("yahooFinance bridge getDividends failed")
+                failed = True
+                continue
+            if dividends:
+                return InstrumentDividends(dividends, "yfinance", symbol)
+            if dividends is not None:
+                known = known or symbol
+        if failed:
+            raise InstrumentProviderUnavailable(request.isin or request.ticker or "")
+        return InstrumentDividends([], "yfinance", known) if known else None
+
+    async def _search_symbols(
+        self, query: str, instrument_type: InstrumentType
+    ) -> list[str]:
+        raw = await js.jsBridge.yahooFinance.searchSymbols(query, instrument_type.value)
+        symbols = json.loads(raw)
+        if symbols is None:
+            raise InstrumentProviderUnavailable(query)
+        if not symbols:
+            return [query] if self._looks_like_ticker(query) else []
+        return sorted(symbols, key=self._exchange_priority)
+
+    async def _dividend_listings(
+        self, request: InstrumentDataRequest, preferred_symbol: Optional[str]
+    ) -> list[str]:
+        """The listings of the instrument, the ones its ISIN gives first: they
+        say what was announced, not a conversion of it. A ticker is shared by
+        others, so only the listings with that same one count."""
+        listings: list[str] = []
+        if request.isin:
+            listings = await self._search_symbols(request.isin, request.type)
+        if not listings and request.ticker:
+            root = request.ticker.split(".")[0].upper()
+            candidates = await self._search_symbols(request.ticker, request.type)
+            listings = [request.ticker] if request.ticker in candidates else []
+            listings += [
+                symbol
+                for symbol in candidates
+                if symbol.split(".")[0].upper() == root and symbol not in listings
+            ]
+        if preferred_symbol and preferred_symbol not in listings:
+            listings = [*listings, preferred_symbol]
+        return listings
+
+    async def _fetch_dividends(
+        self, symbol: str, from_date: date
+    ) -> Optional[list[InstrumentDividend]]:
+        """None when the listing has nothing in those years. The splits up to
+        today are needed, as old dividends are adjusted by them."""
+        raw = await js.jsBridge.yahooFinance.getDividends(
+            symbol,
+            from_date.isoformat(),
+            (date.today() + timedelta(days=1)).isoformat(),
+        )
+        data = json.loads(raw)
+        if data is None:
+            raise InstrumentProviderUnavailable(symbol)
+        if not data["known"] and not data["dividends"]:
+            return None
+        if data["dividends"] and not data.get("currency"):
+            raise InstrumentProviderUnavailable(f"No currency for {symbol}")
+        dividends = [
+            InstrumentDividend(
+                ex_date=date.fromisoformat(item["date"]),
+                amount=Dezimal(str(item["amount"])),
+                currency=item.get("currency") or data["currency"],
+            )
+            for item in sorted(data["dividends"], key=lambda item: item["date"])
+            if item["amount"] > 0
+        ]
+        splits = [
+            InstrumentSplit(
+                date=date.fromisoformat(item["date"]), ratio=Dezimal(str(item["ratio"]))
+            )
+            for item in data["splits"]
+            if item["ratio"] > 0
+        ]
+        return dividends_as_paid(dividends, splits)

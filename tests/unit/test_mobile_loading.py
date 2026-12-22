@@ -177,6 +177,29 @@ async def test_feature_services_are_created_only_in_lazy(
         components.constructors["GainsTimelineSQLRepository"].return_value,
         components.constructors["CryptoPriceHistoryAdapter"].return_value,
     )
+    # the dividends of ETFs come from extraETF first there too
+    components.constructors["InstrumentProviderAdapter"].assert_any_call(
+        enabled_clients=["yf", "ee"]
+    )
+    discarded_dividends = components.constructors["DiscardedDividendRepository"]
+    discarded_dividends.assert_called_once_with(client=components.core.db_client)
+    ledger = components.constructors["ManualHoldingLedger"].return_value
+    components.constructors["FindManualDividendsImpl"].assert_called_once_with(
+        ledger,
+        deferred.tx_repo,
+        discarded_dividends.return_value,
+        components.constructors["InstrumentProviderAdapter"].return_value,
+        components.constructors["InstrumentPriceHistorySQLRepository"].return_value,
+        components.constructors["HistoricExchangeRateClient"].return_value,
+    )
+    components.constructors["RecordManualDividendsImpl"].assert_called_once_with(
+        ledger,
+        components.constructors["TransactionLabelerAdapter"].return_value,
+        deferred.tx_handler,
+    )
+    components.constructors["DiscardManualDividendImpl"].assert_called_once_with(
+        ledger, discarded_dividends.return_value
+    )
     components.constructors["MetalHistoryDatasetClient"].assert_called_once_with(
         store=components.constructors["MobileStaticDatasetStore"].return_value
     )

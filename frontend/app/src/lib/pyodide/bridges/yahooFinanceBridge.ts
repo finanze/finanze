@@ -280,6 +280,7 @@ async function yfChart(
   points: Array<{ date: string; price: number }>
   currency: string | null
   splits: Array<{ date: string; ratio: number }>
+  dividends: Array<{ date: string; amount: number; currency: string | null }>
 }> {
   const period1 = Math.floor(new Date(`${fromDate}T00:00:00Z`).getTime() / 1000)
   const period2 = Math.floor(new Date(`${toDate}T00:00:00Z`).getTime() / 1000)
@@ -299,7 +300,7 @@ async function yfChart(
   const data = await res.json()
   if (data.chart?.error) throw new Error("Chart provider returned an error")
   const result = data.chart?.result?.[0]
-  if (!result) return { points: [], currency: null, splits: [] }
+  if (!result) return { points: [], currency: null, splits: [], dividends: [] }
 
   const timestamps: number[] = result.timestamp ?? []
   const closes: Array<number | null> =
@@ -329,7 +330,26 @@ async function yfChart(
     })
   }
 
-  return { points, currency, splits }
+  // the day in the exchange, which in UTC can be the one before
+  const offset = Number(result.meta?.gmtoffset) || 0
+  const dividends: Array<{
+    date: string
+    amount: number
+    currency: string | null
+  }> = []
+  for (const ev of Object.values<any>(result.events?.dividends ?? {})) {
+    const amount = Number(ev?.amount)
+    if (!amount || !ev?.date) continue
+    dividends.push({
+      date: new Date((Number(ev.date) + offset) * 1000)
+        .toISOString()
+        .slice(0, 10),
+      amount,
+      currency: ev.currency || null,
+    })
+  }
+
+  return { points, currency, splits, dividends }
 }
 
 async function getHistory(
@@ -360,9 +380,59 @@ async function getSplits(
   }
 }
 
+/** The dividends of a listing and the splits that adjust them, or null when
+ * Yahoo could not be asked. */
+async function getDividends(
+  symbol: string,
+  fromDate: string,
+  toDate: string,
+): Promise<string> {
+  try {
+    const { points, dividends, splits, currency } = await yfChart(
+      symbol,
+      fromDate,
+      toDate,
+    )
+    return JSON.stringify({
+      known: points.length > 0,
+      currency,
+      dividends,
+      splits,
+    })
+  } catch (error) {
+    appConsole.warn("[YahooFinanceBridge] getDividends failed", symbol, error)
+    return JSON.stringify(null)
+  }
+}
+
+/** The symbols of an instrument, or null when Yahoo could not be asked. */
+async function searchSymbols(
+  query: string,
+  instrumentType: string,
+): Promise<string> {
+  try {
+    const { quotes } = await yfSearch(query, 15)
+    const quoteType = mapQuoteType(instrumentType)
+    return JSON.stringify(
+      (quotes ?? [])
+        .filter(
+          (quote: any) =>
+            quote.symbol &&
+            (quoteType === "MUTUALFUND" || quote.quoteType === quoteType),
+        )
+        .map((quote: any) => String(quote.symbol)),
+    )
+  } catch (error) {
+    appConsole.warn("[YahooFinanceBridge] searchSymbols failed", query, error)
+    return JSON.stringify(null)
+  }
+}
+
 export const yahooFinanceBridge = {
   lookup,
   getInstrumentInfo,
   getHistory,
   getSplits,
+  getDividends,
+  searchSymbols,
 }

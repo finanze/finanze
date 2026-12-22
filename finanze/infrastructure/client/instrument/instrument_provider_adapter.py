@@ -12,6 +12,20 @@ from domain.instrument import (
     InstrumentOverview,
     InstrumentType,
 )
+from domain.instrument_history import (
+    InstrumentDividend,
+    InstrumentDividends,
+    without_repeated,
+)
+
+# hundredths some listings are quoted in. Only their case tells pence from pounds
+_MINOR_CURRENCIES = {
+    "GBp": "GBP",
+    "GBX": "GBP",
+    "ZAc": "ZAR",
+    "ZAC": "ZAR",
+    "ILA": "ILS",
+}
 
 MAX_INSTRUMENTS_RETURNED = 15
 
@@ -281,6 +295,71 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
                 "InstrumentProviderAdapter get_splits failed, returning None"
             )
             return None
+
+    async def get_dividends(
+        self,
+        request: InstrumentDataRequest,
+        from_date,
+        preferred_symbol=None,
+        preferred_source=None,
+    ):
+        failed = False
+        if request.type == InstrumentType.ETF and request.isin and self._ee is not None:
+            try:
+                # it knows what the fund announced and when it was paid, while
+                # Yahoo converts it to the currency of each listing
+                dividends = await self._ee.get_dividends(request.isin)
+                if dividends is not None:
+                    return self._normalize_dividends(
+                        InstrumentDividends(dividends, "extraetf"), from_date
+                    )
+                self._log.debug("ExtraEtfClient has no dividends, trying YFinance")
+            except Exception:
+                failed = True
+                self._log.exception(
+                    "ExtraEtfClient get_dividends failed, trying YFinance"
+                )
+
+        if self._yf is not None:
+            try:
+                found = await self._yf.get_dividends(
+                    request,
+                    from_date,
+                    preferred_symbol if preferred_source == "yfinance" else None,
+                )
+                if found is not None:
+                    found.dividends = without_repeated(found.dividends)
+                    return self._normalize_dividends(found, from_date)
+            except Exception:
+                failed = True
+                self._log.exception("YFinanceClient get_dividends failed")
+
+        if failed:
+            raise InstrumentProviderUnavailable(request.isin or request.ticker or "")
+        return None
+
+    @staticmethod
+    def _normalize_dividends(
+        found: InstrumentDividends, from_date
+    ) -> InstrumentDividends:
+        dividends = []
+        for dividend in found.dividends:
+            if dividend.ex_date < from_date:
+                continue
+            currency = dividend.currency.strip()
+            amount = dividend.amount
+            major = _MINOR_CURRENCIES.get(currency)
+            if major is not None:
+                amount = amount / Dezimal(100)
+            dividends.append(
+                InstrumentDividend(
+                    ex_date=dividend.ex_date,
+                    amount=amount,
+                    currency=major or currency.upper(),
+                    pay_date=dividend.pay_date,
+                )
+            )
+        return InstrumentDividends(dividends, found.source, found.symbol)
 
     async def _get_instrument_info(
         self, query: str, instrument_type: InstrumentType

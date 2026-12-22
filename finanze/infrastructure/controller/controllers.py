@@ -73,6 +73,9 @@ from domain.use_cases.settle_manual_deposit import SettleManualDeposit
 from domain.use_cases.trade_manual_position import TradeManualPosition
 from domain.use_cases.get_manual_holding_lots import GetManualHoldingLots
 from domain.use_cases.complete_manual_history import CompleteManualHistory
+from domain.use_cases.discard_manual_dividend import DiscardManualDividend
+from domain.use_cases.find_manual_dividends import FindManualDividends
+from domain.use_cases.record_manual_dividends import RecordManualDividends
 from domain.use_cases.get_manual_holding_transactions import (
     GetManualHoldingTransactions,
 )
@@ -234,6 +237,15 @@ from infrastructure.controller.routes.get_manual_deposit_transactions import (
 )
 from infrastructure.controller.routes.settle_manual_deposit import (
     settle_manual_deposit,
+)
+from infrastructure.controller.routes.discard_manual_dividend import (
+    discard_manual_dividend,
+)
+from infrastructure.controller.routes.find_manual_dividends import (
+    find_manual_dividends,
+)
+from infrastructure.controller.routes.record_manual_dividends import (
+    record_manual_dividends,
 )
 from infrastructure.controller.routes.manual_holdings import (
     complete_manual_history,
@@ -490,6 +502,9 @@ async def register_routes(
     get_manual_holding_lots_uc: GetManualHoldingLots,
     complete_manual_history_uc: CompleteManualHistory,
     get_manual_holding_transactions_uc: GetManualHoldingTransactions,
+    find_manual_dividends_uc: FindManualDividends,
+    record_manual_dividends_uc: RecordManualDividends,
+    discard_manual_dividend_uc: DiscardManualDividend,
     get_instrument_price_uc: GetInstrumentPrice,
     get_benchmark_history_uc: GetBenchmarkHistory,
     get_commodity_price_uc: GetCommodityPrice,
@@ -877,6 +892,18 @@ async def register_routes(
     @app.route("/api/v1/data/manual/holdings/transactions", methods=["GET"])
     async def get_manual_holding_transactions_route():
         return await get_manual_holding_transactions(get_manual_holding_transactions_uc)
+
+    @app.route("/api/v1/data/manual/holdings/<entry_id>/dividends", methods=["GET"])
+    async def find_manual_dividends_route(entry_id: str):
+        return await find_manual_dividends(find_manual_dividends_uc, entry_id)
+
+    @app.route("/api/v1/data/manual/holdings/dividends", methods=["POST"])
+    async def record_manual_dividends_route():
+        return await record_manual_dividends(record_manual_dividends_uc)
+
+    @app.route("/api/v1/data/manual/holdings/dividends/discarded", methods=["PUT"])
+    async def discard_manual_dividend_route():
+        return await discard_manual_dividend(discard_manual_dividend_uc)
 
     @app.route("/api/v1/data/manual/investments/amortize", methods=["POST"])
     async def partial_amortize_manual_investment_route():
