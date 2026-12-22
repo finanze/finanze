@@ -16,9 +16,11 @@ from domain.entity_login import (
     LoginConfirmationType,
     ChallengeType,
 )
+from domain.exception.exceptions import EntityAccessBlocked
 from domain.public_keychain import PublicKeychain
 from infrastructure.client.http.http_response import HttpResponse
 from infrastructure.client.http.http_session import get_http_session
+from infrastructure.client.http.waf import is_imperva_block
 
 GET_DATE_FORMAT = "%Y%m%d"
 DATE_FORMAT = "%Y-%m-%d"
@@ -53,6 +55,10 @@ class MyInvestorAPIV2Client:
         response = await self._session.request(
             method, base_url + path, json=body, headers=headers, timeout=self.TIMEOUT
         )
+
+        if is_imperva_block(await response.text()):
+            self._log.warning(f"{method} {path} blocked by Imperva ({response.status})")
+            raise EntityAccessBlocked("MyInvestor blocked the request")
 
         if raw:
             return response
@@ -180,15 +186,18 @@ class MyInvestorAPIV2Client:
         headers = self._auth_headers(self._headers, captcha_token)
         request = {"customerId": username, "password": password}
 
-        if code and process_id:
-            return await self._complete_otp(
-                request, process_id, code, headers, device_id, login_options
-            )
-
-        if process_id or code:
+        if bool(process_id) != bool(code):
             raise ValueError("Invalid params")
 
-        return await self._request_token(request, headers, device_id, login_options)
+        try:
+            if code and process_id:
+                return await self._complete_otp(
+                    request, process_id, code, headers, device_id, login_options
+                )
+
+            return await self._request_token(request, headers, device_id, login_options)
+        except EntityAccessBlocked as e:
+            return EntityLoginResult(LoginResultCode.BLOCKED, message=str(e))
 
     async def _request_token(
         self,
