@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useRef, useCallback } from "react"
+import React, { useMemo, useState, useRef, useCallback } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { DataSource, type ExchangeRates } from "@/types"
 import { useI18n, type Locale, type Translations } from "@/i18n"
@@ -39,15 +39,14 @@ import {
   ArrowUpNarrowWide,
   Layers,
   ChevronDown,
-  ChartCandlestick,
   ExternalLink,
   LineChart,
   X,
 } from "lucide-react"
 import { getIconForAssetType } from "@/utils/dashboardUtils"
 import { getIssuerIconPath } from "@/utils/issuerIcons"
-import { isMostlyWhiteLogo, isMostlyBlackLogo } from "@/utils/iconAnalysis"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
+import { StockLogo } from "@/components/ui/StockLogo"
 import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import {
   AssetGoalBar,
@@ -95,163 +94,6 @@ interface StocksViewContentProps {
   entities: Entity[]
   defaultCurrency: string
   exchangeRates: ExchangeRates | null
-}
-
-function StockPositionLogo({
-  position,
-  className: externalClassName,
-  size = "md",
-}: {
-  position: StockPositionWithEntity
-  className?: string
-  size?: "sm" | "md"
-}) {
-  const sizeClasses = size === "sm" ? "h-5 w-5" : "h-9 w-9"
-  const iconSize = size === "sm" ? "h-3 w-3" : "h-5 w-5"
-  const tickerToken = position.symbol?.split(".")[0]?.trim()
-  const issuerIcon = getIssuerIconPath(position.issuer)
-  const sources =
-    position.equityType === EquityType.ETF
-      ? issuerIcon
-        ? [issuerIcon]
-        : []
-      : [
-          position.isin?.trim()
-            ? `https://static.finanze.me/icons/ticker/${encodeURIComponent(position.isin.trim())}.png`
-            : null,
-          tickerToken
-            ? `https://static.finanze.me/icons/ticker/${encodeURIComponent(tickerToken)}.png`
-            : null,
-        ].filter((value): value is string => Boolean(value))
-  const [sourceIndex, setSourceIndex] = useState(0)
-  const [shouldInvert, setShouldInvert] = useState(false)
-  const [isDarkMode, setIsDarkMode] = useState(false)
-  const [loaded, setLoaded] = useState(false)
-  const imageRef = useRef<HTMLImageElement | null>(null)
-
-  useEffect(() => {
-    const root = document.documentElement
-    const updateMode = () => {
-      setIsDarkMode(root.classList.contains("dark"))
-    }
-
-    updateMode()
-
-    const observer = new MutationObserver(updateMode)
-    observer.observe(root, {
-      attributes: true,
-      attributeFilter: ["class"],
-    })
-
-    return () => {
-      observer.disconnect()
-    }
-  }, [])
-
-  useEffect(() => {
-    setSourceIndex(0)
-    setShouldInvert(false)
-    setLoaded(false)
-  }, [sources.join("|")])
-
-  const isStock = position.equityType === EquityType.STOCK
-  const currentSrc = sources[sourceIndex]
-  const fallback = (
-    <div
-      className={cn(
-        sizeClasses,
-        "bg-muted flex items-center justify-center shrink-0 self-center",
-        "rounded-md",
-        externalClassName,
-      )}
-    >
-      <ChartCandlestick className={cn(iconSize, "text-muted-foreground")} />
-    </div>
-  )
-
-  useEffect(() => {
-    if (!isStock) {
-      setShouldInvert(false)
-      return
-    }
-
-    const image = imageRef.current
-    if (!image || !image.complete || image.naturalWidth === 0) {
-      setShouldInvert(false)
-      return
-    }
-
-    try {
-      setShouldInvert(
-        isDarkMode ? isMostlyBlackLogo(image) : isMostlyWhiteLogo(image),
-      )
-    } catch {
-      setShouldInvert(false)
-    }
-  }, [isDarkMode, isStock, currentSrc])
-
-  if (!currentSrc) {
-    return fallback
-  }
-
-  if (!loaded) {
-    return (
-      <>
-        {fallback}
-        <img
-          src={currentSrc}
-          alt=""
-          crossOrigin={isStock ? "anonymous" : undefined}
-          className="absolute h-0 w-0 opacity-0 pointer-events-none"
-          onLoad={event => {
-            const img = event.currentTarget
-            if (img.naturalWidth <= 1 || img.naturalHeight <= 1) {
-              setSourceIndex(prev => prev + 1)
-              return
-            }
-            setLoaded(true)
-            imageRef.current = img
-            if (isStock) {
-              try {
-                setShouldInvert(
-                  isDarkMode ? isMostlyBlackLogo(img) : isMostlyWhiteLogo(img),
-                )
-              } catch {
-                setShouldInvert(false)
-              }
-            }
-          }}
-          onError={() => {
-            setSourceIndex(prev => prev + 1)
-          }}
-        />
-      </>
-    )
-  }
-
-  return (
-    <img
-      ref={imageRef}
-      src={currentSrc}
-      alt={
-        position.equityType === EquityType.ETF
-          ? position.issuer || position.name
-          : position.isin || tickerToken || position.name
-      }
-      crossOrigin={isStock ? "anonymous" : undefined}
-      className={cn(
-        sizeClasses,
-        "object-contain shrink-0 self-center",
-        isStock ? cn("rounded-sm", shouldInvert && "invert") : "rounded-md",
-        externalClassName,
-      )}
-      onError={() => {
-        setShouldInvert(false)
-        setLoaded(false)
-        setSourceIndex(prev => prev + 1)
-      }}
-    />
-  )
 }
 
 export default function StocksInvestmentPage() {
@@ -1091,13 +933,13 @@ function StocksViewContent({
                       tabIndex={0}
                       aria-expanded={isExpanded}
                     >
-                      <StockPositionLogo
+                      <StockLogo
                         position={position}
                         className="hidden sm:flex"
                       />
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <h3 className="flex items-center gap-1.5 text-base sm:text-lg font-semibold leading-tight">
-                          <StockPositionLogo
+                          <StockLogo
                             position={position}
                             size="sm"
                             className="sm:hidden"

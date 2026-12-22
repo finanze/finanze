@@ -62,7 +62,6 @@ import {
   ExternalLink,
   Layers,
   ChevronDown,
-  BarChart3,
   Loader2,
   LineChart,
 } from "lucide-react"
@@ -74,6 +73,7 @@ import {
 } from "@/components/ui/MultiSelect"
 import { EntitySelector } from "@/components/EntitySelector"
 import { useNavigate } from "react-router-dom"
+import { FundLogo } from "@/components/ui/FundLogo"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
 import { CopyableValue } from "@/components/ui/CopyableValue"
 import {
@@ -1132,8 +1132,6 @@ function FundsInvestmentPageContent({
                   ? eachLabelSource.toLocaleLowerCase(locale)
                   : ""
 
-                const issuerIcon = getIssuerIconPath(position.issuer)
-
                 return (
                   <Card
                     key={item.key}
@@ -1175,28 +1173,17 @@ function FundsInvestmentPageContent({
                       tabIndex={0}
                       aria-expanded={isExpanded}
                     >
-                      {issuerIcon ? (
-                        <img
-                          src={issuerIcon}
-                          alt={position.issuer!}
-                          className="hidden sm:block h-9 w-9 rounded-md object-contain shrink-0 self-center"
-                        />
-                      ) : (
-                        <div className="hidden sm:flex h-9 w-9 rounded-md bg-muted items-center justify-center shrink-0 self-center">
-                          <BarChart3 className="h-5 w-5 text-muted-foreground" />
-                        </div>
-                      )}
+                      <FundLogo
+                        issuer={position.issuer}
+                        className="hidden sm:flex"
+                      />
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <h3 className="flex items-center gap-1.5 text-base sm:text-lg font-semibold leading-tight">
-                          {issuerIcon ? (
-                            <img
-                              src={issuerIcon}
-                              alt={position.issuer!}
-                              className="sm:hidden h-5 w-5 rounded-sm object-contain shrink-0"
-                            />
-                          ) : (
-                            <BarChart3 className="sm:hidden h-5 w-5 text-muted-foreground shrink-0" />
-                          )}
+                          <FundLogo
+                            issuer={position.issuer}
+                            size="sm"
+                            className="sm:hidden"
+                          />
                           <span>{position.name}</span>
                         </h3>
                         <div className="flex items-center gap-1.5 flex-wrap">
