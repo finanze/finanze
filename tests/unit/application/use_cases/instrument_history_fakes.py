@@ -10,6 +10,9 @@ class MemoryPriceHistory(InstrumentPriceHistoryPort):
 
     def __init__(self):
         self.points: dict[str, dict[date, InstrumentPricePoint]] = {}
+        self.today = date.today()
+        # the day each price was first kept
+        self.kept: dict[tuple[str, date], date] = {}
         self.symbols: dict[str, tuple[str, str]] = {}
         self.splits: dict[str, list[InstrumentSplit]] = {}
         self.split_checked: dict[str, tuple[date, date]] = {}
@@ -23,6 +26,7 @@ class MemoryPriceHistory(InstrumentPriceHistoryPort):
     async def upsert(self, instrument_key, points, source):
         stored = self.points.setdefault(instrument_key, {})
         for point in points:
+            self.kept.setdefault((instrument_key, point.date), self.today)
             stored[point.date] = InstrumentPricePoint(
                 date=point.date,
                 price=point.price,
@@ -45,6 +49,13 @@ class MemoryPriceHistory(InstrumentPriceHistoryPort):
 
     async def save_splits(self, instrument_key, splits):
         self.splits[instrument_key] = list(splits)
+
+    async def forget_prices_before_split(self, instrument_key, split_day):
+        stored = self.points.get(instrument_key, {})
+        before = [day for day in stored if day < split_day]
+        if any(self.kept[(instrument_key, day)] <= split_day for day in before):
+            for day in before:
+                del stored[day], self.kept[(instrument_key, day)]
 
     async def is_splits_checked(self, instrument_key, from_date=None, to_date=None):
         checked = self.split_checked.get(instrument_key)

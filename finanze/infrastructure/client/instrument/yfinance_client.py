@@ -266,15 +266,18 @@ class YFinanceClient:
         to_date,
         preferred_symbol: Optional[str] = None,
     ) -> Optional[list]:
+        """None when it does not know the instrument or cannot say."""
         symbol = preferred_symbol
         if not symbol:
-            query = request.isin or request.ticker or request.name
-            if not query:
-                return []
-            candidates = await self._resolve_symbol_candidates(query, request.type)
+            if request.isin:
+                candidates = await self._listings(request)
+            else:
+                candidates = await self._resolve_symbol_candidates(
+                    request.ticker or request.name, request.type
+                )
             symbol = candidates[0] if candidates else None
         if not symbol:
-            return []
+            return None
 
         try:
             ticker = yf.Ticker(symbol)
@@ -298,7 +301,7 @@ class YFinanceClient:
         preferred_symbol: Optional[str] = None,
     ) -> Optional[InstrumentDividends]:
         """None when it does not know the instrument."""
-        listings = await self._dividend_listings(request, preferred_symbol)
+        listings = await self._listings(request, preferred_symbol)
         known: Optional[str] = None
         failed = False
         for symbol in listings[:_MAX_DIVIDEND_LISTINGS]:
@@ -318,8 +321,8 @@ class YFinanceClient:
             raise InstrumentProviderUnavailable(request.isin or request.ticker or "")
         return InstrumentDividends([], "yfinance", known) if known else None
 
-    async def _dividend_listings(
-        self, request: InstrumentDataRequest, preferred_symbol: Optional[str]
+    async def _listings(
+        self, request: InstrumentDataRequest, preferred_symbol: Optional[str] = None
     ) -> list[str]:
         """The listings of the instrument, the ones its ISIN gives first: they
         say what was announced, not a conversion of it. A ticker is shared by

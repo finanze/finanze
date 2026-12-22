@@ -63,6 +63,9 @@ class _CoverageStore:
     async def save_splits(self, instrument_key, splits):
         self.splits = list(splits)
 
+    async def forget_prices_before_split(self, instrument_key, split_day):
+        pass
+
     async def is_splits_checked(self, instrument_key, from_date=None, to_date=None):
         if self.checked is None:
             return False
@@ -462,3 +465,138 @@ class TestSplitCheckRanges:
         await use_case.execute(_query(30, first=20))
 
         storage.is_splits_checked.assert_awaited_once_with("ACME", _day(25), _day(25))
+
+
+_SHARES = (ProductType.STOCK_ETF, "ACME")
+
+
+class TestFollowedSplits:
+    """Which of the splits a provider lists changed how many shares there are."""
+
+    def _history(self, ratio, source="yfinance"):
+        price = Dezimal(100) / Dezimal(ratio)
+        return _storage(
+            splits=[InstrumentSplit(date=_day(10), ratio=Dezimal(ratio))],
+            history=[
+                InstrumentPricePoint(
+                    date=_day(offset),
+                    price=price if offset < 10 else Dezimal(100),
+                    currency="EUR",
+                    source=source,
+                )
+                for offset in range(31)
+            ],
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_spin_off_listed_as_a_split_gives_no_shares(self):
+        use_case = _use_case(
+            _provider(),
+            self._history("1.046"),
+            [_held(5, "100"), _held(20, "110"), _held(30, "110")],
+            [_buy(0, "100"), _buy(15, "10")],
+        )
+
+        result = await use_case.execute(_query(30))
+
+        by_day = {point.date: point.metrics for point in result.points}
+        assert use_case._splits_by_key[_SHARES] == {}
+        for offset, shares in ((2, 100), (9, 100), (12, 100), (20, 110), (30, 110)):
+            metrics = by_day[_day(offset)]
+            assert round(metrics.value, 6) == Dezimal(shares * 100)
+            assert round(metrics.gain, 6) == Dezimal(0)
+
+    @pytest.mark.asyncio
+    async def test_one_recorded_as_no_split_only_changes_its_prices(self):
+        split = GainsFlow(
+            holder="broker",
+            product_type=ProductType.STOCK_ETF,
+            asset_key="ACME",
+            moment=datetime(2025, 1, 11, 12),
+            amount=Dezimal(0),
+            currency="EUR",
+            transaction_type=TxType.SPLIT,
+            split_ratio=Dezimal(1),
+        )
+        use_case = _use_case(
+            _provider(),
+            self._history("1.25"),
+            [_held(20, "110")],
+            [_buy(0, "100"), split, _buy(15, "10")],
+        )
+
+        result = await use_case.execute(_query(30))
+
+        by_day = {point.date: point.metrics for point in result.points}
+        assert by_day[_day(5)].value == Dezimal(10000)
+        assert by_day[_day(20)].value == Dezimal(11000)
+
+    @pytest.mark.asyncio
+    async def test_prices_no_one_divided_are_left_as_they_are(self):
+        use_case = _use_case(
+            _provider(),
+            self._history("1.046", source="finect"),
+            [_held(20, "110")],
+            [_buy(0, "100"), _buy(15, "10")],
+        )
+
+        result = await use_case.execute(_query(30))
+
+        by_day = {point.date: point.metrics for point in result.points}
+        assert by_day[_day(5)].value == Dezimal(100) * (Dezimal(100) / Dezimal("1.046"))
+
+    @pytest.mark.asyncio
+    async def test_shares_given_for_a_dividend_are_followed_where_they_show(self):
+        use_case = _use_case(
+            _provider(),
+            self._history("1.05"),
+            [_held(5, "1000"), _held(20, "1050")],
+        )
+
+        await use_case.execute(_query(20))
+
+        assert use_case._splits_by_key[_SHARES] == {_day(10): Dezimal("1.05")}
+        assert use_case._price_splits_by_key[_SHARES] == {}
+
+    @pytest.mark.asyncio
+    async def test_a_split_the_shares_do_not_tell_about_is_followed(self):
+        use_case = _use_case(
+            _provider(), self._history("2"), [], [_buy(0, "10"), _buy(15, "1")]
+        )
+
+        result = await use_case.execute(_query(30))
+
+        assert use_case._splits_by_key[_SHARES] == {_day(10): Dezimal(2)}
+        assert result.points[-1].metrics.value == Dezimal(2100)
+
+    @pytest.mark.asyncio
+    async def test_told_by_two_entities_some_days_apart_it_is_one(self):
+        def split(offset, holder):
+            day = _day(offset)
+            return GainsFlow(
+                holder=holder,
+                product_type=ProductType.STOCK_ETF,
+                asset_key="ACME",
+                moment=datetime(day.year, day.month, day.day, 12),
+                amount=Dezimal(0),
+                currency="EUR",
+                transaction_type=TxType.SPLIT,
+                split_ratio=Dezimal(2),
+            )
+
+        use_case = _use_case(
+            _provider(),
+            _storage(),
+            [
+                _held(0, "10", "first"),
+                _held(0, "10", "second"),
+                _held(20, "20", "first"),
+                _held(20, "20", "second"),
+            ],
+            [split(10, "first"), split(12, "second")],
+        )
+
+        result = await use_case.execute(_query(20))
+
+        assert use_case._splits_by_key[_SHARES] == {_day(10): Dezimal(2)}
+        assert result.points[-1].metrics.net_contributions == Dezimal(2000)

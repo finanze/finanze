@@ -11,7 +11,11 @@ from yfinance.exceptions import YFPricesMissingError, YFRateLimitError
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import InstrumentProviderUnavailable
 from domain.instrument import InstrumentDataRequest, InstrumentType
-from domain.instrument_history import InstrumentDividend, InstrumentDividends
+from domain.instrument_history import (
+    InstrumentDividend,
+    InstrumentDividends,
+    InstrumentSplit,
+)
 from infrastructure.client.instrument import yfinance_client
 from infrastructure.client.instrument.instrument_provider_adapter import (
     InstrumentProviderAdapter,
@@ -352,3 +356,36 @@ class TestYahoo:
             {"SYM.F": paying, "HOME.MC": paying}, symbols={STOCK.isin: ["HOME.MC"]}
         )
         assert (await client.get_dividends(STOCK, SINCE, "SYM.F")).symbol == "HOME.MC"
+
+
+class TestYahooSplits:
+    UNTIL = date(2025, 12, 31)
+
+    @pytest.mark.asyncio
+    async def test_the_ones_of_its_first_listing(self, yahoo):
+        client = yahoo(
+            {
+                "HOME.MC": _frame([("2025-08-14", 0.0, 10.0), ("2025-08-15", 0.1, 0)]),
+                "BARE.DE": _frame([("2025-08-14", 0.0, 0.0)]),
+            }
+        )
+
+        assert await client.get_splits(STOCK, SINCE, self.UNTIL) == [
+            InstrumentSplit(date(2025, 8, 14), D(10))
+        ]
+        assert await client.get_splits(STOCK, SINCE, self.UNTIL, "BARE.DE") == []
+
+    @pytest.mark.asyncio
+    async def test_the_ticker_helps_with_an_isin_it_does_not_know(self, yahoo):
+        client = yahoo(
+            {"GOOGL": _frame([("2025-08-14", 0.0, 20.0)])},
+            symbols={"US02079K3059": [], "GOOGL": ["GOOGLA.X", "GOOGL"]},
+        )
+        request = _request(InstrumentType.STOCK, "US02079K3059", "GOOGL")
+
+        assert len(await client.get_splits(request, SINCE, self.UNTIL)) == 1
+        assert [symbol for symbol, _ in client.asked] == ["GOOGL"]
+
+    @pytest.mark.asyncio
+    async def test_not_knowing_it_is_not_having_none(self, yahoo):
+        assert await yahoo({}).get_splits(STOCK, SINCE, self.UNTIL) is None

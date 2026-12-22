@@ -8,7 +8,7 @@ from domain.dezimal import Dezimal
 from pydantic.dataclasses import dataclass
 
 # a split trades shares for others in small numbers: 10 for 1, 8 for 9
-_MAX_SPLIT_TERM = 20
+MAX_SPLIT_TERM = 20
 _SPLIT_TERM_TOLERANCE = Fraction(1, 10_000)
 _DIVIDEND_DECIMALS = 6
 # dividends this close are the same one listed twice, unless it pays that often
@@ -40,7 +40,7 @@ def changes_share_count(ratio: Dezimal) -> bool:
         return False
     exact = Fraction(str(ratio))
     exact = max(exact, 1 / exact)
-    terms = exact.limit_denominator(_MAX_SPLIT_TERM)
+    terms = exact.limit_denominator(MAX_SPLIT_TERM)
     return exact != 1 and abs(terms - exact) <= exact * _SPLIT_TERM_TOLERANCE
 
 

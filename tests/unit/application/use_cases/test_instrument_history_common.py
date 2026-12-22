@@ -137,3 +137,36 @@ class TestSplits:
 
         assert first == second == {"IE00B4L5Y983": {date(2025, 5, 2): D(2)}}
         assert len(provider.split_calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_one_just_found_has_the_prices_kept_before_it_asked_again(self):
+        storage = MemoryPriceHistory()
+        storage.today = date(2025, 4, 30)
+        provider = FakeHistoryProvider(
+            _series(date(2025, 3, 3), 120),
+            splits=[InstrumentSplit(date=date(2025, 5, 2), ratio=D(2))],
+        )
+        loader = InstrumentHistoryLoader(provider, storage)
+        first_day, april = date(2025, 3, 3), date(2025, 4, 29)
+        await loader.history(KEY, _request(), first_day, april, april)
+        storage.today = YESTERDAY + timedelta(days=1)
+        await loader.history(KEY, _request(), first_day, YESTERDAY, YESTERDAY)
+        provider.points = [
+            InstrumentPricePoint(
+                date=point.date, price=point.price / D(2), currency="EUR"
+            )
+            for point in provider.points
+        ]
+
+        await loader.splits(
+            {"IE00B4L5Y983": _request()},
+            {"IE00B4L5Y983": (first_day, YESTERDAY)},
+            YESTERDAY + timedelta(days=1),
+        )
+        points = await loader.history(KEY, _request(), first_day, YESTERDAY, YESTERDAY)
+
+        prices = {point.date: point.price for point in points}
+        assert prices[first_day] == D(50)
+        assert prices[april] == D("78.5")
+        # the ones kept after it were right already
+        assert prices[date(2025, 6, 2)] == D(191)
