@@ -76,6 +76,10 @@ class AddressNotFound(Exception):
     pass
 
 
+class EntityAccessBlocked(Exception):
+    pass
+
+
 class TooManyRequests(Exception):
     def __init__(self, completed=None):
         self.completed = completed

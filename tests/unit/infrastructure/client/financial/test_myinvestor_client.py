@@ -1,3 +1,4 @@
+import json
 from datetime import date
 from unittest.mock import AsyncMock, MagicMock
 
@@ -9,6 +10,7 @@ from domain.entity_login import (
     LoginOptions,
     LoginResultCode,
 )
+from domain.exception.exceptions import EntityAccessBlocked
 from infrastructure.client.entity.financial.myinvestor.v2.myinvestor_client import (
     MyInvestorAPIV2Client,
 )
@@ -491,3 +493,71 @@ async def test_cards_endpoints_use_cards_prefix():
         "/cards/api/v1/cards?accountId=326832",
         "/cards/api/v1/cards/36948/totals",
     ]
+
+
+IMPERVA_BLOCK_BODY = (
+    '<html style="height:100%"><body><iframe id="main-iframe" '
+    'src="/_Incapsula_Resource?CWUDNSAI=23&edet=16">Request unsuccessful. '
+    "Incapsula incident ID: 1-2</iframe></body></html>"
+)
+
+
+class RawResponse:
+    def __init__(self, status, body):
+        self.status = status
+        self.ok = 200 <= status < 400
+        self._body = body
+
+    async def text(self):
+        return self._body
+
+    async def json(self):
+        return json.loads(self._body)
+
+
+def _client_with_responses(*responses):
+    client = MyInvestorAPIV2Client()
+    client._session = MagicMock()
+    client._session.request = AsyncMock(side_effect=responses)
+    return client
+
+
+@pytest.mark.asyncio
+async def test_login_blocked_by_imperva():
+    client = _client_with_responses(RawResponse(403, IMPERVA_BLOCK_BODY))
+
+    result = await _login(client)
+
+    assert result.code == LoginResultCode.BLOCKED
+    client._session.request.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("process_id", [f"{SIGNATURE_REQUEST_ID}|x", "otp|x"])
+async def test_otp_blocked_by_imperva(process_id):
+    client = _client_with_responses(RawResponse(403, IMPERVA_BLOCK_BODY))
+
+    result = await _login(client, process_id=process_id, code="123456")
+
+    assert result.code == LoginResultCode.BLOCKED
+
+
+@pytest.mark.asyncio
+async def test_captcha_forbidden_is_not_a_block():
+    body = json.dumps({"status": {"code": "SECURITY_001", "message": "Captcha"}})
+    client = _client_with_responses(RawResponse(403, body))
+
+    result = await _login(client)
+
+    assert result.code == LoginResultCode.CODE_REQUESTED
+    assert result.challenge_type == ChallengeType.RECAPTCHA
+
+
+@pytest.mark.asyncio
+async def test_blocked_get_is_not_retried():
+    client = _client_with_responses(RawResponse(403, IMPERVA_BLOCK_BODY))
+
+    with pytest.raises(EntityAccessBlocked):
+        await client.get_user()
+
+    client._session.request.assert_awaited_once()

@@ -16,6 +16,7 @@ _SAFE_DETAILS = {
     "lastUpdate": "last_update",
     "completedFeatures": "completed_features",
     "failedFeatures": "failed_features",
+    "blocked": "blocked",
 }
 
 _NEXT_STEPS = {
@@ -29,6 +30,7 @@ _NEXT_STEPS = {
     FetchResultCode.INVALID_CREDENTIALS: "Stored credentials are invalid, the user must update them in the Finanze app.",
     FetchResultCode.INVALID_CODE: "The code was wrong or expired, call again without code to request a new one.",
     FetchResultCode.CURRENTLY_UNAVAILABLE: "The entity is currently unavailable, retry later.",
+    FetchResultCode.BLOCKED: "The entity blocked access from the user's connection. Do not retry now: the user should wait a few hours or try another network.",
     FetchResultCode.REMOTE_FAILED: "The entity failed, retry later.",
     FetchResultCode.LINK_EXPIRED: "The bank link expired, the user must renew it in the Finanze app.",
     FetchResultCode.UNEXPECTED_LOGIN_ERROR: "Unexpected login error, the user should retry from the Finanze app.",

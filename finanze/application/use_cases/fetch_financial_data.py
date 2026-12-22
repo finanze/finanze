@@ -34,7 +34,11 @@ from domain.dezimal import Dezimal
 from domain.entity import Entity, EntityType, Feature
 from domain.native_entity import CredentialType, InternalFeature
 from domain.entity_login import EntityLoginParams, LoginResultCode, TwoFactor
-from domain.exception.exceptions import EntityNotFound, ExecutionConflict
+from domain.exception.exceptions import (
+    EntityAccessBlocked,
+    EntityNotFound,
+    ExecutionConflict,
+)
 from domain.fetch_record import DataSource, FetchRecord
 from domain.fetch_exclusions import FetchExclusions
 from domain.fetch_pointer import FetchPointerContext
@@ -105,6 +109,10 @@ def _historic_inv_by_name(historical_position):
                 investments_by_name[inv_name] = inv
 
     return investments_by_name
+
+
+def _is_blocked(error: Optional[Exception]) -> bool:
+    return isinstance(error, EntityAccessBlocked)
 
 
 def handle_cooldown(last_fetches, update_cooldown) -> Optional[FetchResult]:
@@ -433,7 +441,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
                     failures.append((Feature.POSITION, e))
                     last_error = e
 
-            if Feature.AUTO_CONTRIBUTIONS in features:
+            if Feature.AUTO_CONTRIBUTIONS in features and not _is_blocked(last_error):
                 try:
                     auto_contributions = await self._fetch_and_store_auto_contributions(
                         entity, specific_fetcher, entity_account_id
@@ -445,7 +453,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
                     failures.append((Feature.AUTO_CONTRIBUTIONS, e))
                     last_error = e
 
-            if Feature.TRANSACTIONS in features:
+            if Feature.TRANSACTIONS in features and not _is_blocked(last_error):
                 try:
                     transactions = await self._fetch_and_store_transactions(
                         entity, specific_fetcher, options, entity_account_id, exclusions
@@ -470,6 +478,14 @@ class FetchFinancialDataImpl(FetchFinancialData):
                     failures.append((Feature.HISTORIC, e))
                     last_error = e
 
+            blocked = _is_blocked(last_error)
+            if blocked:
+                failed = [feature for feature in features if feature not in completed]
+                if not completed:
+                    return FetchResult(
+                        FetchResultCode.BLOCKED, details={"message": str(last_error)}
+                    )
+
             if failed and not completed:
                 # Surfaced as an unexpected error response, which is reported there.
                 if last_error is None:
@@ -487,10 +503,13 @@ class FetchFinancialDataImpl(FetchFinancialData):
             }
             if failed:
                 for feature, error in failures:
-                    self._report(error, entity, tags={"feature": feature.value})
+                    if not _is_blocked(error):
+                        self._report(error, entity, tags={"feature": feature.value})
                 details["failedFeatures"] = [feature.value for feature in failed]
+            if blocked:
+                details["blocked"] = True
 
-            if transactions_ok and options.two_factor_old_txs:
+            if transactions_ok and options.two_factor_old_txs and not blocked:
                 old_txs_result = await self._request_old_txs_code(
                     entity, specific_fetcher, data, details
                 )
@@ -520,6 +539,9 @@ class FetchFinancialDataImpl(FetchFinancialData):
     ) -> Optional[FetchResult]:
         try:
             result = await specific_fetcher.request_old_txs_code()
+        except EntityAccessBlocked as e:
+            self._log.warning(f"Older movements request blocked: {e}")
+            return None
         except Exception as e:
             self._log.exception(e)
             self._report(e, entity, tags={"stage": FetchStage.TWO_FACTOR_OLD_TXS.value})
@@ -589,6 +611,14 @@ class FetchFinancialDataImpl(FetchFinancialData):
             if old_txs_result:
                 return old_txs_result
             return FetchResult(FetchResultCode.COMPLETED, data=data, details=details)
+        except EntityAccessBlocked as e:
+            return FetchResult(
+                FetchResultCode.BLOCKED,
+                details={
+                    "message": str(e),
+                    "stage": FetchStage.TWO_FACTOR_OLD_TXS.value,
+                },
+            )
         finally:
             await self._close_fetcher(specific_fetcher)
 
