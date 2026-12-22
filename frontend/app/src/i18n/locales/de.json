@@ -4212,6 +4212,7 @@
           "buy": "Kaufen",
           "sell": "Verkaufen",
           "history": "Historie ergänzen",
+          "dividends": "Dividenden suchen",
           "transactionsSingle": "1 Transaktion",
           "transactionsPlural": "{count} Transaktionen",
           "noTransactions": "Keine Transaktionen"
@@ -4322,6 +4323,59 @@
           "error": "Die Käufe konnten nicht erfasst werden.",
           "existing": "Ihre Transaktionen erklären {explained} {units} (insgesamt {shares}).",
           "setCost": "Auch den investierten Betrag auf {amount} setzen, was diese Käufe gekostet haben"
+        },
+        "dividends": {
+          "title": "Dividenden suchen",
+          "description": "Was {name} gezahlt hat, während du es gehalten hast, und noch nicht erfasst ist. Prüfe es vor dem Erfassen.",
+          "descriptionSeveral": "Was deine Positionen gezahlt haben, während du sie gehalten hast, und noch nicht erfasst ist. Prüfe es vor dem Erfassen.",
+          "searching": "Dividenden werden gesucht…",
+          "searchingSeveral": "Dividenden werden gesucht… {done} von {total}",
+          "include": "Dividende vom {date} erfassen",
+          "includeAll": "Alle Dividenden von {name} erfassen",
+          "row": "{shares} {units} × {price}",
+          "net": "{amount} netto",
+          "date": "Zahltag",
+          "exDate": "Ex-Dividenden-Tag: {date}",
+          "amount": "Bruttobetrag",
+          "withholding": "Quellensteuer",
+          "commonWithholding": "Quellensteuer, wo keine angegeben ist",
+          "totals": "{gross} brutto · {withheld} einbehalten · {net} netto",
+          "totalsGross": "{gross} brutto",
+          "noPayDate": "Ist der Zahltag nicht bekannt, wird der Ex-Dividenden-Tag verwendet. Du kannst ihn ändern.",
+          "partialHistory": "Für einen Teil deiner {units} fehlt das Kaufdatum, du hattest also vielleicht mehr.",
+          "changedBetweenSaves": "Die Anzahl deiner {units} hat sich um diesen Tag herum geändert. Prüfe sie.",
+          "invalidShares": "Die Menge muss größer als null sein.",
+          "invalidAmount": "Der Betrag muss größer als null sein.",
+          "notReceived": "Nicht erhalten",
+          "notReceivedHint": "Zum Beispiel, wenn du sie in Aktien erhalten hast. Sie wird nicht mehr vorgeschlagen.",
+          "restore": "Wieder vorschlagen",
+          "discarded": {
+            "single": "1 nicht erhalten",
+            "plural": "{count} nicht erhalten"
+          },
+          "alreadyRecorded": {
+            "single": "1 bereits erfasst",
+            "plural": "{count} bereits erfasst"
+          },
+          "unknown": {
+            "single": "Es gibt 1 frühere Dividende. Gib an, wann du deine {units} gekauft hast, um sie einzubeziehen.",
+            "plural": "Es gibt {count} frühere Dividenden. Gib an, wann du deine {units} gekauft hast, um sie einzubeziehen."
+          },
+          "nothing": "Es gibt keine Dividenden mehr zu erfassen.",
+          "nothingSince": "Seit dem {date} gibt es keine Dividenden mehr zu erfassen.",
+          "nothingSeveral": "Ohne Dividenden zu erfassen: {names}.",
+          "notIdentified": "Die Dividenden können nicht gesucht werden. Prüfe ISIN oder Ticker.",
+          "notIdentifiedSeveral": "Können nicht gesucht werden, prüfe ISIN oder Ticker: {names}.",
+          "unavailable": "Die Dividenden konnten nicht gesucht werden.",
+          "unavailableSeveral": "Konnten nicht gesucht werden: {names}.",
+          "confirm": {
+            "single": "1 Dividende erfassen",
+            "plural": "{count} Dividenden erfassen"
+          },
+          "confirmNone": "Dividenden erfassen",
+          "recorded": "Dividenden erfasst",
+          "error": "Die Dividenden konnten nicht erfasst werden.",
+          "discardError": "Die Änderung konnte nicht gespeichert werden."
         },
         "delete": {
           "title": "Was ist passiert?",

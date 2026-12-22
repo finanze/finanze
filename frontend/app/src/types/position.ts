@@ -743,6 +743,73 @@ export interface ManualHoldingTransactions {
   can_complete_history?: boolean
 }
 
+export type DividendSearchStatus = "DONE" | "NOT_IDENTIFIED" | "UNAVAILABLE"
+
+export type SharesCertainty =
+  "KNOWN" | "PARTIAL_HISTORY" | "CHANGED_BETWEEN_SAVES"
+
+/** A dividend a hand-kept holding was paid that nobody recorded. */
+export interface DividendSuggestion {
+  ex_date: string
+  // when it was paid, or the ex-date when that is not known
+  date: string
+  pay_date_known: boolean
+  shares: number
+  certainty: SharesCertainty
+  // as announced
+  per_share: number
+  per_share_currency: string
+  // before anything is withheld
+  amount: number
+  price: number
+  currency: string
+  discarded: boolean
+}
+
+export interface ManualDividends {
+  status: DividendSearchStatus
+  suggestions: DividendSuggestion[]
+  already_recorded: number
+  // paid before its first save, when nothing says how many shares there were
+  unknown_shares: number
+  first_recorded: string | null
+  searched_since: string | null
+  // the percentage withheld from the last one recorded
+  retention_rate: number | null
+  source: string | null
+  symbol: string | null
+}
+
+export interface NewManualDividend {
+  ex_date: string
+  date: string
+  shares: number
+  amount: number
+  currency: string
+  retentions: number
+  price?: number
+}
+
+interface ManualDividendsRequest {
+  entity_id: string
+  product_type: HoldingProductType
+  entry_id: string
+}
+
+export interface RecordManualDividendsRequest extends ManualDividendsRequest {
+  dividends: NewManualDividend[]
+}
+
+export interface RecordManualDividendsResponse {
+  transactions: ManualTransactionChanges
+}
+
+export interface DiscardManualDividendRequest extends ManualDividendsRequest {
+  ex_date: string
+  // false to have it suggested again
+  discarded: boolean
+}
+
 export type InvalidTradeReason =
   | "NOT_POSITIVE"
   | "IN_FUTURE"

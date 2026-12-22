@@ -92,6 +92,10 @@ import {
   TradeManualPositionRequest,
   TradeManualPositionResponse,
   ManualHoldingLots,
+  ManualDividends,
+  RecordManualDividendsRequest,
+  RecordManualDividendsResponse,
+  DiscardManualDividendRequest,
   CompleteManualHistoryRequest,
   CompleteManualHistoryResponse,
   ManualHoldingTransactions,
@@ -837,6 +841,34 @@ export async function completeManualHistory(
   request: CompleteManualHistoryRequest,
 ): Promise<CompleteManualHistoryResponse> {
   return (await getApiClient()).post("/data/manual/holdings/history", request)
+}
+
+export async function findManualDividends(
+  entityId: string,
+  productType: HoldingProductType,
+  entryId: string,
+): Promise<ManualDividends> {
+  const params = new URLSearchParams({
+    entity_id: entityId,
+    product_type: productType,
+  })
+  return (await getApiClient()).get(
+    `/data/manual/holdings/${entryId}/dividends?${params.toString()}`,
+  )
+}
+
+export async function recordManualDividends(
+  request: RecordManualDividendsRequest,
+): Promise<RecordManualDividendsResponse> {
+  return (await getApiClient()).post("/data/manual/holdings/dividends", request)
+}
+
+export async function discardManualDividend(
+  request: DiscardManualDividendRequest,
+): Promise<void> {
+  await (
+    await getApiClient()
+  ).put("/data/manual/holdings/dividends/discarded", request)
 }
 
 export async function getManualHoldingTransactions(

@@ -81,6 +81,7 @@ import {
   useManualPositions,
 } from "@/components/manual/ManualPositionsManager"
 import { ManualPositionActions } from "@/components/manual/ManualPositionActions"
+import { FindAllDividendsButton } from "@/components/manual/holdings/FindAllDividendsButton"
 import { HoldingRowActions } from "@/components/manual/holdings/HoldingRowActions"
 import { useManualHoldingActions } from "@/components/manual/holdings/useManualHoldingActions"
 import { useTransactionChangesToast } from "@/components/manual/useTransactionChangesToast"
@@ -1045,6 +1046,10 @@ function FundsInvestmentPageContent({
                   <ArrowDownWideNarrow size={16} />
                 )}
               </button>
+              <FindAllDividendsButton
+                drafts={sortedDisplayItems.map(item => item.manualDraft)}
+                holdings={holdings}
+              />
             </div>
 
             {/* Positions List */}
@@ -1568,6 +1573,9 @@ function FundsInvestmentPageContent({
                                         }
                                         onCompleteHistory={() =>
                                           holdings.openHistory(manualDraft)
+                                        }
+                                        onFindDividends={() =>
+                                          holdings.openDividends([manualDraft])
                                         }
                                         trailing={positionActions}
                                       />

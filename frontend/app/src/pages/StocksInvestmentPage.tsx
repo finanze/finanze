@@ -63,6 +63,7 @@ import {
   useManualPositions,
 } from "@/components/manual/ManualPositionsManager"
 import { ManualPositionActions } from "@/components/manual/ManualPositionActions"
+import { FindAllDividendsButton } from "@/components/manual/holdings/FindAllDividendsButton"
 import { HoldingRowActions } from "@/components/manual/holdings/HoldingRowActions"
 import { useManualHoldingActions } from "@/components/manual/holdings/useManualHoldingActions"
 import type { Entity } from "@/types"
@@ -956,6 +957,10 @@ function StocksViewContent({
                   <ArrowDownWideNarrow size={16} />
                 )}
               </button>
+              <FindAllDividendsButton
+                drafts={sortedDisplayItems.map(item => item.manualDraft)}
+                holdings={holdings}
+              />
             </div>
 
             <div className="space-y-4">
@@ -1449,6 +1454,9 @@ function StocksViewContent({
                                         }
                                         onCompleteHistory={() =>
                                           holdings.openHistory(manualDraft)
+                                        }
+                                        onFindDividends={() =>
+                                          holdings.openDividends([manualDraft])
                                         }
                                         trailing={positionActions}
                                       />

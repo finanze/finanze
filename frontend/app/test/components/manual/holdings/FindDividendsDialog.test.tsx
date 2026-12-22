@@ -1,0 +1,552 @@
+import type { ReactNode } from "react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import en from "@/i18n/locales/en.json"
+import { FindDividendsDialog } from "@/components/manual/holdings/FindDividendsDialog"
+import type { HoldingTarget } from "@/components/manual/holdings/TradeHoldingDialog"
+import {
+  ProductType,
+  type DividendSuggestion,
+  type ManualDividends,
+} from "@/types/position"
+
+const api = vi.hoisted(() => ({
+  discardManualDividend: vi.fn(),
+  findManualDividends: vi.fn(),
+  recordManualDividends: vi.fn(),
+}))
+const showToast = vi.hoisted(() => vi.fn())
+
+vi.mock("@/services/api", () => api)
+vi.mock("@/i18n", () => ({ useI18n: () => ({ t: en, locale: "en-US" }) }))
+vi.mock("@/hooks/useModalBackHandler", () => ({
+  useModalBackHandler: () => {},
+}))
+vi.mock("@/context/AppContext", () => ({
+  useAppContext: () => ({ showToast }),
+}))
+vi.mock("@/components/ui/Sensitive", () => ({
+  Sensitive: ({ children }: { children: ReactNode }) => <>{children}</>,
+}))
+
+const copy = en.management.manualPositions.holdings.dividends
+
+const target = (overrides: Partial<HoldingTarget> = {}): HoldingTarget => ({
+  entityId: "entity-1",
+  entityName: "My broker",
+  productType: ProductType.STOCK_ETF,
+  entryId: "entry-1",
+  name: "Big Bank",
+  isin: "ES01",
+  currency: "EUR",
+  shares: 100,
+  marketValue: 1000,
+  initialInvestment: 900,
+  ...overrides,
+})
+
+const suggestion = (
+  overrides: Partial<DividendSuggestion> = {},
+): DividendSuggestion => ({
+  ex_date: "2025-04-10",
+  date: "2025-04-24",
+  pay_date_known: true,
+  shares: 100,
+  certainty: "KNOWN",
+  per_share: 0.25,
+  per_share_currency: "EUR",
+  amount: 25,
+  price: 0.25,
+  currency: "EUR",
+  discarded: false,
+  ...overrides,
+})
+
+const OCTOBER = suggestion({
+  ex_date: "2025-10-09",
+  date: "2025-10-23",
+  amount: 30,
+  price: 0.3,
+  per_share: 0.3,
+})
+
+const result = (overrides: Partial<ManualDividends> = {}): ManualDividends => ({
+  status: "DONE",
+  suggestions: [suggestion(), OCTOBER],
+  already_recorded: 0,
+  unknown_shares: 0,
+  first_recorded: "2025-03-01",
+  searched_since: "2025-03-01",
+  retention_rate: null,
+  source: "yfinance",
+  symbol: "BIG.MC",
+  ...overrides,
+})
+
+const saved = (...created: string[]) => ({
+  transactions: { created, updated: [], deleted: [] },
+})
+
+const type = (testId: string, value: string) => {
+  const input = screen.getByTestId(testId)
+  fireEvent.focus(input)
+  fireEvent.change(input, { target: { value } })
+  fireEvent.blur(input)
+}
+
+const renderDialog = (targets: HoldingTarget[] = [target()]) => {
+  const handlers = {
+    onClose: vi.fn(),
+    onRecorded: vi.fn(),
+    onCompleteHistory: vi.fn(),
+  }
+  const view = render(
+    <FindDividendsDialog targets={targets} changed={null} {...handlers} />,
+  )
+  return {
+    ...handlers,
+    change: (changed: HoldingTarget) =>
+      view.rerender(
+        <FindDividendsDialog
+          targets={[changed]}
+          changed={changed}
+          {...handlers}
+        />,
+      ),
+  }
+}
+
+const confirmButton = () => screen.getByTestId("dividends-confirm")
+
+describe("FindDividendsDialog", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    api.findManualDividends.mockResolvedValue(result())
+    api.recordManualDividends.mockResolvedValue(saved("tx-1", "tx-2"))
+    api.discardManualDividend.mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.resetAllMocks()
+    vi.restoreAllMocks()
+  })
+
+  it("lists what was found, the last one first, and records it", async () => {
+    const { onRecorded, onClose } = renderDialog()
+
+    const asset = await screen.findByTestId("dividends-0")
+    expect(asset).toHaveTextContent("Yahoo Finance · BIG.MC")
+    expect(
+      within(asset)
+        .getAllByRole("listitem")
+        .map(row => row.dataset.testid),
+    ).toEqual(["dividends-0-2025-10-09", "dividends-0-2025-04-10"])
+    expect(screen.getByTestId("dividends-0-2025-04-10")).toHaveTextContent(
+      "Apr 24, 2025100 shares × €0.25€25.00",
+    )
+    // nothing is taken as withheld until it is said
+    expect(screen.getByTestId("dividends-0-rate")).toHaveValue("")
+    expect(screen.getByTestId("dividends-0-totals")).toHaveTextContent(
+      "€55.00 gross",
+    )
+
+    fireEvent.click(confirmButton())
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(api.recordManualDividends).toHaveBeenCalledExactlyOnceWith({
+      entity_id: "entity-1",
+      product_type: ProductType.STOCK_ETF,
+      entry_id: "entry-1",
+      dividends: [
+        {
+          ex_date: "2025-10-09",
+          date: "2025-10-23",
+          shares: 100,
+          amount: 30,
+          currency: "EUR",
+          retentions: 0,
+          price: 0.3,
+        },
+        {
+          ex_date: "2025-04-10",
+          date: "2025-04-24",
+          shares: 100,
+          amount: 25,
+          currency: "EUR",
+          retentions: 0,
+          price: 0.25,
+        },
+      ],
+    })
+    expect(onRecorded).toHaveBeenCalledExactlyOnceWith([target()], {
+      created: ["tx-1", "tx-2"],
+      updated: [],
+      deleted: [],
+    })
+  })
+
+  it("starts with what was withheld the last time and applies what is typed", async () => {
+    api.findManualDividends.mockResolvedValue(result({ retention_rate: 19 }))
+    renderDialog()
+
+    expect(await screen.findByTestId("dividends-0-rate")).toHaveValue("19")
+    expect(screen.getByTestId("dividends-0-2025-04-10-net")).toHaveTextContent(
+      "€20.25 net",
+    )
+    expect(screen.getByTestId("dividends-0-totals")).toHaveTextContent(
+      "€55.00 gross · €10.45 withheld · €44.55 net",
+    )
+
+    type("dividends-0-rate", "101")
+    expect(confirmButton()).toBeDisabled()
+    type("dividends-0-rate", "")
+    expect(screen.getByTestId("dividends-0-totals")).toHaveTextContent(
+      /^€55.00 gross$/,
+    )
+    type("dividends-0-rate", "15")
+    fireEvent.click(confirmButton())
+
+    await waitFor(() => expect(api.recordManualDividends).toHaveBeenCalled())
+    expect(
+      api.recordManualDividends.mock.calls[0][0].dividends.map(
+        (dividend: { retentions: number }) => dividend.retentions,
+      ),
+    ).toEqual([4.5, 3.75])
+  })
+
+  it("leaves out the ones switched off", async () => {
+    renderDialog()
+    await screen.findByTestId("dividends-0")
+    expect(confirmButton()).toHaveTextContent("Record 2 dividends")
+
+    fireEvent.click(screen.getByTestId("dividends-0-2025-04-10-include"))
+    expect(confirmButton()).toHaveTextContent("Record 1 dividend")
+    fireEvent.click(screen.getByTestId("dividends-0-include-all"))
+    expect(confirmButton()).toHaveTextContent("Record 2 dividends")
+    fireEvent.click(screen.getByTestId("dividends-0-include-all"))
+
+    expect(confirmButton()).toHaveTextContent("Record dividends")
+    expect(confirmButton()).toBeDisabled()
+  })
+
+  it("has a count nobody is sure of looked at before recording it", async () => {
+    api.findManualDividends.mockResolvedValue(
+      result({
+        suggestions: [
+          suggestion({ certainty: "CHANGED_BETWEEN_SAVES" }),
+          suggestion({ ...OCTOBER, certainty: "PARTIAL_HISTORY" }),
+        ],
+      }),
+    )
+    renderDialog()
+
+    expect(
+      await screen.findByTestId("dividends-0-2025-04-10-doubt"),
+    ).toHaveTextContent(
+      "How many shares you held changed around this date. Check the count.",
+    )
+    expect(
+      screen.getByTestId("dividends-0-2025-10-09-doubt"),
+    ).toHaveTextContent("Some of your shares have no purchase date")
+    expect(confirmButton()).toBeDisabled()
+
+    fireEvent.click(screen.getByTestId("dividends-0-2025-04-10-details"))
+    type("dividends-0-2025-04-10-shares", "60")
+
+    expect(
+      screen.getByTestId("dividends-0-2025-04-10-gross"),
+    ).toHaveTextContent("€15.00")
+    fireEvent.click(confirmButton())
+    await waitFor(() => expect(api.recordManualDividends).toHaveBeenCalled())
+    expect(api.recordManualDividends.mock.calls[0][0].dividends).toEqual([
+      expect.objectContaining({ shares: 60, amount: 15 }),
+    ])
+  })
+
+  it("does not record an amount of nothing", async () => {
+    renderDialog()
+    fireEvent.click(await screen.findByTestId("dividends-0-2025-04-10-details"))
+
+    type("dividends-0-2025-04-10-amount", "")
+
+    expect(
+      screen.getByTestId("dividends-0-2025-04-10-problem"),
+    ).toHaveTextContent(copy.invalidAmount)
+    expect(confirmButton()).toBeDisabled()
+    fireEvent.click(screen.getByTestId("dividends-0-2025-04-10-include"))
+    expect(confirmButton()).toBeEnabled()
+  })
+
+  it("tells the ex-dates that stand in for a payment date", async () => {
+    api.findManualDividends.mockResolvedValue(
+      result({ suggestions: [suggestion({ pay_date_known: false })] }),
+    )
+    renderDialog()
+
+    expect(await screen.findByText(copy.noPayDate)).toBeInTheDocument()
+  })
+
+  it("sets aside the ones not received, and takes it back", async () => {
+    renderDialog()
+    fireEvent.click(await screen.findByTestId("dividends-0-2025-04-10-details"))
+    fireEvent.click(screen.getByTestId("dividends-0-2025-04-10-not-received"))
+
+    expect(screen.queryByTestId("dividends-0-2025-04-10")).toBeNull()
+    expect(confirmButton()).toHaveTextContent("Record 1 dividend")
+    const request = {
+      entity_id: "entity-1",
+      product_type: ProductType.STOCK_ETF,
+      entry_id: "entry-1",
+      ex_date: "2025-04-10",
+    }
+    expect(api.discardManualDividend).toHaveBeenLastCalledWith({
+      ...request,
+      discarded: true,
+    })
+    expect(screen.getByTestId("dividends-0-discarded")).toHaveTextContent(
+      "1 not received",
+    )
+
+    fireEvent.click(screen.getByTestId("dividends-0-2025-04-10-restore"))
+
+    expect(screen.getByTestId("dividends-0-2025-04-10")).toBeInTheDocument()
+    expect(api.discardManualDividend).toHaveBeenLastCalledWith({
+      ...request,
+      discarded: false,
+    })
+  })
+
+  it("keeps suggesting one when setting it aside fails", async () => {
+    api.discardManualDividend.mockRejectedValue(new Error("offline"))
+    renderDialog()
+    fireEvent.click(await screen.findByTestId("dividends-0-2025-04-10-details"))
+    fireEvent.click(screen.getByTestId("dividends-0-2025-04-10-not-received"))
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(copy.discardError, "error"),
+    )
+    expect(screen.getByTestId("dividends-0-2025-04-10")).toBeInTheDocument()
+  })
+
+  it("asks since when it was held and looks again once it is known", async () => {
+    api.findManualDividends.mockResolvedValue(
+      result({ suggestions: [], unknown_shares: 6 }),
+    )
+    const { onCompleteHistory, change } = renderDialog()
+
+    expect(await screen.findByTestId("dividends-0-unknown")).toHaveTextContent(
+      "There are 6 earlier dividends. Say when you bought your shares to include them.",
+    )
+    fireEvent.click(screen.getByTestId("dividends-0-complete-history"))
+    expect(onCompleteHistory).toHaveBeenCalledWith(target())
+
+    // completing it can give the holding a new id
+    api.findManualDividends.mockResolvedValue(result())
+    change(target({ entryId: "entry-2" }))
+
+    await screen.findByTestId("dividends-0-2025-04-10")
+    expect(api.findManualDividends).toHaveBeenLastCalledWith(
+      "entity-1",
+      ProductType.STOCK_ETF,
+      "entry-2",
+    )
+    fireEvent.click(confirmButton())
+    await waitFor(() =>
+      expect(api.recordManualDividends).toHaveBeenCalledWith(
+        expect.objectContaining({ entry_id: "entry-2" }),
+      ),
+    )
+  })
+
+  it.each([
+    [
+      result({ suggestions: [], already_recorded: 3 }),
+      "There are no dividends left to record since Mar 1, 2025.",
+    ],
+    [
+      result({
+        status: "NOT_IDENTIFIED",
+        suggestions: [],
+        searched_since: null,
+      }),
+      copy.notIdentified,
+    ],
+  ])("says when there is nothing to record", async (found, message) => {
+    api.findManualDividends.mockResolvedValue(found)
+    renderDialog()
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(confirmButton()).toBeDisabled()
+  })
+
+  it.each([
+    [
+      "the provider",
+      () => Promise.resolve(result({ status: "UNAVAILABLE", suggestions: [] })),
+    ],
+    ["the search", () => Promise.reject(new Error("offline"))],
+  ])("lets %s be asked again when it fails", async (_, answer) => {
+    api.findManualDividends.mockImplementationOnce(answer)
+    renderDialog()
+
+    expect(
+      await screen.findByText(/could not be looked up/),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId("dividends-retry"))
+
+    expect(
+      await screen.findByTestId("dividends-0-2025-04-10"),
+    ).toBeInTheDocument()
+  })
+
+  it("stays open with what could not be recorded", async () => {
+    api.recordManualDividends
+      .mockRejectedValueOnce({
+        data: {
+          code: "INVALID_TRADE",
+          reason: "IN_FUTURE",
+          date: "2025-04-01",
+          limit: null,
+        },
+      })
+      .mockRejectedValueOnce(new Error("offline"))
+    const { onRecorded, onClose } = renderDialog()
+    await screen.findByTestId("dividends-0")
+
+    fireEvent.click(confirmButton())
+    expect(await screen.findByTestId("dividends-0-error")).toHaveTextContent(
+      en.management.manualPositions.holdings.errors.IN_FUTURE,
+    )
+    await waitFor(() => expect(confirmButton()).toBeEnabled())
+    fireEvent.click(confirmButton())
+    expect(await screen.findByText(copy.error)).toBeInTheDocument()
+
+    expect(onRecorded).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  describe("for several holdings", () => {
+    const bank = target()
+    const oil = target({ entryId: "entry-oil", name: "Oil", isin: "ES02" })
+    const growth = target({ entryId: "entry-g", name: "Growth", isin: "US03" })
+    const nameless = target({ entryId: "entry-n", name: "Mystery", isin: null })
+    const byEntry: Record<string, ManualDividends> = {
+      "entry-1": result({ retention_rate: 19 }),
+      "entry-oil": result({ suggestions: [suggestion({ amount: 10 })] }),
+      "entry-g": result({ suggestions: [] }),
+      "entry-n": result({ status: "NOT_IDENTIFIED", suggestions: [] }),
+    }
+
+    beforeEach(() => {
+      api.findManualDividends.mockImplementation(
+        async (_entity: string, _type: string, entryId: string) =>
+          byEntry[entryId],
+      )
+    })
+
+    it("gathers them and only names those with nothing to do", async () => {
+      renderDialog([bank, oil, growth, nameless])
+
+      await waitFor(() =>
+        expect(screen.queryByTestId("dividends-searching")).toBeNull(),
+      )
+      expect(screen.getByTestId("dividends-0")).toHaveTextContent("Big Bank")
+      expect(screen.getByTestId("dividends-1")).toHaveTextContent("Oil")
+      const rest = screen.getByTestId("dividends-rest")
+      expect(rest).toHaveTextContent(
+        "Without dividends left to record: Growth.",
+      )
+      expect(rest).toHaveTextContent(
+        "Cannot be looked up, check their ISIN or ticker: Mystery.",
+      )
+      expect(confirmButton()).toHaveTextContent("Record 3 dividends")
+    })
+
+    it("asks for an asset once however many times it is held", async () => {
+      renderDialog([bank, target({ entryId: "entry-oil", name: "Same bank" })])
+
+      await waitFor(() => expect(confirmButton()).toBeEnabled())
+      expect(api.findManualDividends).toHaveBeenCalledOnce()
+    })
+
+    it("asks for a few at a time and says how far it is", async () => {
+      const answers: (() => void)[] = []
+      api.findManualDividends.mockImplementation(
+        () =>
+          new Promise(resolve => {
+            answers.push(() => resolve(result()))
+          }),
+      )
+      renderDialog(
+        ["ES1", "ES2", "ES3", "ES4", "ES5"].map(isin =>
+          target({ entryId: isin, isin }),
+        ),
+      )
+
+      expect(api.findManualDividends).toHaveBeenCalledTimes(3)
+      expect(screen.getByTestId("dividends-searching")).toHaveTextContent(
+        "Looking for dividends… 0 of 5",
+      )
+      answers[0]()
+      await waitFor(() =>
+        expect(screen.getByTestId("dividends-searching")).toHaveTextContent(
+          "1 of 5",
+        ),
+      )
+      expect(api.findManualDividends).toHaveBeenCalledTimes(4)
+      // not until all of them are known
+      expect(confirmButton()).toBeDisabled()
+    })
+
+    it("applies one withholding to those without their own", async () => {
+      byEntry["entry-g"] = result({ suggestions: [suggestion({ amount: 40 })] })
+      renderDialog([bank, oil, growth])
+      await screen.findByTestId("dividends-common-rate")
+
+      type("dividends-common-rate", "15")
+
+      expect(screen.getByTestId("dividends-0-rate")).toHaveValue("19")
+      expect(screen.getByTestId("dividends-1-rate")).toHaveValue("15")
+      type("dividends-2-rate", "")
+      expect(screen.getByTestId("dividends-1-totals")).toHaveTextContent(
+        "€10.00 gross · €1.50 withheld · €8.50 net",
+      )
+      expect(screen.getByTestId("dividends-2-totals")).toHaveTextContent(
+        /^€40.00 gross$/,
+      )
+      byEntry["entry-g"] = result({ suggestions: [] })
+    })
+
+    it("keeps only the failed ones when some are recorded", async () => {
+      api.recordManualDividends
+        .mockResolvedValueOnce(saved("tx-1", "tx-2"))
+        .mockRejectedValueOnce(new Error("offline"))
+      const { onRecorded, onClose } = renderDialog([bank, oil])
+      await waitFor(() => expect(confirmButton()).toBeEnabled())
+
+      fireEvent.click(confirmButton())
+
+      expect(await screen.findByTestId("dividends-1-error")).toHaveTextContent(
+        copy.error,
+      )
+      await waitFor(() =>
+        expect(onRecorded).toHaveBeenCalledExactlyOnceWith([bank], {
+          created: ["tx-1", "tx-2"],
+          updated: [],
+          deleted: [],
+        }),
+      )
+      expect(onClose).not.toHaveBeenCalled()
+      expect(confirmButton()).toHaveTextContent("Record 1 dividend")
+    })
+  })
+})

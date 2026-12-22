@@ -12,6 +12,7 @@ import { useManualPositions } from "../ManualPositionsManager"
 import { useTransactionChangesToast } from "../useTransactionChangesToast"
 import { CompleteHistoryDialog } from "./CompleteHistoryDialog"
 import { DeleteHoldingDialog } from "./DeleteHoldingDialog"
+import { FindDividendsDialog } from "./FindDividendsDialog"
 import { TradeHoldingDialog, type HoldingTarget } from "./TradeHoldingDialog"
 import { useManualHoldingTransactions } from "./useManualHoldingTransactions"
 import { holdingAssetKey } from "./holdingUtils"
@@ -37,8 +38,24 @@ export interface HoldingDraftLike {
   initial_investment?: number | null
 }
 
+/** The targets once the history of one was completed, which can give it a new
+ * id. */
+function withChanged(
+  targets: HoldingTarget[],
+  target: HoldingTarget,
+  entryId?: string | null,
+) {
+  const changed = { ...target, entryId: entryId ?? target.entryId }
+  return {
+    targets: targets.map(other =>
+      other.entryId === target.entryId ? changed : other,
+    ),
+    changed,
+  }
+}
+
 /** Buy, sell, complete the history of and delete the hand-kept stocks, funds
- * or coins of a page, with the dialogs for it. */
+ * or coins of a page, and find their dividends, with the dialogs for it. */
 export function useManualHoldingActions(
   productType: HoldingProductType,
   // the manager of the holdings, when the page sits inside another one
@@ -66,6 +83,10 @@ export function useManualHoldingActions(
   } | null>(null)
   const [history, setHistory] = useState<HoldingTarget | null>(null)
   const [deleting, setDeleting] = useState<HoldingTarget | null>(null)
+  const [dividends, setDividends] = useState<{
+    targets: HoldingTarget[]
+    changed: HoldingTarget | null
+  } | null>(null)
 
   const targetOf = useCallback(
     (draft: HoldingDraftLike): HoldingTarget | null =>
@@ -114,6 +135,19 @@ export function useManualHoldingActions(
 
   const dialogs = (
     <>
+      <FindDividendsDialog
+        targets={dividends?.targets ?? null}
+        changed={dividends?.changed ?? null}
+        onClose={() => setDividends(null)}
+        onCompleteHistory={setHistory}
+        onRecorded={(targets, changes) => {
+          showTransactionChanges(ht.dividends.recorded, changes)
+          new Set(targets.map(target => target.entityId)).forEach(entityId =>
+            refreshEntity(entityId),
+          )
+          reload()
+        }}
+      />
       <TradeHoldingDialog
         target={trade?.target ?? null}
         kind={trade?.kind ?? "BUY"}
@@ -142,6 +176,11 @@ export function useManualHoldingActions(
               ht.history.recorded,
               result.transactions,
               result.entry_id,
+            )
+            setDividends(
+              current =>
+                current &&
+                withChanged(current.targets, history, result.entry_id),
             )
           }
         }}
@@ -193,6 +232,10 @@ export function useManualHoldingActions(
       if (target) setTrade({ target, kind })
     },
     openHistory: (draft: HoldingDraftLike) => setHistory(targetOf(draft)),
+    openDividends: (drafts: HoldingDraftLike[]) => {
+      const targets = drafts.map(targetOf).filter(target => target !== null)
+      if (targets.length > 0) setDividends({ targets, changed: null })
+    },
     openDelete: (draft: HoldingDraftLike) => {
       const target = targetOf(draft)
       if (target) setDeleting(target)

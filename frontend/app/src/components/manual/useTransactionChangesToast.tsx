@@ -6,7 +6,11 @@ import type { ManualTransactionChanges } from "@/types/position"
 
 const ACTION_TOAST_DURATION_MS = 8000
 
+// more ids than these make an address too long to be asked for
+const MAX_LINKED_IDS = 100
+
 export function transactionsLink(ids: string[]): string {
+  if (ids.length > MAX_LINKED_IDS) return "/transactions"
   const params = new URLSearchParams()
   ids.forEach(id => params.append("id", id))
   return `/transactions?${params.toString()}`

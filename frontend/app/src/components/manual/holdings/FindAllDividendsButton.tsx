@@ -1,0 +1,45 @@
+import { Coins } from "lucide-react"
+
+import { useI18n } from "@/i18n"
+import { cn } from "@/lib/utils"
+import { HOLDING_BADGE_CLASS } from "./HoldingRowActions"
+import type {
+  HoldingDraftLike,
+  useManualHoldingActions,
+} from "./useManualHoldingActions"
+
+interface FindAllDividendsButtonProps {
+  // what the page shows, some of it not kept by hand
+  drafts: (HoldingDraftLike | null | undefined)[]
+  holdings: Pick<
+    ReturnType<typeof useManualHoldingActions>,
+    "blocked" | "openDividends"
+  >
+}
+
+/** Looks for the dividends of every hand-kept holding a page shows. */
+export function FindAllDividendsButton({
+  drafts,
+  holdings,
+}: FindAllDividendsButtonProps) {
+  const { t } = useI18n()
+  const copy = t.management.manualPositions.holdings
+  const saved = drafts.filter((draft): draft is HoldingDraftLike =>
+    Boolean(draft?.originalId),
+  )
+  if (saved.length === 0) return null
+
+  return (
+    <button
+      type="button"
+      className={cn(HOLDING_BADGE_CLASS, "ml-auto")}
+      onClick={() => holdings.openDividends(saved)}
+      disabled={holdings.blocked}
+      title={holdings.blocked ? copy.trade.saveFirst : undefined}
+      data-testid="find-all-dividends"
+    >
+      <Coins className="h-3.5 w-3.5" />
+      {copy.actions.dividends}
+    </button>
+  )
+}

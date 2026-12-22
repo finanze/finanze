@@ -1,0 +1,210 @@
+import type { ReactNode } from "react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
+import { MemoryRouter } from "react-router-dom"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import en from "@/i18n/locales/en.json"
+import { FindAllDividendsButton } from "@/components/manual/holdings/FindAllDividendsButton"
+import {
+  useManualHoldingActions,
+  type HoldingDraftLike,
+} from "@/components/manual/holdings/useManualHoldingActions"
+import { ProductType } from "@/types/position"
+
+const api = vi.hoisted(() => ({
+  completeManualHistory: vi.fn(),
+  findManualDividends: vi.fn(),
+  getInstrumentPrice: vi.fn(),
+  getManualHoldingLots: vi.fn(),
+  getManualHoldingTransactions: vi.fn(),
+  recordManualDividends: vi.fn(),
+}))
+const state = vi.hoisted(() => ({
+  manual: {
+    isEditMode: false,
+    isQuickMode: true,
+    hasLocalChanges: false,
+    removeByOriginalId: vi.fn(),
+  },
+  refreshEntity: vi.fn(),
+  showToast: vi.fn(),
+}))
+
+vi.mock("@/services/api", () => api)
+vi.mock("@/i18n", () => ({ useI18n: () => ({ t: en, locale: "en-US" }) }))
+vi.mock("@/hooks/useModalBackHandler", () => ({
+  useModalBackHandler: () => {},
+}))
+vi.mock("@/context/AppContext", () => ({
+  useAppContext: () => ({ showToast: state.showToast }),
+}))
+vi.mock("@/context/FinancialDataContext", () => ({
+  useFinancialData: () => ({
+    positionsData: null,
+    refreshEntity: state.refreshEntity,
+  }),
+}))
+vi.mock("@/components/manual/ManualPositionsManager", () => ({
+  useManualPositions: () => state.manual,
+}))
+vi.mock("@/components/ui/Sensitive", () => ({
+  Sensitive: ({ children }: { children: ReactNode }) => <>{children}</>,
+}))
+
+const draft = (overrides: Partial<HoldingDraftLike> = {}) => ({
+  originalId: "entry-1",
+  entityId: "entity-1",
+  entityName: "My broker",
+  name: "Big Bank",
+  isin: "ES01",
+  currency: "EUR",
+  shares: 100,
+  ...overrides,
+})
+
+const found = (overrides = {}) => ({
+  status: "DONE",
+  suggestions: [
+    {
+      ex_date: "2025-04-10",
+      date: "2025-04-24",
+      pay_date_known: true,
+      shares: 100,
+      certainty: "KNOWN",
+      per_share: 0.25,
+      per_share_currency: "EUR",
+      amount: 25,
+      price: 0.25,
+      currency: "EUR",
+      discarded: false,
+    },
+  ],
+  already_recorded: 0,
+  unknown_shares: 0,
+  first_recorded: "2025-03-01",
+  searched_since: "2025-03-01",
+  retention_rate: null,
+  source: "extraetf",
+  symbol: null,
+  ...overrides,
+})
+
+const onEntryMoved = vi.fn()
+
+function Page({ drafts }: { drafts: (HoldingDraftLike | null)[] }) {
+  const holdings = useManualHoldingActions(
+    ProductType.STOCK_ETF,
+    undefined,
+    onEntryMoved,
+  )
+  return (
+    <>
+      <FindAllDividendsButton drafts={drafts} holdings={holdings} />
+      {holdings.dialogs}
+    </>
+  )
+}
+
+const renderPage = (drafts: (HoldingDraftLike | null)[]) =>
+  render(
+    <MemoryRouter>
+      <Page drafts={drafts} />
+    </MemoryRouter>,
+  )
+
+describe("the dividends of the holdings of a page", () => {
+  beforeEach(() => {
+    state.manual.isEditMode = false
+    state.manual.isQuickMode = true
+    state.manual.hasLocalChanges = false
+    api.getManualHoldingTransactions.mockResolvedValue({ holdings: [] })
+    api.findManualDividends.mockResolvedValue(found())
+    api.getInstrumentPrice.mockResolvedValue({ suggestion: null })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+  })
+
+  it("looks for those of the saved ones and refreshes their entities", async () => {
+    api.recordManualDividends.mockResolvedValue({
+      transactions: { created: ["tx"], updated: [], deleted: [] },
+    })
+    renderPage([
+      draft(),
+      draft({ originalId: "entry-2", isin: "ES02", entityId: "entity-2" }),
+      draft({ originalId: "entry-3", isin: "ES03" }),
+      draft({ originalId: undefined }),
+      null,
+    ])
+
+    fireEvent.click(screen.getByTestId("find-all-dividends"))
+    await waitFor(() =>
+      expect(screen.getByTestId("dividends-confirm")).toBeEnabled(),
+    )
+    expect(
+      api.findManualDividends.mock.calls.map(([, , entryId]) => entryId),
+    ).toEqual(["entry-1", "entry-2", "entry-3"])
+    fireEvent.click(screen.getByTestId("dividends-confirm"))
+
+    await waitFor(() => expect(state.showToast).toHaveBeenCalledOnce())
+    expect(state.refreshEntity.mock.calls).toEqual([["entity-1"], ["entity-2"]])
+    await waitFor(() =>
+      expect(screen.queryByTestId("dividends-dialog")).toBeNull(),
+    )
+  })
+
+  it("is not offered without any, nor over unsaved changes", () => {
+    renderPage([null, draft({ originalId: undefined })])
+    expect(screen.queryByTestId("find-all-dividends")).toBeNull()
+    cleanup()
+
+    state.manual.isEditMode = true
+    state.manual.isQuickMode = false
+    state.manual.hasLocalChanges = true
+    renderPage([draft()])
+    expect(screen.getByTestId("find-all-dividends")).toBeDisabled()
+  })
+
+  it("looks again for one whose history is completed on the way", async () => {
+    api.findManualDividends.mockResolvedValueOnce(
+      found({ suggestions: [], unknown_shares: 2 }),
+    )
+    api.getManualHoldingLots.mockResolvedValue({
+      shares: 100,
+      explained_shares: 0,
+      purchase_windows: [{ after: null, until: "2025-03-01", shares: 100 }],
+    })
+    api.completeManualHistory.mockResolvedValue({
+      entry_id: "entry-9",
+      transactions: { created: ["buy"], updated: [], deleted: [] },
+    })
+    renderPage([draft()])
+    fireEvent.click(screen.getByTestId("find-all-dividends"))
+    fireEvent.click(await screen.findByTestId("dividends-0-complete-history"))
+
+    for (const [field, value] of [
+      ["shares", "100"],
+      ["price", "9"],
+    ]) {
+      const input = await screen.findByTestId(`complete-history-lot-0-${field}`)
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value } })
+      fireEvent.blur(input)
+    }
+    fireEvent.click(screen.getByTestId("complete-history-confirm"))
+
+    expect(
+      await screen.findByTestId("dividends-0-2025-04-10"),
+    ).toBeInTheDocument()
+    expect(onEntryMoved).toHaveBeenCalledWith("entry-1", "entry-9")
+    expect(api.findManualDividends.mock.calls.at(-1)?.[2]).toBe("entry-9")
+  })
+})

@@ -4205,6 +4205,7 @@
           "buy": "Compra",
           "sell": "Vendi",
           "history": "Completa lo storico",
+          "dividends": "Cerca dividendi",
           "transactionsSingle": "1 transazione",
           "transactionsPlural": "{count} transazioni",
           "noTransactions": "Nessuna transazione"
@@ -4315,6 +4316,59 @@
           "error": "Non è stato possibile registrare gli acquisti.",
           "existing": "Le sue transazioni spiegano {explained} {units} su {shares}.",
           "setCost": "Imposta anche l'importo investito a {amount}, quanto sono costati questi acquisti"
+        },
+        "dividends": {
+          "title": "Cerca dividendi",
+          "description": "Ciò che {name} ha pagato mentre lo avevi e non è ancora registrato. Controllalo prima di registrarlo.",
+          "descriptionSeveral": "Ciò che le tue posizioni hanno pagato mentre le avevi e non è ancora registrato. Controllalo prima di registrarlo.",
+          "searching": "Ricerca dei dividendi…",
+          "searchingSeveral": "Ricerca dei dividendi… {done} di {total}",
+          "include": "Registra il dividendo del {date}",
+          "includeAll": "Registra tutti i dividendi di {name}",
+          "row": "{shares} {units} × {price}",
+          "net": "{amount} netti",
+          "date": "Data di pagamento",
+          "exDate": "Data di stacco: {date}",
+          "amount": "Importo lordo",
+          "withholding": "Ritenuta",
+          "commonWithholding": "Ritenuta per quelli che non ce l'hanno",
+          "totals": "{gross} lordi · {withheld} trattenuti · {net} netti",
+          "totalsGross": "{gross} lordi",
+          "noPayDate": "Se la data di pagamento non è nota, si usa la data di stacco. Puoi cambiarla.",
+          "partialHistory": "Alcune delle tue {units} non hanno una data di acquisto, quindi forse ne avevi di più.",
+          "changedBetweenSaves": "Il numero di {units} è cambiato intorno a questa data. Controllalo.",
+          "invalidShares": "La quantità deve essere maggiore di zero.",
+          "invalidAmount": "L'importo deve essere maggiore di zero.",
+          "notReceived": "Non l'ho ricevuto",
+          "notReceivedHint": "Per esempio, se lo hai ricevuto in azioni. Non verrà più suggerito.",
+          "restore": "Suggerisci di nuovo",
+          "discarded": {
+            "single": "1 non ricevuto",
+            "plural": "{count} non ricevuti"
+          },
+          "alreadyRecorded": {
+            "single": "1 già registrato",
+            "plural": "{count} già registrati"
+          },
+          "unknown": {
+            "single": "C'è 1 dividendo precedente. Indica quando hai comprato le tue {units} per includerlo.",
+            "plural": "Ci sono {count} dividendi precedenti. Indica quando hai comprato le tue {units} per includerli."
+          },
+          "nothing": "Non ci sono altri dividendi da registrare.",
+          "nothingSince": "Non ci sono altri dividendi da registrare dal {date}.",
+          "nothingSeveral": "Senza dividendi da registrare: {names}.",
+          "notIdentified": "Non è possibile cercare i suoi dividendi. Controlla l'ISIN o il ticker.",
+          "notIdentifiedSeveral": "Non è possibile cercarli, controlla l'ISIN o il ticker: {names}.",
+          "unavailable": "Non è stato possibile cercare i suoi dividendi.",
+          "unavailableSeveral": "Non è stato possibile cercare: {names}.",
+          "confirm": {
+            "single": "Registra 1 dividendo",
+            "plural": "Registra {count} dividendi"
+          },
+          "confirmNone": "Registra dividendi",
+          "recorded": "Dividendi registrati",
+          "error": "Non è stato possibile registrare i dividendi.",
+          "discardError": "Non è stato possibile salvare la modifica."
         },
         "delete": {
           "title": "Cosa è successo?",
