@@ -558,6 +558,9 @@
     "CURRENTLY_UNAVAILABLE": "{entity} ist derzeit wegen geplanter Wartungsarbeiten nicht verfügbar. Bitte versuche es später erneut.",
     "REMOTE_FAILED": "Das Institut hat nicht korrekt geantwortet, bitte versuche es später erneut.",
     "LINK_EXPIRED": "Der Verbindungslink ist abgelaufen. Verknüpfe das Institut erneut, um fortzufahren.",
+    "INCOMPLETE_DATA": "{entity} konnte nicht alles lesen ({affected}), daher wurden deine bisherigen Daten beibehalten. Letzter vollständiger Abruf: {date}.",
+    "INCOMPLETE_DATA_ALL": "alle Netzwerke",
+    "INCOMPLETE_DATA_NEVER": "nie",
     "PARTIALLY_COMPLETED": "Für {entity} konnten nicht alle Quellen erfolgreich geladen werden.",
     "PARTIALLY_COMPLETED_FEATURES": "Einige Funktionen konnten für {entity} nicht geladen werden: {features}.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} hat den Abruf von Umsätzen, die älter als 3 Monate sind, nicht zugelassen. Fordere sie zuerst in der {entity}-App auf deinem Hauptgerät an, bestätige dort die Signatur und rufe die Daten erneut ab.",
@@ -1409,6 +1412,37 @@
             {
               "type": "text",
               "value": " (ein kostenloser Tarif ist verfügbar), erstelle einen API-Schlüssel und füge ihn unten ein."
+            }
+          ]
+        }
+      },
+      "BTB_FINANCE": {
+        "description": "Rufe DeFi- und Wallet-Positionen über viele EVM-Netzwerke hinweg ab, ohne API-Schlüssel. NFT-Liquiditätspositionen (wie bei Uniswap) werden nur auf Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain und Elysium gelesen, Kreditschulden nur bei Aave V3.",
+        "help": "Abdeckung und Datenschutz",
+        "hint": {
+          "title": "Bevor du BTB Finance aktivierst",
+          "parts": [
+            {
+              "type": "text",
+              "value": "Deine öffentlichen Wallet-Adressen werden an BTB Finance gesendet, dort über Blockchain-Datenanbieter abgefragt und 30 Tage nach der letzten Anfrage gelöscht. Siehe "
+            },
+            {
+              "type": "link",
+              "label": "Datenschutzerklärung",
+              "url": "https://mcp.btb.finance/privacy"
+            },
+            {
+              "type": "text",
+              "value": " und "
+            },
+            {
+              "type": "link",
+              "label": "API-Dokumentation und Abdeckung",
+              "url": "https://mcp.btb.finance/developers"
+            },
+            {
+              "type": "text",
+              "value": "."
             }
           ]
         }

@@ -32,6 +32,7 @@ class FetchResultCode(str, Enum):
     # External entities
     LINK_EXPIRED = "LINK_EXPIRED"
     REMOTE_FAILED = "REMOTE_FAILED"
+    INCOMPLETE_DATA = "INCOMPLETE_DATA"
 
     # Login related codes
     CODE_REQUESTED = "CODE_REQUESTED"

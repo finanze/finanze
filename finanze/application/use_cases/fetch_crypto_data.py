@@ -37,6 +37,7 @@ from domain.entity import Entity, EntityType, Feature
 from domain.exception.exceptions import (
     EntityNotFound,
     ExecutionConflict,
+    IncompleteFetchData,
 )
 from domain.external_integration import (
     EnabledExternalIntegrations,
@@ -136,6 +137,7 @@ class FetchCryptoDataImpl(FetchCryptoData):
         fetched_data = []
         exception = None
         failures: List[tuple[Entity, Exception]] = []
+        incomplete: list[dict] = []
         for entity in entities:
             lock = self._get_lock(entity.id)
 
@@ -154,14 +156,21 @@ class FetchCryptoDataImpl(FetchCryptoData):
                             enabled_integrations,
                         )
                     )
+                except IncompleteFetchData as e:
+                    self._log.warning("%s: %s", entity.name, e)
+                    incomplete.append(await self._describe_incomplete(entity, e))
                 except Exception as e:
                     self._log.exception(e)
                     exception = e
                     failures.append((entity, e))
 
+        details = {"incomplete": incomplete} if incomplete else None
+        if incomplete and len(entities) == 1:
+            return FetchResult(FetchResultCode.INCOMPLETE_DATA, details=details)
+
         code = (
             FetchResultCode.COMPLETED
-            if not exception
+            if not exception and not incomplete
             else FetchResultCode.PARTIALLY_COMPLETED
         )
         # Surfaced as an unexpected error response, which is reported there.
@@ -178,7 +187,20 @@ class FetchCryptoDataImpl(FetchCryptoData):
                     },
                 )
 
-        return FetchResult(code, data=fetched_data)
+        return FetchResult(code, data=fetched_data, details=details)
+
+    async def _describe_incomplete(
+        self, entity: Entity, error: IncompleteFetchData
+    ) -> dict:
+        records = await self._last_fetches_port.get_by_entity_id(entity.id)
+        last_complete = max(
+            (r.date for r in records if r.feature == Feature.POSITION), default=None
+        )
+        return {
+            "entity": entity.name,
+            "affected": error.affected,
+            "last_complete": last_complete.isoformat() if last_complete else None,
+        }
 
     async def get_data(
         self,

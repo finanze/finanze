@@ -558,6 +558,9 @@
     "CURRENTLY_UNAVAILABLE": "{entity} está indisponível devido a manutenção programada. Tente novamente mais tarde.",
     "REMOTE_FAILED": "A entidade não respondeu corretamente. Tente novamente mais tarde.",
     "LINK_EXPIRED": "A ligação de conexão expirou. Volte a associar a entidade para continuar.",
+    "INCOMPLETE_DATA": "{entity} não conseguiu ler tudo ({affected}), por isso os seus dados anteriores foram mantidos. Última obtenção completa: {date}.",
+    "INCOMPLETE_DATA_ALL": "todas as redes",
+    "INCOMPLETE_DATA_NEVER": "nunca",
     "PARTIALLY_COMPLETED": "Nem todas as origens de {entity} foram carregadas com sucesso.",
     "PARTIALLY_COMPLETED_FEATURES": "Não foi possível carregar algumas funcionalidades de {entity}: {features}.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} não permitiu obter movimentos com mais de 3 meses. Solicite-os primeiro na aplicação de {entity} no seu dispositivo principal, aprove aí a assinatura e volte a obter os dados.",
@@ -1394,6 +1397,37 @@
             {
               "type": "text",
               "value": " (existe um plano gratuito), crie uma chave de API e cole-a abaixo."
+            }
+          ]
+        }
+      },
+      "BTB_FINANCE": {
+        "description": "Obtenha posições DeFi e de carteiras em várias redes EVM, sem chave de API. As posições de liquidez NFT (tipo Uniswap) só são lidas em Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain e Elysium; a dívida de empréstimos, apenas na Aave V3.",
+        "help": "Cobertura e privacidade",
+        "hint": {
+          "title": "Antes de ativar a BTB Finance",
+          "parts": [
+            {
+              "type": "text",
+              "value": "Os endereços públicos das suas carteiras são enviados à BTB Finance, que os consulta através dos seus fornecedores de dados blockchain e os elimina 30 dias após o último pedido. Consulte a sua "
+            },
+            {
+              "type": "link",
+              "label": "política de privacidade",
+              "url": "https://mcp.btb.finance/privacy"
+            },
+            {
+              "type": "text",
+              "value": " e a "
+            },
+            {
+              "type": "link",
+              "label": "documentação e cobertura da API",
+              "url": "https://mcp.btb.finance/developers"
+            },
+            {
+              "type": "text",
+              "value": "."
             }
           ]
         }

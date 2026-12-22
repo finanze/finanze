@@ -46,6 +46,7 @@ import { useCloud } from "@/context/CloudContext"
 import { getExternalLoginAPI } from "@/lib/externalLogin"
 import { getChallengeWindowAPI } from "@/lib/challengeWindow"
 import { getConnectedAccountIds } from "@/utils/entityUtils"
+import { formatIncompleteFetchMessage } from "@/utils/incompleteFetch"
 import { startSmsOtpListening, stopSmsOtpListening } from "@/lib/mobile/smsOtp"
 
 export interface FetchOptions {
@@ -222,7 +223,7 @@ const entityHasSmsPin = (entity: Entity | null | undefined): boolean =>
 
 export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const navigate = useNavigate()
   const {
     showToast,
@@ -1380,6 +1381,12 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
             response.details?.failedFeatures,
           )
           notify(warningMessage, "warning")
+          response.details?.incomplete?.forEach(incomplete =>
+            notify(
+              formatIncompleteFetchMessage(t, locale, incomplete),
+              "warning",
+            ),
+          )
           if (
             entity &&
             response.details?.oldTxsRequirement ===
@@ -1553,6 +1560,19 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
           if (!silent) {
             resetState({ preserveSelectedFeatures: true })
           }
+        } else if (response.code === FetchResultCode.INCOMPLETE_DATA) {
+          response.details?.incomplete?.forEach(incomplete =>
+            notify(
+              formatIncompleteFetchMessage(t, locale, incomplete),
+              "warning",
+            ),
+          )
+          if (silent && entity) {
+            recordAutoRefreshFailure(entity.id, response)
+          }
+          if (!silent) {
+            resetState({ preserveSelectedFeatures: true })
+          }
         } else if (response.code === FetchResultCode.REMOTE_FAILED) {
           notify(t.errors.REMOTE_FAILED, "error")
           if (silent && entity) {
@@ -1605,6 +1625,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
     },
     [
       formatCooldownTime,
+      locale,
       navigate,
       openChallengeWindow,
       processId,

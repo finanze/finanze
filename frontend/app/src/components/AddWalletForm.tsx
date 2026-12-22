@@ -41,6 +41,9 @@ interface AddWalletFormProps {
 
 const MAX_ADDRESSES = 10
 
+// Integrations that can also read the plain tokens held in a wallet.
+const WALLET_TOKEN_INTEGRATIONS = new Set(["ZERION", "BTB_FINANCE"])
+
 const SCRIPT_TYPE_LABELS: Record<ScriptType, string> = {
   [ScriptType.P2PKH]: "P2PKH (Legacy)",
   [ScriptType.P2SH_P2WPKH]: "P2SH-P2WPKH (Nested SegWit)",
@@ -100,7 +103,9 @@ export function AddWalletForm({
 
   const isDerived = addressSource === AddressSource.DERIVED
   const showIncludeWalletTokens =
-    entity.required_external_integrations?.includes("ZERION") ?? false
+    entity.required_external_integrations?.some(id =>
+      WALLET_TOKEN_INTEGRATIONS.has(id),
+    ) ?? false
 
   const hasRequiredIntegrations =
     (entity.required_external_integrations?.length ?? 0) > 0
