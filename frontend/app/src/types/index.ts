@@ -375,6 +375,7 @@ export interface FetchResponse {
     challengeDomain?: string
     credentials?: Record<string, string>
     failedFeatures?: Feature[]
+    blocked?: boolean
     completedFeatures?: Feature[]
     stage?: FetchStage
     message?: string | null
@@ -460,6 +461,7 @@ export enum LoginResultCode {
 
   // Other unexpected-unsuccessful-controlled results
   CURRENTLY_UNAVAILABLE = "CURRENTLY_UNAVAILABLE",
+  BLOCKED = "BLOCKED",
 
   // Not setup
   NO_CREDENTIALS_AVAILABLE = "NO_CREDENTIALS_AVAILABLE",
@@ -494,6 +496,7 @@ export enum FetchResultCode {
   NOT_CONNECTED = "NOT_CONNECTED",
   LOGIN_REQUIRED = "LOGIN_REQUIRED",
   CURRENTLY_UNAVAILABLE = "CURRENTLY_UNAVAILABLE",
+  BLOCKED = "BLOCKED",
   UNEXPECTED_LOGIN_ERROR = "UNEXPECTED_LOGIN_ERROR",
 }
 

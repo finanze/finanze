@@ -44,6 +44,7 @@ class LoginResultCode(str, Enum):
 
     # Other unexpected-unsuccessful-controlled results
     CURRENTLY_UNAVAILABLE = "CURRENTLY_UNAVAILABLE"
+    BLOCKED = "BLOCKED"
 
     # Not setup
     NO_CREDENTIALS_AVAILABLE = "NO_CREDENTIALS_AVAILABLE"

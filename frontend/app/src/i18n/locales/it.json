@@ -550,6 +550,7 @@
     "LOGIN_REQUIRED": "Accesso richiesto per {entity}. Effettua di nuovo l'accesso.",
     "LOGIN_REQUIRED_SCRAPE": "È richiesto l'accesso per recuperare i dati. Effettua di nuovo l'accesso all'entità.",
     "CURRENTLY_UNAVAILABLE": "{entity} non è al momento disponibile per manutenzione programmata. Riprova più tardi.",
+    "BLOCKED": "{entity} ha bloccato l'accesso dalla tua connessione per motivi di sicurezza. Attendi qualche ora o prova con un'altra rete (ad esempio, dati mobili o senza VPN).",
     "REMOTE_FAILED": "L'entità non ha risposto correttamente, riprova più tardi.",
     "LINK_EXPIRED": "Il link di connessione è scaduto. Ricollega l'entità per continuare.",
     "PARTIALLY_COMPLETED": "Non tutte le fonti sono state caricate correttamente per {entity}.",

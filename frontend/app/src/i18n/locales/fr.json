@@ -551,6 +551,7 @@
     "LOGIN_REQUIRED": "Une connexion à {entity} est nécessaire. Veuillez vous reconnecter.",
     "LOGIN_REQUIRED_SCRAPE": "Une connexion est nécessaire pour récupérer les données. Reconnectez-vous à l'entité.",
     "CURRENTLY_UNAVAILABLE": "{entity} est actuellement indisponible en raison d'une maintenance planifiée. Veuillez réessayer plus tard.",
+    "BLOCKED": "{entity} a bloqué l'accès depuis votre connexion pour des raisons de sécurité. Attendez quelques heures ou essayez un autre réseau (par exemple, les données mobiles ou sans VPN).",
     "REMOTE_FAILED": "L'entité n'a pas répondu correctement. Veuillez réessayer plus tard.",
     "LINK_EXPIRED": "Le lien de connexion a expiré. Associez à nouveau l'entité pour continuer.",
     "PARTIALLY_COMPLETED": "Toutes les sources de {entity} n'ont pas pu être chargées.",

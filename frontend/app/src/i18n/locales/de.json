@@ -551,6 +551,7 @@
     "LOGIN_REQUIRED": "Anmeldung für {entity} erforderlich. Bitte melde dich erneut an.",
     "LOGIN_REQUIRED_SCRAPE": "Zum Abrufen der Daten ist eine Anmeldung erforderlich. Bitte melde dich erneut beim Institut an.",
     "CURRENTLY_UNAVAILABLE": "{entity} ist derzeit wegen geplanter Wartungsarbeiten nicht verfügbar. Bitte versuche es später erneut.",
+    "BLOCKED": "{entity} hat den Zugriff über deine Verbindung aus Sicherheitsgründen blockiert. Warte ein paar Stunden oder versuche es über ein anderes Netzwerk (zum Beispiel mobile Daten oder ohne VPN).",
     "REMOTE_FAILED": "Das Institut hat nicht korrekt geantwortet, bitte versuche es später erneut.",
     "LINK_EXPIRED": "Der Verbindungslink ist abgelaufen. Verknüpfe das Institut erneut, um fortzufahren.",
     "PARTIALLY_COMPLETED": "Für {entity} konnten nicht alle Quellen erfolgreich geladen werden.",
