@@ -8,6 +8,7 @@ from domain.dividends import (
     SharesCertainty,
     SharesHeld,
     dividend_tx_ref,
+    dividends_dated,
     ex_date_of_ref,
     recorded_dividends,
     retention_rate,
@@ -192,9 +193,30 @@ class TestRecordedDividends:
         }
 
     def test_one_recorded_long_after_is_another(self):
-        assert recorded_dividends([_dividend("2025-04-29")], [_day("2025-07-01")]) == (
+        assert recorded_dividends([_dividend("2025-04-29")], [_day("2025-09-01")]) == (
             set()
         )
+
+    def test_some_take_long_to_be_paid(self):
+        quarterly = [
+            _dividend("2025-05-08"),
+            _dividend("2025-08-07"),
+            _dividend("2025-11-06"),
+        ]
+
+        assert recorded_dividends(
+            quarterly, [_day("2025-06-20"), _day("2025-12-18")]
+        ) == {_day("2025-05-08"), _day("2025-11-06")}
+        assert recorded_dividends([_dividend("2025-03-28")], [_day("2025-06-27")]) == {
+            _day("2025-03-28")
+        }
+
+    def test_one_noted_down_early_is_not_the_one_before(self):
+        quarterly = [_dividend("2025-02-13"), _dividend("2025-05-15")]
+
+        assert recorded_dividends(quarterly, [_day("2025-05-13")]) == {
+            _day("2025-05-15")
+        }
 
     def test_a_known_pay_date_reaches_further(self):
         late = _dividend("2025-04-29", pay_date="2025-07-01")
@@ -234,6 +256,16 @@ class TestRecordedDividends:
         assert recorded_dividends(
             monthly, [_day("2025-07-11"), _day("2025-07-11")]
         ) == {_day("2025-07-10")}
+
+    def test_a_source_can_move_an_ex_date(self):
+        ordinary, special = _dividend("2025-04-29"), _dividend("2025-04-30")
+
+        assert dividends_dated([ordinary], [_day("2025-04-28")]) == {ordinary.ex_date}
+        assert dividends_dated([ordinary], [_day("2025-04-24")]) == set()
+        # the one next to a dividend that is still there is another
+        assert dividends_dated([ordinary, special], [ordinary.ex_date]) == {
+            ordinary.ex_date
+        }
 
     def test_the_ex_date_is_kept_in_the_reference(self):
         ref = dividend_tx_ref(_day("2025-04-29"), "abc")

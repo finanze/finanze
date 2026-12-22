@@ -33,11 +33,15 @@ DIVIDEND_TX_REF_PREFIX = "manual-dividend-"
 # no purchase says since when it was held
 UNKNOWN_HISTORY_YEARS = 5
 # how long after the ex-date a dividend is usually paid at most
-MAX_PAYMENT_DAYS = 35
+USUAL_PAYMENT_DAYS = 35
+# and the slowest ones, British or Japanese, when nothing says their pay date
+MAX_PAYMENT_DAYS = 95
 # a payment can be booked this long after the day it was announced for
 PAYMENT_DELAY_DAYS = 10
 # and be noted down slightly before the ex-date
 EARLY_RECORD_DAYS = 3
+# two sources can date the same ex-date this far apart
+SAME_EX_DATE_DAYS = 2
 # share of the first save that can go unexplained by purchases, for rounding
 _OPENING_TOLERANCE = Dezimal("0.001")
 ZERO = Dezimal(0)
@@ -189,19 +193,45 @@ def ex_date_of_ref(ref: Optional[str]) -> Optional[dt.date]:
         return None
 
 
-def _payment_distance(dividend: InstrumentDividend, day: dt.date) -> Optional[int]:
+def dividends_dated(
+    dividends: Iterable[InstrumentDividend], ex_dates: Iterable[dt.date]
+) -> set[dt.date]:
+    """The ex-dates of the dividends that were told by those ones, which another
+    source may have dated a little apart."""
+    ex_dates = set(ex_dates)
+    known = {dividend.ex_date for dividend in dividends}
+    moved = ex_dates - known
+    return {
+        ex_date
+        for ex_date in known
+        if ex_date in ex_dates
+        or any(abs((ex_date - day).days) <= SAME_EX_DATE_DAYS for day in moved)
+    }
+
+
+def _latest_payment(
+    dividend: InstrumentDividend, following: Optional[InstrumentDividend]
+) -> int:
+    """How many days after its ex-date a payment can still be of a dividend."""
+    if dividend.pay_date is not None:
+        latest = (dividend.pay_date - dividend.ex_date).days + PAYMENT_DELAY_DAYS
+    elif following is not None:
+        latest = min(MAX_PAYMENT_DAYS, (following.ex_date - dividend.ex_date).days)
+    else:
+        latest = MAX_PAYMENT_DAYS
+    return max(USUAL_PAYMENT_DAYS, latest)
+
+
+def _payment_distance(
+    dividend: InstrumentDividend, latest: int, day: dt.date
+) -> Optional[int]:
     """How unlikely a payment recorded that day is of this dividend, None when
     it cannot be."""
     after = (day - dividend.ex_date).days
-    latest = MAX_PAYMENT_DAYS
-    if dividend.pay_date is not None:
-        latest = max(
-            latest, (dividend.pay_date - dividend.ex_date).days + PAYMENT_DELAY_DAYS
-        )
     if not -EARLY_RECORD_DAYS <= after <= latest:
         return None
     if after < 0:
-        return latest - after
+        return USUAL_PAYMENT_DAYS - after
     if dividend.pay_date is not None:
         return min(after, abs((day - dividend.pay_date).days))
     return after
@@ -219,9 +249,10 @@ def recorded_dividends(
     # (paired, -distance) of the first i dividends with the first j payments
     best = [[(0, 0)] * (len(days) + 1) for _ in range(len(dividends) + 1)]
     for i, dividend in enumerate(dividends, start=1):
+        latest = _latest_payment(dividend, dividends[i] if i < len(dividends) else None)
         for j, day in enumerate(days, start=1):
             options = [best[i - 1][j], best[i][j - 1]]
-            distance = _payment_distance(dividend, day)
+            distance = _payment_distance(dividend, latest, day)
             if distance is not None:
                 paired, closeness = best[i - 1][j - 1]
                 options.append((paired + 1, closeness - distance))

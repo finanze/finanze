@@ -198,10 +198,13 @@ def splits_of(transactions: list[HoldingTx]) -> dict[date, Dezimal]:
 
 def share_counts(history: HoldingHistory, transactions: list[HoldingTx]) -> ShareCounts:
     """What the saves of the holding and its trades tell of its splits, leaving
-    out an earlier time it was held."""
+    out an earlier time it was held. Its last save is still what it shows today."""
     trades = [trade for tx in transactions if (trade := trade_of(tx))]
+    records = list(history.records)
+    if records and records[-1].day < today():
+        records.append(HoldingRecord(today(), records[-1].shares))
     return ShareCounts(
-        records=history.records,
+        records=records,
         moves=[
             ShareMove(trade.day, trade.shares if trade.incoming else -trade.shares)
             for trade in trades

@@ -97,6 +97,35 @@ def _count_after(
     return count
 
 
+def _tells_split(
+    record: HoldingRecord, whole: Dezimal, split: Dezimal
+) -> Optional[bool]:
+    """Whether a save shows the shares a split leaves (True) or the ones there
+    would be without it (False), None when it shows neither."""
+    apart = abs(split - whole)
+    if apart <= SHARE_DUST:
+        return None
+    # a fraction of a share is often paid in cash
+    slack = min(max(quantity_tolerance(split), ONE), apart / Dezimal(4))
+    if abs(record.shares - split) <= slack:
+        return True
+    return False if abs(record.shares - whole) <= slack else None
+
+
+def _known_before(
+    day: dt.date, records: list[HoldingRecord]
+) -> tuple[dt.date, Dezimal]:
+    """The last save before a day, or no shares ever when there is none."""
+    return next(
+        (
+            (record.day, record.shares)
+            for record in reversed(records)
+            if record.day < day
+        ),
+        (dt.date.min, ZERO),
+    )
+
+
 def shows_split(
     day: dt.date,
     ratio: Dezimal,
@@ -107,15 +136,9 @@ def shows_split(
     """Whether the saves of a holding show the shares a split leaves (True), the
     ones there were (False), or say nothing of it (None). ``recorded`` splits
     did take place and ``others`` may have."""
-    before = next(
-        (record for record in reversed(counts.records) if record.day < day), None
-    )
-    if before is None:
-        since, start = dt.date.min, ZERO
-        if not any(move.day < day for move in counts.moves):
-            return None
-    else:
-        since, start = before.day, before.shares
+    since, start = _known_before(day, counts.records)
+    if since == dt.date.min and not any(move.day < day for move in counts.moves):
+        return None
     moves = [move for move in counts.moves if move.day > since]
     settled = day + dt.timedelta(days=counts.delay_days)
     unchanged = False
@@ -131,18 +154,65 @@ def shows_split(
             for splits in (recorded, others)
         )
         for rest in (sure, {**maybe, **sure}) if maybe else (sure,):
-            whole = _count_after(start, moves, rest, record.day)
-            split = _count_after(start, moves, {**rest, day: ratio}, record.day)
-            apart = abs(split - whole)
-            if apart <= SHARE_DUST:
-                continue
-            # a fraction of a share is often paid in cash
-            slack = min(max(quantity_tolerance(split), ONE), apart / Dezimal(4))
-            if abs(record.shares - split) <= slack:
+            shown = _tells_split(
+                record,
+                _count_after(start, moves, rest, record.day),
+                _count_after(start, moves, {**rest, day: ratio}, record.day),
+            )
+            if shown:
                 return True
-            if record.day >= settled and abs(record.shares - whole) <= slack:
+            if shown is False and record.day >= settled:
                 unchanged = True
     return False if unchanged else None
+
+
+def records_once_split(
+    counts: ShareCounts, splits: dict[dt.date, Dezimal]
+) -> list[HoldingRecord]:
+    """The saves of a holding with the shares there were each day: the ones that
+    still showed those before a split, until a later save showed it, get the
+    ones it left."""
+    records = list(counts.records)
+    for day, ratio in sorted(splits.items()):
+        since, start = _known_before(day, records)
+        moves = [move for move in counts.moves if move.day > since]
+        late: dict[int, HoldingRecord] = {}
+        for index, record in enumerate(records):
+            if record.day < day:
+                continue
+            rest = {
+                other_day: other_ratio
+                for other_day, other_ratio in splits.items()
+                if since < other_day <= record.day and other_day != day
+            }
+            whole = _count_after(start, moves, rest, record.day)
+            split = _count_after(start, moves, {**rest, day: ratio}, record.day)
+            shown = _tells_split(record, whole, split)
+            if shown:
+                for late_index, corrected in late.items():
+                    records[late_index] = corrected
+                break
+            if shown is False:
+                late[index] = replace(record, shares=record.shares + split - whole)
+    return records
+
+
+def splits_in_purchases(
+    reported: dict[dt.date, Dezimal],
+    followed: dict[dt.date, Dezimal],
+    counts: ShareCounts,
+) -> dict[dt.date, Dezimal]:
+    """The splits before the first save of a holding that its purchases already
+    include: brokers list old purchases with the shares they are now."""
+    if not counts.records:
+        return {}
+    return {
+        day: ratio
+        for day, ratio in reported.items()
+        if day <= counts.records[0].day
+        and changes_share_count(ratio)
+        and not recorded_split(day, ratio, followed)
+    }
 
 
 def followed_splits(

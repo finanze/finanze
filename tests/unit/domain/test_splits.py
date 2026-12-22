@@ -14,8 +14,10 @@ from domain.splits import (
     ShareSplit,
     followed_splits,
     pending_splits,
+    records_once_split,
     shows_split,
     split_saves,
+    splits_in_purchases,
     with_splits,
 )
 
@@ -174,6 +176,64 @@ class TestFollowed:
         assert followed_splits(
             {SPLIT_DAY: D(10)}, {_day("2024-06-11"): D(10)}, [unchanged]
         ) == {SPLIT_DAY: D(10)}
+
+
+class TestSharesOfEachDay:
+    @staticmethod
+    def _shares(counts, splits=None):
+        records = records_once_split(counts, splits or {SPLIT_DAY: D(10)})
+        return [record.shares for record in records]
+
+    def test_a_split_shown_late_took_place_on_its_day(self):
+        counts = _counts(
+            [("2024-06-09", 10), ("2024-06-10", 10), ("2024-06-14", 10)]
+            + [("2024-06-20", 100), ("2024-06-21", 100)]
+        )
+
+        assert self._shares(counts) == [10, 100, 100, 100, 100]
+
+    def test_what_was_bought_since_is_not_split(self):
+        counts = _counts(
+            [("2024-06-07", 10), ("2024-06-14", 15), ("2024-06-20", 105)],
+            [("2024-06-12", 5)],
+        )
+
+        assert self._shares(counts) == [10, 105, 105]
+
+    def test_without_a_save_that_shows_it_they_stay(self):
+        counts = _counts([("2024-06-07", 10), ("2024-06-14", 10)])
+
+        assert self._shares(counts) == [10, 10]
+
+    def test_one_after_another(self):
+        counts = _counts(
+            [("2024-06-07", 10), ("2024-06-11", 10), ("2024-06-12", 100)]
+            + [("2024-09-03", 100), ("2024-09-05", 200)]
+        )
+        splits = {SPLIT_DAY: D(10), _day("2024-09-02"): D(2)}
+
+        assert self._shares(counts, splits) == [10, 100, 100, 200, 200]
+
+
+class TestInPurchases:
+    REPORTED = {SPLIT_DAY: D(10), _day("2024-08-01"): D("1.0435")}
+
+    def test_those_before_the_first_save_that_nothing_shows(self):
+        counts = _counts([("2024-09-01", 100)], [("2024-02-01", 100)])
+
+        assert splits_in_purchases(self.REPORTED, {}, counts) == {SPLIT_DAY: D(10)}
+
+    def test_not_the_ones_it_went_through(self):
+        counts = _counts([("2024-09-01", 100)], [("2024-02-01", 10)])
+        followed = {_day("2024-06-07"): D(10)}
+
+        assert splits_in_purchases(self.REPORTED, followed, counts) == {}
+
+    def test_a_save_before_it_shows_what_there_was(self):
+        counts = _counts([("2024-01-05", 100), ("2024-09-01", 100)])
+
+        assert splits_in_purchases(self.REPORTED, {}, counts) == {}
+        assert splits_in_purchases(self.REPORTED, {}, _counts([])) == {}
 
 
 class TestPending:

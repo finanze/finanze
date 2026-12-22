@@ -264,6 +264,16 @@ class TestFinding:
         assert found.market_value_after == D(12000)
 
     @pytest.mark.asyncio
+    async def test_one_since_which_nothing_was_saved(self, env, splits):  # noqa: F811
+        entity_id = await _held_since(env)
+        env.at("2024-07-01")
+
+        [found] = await splits.search(entity_id)
+
+        assert (found.shares, found.shares_after) == (D(10), D(100))
+        assert found.market_value_after == D(12000)
+
+    @pytest.mark.asyncio
     async def test_one_said_not_to_concern_it_comes_marked(self, env, splits):  # noqa: F811
         entity_id = await _held_since(env)
         await _save_again(env, entity_id, "2024-06-12", "10", "1210")
@@ -311,6 +321,20 @@ class TestApplying:
             assert metrics.net_contributions == D(10000)
             assert metrics.gain == D(gain)
         _reconciled(timeline)
+
+    @pytest.mark.asyncio
+    async def test_when_nothing_was_saved_since(self, env, splits):  # noqa: F811
+        entity_id = await _held_since(env)
+        env.at("2024-07-01")
+
+        result = await splits.confirm(entity_id)
+
+        assert await splits.saves(entity_id) == [
+            ("2024-01-05", D(10), D(12000)),
+            ("2024-07-01", D(100), D(12000)),
+        ]
+        assert len(result.transactions.created) == 1
+        assert await splits.search(entity_id) == []
 
     @pytest.mark.asyncio
     async def test_saves_of_days_it_did_not_change_get_a_position_of_their_own(
@@ -443,6 +467,36 @@ class TestApplying:
             ("2024-03-07", D(10)),
             ("2024-06-15", D(100)),
         ]
+
+    @pytest.mark.asyncio
+    async def test_dividends_follow_what_was_said_of_a_split(self, env, splits):  # noqa: F811
+        splits.provider.dividends = [
+            InstrumentDividend(ex_date=date(2024, 6, 15), amount=D(1), currency="EUR"),
+        ]
+        entity_id = await _held_since(env)
+        env.at("2024-07-01")
+
+        await splits.discard(entity_id)
+        assert await splits.dividends(entity_id) == [("2024-06-15", D(10))]
+        await splits.confirm(entity_id)
+        assert await splits.dividends(entity_id) == [("2024-06-15", D(100))]
+
+    @pytest.mark.asyncio
+    async def test_dividends_between_a_split_and_its_correction_by_hand(
+        self,
+        env,  # noqa: F811
+        splits,
+    ):
+        splits.provider.dividends = [
+            InstrumentDividend(ex_date=date(2024, 6, 11), amount=D(1), currency="EUR"),
+        ]
+        entity_id = await _held_since(env)
+        for day in ("2024-06-09", "2024-06-10", "2024-06-11"):
+            await _save_again(env, entity_id, day, "10", "1210")
+        await _save_again(env, entity_id, "2024-06-20", "100", "12100")
+
+        assert await splits.search(entity_id) == []
+        assert await splits.dividends(entity_id) == [("2024-06-11", D(100))]
 
     @pytest.mark.asyncio
     async def test_the_net_worth_is_worked_out_again(self, env, splits, monkeypatch):  # noqa: F811

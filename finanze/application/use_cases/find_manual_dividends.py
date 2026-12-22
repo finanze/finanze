@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Optional
 
@@ -16,6 +16,7 @@ from application.use_cases.manual_holdings_common import (
     ManualHoldingLedger,
     instrument_of,
     local_day,
+    share_counts,
     today,
     trade_of,
 )
@@ -28,6 +29,7 @@ from domain.dividends import (
     DividendSuggestion,
     HeldShares,
     ManualDividends,
+    dividends_dated,
     ex_date_of_ref,
     recorded_dividends,
     retention_rate,
@@ -44,8 +46,9 @@ from domain.manual_holdings import (
     ManualHoldingRequest,
     SuggestionKind,
 )
-from domain.manual_lots import SplitFactor, split_factor_from
+from domain.manual_lots import split_factor_from
 from domain.money import round_money, round_shares
+from domain.splits import records_once_split, splits_in_purchases
 from domain.trade_matching import quantity_dust, quantity_slack
 from domain.transactions import TxType
 from domain.use_cases.find_manual_dividends import FindManualDividends
@@ -132,20 +135,38 @@ class FindManualDividendsImpl(FindManualDividends):
         result.already_recorded = len(paid) - len(pending)
         if not pending:
             return result
-        held = HeldShares(
+        reported = await self._reported_splits(holding, instrument, since)
+        splits = await self._ledger.followed_splits(
+            holding.product_type,
+            holding.asset_key,
+            stored.of_holding,
             history,
+            reported,
+        )
+        counts = share_counts(history, stored.of_holding)
+        held = HeldShares(
+            replace(history, records=records_once_split(counts, splits)),
             [trade for tx in stored.of_holding if (trade := trade_of(tx))],
-            await self._split_factor(
-                holding, instrument, stored.of_holding, history, since
-            ),
+            split_factor_from(splits),
             quantity_dust(holding.product_type),
             quantity_slack(holding.product_type),
         )
-        discarded = await self._discarded.get_days(
-            SuggestionKind.DIVIDEND,
-            holding.entity.id,
-            holding.product_type,
-            holding.asset_key,
+        already_split = split_factor_from(splits_in_purchases(reported, splits, counts))
+        pending = [
+            replace(
+                dividend,
+                amount=round_shares(dividend.amount / already_split(dividend.ex_date)),
+            )
+            for dividend in pending
+        ]
+        discarded = dividends_dated(
+            paid,
+            await self._discarded.get_days(
+                SuggestionKind.DIVIDEND,
+                holding.entity.id,
+                holding.product_type,
+                holding.asset_key,
+            ),
         )
         rates = await self._rates(holding.currency, pending)
         for dividend in pending:
@@ -196,6 +217,7 @@ class FindManualDividendsImpl(FindManualDividends):
     async def _transactions(self, holding: ManualHolding) -> _EntityTransactions:
         stored = await self._transaction_port.get_by_entity(holding.entity.id)
         entry = holding.entry
+        isin = (entry.isin or "").strip().upper()
         ticker = (getattr(entry, "ticker", None) or "").strip().upper()
         name = (entry.name or "").strip().casefold()
         result = _EntityTransactions([], [], [])
@@ -211,11 +233,15 @@ class FindManualDividendsImpl(FindManualDividends):
                 result.of_holding.append(tx)
             if tx.type != TxType.DIVIDEND:
                 continue
+            tx_isin = (tx.isin or "").strip().upper()
             tx_ticker = (getattr(tx, "ticker", None) or "").strip().upper()
-            if (
-                same_key
-                or (ticker and tx_ticker == ticker)
-                or (name and (tx.name or "").strip().casefold() == name)
+            same_ticker = bool(ticker) and tx_ticker == ticker
+            same_name = bool(name) and (tx.name or "").strip().casefold() == name
+            # others share its ticker or its name, but not both: then it is the
+            # same one before its ISIN changed
+            another = isin and tx_isin and tx_isin != isin
+            if same_key or (
+                same_ticker and same_name if another else same_ticker or same_name
             ):
                 result.dividends.append(tx)
             elif by_hand:
@@ -255,9 +281,10 @@ class FindManualDividendsImpl(FindManualDividends):
     def _not_recorded(
         dividends: list[InstrumentDividend], recorded: list[HoldingTx]
     ) -> list[InstrumentDividend]:
-        from_suggestions = {
-            ex_date for tx in recorded if (ex_date := ex_date_of_ref(tx.ref))
-        }
+        from_suggestions = dividends_dated(
+            dividends,
+            {ex_date for tx in recorded if (ex_date := ex_date_of_ref(tx.ref))},
+        )
         left = [
             dividend
             for dividend in dividends
@@ -268,28 +295,15 @@ class FindManualDividendsImpl(FindManualDividends):
         )
         return [dividend for dividend in left if dividend.ex_date not in matched]
 
-    async def _split_factor(
-        self,
-        holding: ManualHolding,
-        instrument: InstrumentDataRequest,
-        transactions: list[HoldingTx],
-        history: HoldingHistory,
-        since: date,
-    ) -> SplitFactor:
+    async def _reported_splits(
+        self, holding: ManualHolding, instrument: InstrumentDataRequest, since: date
+    ) -> dict[date, Dezimal]:
         reported = await self._history_loader.splits(
             {holding.asset_key: instrument},
             {holding.asset_key: (since, today() - timedelta(days=1))},
             today(),
         )
-        return split_factor_from(
-            await self._ledger.followed_splits(
-                holding.product_type,
-                holding.asset_key,
-                transactions,
-                history,
-                reported.get(holding.asset_key, {}),
-            )
-        )
+        return reported.get(holding.asset_key, {})
 
     async def _rates(
         self, currency: Optional[str], dividends: list[InstrumentDividend]

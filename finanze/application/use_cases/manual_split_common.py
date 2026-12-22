@@ -1,7 +1,7 @@
 """What a split does to a hand-kept stock or ETF, worked out the same way to
 suggest it and to apply it."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from application.ports.position_port import PositionPort
@@ -10,6 +10,7 @@ from application.use_cases.manual_holdings_common import (
     ManualHoldingLedger,
     share_counts,
     splits_of,
+    today,
     trade_of,
 )
 from domain.dividends import HeldShares
@@ -90,12 +91,17 @@ async def saves_after_split(
         return None
     absent_since = known.history.absent_since
     manual_data = holding.entry.manual_data
+    since_held = [
+        save for save in known.saves if absent_since is None or save.day > absent_since
+    ]
+    last_day = max((save.day for save in since_held), default=None)
+    if last_day is not None and last_day < split.day:
+        # nothing was saved since, so the last one is what it shows today
+        since_held += [
+            replace(save, day=today()) for save in since_held if save.day == last_day
+        ]
     saves = split_saves(
-        [
-            save
-            for save in known.saves
-            if absent_since is None or save.day > absent_since
-        ],
+        since_held,
         split,
         held.shares,
         split_factor,

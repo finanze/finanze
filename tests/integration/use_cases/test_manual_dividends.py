@@ -330,6 +330,47 @@ class TestFinding:
         ]
 
     @pytest.mark.asyncio
+    async def test_purchases_listed_in_the_shares_of_today(self, env, dividends):  # noqa: F811
+        env.at("2025-03-01")
+        created = await env.save(
+            {
+                "STOCK_ETF": [
+                    _stock(
+                        "100",
+                        "5000",
+                        "5200",
+                        tx_options={"purchases": [_purchase("2024-02-10", 100, 50)]},
+                    )
+                ]
+            }
+        )
+        dividends.provider.splits = [
+            InstrumentSplit(date=date(2024, 6, 3), ratio=D(10)),
+        ]
+        dividends.provider.pays(("2024-04-10", "1"), ("2024-10-10", "0.1"))
+
+        result = await dividends.search(created.entity_id)
+
+        # the first was paid before the split, for each of ten shares
+        assert _found(result) == [
+            ("2024-04-10", D(100), D(10)),
+            ("2024-10-10", D(100), D(10)),
+        ]
+        assert [found.per_share for found in result.suggestions] == [D("0.1")] * 2
+
+    @pytest.mark.asyncio
+    async def test_another_asset_with_the_same_name_says_nothing(self, env, dividends):  # noqa: F811
+        entity_id = await _holding(env)
+        env.at("2025-12-01")
+        await _add_dividend(env, entity_id, "2025-04-24", 25, 5, isin="FR0000120578")
+        dividends.provider.pays(("2025-04-10", "0.25"))
+
+        result = await dividends.search(entity_id)
+
+        assert _found(result) == [("2025-04-10", D(100), D(25))]
+        assert result.retention_rate is None
+
+    @pytest.mark.asyncio
     async def test_recorded_ones_are_left_out(self, env, dividends):  # noqa: F811
         entity_id = await _holding(env)
         env.at("2025-12-01")
@@ -509,6 +550,21 @@ class TestRecording:
 
         assert _found(result) == [("2025-10-09", D(100), D(25))]
         assert result.already_recorded == 1
+
+    @pytest.mark.asyncio
+    async def test_nor_when_a_source_moves_their_ex_date(self, env, dividends):  # noqa: F811
+        entity_id = await _holding(env)
+        env.at("2025-12-01")
+        await dividends.confirm(entity_id, _new("2025-04-10", "25"))
+        await dividends.discard(entity_id, "2025-07-10")
+        dividends.provider.pays(("2025-04-11", "0.25"), ("2025-07-09", "0.25"))
+
+        result = await dividends.search(entity_id)
+
+        assert result.already_recorded == 1
+        assert [
+            (found.ex_date.isoformat(), found.discarded) for found in result.suggestions
+        ] == [("2025-07-09", True)]
 
     @pytest.mark.asyncio
     async def test_confirming_twice_records_once(self, env, dividends):  # noqa: F811
