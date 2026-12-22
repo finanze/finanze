@@ -16,13 +16,6 @@ DDL = """
           created_at   DATETIME    NOT NULL,
           UNIQUE (kind, entity_id, product_type, asset_key, day)
       );
-
-      INSERT INTO discarded_suggestions (id, kind, entity_id, product_type,
-                                         asset_key, day, created_at)
-      SELECT id, 'DIVIDEND', entity_id, product_type, asset_key, ex_date, created_at
-      FROM discarded_dividends;
-
-      DROP TABLE discarded_dividends;
       """
 
 
