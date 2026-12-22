@@ -7,6 +7,7 @@ import {
   type HoldingProductType,
   type HoldingTradeKind,
   type ManualTransactionChanges,
+  type SavedEntryIds,
 } from "@/types/position"
 import { useManualPositions } from "../ManualPositionsManager"
 import { useTransactionChangesToast } from "../useTransactionChangesToast"
@@ -15,7 +16,7 @@ import { DeleteHoldingDialog } from "./DeleteHoldingDialog"
 import { FindDividendsDialog } from "./FindDividendsDialog"
 import { TradeHoldingDialog, type HoldingTarget } from "./TradeHoldingDialog"
 import { useManualHoldingTransactions } from "./useManualHoldingTransactions"
-import { holdingAssetKey } from "./holdingUtils"
+import { canSplit, holdingAssetKey } from "./holdingUtils"
 
 export interface HoldingDraftLike {
   originalId?: string
@@ -38,20 +39,18 @@ export interface HoldingDraftLike {
   initial_investment?: number | null
 }
 
-/** The targets once the history of one was completed, which can give it a new
- * id. */
+/** The targets once one of them was saved, which gives a new id to it and to
+ * the others of its entity. */
 function withChanged(
   targets: HoldingTarget[],
   target: HoldingTarget,
-  entryId?: string | null,
+  entryIds: SavedEntryIds = {},
 ) {
-  const changed = { ...target, entryId: entryId ?? target.entryId }
-  return {
-    targets: targets.map(other =>
-      other.entryId === target.entryId ? changed : other,
-    ),
-    changed,
-  }
+  const saved = (other: HoldingTarget) => ({
+    ...other,
+    entryId: entryIds[other.entryId] ?? other.entryId,
+  })
+  return { targets: targets.map(saved), changed: saved(target) }
 }
 
 /** Buy, sell, complete the history of and delete the hand-kept stocks, funds
@@ -147,6 +146,18 @@ export function useManualHoldingActions(
           )
           reload()
         }}
+        onSplitApplied={(target, { entry_ids, transactions }) => {
+          done(
+            target,
+            ht.splits.applied,
+            transactions,
+            entry_ids[target.entryId],
+          )
+          setDividends(
+            current =>
+              current && withChanged(current.targets, target, entry_ids),
+          )
+        }}
       />
       <TradeHoldingDialog
         target={trade?.target ?? null}
@@ -180,7 +191,7 @@ export function useManualHoldingActions(
             setDividends(
               current =>
                 current &&
-                withChanged(current.targets, history, result.entry_id),
+                withChanged(current.targets, history, result.entry_ids),
             )
           }
         }}
@@ -207,6 +218,7 @@ export function useManualHoldingActions(
 
   return {
     blocked,
+    findsSplits: canSplit(productType),
     transactionsOf: (entryId?: string) =>
       entryId ? (byEntry[entryId]?.transaction_ids ?? []) : undefined,
     // false once every share is explained and nothing is left to fill in

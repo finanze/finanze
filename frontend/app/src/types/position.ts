@@ -669,6 +669,9 @@ export interface CompleteManualHistoryRequest {
   preview?: boolean
 }
 
+/** The id a save gave each entry of the product, by the one it had. */
+export type SavedEntryIds = Record<string, string>
+
 export interface CompleteManualHistoryResponse {
   explains_everything: boolean
   cost: number | null
@@ -676,6 +679,7 @@ export interface CompleteManualHistoryResponse {
   can_update_cost: boolean
   // the holding's id once saved, which changes when its cost is updated
   entry_id?: string | null
+  entry_ids?: SavedEntryIds
   transactions: ManualTransactionChanges
 }
 
@@ -790,13 +794,13 @@ export interface NewManualDividend {
   price?: number
 }
 
-interface ManualDividendsRequest {
+interface ManualHoldingRequest {
   entity_id: string
   product_type: HoldingProductType
   entry_id: string
 }
 
-export interface RecordManualDividendsRequest extends ManualDividendsRequest {
+export interface RecordManualDividendsRequest extends ManualHoldingRequest {
   dividends: NewManualDividend[]
 }
 
@@ -804,8 +808,44 @@ export interface RecordManualDividendsResponse {
   transactions: ManualTransactionChanges
 }
 
-export interface DiscardManualDividendRequest extends ManualDividendsRequest {
+export interface DiscardManualDividendRequest extends ManualHoldingRequest {
   ex_date: string
+  // false to have it suggested again
+  discarded: boolean
+}
+
+/** A split that a hand-kept stock or ETF went through and its shares do not
+ * show: ``new`` shares for every ``old`` ones. */
+export interface SplitSuggestion {
+  date: string
+  new: number
+  old: number
+  // what the holding shows now, and what it would once applied
+  shares: number
+  shares_after: number
+  market_value: number
+  market_value_after: number
+  currency: string
+  discarded: boolean
+}
+
+export interface ManualSplits {
+  suggestions: SplitSuggestion[]
+}
+
+export interface ApplyManualSplitRequest extends ManualHoldingRequest {
+  date: string
+  new: number
+  old: number
+}
+
+export interface ApplyManualSplitResponse {
+  entry_ids: SavedEntryIds
+  transactions: ManualTransactionChanges
+}
+
+export interface DiscardManualSplitRequest extends ManualHoldingRequest {
+  date: string
   // false to have it suggested again
   discarded: boolean
 }

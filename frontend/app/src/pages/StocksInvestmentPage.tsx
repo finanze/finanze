@@ -1455,6 +1455,7 @@ function StocksViewContent({
                                         onCompleteHistory={() =>
                                           holdings.openHistory(manualDraft)
                                         }
+                                        findsSplits={holdings.findsSplits}
                                         onFindDividends={() =>
                                           holdings.openDividends([manualDraft])
                                         }

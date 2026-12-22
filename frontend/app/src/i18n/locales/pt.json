@@ -4140,6 +4140,7 @@
           "sell": "Vender",
           "history": "Completar histórico",
           "dividends": "Procurar dividendos",
+          "dividendsAndSplits": "Dividendos e desdobramentos",
           "transactionsSingle": "1 transação",
           "transactionsPlural": "{count} transações",
           "noTransactions": "Sem transações"
@@ -4250,6 +4251,25 @@
           "error": "Não foi possível registar as compras.",
           "existing": "As suas transações explicam {explained} de {shares} {units}.",
           "setCost": "Definir também o valor investido em {amount}, o que custaram estas compras"
+        },
+        "splits": {
+          "title": "Dividendos e desdobramentos",
+          "description": "Os dividendos e desdobramentos de {name} enquanto o tinha e que ainda não estão registados. Reveja-os antes de os registar.",
+          "descriptionSeveral": "Os dividendos e desdobramentos das suas posições enquanto as tinha e que ainda não estão registados. Reveja-os antes de os registar.",
+          "searching": "A procurar dividendos e desdobramentos…",
+          "searchingSeveral": "A procurar dividendos e desdobramentos… {done} de {total}",
+          "split": "Desdobramento {new}:{old} · {date}",
+          "reverse": "Agrupamento {new}:{old} · {date}",
+          "shares": "{before} → {after} {units}",
+          "hint": "A sua posição não o reflete. Ao aplicá-lo, corrige-se a quantidade a partir dessa data, não o que lhe custou. Depois procuram-se os seus dividendos.",
+          "apply": "Aplicar",
+          "discard": "Não me afeta",
+          "applied": "Desdobramento aplicado",
+          "error": "Não foi possível aplicar o desdobramento.",
+          "discarded": {
+            "single": "1 desdobramento descartado",
+            "plural": "{count} desdobramentos descartados"
+          }
         },
         "dividends": {
           "title": "Procurar dividendos",

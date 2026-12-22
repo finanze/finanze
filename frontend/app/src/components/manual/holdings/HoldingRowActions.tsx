@@ -22,6 +22,8 @@ interface HoldingRowActionsProps {
   onCompleteHistory: () => void
   // only what can pay dividends has it
   onFindDividends?: () => void
+  // whether it looks for its splits too
+  findsSplits?: boolean
   // the edit and delete buttons, kept at the end of the same row
   trailing?: ReactNode
 }
@@ -35,6 +37,7 @@ export function HoldingRowActions({
   onSell,
   onCompleteHistory,
   onFindDividends,
+  findsSplits,
   trailing,
 }: HoldingRowActionsProps) {
   const { t } = useI18n()
@@ -102,7 +105,7 @@ export function HoldingRowActions({
           data-testid="holding-dividends"
         >
           <Coins className="h-3.5 w-3.5" />
-          {at.dividends}
+          {findsSplits ? at.dividendsAndSplits : at.dividends}
         </button>
       )}
       {transactionIds !== undefined && (

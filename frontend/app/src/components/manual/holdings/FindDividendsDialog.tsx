@@ -18,14 +18,19 @@ import { Switch } from "@/components/ui/Switch"
 import { formatCurrency, formatDate } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import {
+  applyManualSplit,
   discardManualDividend,
+  discardManualSplit,
   findManualDividends,
+  findManualSplits,
   recordManualDividends,
 } from "@/services/api"
 import type {
+  ApplyManualSplitResponse,
   DividendSuggestion,
   ManualDividends,
   ManualTransactionChanges,
+  SplitSuggestion,
 } from "@/types/position"
 import {
   DIALOG_BODY_CLASS,
@@ -33,8 +38,10 @@ import {
   DIALOG_FOOTER_CLASS,
   ManualDialog,
 } from "../ManualDialog"
+import { DiscardedSuggestions } from "./DiscardedSuggestions"
 import { DividendRate } from "./DividendRate"
 import { DividendRow } from "./DividendRow"
+import { SplitNotice } from "./SplitNotice"
 import {
   dividendTargetKey,
   dividendTotals,
@@ -51,9 +58,11 @@ import {
 } from "./dividendDrafts"
 import { HOLDING_BADGE_CLASS } from "./HoldingRowActions"
 import {
+  canSplit,
   formatQuantity,
   invalidTradeMessage,
   invalidTradeOf,
+  splitName,
   unitWords,
   withUnits,
 } from "./holdingUtils"
@@ -68,7 +77,9 @@ const SOURCE_NAMES: Record<string, string> = {
 }
 
 interface Search {
-  // null while it is under way
+  splits: SplitSuggestion[]
+  // null while it is under way, or waiting for what to do with a split: how
+  // many shares were paid dividends depends on it
   result: ManualDividends | null
   drafts: DividendDrafts
   // withheld from this asset alone, when it is not what the rest have
@@ -78,7 +89,7 @@ interface Search {
   error?: string | null
 }
 
-const SEARCHING: Search = { result: null, drafts: {} }
+const SEARCHING: Search = { splits: [], result: null, drafts: {} }
 
 const UNAVAILABLE: ManualDividends = {
   status: "UNAVAILABLE",
@@ -102,11 +113,15 @@ interface FindDividendsDialogProps {
     targets: HoldingTarget[],
     changes: ManualTransactionChanges,
   ) => void
+  onSplitApplied: (
+    target: HoldingTarget,
+    response: ApplyManualSplitResponse,
+  ) => void
   onCompleteHistory: (target: HoldingTarget) => void
 }
 
-/** Looks for the dividends that hand-kept holdings paid and nobody recorded,
- * and records the ones the user confirms. */
+/** Looks for the dividends that hand-kept holdings paid and the splits they
+ * went through that nobody recorded, and records the ones the user confirms. */
 export function FindDividendsDialog({
   targets,
   onClose,
@@ -132,6 +147,7 @@ function FindDividendsForm({
   changed,
   onClose,
   onRecorded,
+  onSplitApplied,
   onCompleteHistory,
 }: FindDividendsDialogProps & { targets: HoldingTarget[] }) {
   const { t, locale } = useI18n()
@@ -147,11 +163,16 @@ function FindDividendsForm({
     [targets],
   )
   const several = assets.length > 1
+  const texts = assets.some(({ target }) => canSplit(target.productType))
+    ? holdings.splits
+    : copy
 
   const [searches, setSearches] = useState<Record<string, Search>>({})
   // undefined until typed: what was withheld the last time stands in for it
   const [typedRate, setTypedRate] = useState<number | null>()
   const [isSaving, setIsSaving] = useState(false)
+  // closing it does not undo what was already saved
+  const [hasSaved, setHasSaved] = useState(false)
   const mounted = useRef(true)
 
   const patch = useCallback(
@@ -166,15 +187,24 @@ function FindDividendsForm({
   const search = useCallback(
     async (target: HoldingTarget) => {
       const key = dividendTargetKey(target)
-      patch(key, () => ({ result: null, drafts: {}, error: null }))
-      const result = await findManualDividends(
-        target.entityId,
-        target.productType,
-        target.entryId,
-      ).catch(error => {
+      const { entityId, productType, entryId } = target
+      patch(key, () => ({ ...SEARCHING, error: null }))
+      let result = UNAVAILABLE
+      try {
+        if (canSplit(productType)) {
+          const { suggestions: splits } = await findManualSplits(
+            entityId,
+            productType,
+            entryId,
+          )
+          if (!mounted.current) return
+          patch(key, () => ({ splits }))
+          if (splits.some(split => !split.discarded)) return
+        }
+        result = await findManualDividends(entityId, productType, entryId)
+      } catch (error) {
         console.error("Finding manual dividends failed", error)
-        return UNAVAILABLE
-      })
+      }
       if (!mounted.current) return
       patch(key, () => ({ result, drafts: draftsOf(result) }))
     },
@@ -204,7 +234,11 @@ function FindDividendsForm({
         )
 
   const found = assets.map(({ key, target }) => {
-    const { result, drafts, rate, touched, error } = searches[key] ?? SEARCHING
+    const { splits, drafts, rate, touched, error, ...searched } =
+      searches[key] ?? SEARCHING
+    // one at a time, as each changes the shares the next one finds
+    const split = splits.find(({ discarded }) => !discarded)
+    const result = split ? null : searched.result
     const remembered = typedRate === undefined ? result?.retention_rate : null
     const suggestions = [...(result?.suggestions ?? [])].sort((a, b) =>
       b.ex_date.localeCompare(a.ex_date),
@@ -213,6 +247,8 @@ function FindDividendsForm({
     return {
       key,
       target,
+      split,
+      discardedSplits: splits.filter(({ discarded }) => discarded),
       result,
       drafts,
       touched,
@@ -227,12 +263,13 @@ function FindDividendsForm({
   })
   type Found = (typeof found)[number]
 
-  const finished = found.filter(asset => asset.result !== null)
+  const finished = found.filter(asset => asset.split || asset.result !== null)
   const searching = finished.length < found.length
   // in a search of several, those with nothing to do are only named
   const shown = several
     ? finished.filter(
         asset =>
+          asset.split ||
           asset.pending.length > 0 ||
           asset.touched ||
           (asset.result?.unknown_shares ?? 0) > 0,
@@ -308,6 +345,72 @@ function FindDividendsForm({
     }
   }
 
+  const errorMessage = (
+    error: unknown,
+    target: HoldingTarget,
+    text: string,
+  ) => {
+    const invalid = invalidTradeOf(error)
+    return invalid
+      ? invalidTradeMessage(
+          invalid,
+          holdings.errors as Record<string, string>,
+          locale,
+          value => formatQuantity(value, locale, target.productType),
+          unitWords(holdings.units, target.productType),
+        )
+      : text
+  }
+
+  const setSplitDiscarded = async (
+    { key, target }: Found,
+    split: SplitSuggestion,
+    discarded: boolean,
+  ) => {
+    setIsSaving(true)
+    try {
+      await discardManualSplit({
+        entity_id: target.entityId,
+        product_type: target.productType,
+        entry_id: target.entryId,
+        date: split.date,
+        discarded,
+      })
+      if (!mounted.current) return
+      patch(key, () => ({ touched: true }))
+      void search(target)
+    } catch (error) {
+      console.error("Discarding a manual split failed", error)
+      showToast(copy.discardError, "error")
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const applySplit = async ({ key, target }: Found, split: SplitSuggestion) => {
+    setIsSaving(true)
+    patch(key, () => ({ error: null }))
+    try {
+      const response = await applyManualSplit({
+        entity_id: target.entityId,
+        product_type: target.productType,
+        entry_id: target.entryId,
+        date: split.date,
+        new: split.new,
+        old: split.old,
+      })
+      setHasSaved(true)
+      onSplitApplied(target, response)
+    } catch (error) {
+      console.error("Applying a manual split failed", error)
+      patch(key, () => ({
+        error: errorMessage(error, target, holdings.splits.error),
+      }))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   const record = async ({ target, drafts, included, rate }: Found) => {
     const { transactions } = await recordManualDividends({
       entity_id: target.entityId,
@@ -352,25 +455,18 @@ function FindDividendsForm({
       } catch (error) {
         console.error("Recording manual dividends failed", error)
         failed = true
-        const invalid = invalidTradeOf(error)
-        const words = unitWords(holdings.units, asset.target.productType)
         patch(asset.key, () => ({
-          error: invalid
-            ? invalidTradeMessage(
-                invalid,
-                holdings.errors as Record<string, string>,
-                locale,
-                value =>
-                  formatQuantity(value, locale, asset.target.productType),
-                words,
-              )
-            : copy.error,
+          error: errorMessage(error, asset.target, copy.error),
         }))
       }
     }
     setIsSaving(false)
-    if (saved.length > 0) onRecorded(saved, changes)
-    if (!failed) onClose()
+    if (saved.length > 0) {
+      setHasSaved(true)
+      onRecorded(saved, changes)
+    }
+    // the splits left to decide on keep it open
+    if (!failed && !found.some(({ split }) => split)) onClose()
   }
 
   const plural = (
@@ -419,14 +515,23 @@ function FindDividendsForm({
   }
 
   const renderAsset = (asset: Found, index: number) => {
-    const { key, target, result, drafts, pending, discarded, included, rate } =
-      asset
-    if (!result) return null
+    const {
+      key,
+      target,
+      split,
+      discardedSplits,
+      result,
+      drafts,
+      pending,
+      discarded,
+      included,
+      rate,
+    } = asset
     const id = `dividends-${index}`
     const words = unitWords(holdings.units, target.productType)
     const source = [
-      result.source && (SOURCE_NAMES[result.source] ?? result.source),
-      result.symbol,
+      result?.source && (SOURCE_NAMES[result.source] ?? result.source),
+      result?.symbol,
     ].filter(Boolean)
     const totals = dividendTotals(pending, drafts, rate)
     return (
@@ -435,6 +540,7 @@ function FindDividendsForm({
         className={cn(
           "space-y-2",
           several && "border-b px-6 py-4 sm:rounded-lg sm:border sm:p-4",
+          rest.length === 0 && "max-sm:last:border-b-0",
         )}
         data-testid={id}
       >
@@ -464,7 +570,8 @@ function FindDividendsForm({
                 {[
                   several && target.entityName,
                   ...source,
-                  result.already_recorded > 0 &&
+                  result &&
+                    result.already_recorded > 0 &&
                     plural(copy.alreadyRecorded, result.already_recorded),
                 ]
                   .filter(Boolean)
@@ -487,7 +594,20 @@ function FindDividendsForm({
           )}
         </div>
 
-        {result.unknown_shares > 0 && (
+        {split && (
+          <SplitNotice
+            id={`${id}-split`}
+            suggestion={split}
+            productType={target.productType}
+            words={words}
+            // the ids of its entity change when it is applied
+            disabled={isSaving || searching}
+            onApply={() => void applySplit(asset, split)}
+            onDiscard={() => void setSplitDiscarded(asset, split, true)}
+          />
+        )}
+
+        {result && result.unknown_shares > 0 && (
           <div
             className="-mx-6 flex flex-wrap items-center justify-between gap-2 bg-muted/50 px-6 py-3 text-sm sm:mx-0 sm:rounded-md sm:px-3 sm:py-2"
             data-testid={`${id}-unknown`}
@@ -499,7 +619,7 @@ function FindDividendsForm({
               type="button"
               className={HOLDING_BADGE_CLASS}
               onClick={() => onCompleteHistory(target)}
-              disabled={isSaving}
+              disabled={isSaving || searching}
               data-testid={`${id}-complete-history`}
             >
               <History className="h-3.5 w-3.5" />
@@ -555,45 +675,41 @@ function FindDividendsForm({
             ))}
           </>
         ) : (
-          result.unknown_shares === 0 && renderNothing(asset)
+          result?.unknown_shares === 0 && renderNothing(asset)
         )}
 
-        {discarded.length > 0 && (
-          <details data-testid={`${id}-discarded`}>
-            <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-              {plural(copy.discarded, discarded.length)}
-            </summary>
-            <ul className="mt-1 space-y-1">
-              {discarded.map(suggestion => (
-                <li
-                  key={suggestion.ex_date}
-                  className="flex items-center justify-between gap-3 text-xs text-muted-foreground"
-                >
-                  <span>
-                    {formatDate(suggestion.date, locale)}
-                    {" · "}
-                    <Sensitive>
-                      {formatCurrency(
-                        suggestion.amount,
-                        locale,
-                        suggestion.currency,
-                      )}
-                    </Sensitive>
-                  </span>
-                  <button
-                    type="button"
-                    className="font-medium text-primary hover:underline"
-                    onClick={() => void setDiscarded(asset, suggestion, false)}
-                    disabled={isSaving}
-                    data-testid={`${id}-${suggestion.ex_date}-restore`}
-                  >
-                    {copy.restore}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
+        <DiscardedSuggestions
+          id={`${id}-splits`}
+          label={plural(holdings.splits.discarded, discardedSplits.length)}
+          disabled={isSaving || searching}
+          items={discardedSplits.map(suggestion => ({
+            key: suggestion.date,
+            text: splitName(suggestion, holdings.splits, locale),
+            onRestore: () => void setSplitDiscarded(asset, suggestion, false),
+          }))}
+        />
+        <DiscardedSuggestions
+          id={id}
+          label={plural(copy.discarded, discarded.length)}
+          disabled={isSaving}
+          items={discarded.map(suggestion => ({
+            key: suggestion.ex_date,
+            text: (
+              <>
+                {formatDate(suggestion.date, locale)}
+                {" · "}
+                <Sensitive>
+                  {formatCurrency(
+                    suggestion.amount,
+                    locale,
+                    suggestion.currency,
+                  )}
+                </Sensitive>
+              </>
+            ),
+            onRestore: () => void setDiscarded(asset, suggestion, false),
+          }))}
+        />
 
         {asset.error && (
           <p
@@ -611,11 +727,11 @@ function FindDividendsForm({
     <Card className={DIALOG_CARD_CLASS} data-testid="dividends-dialog">
       <CardHeader className="flex shrink-0 flex-row items-start justify-between gap-4 space-y-0">
         <div className="min-w-0 space-y-1">
-          <CardTitle className="text-xl">{copy.title}</CardTitle>
+          <CardTitle className="text-xl">{texts.title}</CardTitle>
           <p className="text-sm text-muted-foreground">
             {several
-              ? copy.descriptionSeveral
-              : copy.description.replace(
+              ? texts.descriptionSeveral
+              : texts.description.replace(
                   "{name}",
                   assets[0]?.target.name ?? "",
                 )}
@@ -640,10 +756,10 @@ function FindDividendsForm({
           >
             <Loader2 className="h-4 w-4 animate-spin" />
             {several
-              ? copy.searchingSeveral
+              ? texts.searchingSeveral
                   .replace("{done}", `${finished.length}`)
                   .replace("{total}", `${found.length}`)
-              : copy.searching}
+              : texts.searching}
           </p>
         )}
         {pendingCount > 0 && (
@@ -711,8 +827,13 @@ function FindDividendsForm({
         )}
       </CardContent>
       <CardFooter className={DIALOG_FOOTER_CLASS}>
-        <Button variant="outline" onClick={onClose} disabled={isSaving}>
-          {t.common.cancel}
+        <Button
+          variant="outline"
+          onClick={onClose}
+          disabled={isSaving}
+          data-testid="dividends-close"
+        >
+          {hasSaved ? t.common.close : t.common.cancel}
         </Button>
         <Button
           onClick={handleSubmit}

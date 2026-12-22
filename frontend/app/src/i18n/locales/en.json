@@ -4213,6 +4213,7 @@
           "sell": "Sell",
           "history": "Complete history",
           "dividends": "Find dividends",
+          "dividendsAndSplits": "Dividends and splits",
           "transactionsSingle": "1 transaction",
           "transactionsPlural": "{count} transactions",
           "noTransactions": "No transactions"
@@ -4323,6 +4324,25 @@
           "error": "The purchases could not be recorded.",
           "existing": "{explained} of {shares} {units} are explained by its transactions.",
           "setCost": "Also set the invested amount to {amount}, what these purchases cost"
+        },
+        "splits": {
+          "title": "Dividends and splits",
+          "description": "The dividends and splits {name} had while you held it and are not recorded yet. Check them before recording them.",
+          "descriptionSeveral": "The dividends and splits your positions had while you held them and are not recorded yet. Check them before recording them.",
+          "searching": "Looking for dividends and splits…",
+          "searchingSeveral": "Looking for dividends and splits… {done} of {total}",
+          "split": "Split {new}:{old} · {date}",
+          "reverse": "Reverse split {new}:{old} · {date}",
+          "shares": "{before} → {after} {units}",
+          "hint": "Your position does not show it. Applying it corrects the quantity from that date on, not what it cost you. Its dividends are looked up afterwards.",
+          "apply": "Apply",
+          "discard": "It does not affect me",
+          "applied": "Split applied",
+          "error": "The split could not be applied.",
+          "discarded": {
+            "single": "1 split dismissed",
+            "plural": "{count} splits dismissed"
+          }
         },
         "dividends": {
           "title": "Find dividends",

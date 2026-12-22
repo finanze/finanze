@@ -4225,6 +4225,7 @@
           "sell": "Vender",
           "history": "Completar historial",
           "dividends": "Buscar dividendos",
+          "dividendsAndSplits": "Dividendos y splits",
           "transactionsSingle": "1 transacción",
           "transactionsPlural": "{count} transacciones",
           "noTransactions": "Sin transacciones"
@@ -4335,6 +4336,25 @@
           "error": "No se han podido registrar las compras.",
           "existing": "Sus transacciones explican {explained} de {shares} {units}.",
           "setCost": "Fijar también lo invertido en {amount}, lo que costaron estas compras"
+        },
+        "splits": {
+          "title": "Dividendos y splits",
+          "description": "Los dividendos y splits que tuvo {name} mientras lo tenías y aún no están registrados. Revísalos antes de registrarlos.",
+          "descriptionSeveral": "Los dividendos y splits que tuvieron tus posiciones mientras las tenías y aún no están registrados. Revísalos antes de registrarlos.",
+          "searching": "Buscando dividendos y splits…",
+          "searchingSeveral": "Buscando dividendos y splits… {done} de {total}",
+          "split": "Split {new}:{old} · {date}",
+          "reverse": "Split inverso {new}:{old} · {date}",
+          "shares": "{before} → {after} {units}",
+          "hint": "Tu posición no lo refleja. Al aplicarlo se corrige la cantidad desde esa fecha, no lo que te costó. Después se buscan sus dividendos.",
+          "apply": "Aplicar",
+          "discard": "No me afecta",
+          "applied": "Split aplicado",
+          "error": "No se ha podido aplicar el split.",
+          "discarded": {
+            "single": "1 split descartado",
+            "plural": "{count} splits descartados"
+          }
         },
         "dividends": {
           "title": "Buscar dividendos",

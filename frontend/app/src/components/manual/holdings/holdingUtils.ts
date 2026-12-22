@@ -8,6 +8,7 @@ import {
   type EntitiesPosition,
   type HoldingProductType,
   type InvalidTrade,
+  type SplitSuggestion,
   type TradeManualPositionRequest,
   type TradeManualPositionResponse,
 } from "@/types/position"
@@ -91,6 +92,20 @@ export function withUnits(text: string, words: UnitWords): string {
     .replaceAll("{units}", () => words.other)
     .replaceAll("{unit}", () => words.one)
 }
+
+/** Only the shares of stocks and ETFs are looked up for splits. */
+export const canSplit = (productType: ProductType): boolean =>
+  productType === ProductType.STOCK_ETF
+
+export const splitName = (
+  split: SplitSuggestion,
+  copy: { split: string; reverse: string },
+  locale: string,
+): string =>
+  (split.new > split.old ? copy.split : copy.reverse)
+    .replace("{new}", `${split.new}`)
+    .replace("{old}", `${split.old}`)
+    .replace("{date}", formatDate(split.date, locale))
 
 export function invalidTradeMessage(
   invalid: InvalidTrade,

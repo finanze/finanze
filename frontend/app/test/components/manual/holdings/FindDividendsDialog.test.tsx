@@ -16,11 +16,15 @@ import {
   ProductType,
   type DividendSuggestion,
   type ManualDividends,
+  type SplitSuggestion,
 } from "@/types/position"
 
 const api = vi.hoisted(() => ({
+  applyManualSplit: vi.fn(),
   discardManualDividend: vi.fn(),
+  discardManualSplit: vi.fn(),
   findManualDividends: vi.fn(),
+  findManualSplits: vi.fn(),
   recordManualDividends: vi.fn(),
 }))
 const showToast = vi.hoisted(() => vi.fn())
@@ -91,6 +95,19 @@ const result = (overrides: Partial<ManualDividends> = {}): ManualDividends => ({
   ...overrides,
 })
 
+const split = (overrides: Partial<SplitSuggestion> = {}): SplitSuggestion => ({
+  date: "2024-06-10",
+  new: 10,
+  old: 1,
+  shares: 100,
+  shares_after: 1000,
+  market_value: 1210,
+  market_value_after: 12100,
+  currency: "EUR",
+  discarded: false,
+  ...overrides,
+})
+
 const saved = (...created: string[]) => ({
   transactions: { created, updated: [], deleted: [] },
 })
@@ -112,6 +129,7 @@ const renderDialog = (targets: HoldingTarget[] = [target()]) => {
   const handlers = {
     onClose: vi.fn(),
     onRecorded: vi.fn(),
+    onSplitApplied: vi.fn(),
     onCompleteHistory: vi.fn(),
   }
   const view = render(
@@ -136,6 +154,8 @@ describe("FindDividendsDialog", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     api.findManualDividends.mockResolvedValue(result())
+    api.findManualSplits.mockResolvedValue({ suggestions: [] })
+    api.discardManualSplit.mockResolvedValue(undefined)
     api.recordManualDividends.mockResolvedValue(saved("tx-1", "tx-2"))
     api.discardManualDividend.mockResolvedValue(undefined)
   })
@@ -478,6 +498,160 @@ describe("FindDividendsDialog", () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  describe("with splits its shares do not show", () => {
+    const splits = (...suggestions: SplitSuggestion[]) => ({ suggestions })
+
+    it("waits for the split before looking for its dividends", async () => {
+      const applied = {
+        entry_ids: { "entry-1": "entry-1b" },
+        transactions: { created: ["tx"], updated: [], deleted: [] },
+      }
+      api.findManualSplits
+        .mockResolvedValueOnce(
+          splits(split(), split({ date: "2025-01-15", new: 1, old: 2 })),
+        )
+        .mockResolvedValue(splits())
+      api.applyManualSplit.mockResolvedValue(applied)
+      const { change, onSplitApplied } = renderDialog()
+
+      const notice = await screen.findByTestId("dividends-0-split")
+      expect(notice).toHaveTextContent("Split 10:1 · Jun 10, 2024")
+      expect(screen.getByTestId("dividends-close")).toHaveTextContent("Cancel")
+      expect(notice).toHaveTextContent(
+        "100 → 1,000 shares€1,210.00 → €12,100.00",
+      )
+      // the next one depends on what is done with it
+      expect(screen.queryByText(/Reverse split/)).toBeNull()
+      expect(screen.queryByTestId("dividends-searching")).toBeNull()
+      expect(api.findManualDividends).not.toHaveBeenCalled()
+      expect(confirmButton()).toBeDisabled()
+
+      fireEvent.click(screen.getByTestId("dividends-0-split-apply"))
+
+      await waitFor(() =>
+        expect(onSplitApplied).toHaveBeenCalledExactlyOnceWith(
+          target(),
+          applied,
+        ),
+      )
+      expect(api.applyManualSplit).toHaveBeenCalledExactlyOnceWith({
+        entity_id: "entity-1",
+        product_type: "STOCK_ETF",
+        entry_id: "entry-1",
+        date: "2024-06-10",
+        new: 10,
+        old: 1,
+      })
+
+      change(target({ entryId: "entry-1b" }))
+      expect(
+        await screen.findByTestId("dividends-0-2025-04-10"),
+      ).toBeInTheDocument()
+      expect(api.findManualDividends).toHaveBeenCalledExactlyOnceWith(
+        "entity-1",
+        "STOCK_ETF",
+        "entry-1b",
+      )
+      expect(screen.queryByTestId("dividends-0-split")).toBeNull()
+      expect(screen.getByTestId("dividends-close")).toHaveTextContent("Close")
+    })
+
+    it("goes on when it is dismissed, which can be taken back", async () => {
+      api.findManualSplits
+        .mockResolvedValueOnce(splits(split()))
+        .mockResolvedValueOnce(splits(split({ discarded: true })))
+        .mockResolvedValue(splits(split()))
+      renderDialog()
+
+      fireEvent.click(await screen.findByTestId("dividends-0-split-discard"))
+
+      const dismissed = await screen.findByTestId(
+        "dividends-0-splits-discarded",
+      )
+      expect(dismissed).toHaveTextContent("1 split dismissed")
+      expect(api.discardManualSplit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ date: "2024-06-10", discarded: true }),
+      )
+      expect(screen.getByTestId("dividends-0-2025-04-10")).toBeInTheDocument()
+
+      fireEvent.click(
+        screen.getByTestId("dividends-0-splits-2024-06-10-restore"),
+      )
+      expect(await screen.findByTestId("dividends-0-split")).toBeInTheDocument()
+      expect(api.discardManualSplit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ discarded: false }),
+      )
+      expect(screen.queryByTestId("dividends-0-2025-04-10")).toBeNull()
+    })
+
+    it("stays as it was when the change fails", async () => {
+      api.findManualSplits.mockResolvedValue(splits(split()))
+      api.applyManualSplit.mockRejectedValue(new Error("offline"))
+      api.discardManualSplit.mockRejectedValue(new Error("offline"))
+      const { onSplitApplied } = renderDialog()
+
+      fireEvent.click(await screen.findByTestId("dividends-0-split-apply"))
+      expect(await screen.findByTestId("dividends-0-error")).toHaveTextContent(
+        en.management.manualPositions.holdings.splits.error,
+      )
+      const discard = screen.getByTestId("dividends-0-split-discard")
+      await waitFor(() => expect(discard).toBeEnabled())
+      fireEvent.click(discard)
+      await waitFor(() =>
+        expect(showToast).toHaveBeenCalledWith(copy.discardError, "error"),
+      )
+      expect(screen.getByTestId("dividends-0-split")).toBeInTheDocument()
+      expect(onSplitApplied).not.toHaveBeenCalled()
+      expect(api.findManualDividends).not.toHaveBeenCalled()
+    })
+
+    it("can be tried again when they could not be looked up", async () => {
+      api.findManualSplits
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValue(splits())
+      renderDialog()
+
+      expect(await screen.findByText(copy.unavailable)).toBeInTheDocument()
+      expect(api.findManualDividends).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId("dividends-retry"))
+      expect(
+        await screen.findByTestId("dividends-0-2025-04-10"),
+      ).toBeInTheDocument()
+    })
+
+    it("records the dividends of the others and stays for it", async () => {
+      api.findManualSplits.mockImplementation(
+        async (_entity: string, _type: string, entryId: string) =>
+          entryId === "entry-1" ? splits(split()) : splits(),
+      )
+      const oil = target({ entryId: "entry-oil", name: "Oil", isin: "ES02" })
+      const { onRecorded, onClose } = renderDialog([target(), oil])
+      await waitFor(() => expect(confirmButton()).toBeEnabled())
+      expect(screen.getByTestId("dividends-0")).toHaveTextContent("Big Bank")
+
+      fireEvent.click(confirmButton())
+
+      await waitFor(() =>
+        expect(onRecorded).toHaveBeenCalledExactlyOnceWith(
+          [oil],
+          expect.anything(),
+        ),
+      )
+      expect(screen.getByTestId("dividends-0-split")).toBeInTheDocument()
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it("funds have none to look for", async () => {
+      renderDialog([target({ productType: ProductType.FUND })])
+
+      expect(
+        await screen.findByTestId("dividends-0-2025-04-10"),
+      ).toBeInTheDocument()
+      expect(api.findManualSplits).not.toHaveBeenCalled()
+      expect(screen.getByText(copy.title)).toBeInTheDocument()
+    })
+  })
+
   describe("for several holdings", () => {
     const bank = target()
     const oil = target({ entryId: "entry-oil", name: "Oil", isin: "ES02" })
@@ -537,9 +711,12 @@ describe("FindDividendsDialog", () => {
         ),
       )
 
-      expect(api.findManualDividends).toHaveBeenCalledTimes(3)
+      await waitFor(() =>
+        expect(api.findManualDividends).toHaveBeenCalledTimes(3),
+      )
+      expect(api.findManualSplits).toHaveBeenCalledTimes(3)
       expect(screen.getByTestId("dividends-searching")).toHaveTextContent(
-        "Looking for dividends… 0 of 5",
+        "Looking for dividends and splits… 0 of 5",
       )
       answers[0]()
       await waitFor(() =>
@@ -547,7 +724,9 @@ describe("FindDividendsDialog", () => {
           "1 of 5",
         ),
       )
-      expect(api.findManualDividends).toHaveBeenCalledTimes(4)
+      await waitFor(() =>
+        expect(api.findManualDividends).toHaveBeenCalledTimes(4),
+      )
       // not until all of them are known
       expect(confirmButton()).toBeDisabled()
     })

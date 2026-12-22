@@ -1,8 +1,15 @@
-import { expect, type Page, type Route } from '@playwright/test'
+import {
+    expect,
+    type Locator,
+    type Page,
+    type Route,
+} from '@playwright/test'
 import { test } from '../../fixtures/auth'
 import { ensureEditMode } from '../../helpers/edit-mode'
 
 const SEARCH_ROUTE = /\/data\/manual\/holdings\/[^/]+\/dividends\?/
+const SPLITS_ROUTE = /\/data\/manual\/holdings\/[^/]+\/splits\?/
+const APPLY_SPLIT_ROUTE = /\/data\/manual\/holdings\/splits$/
 const RECORD_ROUTE = /\/data\/manual\/holdings\/dividends$/
 const PRICE_ROUTE = '**/assets/instruments/price?**'
 
@@ -28,6 +35,26 @@ async function navigateToStocks(page: Page) {
         page.getByRole('heading', { name: 'Stocks & ETFs', level: 1 }),
     ).toBeVisible({ timeout: 10_000 })
     await page.waitForTimeout(300)
+}
+
+/** Picks a day of an earlier month in the date picker of `trigger`. */
+async function pickDay(
+    page: Page,
+    trigger: Locator,
+    day: number,
+    monthsBack: number,
+) {
+    await trigger.click()
+    for (let i = 0; i < monthsBack; i++) {
+        await page.getByRole('button', { name: /previous month/i }).click()
+        await page.waitForTimeout(200)
+    }
+    await page
+        .locator('[role="gridcell"]:not([data-outside])')
+        .filter({ hasText: new RegExp(`^${day}$`) })
+        .first()
+        .getByRole('button')
+        .click()
 }
 
 async function addStock(page: Page, entityName: string, name: string) {
@@ -106,15 +133,38 @@ const found = (overrides: object = {}) => ({
     ...overrides,
 })
 
-/** Answers each search with the next result, and the last one from then on:
- * no provider is asked for the dividends. */
-async function answerSearches(page: Page, ...results: object[]) {
-    await page.route(SEARCH_ROUTE, (route: Route) =>
+const split = (overrides: object = {}) => ({
+    date: '2025-06-10',
+    new: 10,
+    old: 1,
+    shares: 100,
+    shares_after: 1000,
+    market_value: 5000,
+    market_value_after: 5000,
+    currency: 'EUR',
+    discarded: false,
+    ...overrides,
+})
+
+/** Answers each call with the next result, and the last one from then on: no
+ * provider is asked for them. */
+async function answer(page: Page, url: RegExp, results: object[]) {
+    await page.route(url, (route: Route) =>
         route.fulfill({
             json: results.length > 1 ? results.shift() : results[0],
         }),
     )
 }
+
+const answerSearches = (page: Page, ...results: object[]) =>
+    answer(page, SEARCH_ROUTE, results)
+
+const answerSplits = (page: Page, ...found: object[][]) =>
+    answer(
+        page,
+        SPLITS_ROUTE,
+        found.map(suggestions => ({ suggestions })),
+    )
 
 test.describe('Manual stocks - finding their dividends', () => {
     let name: string
@@ -127,6 +177,7 @@ test.describe('Manual stocks - finding their dividends', () => {
         await page.route(PRICE_ROUTE, route =>
             route.fulfill({ json: { suggestion: null } }),
         )
+        await answerSplits(page, [])
         await ensureEditMode(page, 'QUICK')
         await navigateToStocks(page)
         await addStock(page, entityName, name)
@@ -273,6 +324,90 @@ test.describe('Manual stocks - finding their dividends', () => {
         await expect(
             page.getByText('Dividends recorded · 2 transactions recorded'),
         ).toBeVisible({ timeout: 10_000 })
+    })
+
+    test('applies a split its shares do not show, and then its dividends', async ({
+        authenticatedPage: page,
+    }) => {
+        const card = await expand(page, name)
+        await card.getByTestId('holding-history').click()
+        const history = page.getByTestId('complete-history-dialog')
+        await pickDay(
+            page,
+            history.locator('#complete-history-lot-0-date'),
+            10,
+            3,
+        )
+        await history.getByTestId('complete-history-lot-0-shares').fill('100')
+        await history.getByTestId('complete-history-lot-0-price').fill('50')
+        await history.getByTestId('complete-history-confirm').click()
+        await expect(history).toHaveCount(0)
+
+        const lastMonth = new Date()
+        lastMonth.setMonth(lastMonth.getMonth() - 1, 10)
+        const date = [
+            lastMonth.getFullYear(),
+            `${lastMonth.getMonth() + 1}`.padStart(2, '0'),
+            '10',
+        ].join('-')
+        await answerSplits(page, [split({ date })], [])
+        await answerSearches(page, found({ suggestions: [APRIL] }))
+        await card.getByTestId('holding-dividends').click()
+        const dialog = page.getByTestId('dividends-dialog')
+        const notice = dialog.getByTestId('dividends-0-split')
+        await expect(notice).toContainText('Split 10:1')
+        await expect(notice).toContainText('100 → 1,000 shares')
+        await expect(dialog.getByTestId('dividends-confirm')).toBeDisabled()
+        await dialog.getByTestId('dividends-0-split-apply').click()
+
+        await expect(
+            page.getByText('Split applied · 1 transaction recorded'),
+        ).toBeVisible({ timeout: 10_000 })
+        await expect(notice).toHaveCount(0)
+        await expect(
+            dialog.getByTestId('dividends-0-2025-04-10'),
+        ).toBeVisible()
+        // it stays applied
+        await expect(dialog.getByTestId('dividends-close')).toHaveText('Close')
+        await dialog.getByTestId('dividends-close').click()
+        await expect(dialog).toHaveCount(0)
+        await expect(card).toContainText('1,000', { timeout: 10_000 })
+        await expect(
+            card.getByTestId('holding-transactions'),
+        ).toHaveAccessibleName('2 transactions', { timeout: 10_000 })
+    })
+
+    test('a split that cannot be applied is left, and can be dismissed', async ({
+        authenticatedPage: page,
+    }) => {
+        await answerSplits(page, [split()], [split({ discarded: true })])
+        await answerSearches(page, found({ suggestions: [APRIL] }))
+        const card = await expand(page, name)
+        await card.getByTestId('holding-dividends').click()
+        const dialog = page.getByTestId('dividends-dialog')
+
+        await page.route(APPLY_SPLIT_ROUTE, route => route.abort(), {
+            times: 1,
+        })
+        await dialog.getByTestId('dividends-0-split-apply').click()
+        await expect(dialog.getByTestId('dividends-0-error')).toHaveText(
+            'The split could not be applied.',
+        )
+
+        const discarded = page.waitForResponse(
+            response =>
+                response.url().endsWith('/splits/discarded') &&
+                response.request().method() === 'PUT',
+        )
+        await dialog.getByTestId('dividends-0-split-discard').click()
+        expect((await discarded).status()).toBe(204)
+        await expect(
+            dialog.getByTestId('dividends-0-splits-discarded'),
+        ).toContainText('1 split dismissed')
+        await expect(
+            dialog.getByTestId('dividends-0-2025-04-10'),
+        ).toBeVisible()
+        await expect(dialog.getByTestId('dividends-confirm')).toBeEnabled()
     })
 
     test('looks for those of every position at once', async ({

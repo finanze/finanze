@@ -13,7 +13,7 @@ interface FindAllDividendsButtonProps {
   drafts: (HoldingDraftLike | null | undefined)[]
   holdings: Pick<
     ReturnType<typeof useManualHoldingActions>,
-    "blocked" | "openDividends"
+    "blocked" | "findsSplits" | "openDividends"
   >
 }
 
@@ -39,7 +39,9 @@ export function FindAllDividendsButton({
       data-testid="find-all-dividends"
     >
       <Coins className="h-3.5 w-3.5" />
-      {copy.actions.dividends}
+      {holdings.findsSplits
+        ? copy.actions.dividendsAndSplits
+        : copy.actions.dividends}
     </button>
   )
 }

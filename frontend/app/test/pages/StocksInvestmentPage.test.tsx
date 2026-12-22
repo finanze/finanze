@@ -48,7 +48,7 @@ const state = vi.hoisted(() => ({
   exchangeRates: { EUR: { USD: 1.25 } },
 }))
 
-const api = vi.hoisted(() => ({ findManualDividends: vi.fn() }))
+const api = vi.hoisted(() => ({ findManualSplits: vi.fn() }))
 
 const timeline = vi.hoisted(() => ({
   props: null as TimelineProps | null,
@@ -58,7 +58,7 @@ vi.mock("@/hooks/useModalBackHandler", () => ({
   useModalBackHandler: () => {},
 }))
 vi.mock("@/services/api", () => ({
-  findManualDividends: api.findManualDividends,
+  findManualSplits: api.findManualSplits,
   getManualHoldingTransactions: vi.fn().mockResolvedValue({ holdings: [] }),
 }))
 vi.mock("@/i18n", () => ({
@@ -347,10 +347,10 @@ describe("StocksInvestmentPage dividends", () => {
     market_value: 1000,
     initial_investment: 900,
   })
-  const searched = () => api.findManualDividends.mock.calls
+  const searched = () => api.findManualSplits.mock.calls
 
   beforeEach(() => {
-    api.findManualDividends.mockReset().mockReturnValue(new Promise(() => {}))
+    api.findManualSplits.mockReset().mockReturnValue(new Promise(() => {}))
   })
 
   it("looks for those of one or of all the hand-kept ones", () => {
@@ -388,7 +388,7 @@ describe("StocksInvestmentPage dividends", () => {
     fireEvent.click(
       screen.getAllByRole("button", { name: en.common.cancel })[0],
     )
-    api.findManualDividends.mockClear()
+    api.findManualSplits.mockClear()
     fireEvent.click(screen.getByTestId("find-all-dividends"))
     expect(searched().map(([, , entryId]) => entryId)).toEqual([
       "hand-1",

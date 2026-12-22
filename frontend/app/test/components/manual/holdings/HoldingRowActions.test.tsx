@@ -104,6 +104,9 @@ describe("HoldingRowActions", () => {
   it("finds dividends only for what can pay them", () => {
     const onFindDividends = vi.fn()
     renderActions(["tx-1"], false, true, onFindDividends)
+    expect(screen.getByTestId("holding-dividends")).toHaveTextContent(
+      "Find dividends",
+    )
     fireEvent.click(screen.getByTestId("holding-dividends"))
     expect(onFindDividends).toHaveBeenCalledOnce()
     cleanup()

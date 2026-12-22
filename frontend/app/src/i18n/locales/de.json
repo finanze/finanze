@@ -4213,6 +4213,7 @@
           "sell": "Verkaufen",
           "history": "Historie ergänzen",
           "dividends": "Dividenden suchen",
+          "dividendsAndSplits": "Dividenden und Splits",
           "transactionsSingle": "1 Transaktion",
           "transactionsPlural": "{count} Transaktionen",
           "noTransactions": "Keine Transaktionen"
@@ -4323,6 +4324,25 @@
           "error": "Die Käufe konnten nicht erfasst werden.",
           "existing": "Ihre Transaktionen erklären {explained} {units} (insgesamt {shares}).",
           "setCost": "Auch den investierten Betrag auf {amount} setzen, was diese Käufe gekostet haben"
+        },
+        "splits": {
+          "title": "Dividenden und Splits",
+          "description": "Dividenden und Splits von {name}, während du es gehalten hast, die noch nicht erfasst sind. Prüfe sie vor dem Erfassen.",
+          "descriptionSeveral": "Dividenden und Splits deiner Positionen, während du sie gehalten hast, die noch nicht erfasst sind. Prüfe sie vor dem Erfassen.",
+          "searching": "Dividenden und Splits werden gesucht…",
+          "searchingSeveral": "Dividenden und Splits werden gesucht… {done} von {total}",
+          "split": "Aktiensplit {new}:{old} · {date}",
+          "reverse": "Reverse Split {new}:{old} · {date}",
+          "shares": "{before} → {after} {units}",
+          "hint": "Deine Position zeigt ihn nicht. Beim Anwenden wird die Anzahl ab diesem Datum korrigiert, nicht was sie dich gekostet hat. Danach werden die Dividenden gesucht.",
+          "apply": "Anwenden",
+          "discard": "Betrifft mich nicht",
+          "applied": "Split angewendet",
+          "error": "Der Split konnte nicht angewendet werden.",
+          "discarded": {
+            "single": "1 Split verworfen",
+            "plural": "{count} Splits verworfen"
+          }
         },
         "dividends": {
           "title": "Dividenden suchen",

@@ -4137,6 +4137,7 @@
           "sell": "Vendre",
           "history": "Compléter l'historique",
           "dividends": "Chercher les dividendes",
+          "dividendsAndSplits": "Dividendes et divisions",
           "transactionsSingle": "1 transaction",
           "transactionsPlural": "{count} transactions",
           "noTransactions": "Aucune transaction"
@@ -4247,6 +4248,25 @@
           "error": "Les achats n'ont pas pu être enregistrés.",
           "existing": "Ses transactions expliquent {explained} {units} sur {shares}.",
           "setCost": "Fixer aussi le montant investi à {amount}, le coût de ces achats"
+        },
+        "splits": {
+          "title": "Dividendes et divisions",
+          "description": "Les dividendes et divisions de {name} pendant que vous le déteniez et qui ne sont pas encore enregistrés. Vérifiez-les avant de les enregistrer.",
+          "descriptionSeveral": "Les dividendes et divisions de vos positions pendant que vous les déteniez et qui ne sont pas encore enregistrés. Vérifiez-les avant de les enregistrer.",
+          "searching": "Recherche des dividendes et divisions…",
+          "searchingSeveral": "Recherche des dividendes et divisions… {done} sur {total}",
+          "split": "Division {new}:{old} · {date}",
+          "reverse": "Regroupement {new}:{old} · {date}",
+          "shares": "{before} → {after} {units}",
+          "hint": "Votre position ne la reflète pas. L'appliquer corrige la quantité à partir de cette date, pas ce qu'elle vous a coûté. Ses dividendes sont recherchés ensuite.",
+          "apply": "Appliquer",
+          "discard": "Ne me concerne pas",
+          "applied": "Division appliquée",
+          "error": "La division n'a pas pu être appliquée.",
+          "discarded": {
+            "single": "1 division écartée",
+            "plural": "{count} divisions écartées"
+          }
         },
         "dividends": {
           "title": "Chercher les dividendes",

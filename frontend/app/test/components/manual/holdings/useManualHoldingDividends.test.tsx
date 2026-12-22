@@ -18,8 +18,10 @@ import {
 import { ProductType } from "@/types/position"
 
 const api = vi.hoisted(() => ({
+  applyManualSplit: vi.fn(),
   completeManualHistory: vi.fn(),
   findManualDividends: vi.fn(),
+  findManualSplits: vi.fn(),
   getInstrumentPrice: vi.fn(),
   getManualHoldingLots: vi.fn(),
   getManualHoldingTransactions: vi.fn(),
@@ -125,6 +127,7 @@ describe("the dividends of the holdings of a page", () => {
     state.manual.hasLocalChanges = false
     api.getManualHoldingTransactions.mockResolvedValue({ holdings: [] })
     api.findManualDividends.mockResolvedValue(found())
+    api.findManualSplits.mockResolvedValue({ suggestions: [] })
     api.getInstrumentPrice.mockResolvedValue({ suggestion: null })
   })
 
@@ -184,6 +187,7 @@ describe("the dividends of the holdings of a page", () => {
     })
     api.completeManualHistory.mockResolvedValue({
       entry_id: "entry-9",
+      entry_ids: { "entry-1": "entry-9" },
       transactions: { created: ["buy"], updated: [], deleted: [] },
     })
     renderPage([draft()])
@@ -206,5 +210,58 @@ describe("the dividends of the holdings of a page", () => {
     ).toBeInTheDocument()
     expect(onEntryMoved).toHaveBeenCalledWith("entry-1", "entry-9")
     expect(api.findManualDividends.mock.calls.at(-1)?.[2]).toBe("entry-9")
+  })
+
+  it("follows every holding of the entity once a split is applied", async () => {
+    api.findManualSplits.mockImplementation(
+      async (_entity: string, _type: string, entryId: string) => ({
+        suggestions:
+          entryId === "entry-1"
+            ? [
+                {
+                  date: "2024-06-10",
+                  new: 10,
+                  old: 1,
+                  shares: 100,
+                  shares_after: 1000,
+                  market_value: 1210,
+                  market_value_after: 12100,
+                  currency: "EUR",
+                  discarded: false,
+                },
+              ]
+            : [],
+      }),
+    )
+    api.applyManualSplit.mockResolvedValue({
+      entry_ids: { "entry-1": "entry-8", "entry-2": "entry-9" },
+      transactions: { created: ["split"], updated: [], deleted: [] },
+    })
+    api.recordManualDividends.mockResolvedValue({
+      transactions: { created: ["tx"], updated: [], deleted: [] },
+    })
+    renderPage([draft(), draft({ originalId: "entry-2", isin: "ES02" })])
+    const button = screen.getByTestId("find-all-dividends")
+    expect(button).toHaveTextContent("Dividends and splits")
+    fireEvent.click(button)
+    const apply = await screen.findByTestId("dividends-0-split-apply")
+    await waitFor(() => expect(apply).toBeEnabled())
+
+    fireEvent.click(apply)
+
+    expect(
+      await screen.findByTestId("dividends-0-2025-04-10"),
+    ).toBeInTheDocument()
+    expect(state.showToast).toHaveBeenCalledOnce()
+    expect(state.refreshEntity).toHaveBeenCalledExactlyOnceWith("entity-1")
+    expect(onEntryMoved).toHaveBeenCalledExactlyOnceWith("entry-1", "entry-8")
+    expect(api.findManualDividends.mock.calls.at(-1)?.[2]).toBe("entry-8")
+
+    fireEvent.click(screen.getByTestId("dividends-confirm"))
+    await waitFor(() =>
+      expect(
+        api.recordManualDividends.mock.calls.map(([{ entry_id }]) => entry_id),
+      ).toEqual(["entry-8", "entry-9"]),
+    )
   })
 })
