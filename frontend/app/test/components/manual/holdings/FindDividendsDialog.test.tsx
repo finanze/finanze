@@ -102,6 +102,12 @@ const type = (testId: string, value: string) => {
   fireEvent.blur(input)
 }
 
+// the text of a percentage turns into its field
+const typeRate = (testId: string, value: string) => {
+  fireEvent.click(screen.getByTestId(testId))
+  type(testId, value)
+}
+
 const renderDialog = (targets: HoldingTarget[] = [target()]) => {
   const handlers = {
     onClose: vi.fn(),
@@ -154,7 +160,10 @@ describe("FindDividendsDialog", () => {
       "Apr 24, 2025100 shares × €0.25€25.00",
     )
     // nothing is taken as withheld until it is said
-    expect(screen.getByTestId("dividends-0-rate")).toHaveValue("")
+    expect(screen.getByTestId("dividends-rate")).toHaveValue("")
+    expect(screen.getByTestId("dividends-0-2025-04-10-rate")).toHaveTextContent(
+      /^0%$/,
+    )
     expect(screen.getByTestId("dividends-0-totals")).toHaveTextContent(
       "€55.00 gross",
     )
@@ -198,7 +207,9 @@ describe("FindDividendsDialog", () => {
     api.findManualDividends.mockResolvedValue(result({ retention_rate: 19 }))
     renderDialog()
 
-    expect(await screen.findByTestId("dividends-0-rate")).toHaveValue("19")
+    expect(await screen.findByTestId("dividends-rate")).toHaveValue("19")
+    // the general one is all there is to change with a single asset
+    expect(screen.queryByTestId("dividends-0-rate")).toBeNull()
     expect(screen.getByTestId("dividends-0-2025-04-10-net")).toHaveTextContent(
       "€20.25 net",
     )
@@ -206,13 +217,13 @@ describe("FindDividendsDialog", () => {
       "€55.00 gross · €10.45 withheld · €44.55 net",
     )
 
-    type("dividends-0-rate", "101")
+    type("dividends-rate", "101")
     expect(confirmButton()).toBeDisabled()
-    type("dividends-0-rate", "")
+    type("dividends-rate", "")
     expect(screen.getByTestId("dividends-0-totals")).toHaveTextContent(
       /^€55.00 gross$/,
     )
-    type("dividends-0-rate", "15")
+    type("dividends-rate", "15")
     fireEvent.click(confirmButton())
 
     await waitFor(() => expect(api.recordManualDividends).toHaveBeenCalled())
@@ -221,6 +232,39 @@ describe("FindDividendsDialog", () => {
         (dividend: { retentions: number }) => dividend.retentions,
       ),
     ).toEqual([4.5, 3.75])
+  })
+
+  it("lets one dividend have its own withholding", async () => {
+    api.findManualDividends.mockResolvedValue(result({ retention_rate: 19 }))
+    renderDialog()
+    const april = "dividends-0-2025-04-10-rate"
+    expect(await screen.findByTestId(april)).toHaveTextContent(/^19%$/)
+
+    typeRate(april, "101")
+    expect(confirmButton()).toBeDisabled()
+    typeRate(april, "10")
+    // its details stay closed
+    expect(screen.queryByTestId("dividends-0-2025-04-10-amount")).toBeNull()
+    type("dividends-rate", "20")
+
+    expect(screen.getByTestId(april)).toHaveTextContent(/^10%$/)
+    expect(screen.getByTestId("dividends-0-2025-10-09-rate")).toHaveTextContent(
+      /^20%$/,
+    )
+    expect(screen.getByTestId("dividends-0-totals")).toHaveTextContent(
+      "€55.00 gross · €8.50 withheld · €46.50 net",
+    )
+    typeRate(april, "")
+    expect(screen.getByTestId(april)).toHaveTextContent(/^20%$/)
+    typeRate(april, "0")
+    fireEvent.click(confirmButton())
+
+    await waitFor(() => expect(api.recordManualDividends).toHaveBeenCalled())
+    expect(
+      api.recordManualDividends.mock.calls[0][0].dividends.map(
+        (dividend: { retentions: number }) => dividend.retentions,
+      ),
+    ).toEqual([6, 0])
   })
 
   it("leaves out the ones switched off", async () => {
@@ -439,14 +483,15 @@ describe("FindDividendsDialog", () => {
     const oil = target({ entryId: "entry-oil", name: "Oil", isin: "ES02" })
     const growth = target({ entryId: "entry-g", name: "Growth", isin: "US03" })
     const nameless = target({ entryId: "entry-n", name: "Mystery", isin: null })
-    const byEntry: Record<string, ManualDividends> = {
-      "entry-1": result({ retention_rate: 19 }),
-      "entry-oil": result({ suggestions: [suggestion({ amount: 10 })] }),
-      "entry-g": result({ suggestions: [] }),
-      "entry-n": result({ status: "NOT_IDENTIFIED", suggestions: [] }),
-    }
+    let byEntry: Record<string, ManualDividends>
 
     beforeEach(() => {
+      byEntry = {
+        "entry-1": result({ retention_rate: 19 }),
+        "entry-oil": result({ suggestions: [suggestion({ amount: 10 })] }),
+        "entry-g": result({ suggestions: [] }),
+        "entry-n": result({ status: "NOT_IDENTIFIED", suggestions: [] }),
+      }
       api.findManualDividends.mockImplementation(
         async (_entity: string, _type: string, entryId: string) =>
           byEntry[entryId],
@@ -507,23 +552,31 @@ describe("FindDividendsDialog", () => {
       expect(confirmButton()).toBeDisabled()
     })
 
-    it("applies one withholding to those without their own", async () => {
+    it("starts from what each had withheld and applies the general one to all", async () => {
+      byEntry["entry-oil"] = result({ retention_rate: 15 })
       byEntry["entry-g"] = result({ suggestions: [suggestion({ amount: 40 })] })
-      renderDialog([bank, oil, growth])
-      await screen.findByTestId("dividends-common-rate")
+      byEntry["entry-n"] = result({ retention_rate: 15 })
+      renderDialog([bank, oil, growth, nameless])
+      await waitFor(() => expect(confirmButton()).toBeEnabled())
+      const rate = (index: number) =>
+        screen.getByTestId(`dividends-${index}-rate`)
 
-      type("dividends-common-rate", "15")
+      // the one most of them had stands in for the one nobody knows
+      expect(screen.getByTestId("dividends-rate")).toHaveValue("15")
+      expect(rate(0)).toHaveTextContent(/^19%$/)
+      expect(rate(2)).toHaveTextContent(/^15%$/)
 
-      expect(screen.getByTestId("dividends-0-rate")).toHaveValue("19")
-      expect(screen.getByTestId("dividends-1-rate")).toHaveValue("15")
-      type("dividends-2-rate", "")
-      expect(screen.getByTestId("dividends-1-totals")).toHaveTextContent(
-        "€10.00 gross · €1.50 withheld · €8.50 net",
-      )
+      typeRate("dividends-1-rate", "26.375")
+      type("dividends-rate", "10")
+
+      expect(rate(0)).toHaveTextContent(/^10%$/)
+      expect(rate(1)).toHaveTextContent(/^26.375%$/)
+      expect(
+        screen.getByTestId("dividends-1-2025-04-10-rate"),
+      ).toHaveTextContent(/^26.375%$/)
       expect(screen.getByTestId("dividends-2-totals")).toHaveTextContent(
-        /^€40.00 gross$/,
+        "€40.00 gross · €4.00 withheld · €36.00 net",
       )
-      byEntry["entry-g"] = result({ suggestions: [] })
     })
 
     it("keeps only the failed ones when some are recorded", async () => {

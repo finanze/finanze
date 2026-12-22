@@ -143,8 +143,8 @@ test.describe('Manual stocks - finding their dividends', () => {
         await expect(dialog.getByTestId('dividends-0')).toContainText(
             'Yahoo Finance · E2E.MC',
         )
-        await expect(dialog.getByTestId('dividends-0-rate')).toHaveValue('')
-        await dialog.getByTestId('dividends-0-rate').fill('19')
+        await expect(dialog.getByTestId('dividends-rate')).toHaveValue('')
+        await dialog.getByTestId('dividends-rate').fill('19')
         await expect(dialog.getByTestId('dividends-0-totals')).toHaveText(
             '€55.00 gross · €10.45 withheld · €44.55 net',
         )
@@ -153,6 +153,15 @@ test.describe('Manual stocks - finding their dividends', () => {
         await expect(
             dialog.getByTestId('dividends-0-2025-04-10-net'),
         ).toHaveText('€16.20 net')
+        // one of them can have its own
+        const ownRate = dialog.getByTestId('dividends-0-2025-04-10-rate')
+        await ownRate.click()
+        await ownRate.fill('10')
+        await ownRate.press('Enter')
+        await expect(ownRate).toHaveText('10%')
+        await expect(
+            dialog.getByTestId('dividends-0-2025-04-10-net'),
+        ).toHaveText('€18.00 net')
         await dialog.getByTestId('dividends-confirm').click()
 
         await expect(
@@ -169,7 +178,7 @@ test.describe('Manual stocks - finding their dividends', () => {
         const rows = page.getByTestId('expand-tx').filter({ visible: true })
         await expect(rows).toHaveCount(2)
         // the decimals are set apart from the units
-        await expect(page.locator('main')).toContainText(/€\s*16\s*20/)
+        await expect(page.locator('main')).toContainText(/€\s*18\s*00/)
         await expect(page.locator('main')).toContainText(/€\s*24\s*30/)
     })
 

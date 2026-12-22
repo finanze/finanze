@@ -33,6 +33,7 @@ import {
   DIALOG_FOOTER_CLASS,
   ManualDialog,
 } from "../ManualDialog"
+import { DividendRate } from "./DividendRate"
 import { DividendRow } from "./DividendRow"
 import {
   dividendTargetKey,
@@ -44,6 +45,7 @@ import {
   isRate,
   newDividendOf,
   uniqueDividendTargets,
+  usualRate,
   type DividendDraft,
   type DividendDrafts,
 } from "./dividendDrafts"
@@ -69,8 +71,8 @@ interface Search {
   // null while it is under way
   result: ManualDividends | null
   drafts: DividendDrafts
-  // undefined until typed: what was withheld the last time stands in for it
-  rate?: number | null
+  // withheld from this asset alone, when it is not what the rest have
+  rate?: number
   // one was just said not to have been received, which can be taken back
   touched?: boolean
   error?: string | null
@@ -147,8 +149,8 @@ function FindDividendsForm({
   const several = assets.length > 1
 
   const [searches, setSearches] = useState<Record<string, Search>>({})
-  // withheld from the assets nothing is known about
-  const [commonRate, setCommonRate] = useState<number | null>(null)
+  // undefined until typed: what was withheld the last time stands in for it
+  const [typedRate, setTypedRate] = useState<number | null>()
   const [isSaving, setIsSaving] = useState(false)
   const mounted = useRef(true)
 
@@ -194,8 +196,16 @@ function FindDividendsForm({
     if (changed) void search(changed)
   }, [changed, search])
 
+  const generalRate =
+    typedRate !== undefined
+      ? typedRate
+      : usualRate(
+          assets.map(({ key }) => searches[key]?.result?.retention_rate),
+        )
+
   const found = assets.map(({ key, target }) => {
     const { result, drafts, rate, touched, error } = searches[key] ?? SEARCHING
+    const remembered = typedRate === undefined ? result?.retention_rate : null
     const suggestions = [...(result?.suggestions ?? [])].sort((a, b) =>
       b.ex_date.localeCompare(a.ex_date),
     )
@@ -212,7 +222,7 @@ function FindDividendsForm({
       included: pending.filter(
         suggestion => drafts[suggestion.ex_date]?.included,
       ),
-      rate: rate !== undefined ? rate : (result?.retention_rate ?? commonRate),
+      rate: rate ?? remembered ?? generalRate,
     }
   })
   type Found = (typeof found)[number]
@@ -231,22 +241,21 @@ function FindDividendsForm({
   const rest = finished.filter(asset => !shown.includes(asset))
   const restWith = (status: ManualDividends["status"]) =>
     rest.filter(asset => asset.result?.status === status)
-  const withoutRate = finished.filter(
-    asset => asset.pending.length > 0 && asset.result?.retention_rate == null,
+  const pendingCount = found.reduce(
+    (sum, asset) => sum + asset.pending.length,
+    0,
   )
-
   const count = found.reduce((sum, asset) => sum + asset.included.length, 0)
   const canSubmit =
     count > 0 &&
     !searching &&
     !isSaving &&
-    found.every(
-      asset =>
-        asset.included.length === 0 ||
-        (isRate(asset.rate) &&
-          asset.included.every(
-            suggestion => !draftProblem(asset.drafts[suggestion.ex_date]),
-          )),
+    found.every(({ included, drafts, rate }) =>
+      included.every(
+        ({ ex_date }) =>
+          !draftProblem(drafts[ex_date]) &&
+          isRate(drafts[ex_date].rate ?? rate),
+      ),
     )
 
   const changeDraft = (
@@ -372,34 +381,6 @@ function FindDividendsForm({
   const names = (list: Found[]) =>
     list.map(({ target }) => target.name).join(", ")
 
-  const rateField = (
-    id: string,
-    label: string,
-    value: number | null,
-    onValueChange: (value: number | null) => void,
-  ) => (
-    <div className="flex items-center gap-2">
-      <Label htmlFor={id} className="text-xs text-muted-foreground">
-        {label}
-      </Label>
-      <div className="w-20 shrink-0">
-        <DecimalInput
-          id={id}
-          data-testid={id}
-          className={cn(
-            "h-8 text-xs",
-            !isRate(value) && "border-red-600 dark:border-red-400",
-          )}
-          value={value}
-          suffix="%"
-          aria-invalid={!isRate(value)}
-          disabled={isSaving}
-          onValueChange={onValueChange}
-        />
-      </div>
-    </div>
-  )
-
   const unavailable = (list: Found[], text: string) => (
     <p className="text-sm text-muted-foreground">
       {text}{" "}
@@ -451,10 +432,13 @@ function FindDividendsForm({
     return (
       <section
         key={key}
-        className={cn("space-y-2", several && "rounded-lg border p-3 sm:p-4")}
+        className={cn(
+          "space-y-2",
+          several && "border-b px-6 py-4 sm:rounded-lg sm:border sm:p-4",
+        )}
         data-testid={id}
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
             {pending.length > 0 && (
               <Switch
@@ -488,15 +472,24 @@ function FindDividendsForm({
               </p>
             </div>
           </div>
-          {pending.length > 0 &&
-            rateField(`${id}-rate`, copy.withholding, rate, value =>
-              patch(key, () => ({ rate: value })),
-            )}
+          {several && pending.length > 0 && (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {copy.withholding}{" "}
+              <DividendRate
+                id={`${id}-rate`}
+                name={target.name}
+                rate={rate}
+                generalRate={generalRate}
+                disabled={isSaving}
+                onChange={value => patch(key, () => ({ rate: value }))}
+              />
+            </span>
+          )}
         </div>
 
         {result.unknown_shares > 0 && (
           <div
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm"
+            className="-mx-6 flex flex-wrap items-center justify-between gap-2 bg-muted/50 px-6 py-3 text-sm sm:mx-0 sm:rounded-md sm:px-3 sm:py-2"
             data-testid={`${id}-unknown`}
           >
             <p className="min-w-48 flex-1">
@@ -524,7 +517,8 @@ function FindDividendsForm({
                   id={`${id}-${suggestion.ex_date}`}
                   suggestion={suggestion}
                   draft={drafts[suggestion.ex_date] ?? draftOf(suggestion)}
-                  rate={rate}
+                  assetRate={rate}
+                  generalRate={generalRate}
                   productType={target.productType}
                   words={words}
                   disabled={isSaving}
@@ -543,7 +537,7 @@ function FindDividendsForm({
             {totals.map(({ currency, gross, withheld }) => (
               <Sensitive key={currency}>
                 <p
-                  className="text-right text-sm tabular-nums text-muted-foreground"
+                  className="text-right text-xs tabular-nums text-muted-foreground sm:text-sm"
                   data-testid={`${id}-totals`}
                 >
                   {(withheld > 0 ? copy.totals : copy.totalsGross)
@@ -652,17 +646,41 @@ function FindDividendsForm({
               : copy.searching}
           </p>
         )}
-        {withoutRate.length > 1 && (
-          <div className="rounded-md bg-muted/50 px-3 py-2">
-            {rateField(
-              "dividends-common-rate",
-              copy.commonWithholding,
-              commonRate,
-              setCommonRate,
-            )}
+        {pendingCount > 0 && (
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0 space-y-0.5">
+              <Label htmlFor="dividends-rate">{copy.withholding}</Label>
+              {pendingCount > 1 && (
+                <p className="text-xs text-muted-foreground">
+                  {copy.withholdingHint}
+                </p>
+              )}
+            </div>
+            <div className="w-24 shrink-0">
+              <DecimalInput
+                id="dividends-rate"
+                data-testid="dividends-rate"
+                className={cn(
+                  !isRate(generalRate) && "border-red-600 dark:border-red-400",
+                )}
+                value={generalRate}
+                suffix="%"
+                aria-invalid={!isRate(generalRate)}
+                disabled={isSaving}
+                onValueChange={setTypedRate}
+              />
+            </div>
           </div>
         )}
-        {shown.map(asset => renderAsset(asset, found.indexOf(asset)))}
+        {shown.length > 0 && (
+          <div
+            className={cn(
+              several && "-mx-6 border-t sm:mx-0 sm:space-y-4 sm:border-t-0",
+            )}
+          >
+            {shown.map(asset => renderAsset(asset, found.indexOf(asset)))}
+          </div>
+        )}
         {rest.length > 0 && (
           <div className="space-y-1" data-testid="dividends-rest">
             {restWith("DONE").length > 0 && (

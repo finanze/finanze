@@ -11,6 +11,7 @@ import { formatCurrency, formatDate } from "@/lib/formatters"
 import { cn, getCurrencySymbol } from "@/lib/utils"
 import type { DividendSuggestion, HoldingProductType } from "@/types/position"
 import { localDay } from "../depositDates"
+import { DividendRate } from "./DividendRate"
 import {
   draftProblem,
   withheldFrom,
@@ -28,7 +29,9 @@ interface DividendRowProps {
   id: string
   suggestion: DividendSuggestion
   draft: DividendDraft
-  rate: number | null
+  // withheld from the asset, unless this one has its own
+  assetRate: number | null
+  generalRate: number | null
   productType: HoldingProductType
   words: UnitWords
   disabled: boolean
@@ -41,7 +44,8 @@ export function DividendRow({
   id,
   suggestion,
   draft,
-  rate,
+  assetRate,
+  generalRate,
   productType,
   words,
   disabled,
@@ -54,7 +58,8 @@ export function DividendRow({
   const copy = holdings.dividends
   const { currency } = suggestion
   const day = formatDate(draft.date, locale)
-  const withheld = withheldFrom(draft.amount, rate, currency)
+  const [beforeNet, afterNet] = copy.net.split("{amount}")
+  const withheld = withheldFrom(draft, assetRate, currency)
   const problem = draft.included ? draftProblem(draft) : null
   const problems = {
     date: holdings.errors.IN_FUTURE,
@@ -79,17 +84,19 @@ export function DividendRow({
           aria-label={copy.include.replace("{date}", day)}
           data-testid={`${id}-include`}
         />
-        <button
-          type="button"
+        <div
           className={cn(
-            "flex min-w-0 flex-1 items-center gap-3 text-left",
+            "relative flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
             !draft.included && "opacity-60",
           )}
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          data-testid={`${id}-details`}
         >
-          <span className="min-w-0 flex-1">
+          <button
+            type="button"
+            className="min-w-0 flex-1 text-left after:absolute after:inset-0 after:content-['']"
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
+            data-testid={`${id}-details`}
+          >
             <span className="block text-sm font-medium">{day}</span>
             <Sensitive>
               <span className="block text-xs text-muted-foreground">
@@ -109,8 +116,8 @@ export function DividendRow({
                   )}
               </span>
             </Sensitive>
-          </span>
-          <span className="shrink-0 text-right tabular-nums">
+          </button>
+          <div className="shrink-0 text-right tabular-nums">
             <Sensitive>
               <span
                 className="block text-sm font-medium"
@@ -118,30 +125,38 @@ export function DividendRow({
               >
                 {formatCurrency(draft.amount ?? 0, locale, currency)}
               </span>
+            </Sensitive>
+            <div className="flex items-center justify-end gap-1.5 text-xs text-muted-foreground">
+              <DividendRate
+                id={`${id}-rate`}
+                name={day}
+                rate={draft.rate ?? assetRate}
+                generalRate={generalRate}
+                disabled={disabled}
+                onChange={rate => onChange({ rate })}
+              />
               {withheld > 0 && (
-                <span
-                  className="block text-xs text-muted-foreground"
-                  data-testid={`${id}-net`}
-                >
-                  {copy.net.replace(
-                    "{amount}",
-                    formatCurrency(
+                <Sensitive>
+                  <span data-testid={`${id}-net`}>
+                    <span className="max-sm:sr-only">{beforeNet}</span>
+                    {formatCurrency(
                       (draft.amount ?? 0) - withheld,
                       locale,
                       currency,
-                    ),
-                  )}
-                </span>
+                    )}
+                    <span className="max-sm:sr-only">{afterNet}</span>
+                  </span>
+                </Sensitive>
               )}
-            </Sensitive>
-          </span>
+            </div>
+          </div>
           <ChevronDown
             className={cn(
               "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
               open && "rotate-180",
             )}
           />
-        </button>
+        </div>
       </div>
       {doubt && (
         <p

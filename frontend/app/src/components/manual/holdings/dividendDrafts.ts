@@ -13,6 +13,8 @@ export interface DividendDraft {
   date: string
   shares: number | null
   amount: number | null
+  // withheld from this one alone, when it is not what the rest have
+  rate?: number
 }
 
 export type DividendDrafts = Record<string, DividendDraft>
@@ -61,14 +63,25 @@ export function draftProblem(draft: DividendDraft): DraftProblem | null {
 export const isRate = (rate: number | null): boolean =>
   rate == null || (rate >= 0 && rate <= 100)
 
+/** The rate most of the assets are known to have withheld. */
+export function usualRate(rates: (number | null | undefined)[]): number | null {
+  const times = new Map<number, number>()
+  for (const rate of rates) {
+    if (rate != null) times.set(rate, (times.get(rate) ?? 0) + 1)
+  }
+  return [...times].sort(([, a], [, b]) => b - a)[0]?.[0] ?? null
+}
+
 export const withheldFrom = (
-  amount: number | null,
-  rate: number | null,
+  draft: DividendDraft,
+  assetRate: number | null,
   currency: string,
-): number =>
-  amount != null && rate != null && isRate(rate)
-    ? roundMoney((amount * rate) / 100, currency)
+): number => {
+  const rate = draft.rate ?? assetRate
+  return draft.amount != null && rate != null && isRate(rate)
+    ? roundMoney((draft.amount * rate) / 100, currency)
     : 0
+}
 
 export interface DividendTotals {
   currency: string
@@ -80,7 +93,7 @@ export interface DividendTotals {
 export function dividendTotals(
   suggestions: DividendSuggestion[],
   drafts: DividendDrafts,
-  rate: number | null,
+  assetRate: number | null,
 ): DividendTotals[] {
   const totals = new Map<string, DividendTotals>()
   for (const { ex_date, currency } of suggestions) {
@@ -91,7 +104,7 @@ export function dividendTotals(
       currency,
       gross: roundMoney(total.gross + (draft.amount ?? 0), currency),
       withheld: roundMoney(
-        total.withheld + withheldFrom(draft.amount, rate, currency),
+        total.withheld + withheldFrom(draft, assetRate, currency),
         currency,
       ),
     })
@@ -102,14 +115,14 @@ export function dividendTotals(
 export const newDividendOf = (
   suggestion: DividendSuggestion,
   draft: DividendDraft,
-  rate: number | null,
+  assetRate: number | null,
 ): NewManualDividend => ({
   ex_date: suggestion.ex_date,
   date: draft.date,
   shares: draft.shares ?? 0,
   amount: draft.amount ?? 0,
   currency: suggestion.currency,
-  retentions: withheldFrom(draft.amount, rate, suggestion.currency),
+  retentions: withheldFrom(draft, assetRate, suggestion.currency),
   price: suggestion.price,
 })
 
