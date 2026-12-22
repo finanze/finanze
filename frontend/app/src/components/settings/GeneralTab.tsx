@@ -55,6 +55,7 @@ import { copyToClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { PrivacyCard } from "@/components/settings/PrivacyCard"
 import { AccountExclusionsEditor } from "@/components/settings/AccountExclusionsEditor"
+import { TaxResidenceField } from "@/components/settings/TaxResidenceField"
 import type { AccountExclusion } from "@/types/accountExclusions"
 
 const cleanObject = (obj: any): any => {
@@ -523,6 +524,16 @@ export function GeneralTab() {
     }))
   }
 
+  const handleTaxResidenceChange = (taxResidenceCountry: string | null) => {
+    setSettings(prev => ({
+      ...prev,
+      general: {
+        ...prev.general,
+        taxResidenceCountry,
+      },
+    }))
+  }
+
   const handleEditModeChange = (editMode: EditMode) => {
     setSettings(prev => ({
       ...prev,
@@ -607,6 +618,10 @@ export function GeneralTab() {
                   ))}
                 </div>
               </div>
+              <TaxResidenceField
+                value={settings.general?.taxResidenceCountry ?? null}
+                onChange={handleTaxResidenceChange}
+              />
               <div className="space-y-2">
                 <Label id="default-commodity-weight-unit-label">
                   {t.settings.defaultCommodityWeightUnit}

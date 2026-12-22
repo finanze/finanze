@@ -523,6 +523,7 @@ export interface Settings {
     defaultCurrency: string
     defaultCommodityWeightUnit: string
     editMode: EditMode
+    taxResidenceCountry?: string | null
   }
   export?: {
     sheets?: {

@@ -221,6 +221,36 @@ class TestUpdateSettings:
         assert body["data"]["autoRefresh"]["mode"] == "NO_2FA"
 
     @pytest.mark.asyncio
+    async def test_tax_residence_country_can_be_chosen_and_cleared(self, client):
+        await _signup_and_stay_logged_in(client)
+
+        body = await (await client.get(SETTINGS_URL)).get_json()
+        assert body["general"]["taxResidenceCountry"] is None
+
+        chosen = _build_settings()
+        chosen["general"]["taxResidenceCountry"] = "ES"
+        assert (await client.post(SETTINGS_URL, json=chosen)).status_code == 204
+        body = await (await client.get(SETTINGS_URL)).get_json()
+        assert body["general"]["taxResidenceCountry"] == "ES"
+
+        response = await client.post(SETTINGS_URL, json=_build_settings())
+        assert response.status_code == 204
+        body = await (await client.get(SETTINGS_URL)).get_json()
+        assert body["general"]["taxResidenceCountry"] is None
+
+    @pytest.mark.asyncio
+    async def test_invalid_tax_residence_country_returns_400(self, client):
+        await _signup_and_stay_logged_in(client)
+        invalid = _build_settings(currency="USD")
+        invalid["general"]["taxResidenceCountry"] = "Spain"
+        response = await client.post(SETTINGS_URL, json=invalid)
+        assert response.status_code == 400
+
+        body = await (await client.get(SETTINGS_URL)).get_json()
+        assert body["general"]["taxResidenceCountry"] is None
+        assert body["general"]["defaultCurrency"] == "EUR"
+
+    @pytest.mark.asyncio
     async def test_update_crypto_stablecoins(self, client):
         await _signup_and_stay_logged_in(client)
         new_settings = _build_settings(stablecoins=["DAI", "BUSD"])
@@ -383,6 +413,7 @@ class TestSettingsByKeys:
             "defaultCurrency": "CHF",
             "defaultCommodityWeightUnit": "GRAM",
             "editMode": "DRAFT",
+            "taxResidenceCountry": None,
         }
 
     @pytest.mark.asyncio
