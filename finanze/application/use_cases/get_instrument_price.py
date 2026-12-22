@@ -32,6 +32,7 @@ from domain.instrument_price import (
 )
 from domain.manual_holdings import HOLDING_PRODUCT_TYPES, holding_asset_key
 from domain.manual_lots import split_factor_from
+from domain.money import in_main_units
 from domain.use_cases.get_instrument_price import GetInstrumentPrice
 
 # providers whose prices come in the currency they say: yfinance reads it from
@@ -48,14 +49,6 @@ _APPROXIMATE = "approximate"
 
 def _today() -> date:
     return datetime.now(tzlocal()).date()
-
-
-def _pence(currency: str) -> bool:
-    return (
-        len(currency) >= 3
-        and currency[:2].upper() == "GB"
-        and (currency[-1] in ("p", "P") or currency[-1].upper() == "X")
-    )
 
 
 class GetInstrumentPriceImpl(GetInstrumentPrice):
@@ -229,12 +222,7 @@ class GetInstrumentPriceImpl(GetInstrumentPrice):
     ) -> Optional[tuple[Dezimal, str]]:
         """The close and the currency it is really in, when that is known."""
         source = (point.source or "").lower()
-        price = point.price
-        currency = (point.currency or "").strip()
-        if _pence(currency):
-            currency = "GBP"
-            price = price / Dezimal(100)
-        currency = currency.upper()
+        price, currency = in_main_units(point.price, point.currency or "")
         if len(currency) != 3 or not currency.isalpha() or price <= 0:
             return None
         if source in _LABELLED_SOURCES:

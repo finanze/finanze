@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Optional, TypeVar
 
 from application.ports.instrument_info_provider import InstrumentInfoProvider
-from domain.dezimal import Dezimal
 from domain.exception.exceptions import InstrumentProviderUnavailable
 from domain.instrument import (
     InstrumentDataRequest,
@@ -17,15 +16,9 @@ from domain.instrument_history import (
     InstrumentDividends,
     without_repeated,
 )
+from domain.money import in_main_units
 
-# hundredths some listings are quoted in. Only their case tells pence from pounds
-_MINOR_CURRENCIES = {
-    "GBp": "GBP",
-    "GBX": "GBP",
-    "ZAc": "ZAR",
-    "ZAC": "ZAR",
-    "ILA": "ILS",
-}
+_Quoted = TypeVar("_Quoted", InstrumentInfo, InstrumentOverview)
 
 MAX_INSTRUMENTS_RETURNED = 15
 
@@ -108,7 +101,7 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
             return []
 
         return [
-            self._normalize_overview(overview)
+            self._in_main_units(overview)
             for overview in results[:MAX_INSTRUMENTS_RETURNED]
         ]
 
@@ -224,7 +217,7 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
         if info is None:
             return None
 
-        return self._normalize_info(info)
+        return self._in_main_units(info)
 
     def _history_chain(
         self, instrument_type: InstrumentType, preferred_source: Optional[str]
@@ -346,16 +339,12 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
         for dividend in found.dividends:
             if dividend.ex_date < from_date:
                 continue
-            currency = dividend.currency.strip()
-            amount = dividend.amount
-            major = _MINOR_CURRENCIES.get(currency)
-            if major is not None:
-                amount = amount / Dezimal(100)
+            amount, currency = in_main_units(dividend.amount, dividend.currency)
             dividends.append(
                 InstrumentDividend(
                     ex_date=dividend.ex_date,
                     amount=amount,
-                    currency=major or currency.upper(),
+                    currency=currency,
                     pay_date=dividend.pay_date,
                 )
             )
@@ -413,31 +402,7 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
         return None
 
     @staticmethod
-    def _is_gbp_pence_currency(currency: Optional[str]) -> bool:
-        if not currency:
-            return False
-        c = currency.strip()
-        if len(c) < 3:
-            return False
-        if c[:2].upper() != "GB":
-            return False
-        last = c[-1]
-        if last in ("p", "P"):
-            return True
-        if last.upper() == "X":
-            return True
-        return False
-
-    def _normalize_overview(self, overview: InstrumentOverview) -> InstrumentOverview:
-        if overview.currency and self._is_gbp_pence_currency(overview.currency):
-            overview.currency = "GBP"
-            if overview.price is not None:
-                overview.price = Dezimal(overview.price) / Dezimal(100)
-        return overview
-
-    def _normalize_info(self, info: InstrumentInfo) -> InstrumentInfo:
-        if info.currency and self._is_gbp_pence_currency(info.currency):
-            info.currency = "GBP"
-            if info.price is not None:
-                info.price = Dezimal(info.price) / Dezimal(100)
-        return info
+    def _in_main_units(quoted: _Quoted) -> _Quoted:
+        if quoted.currency:
+            quoted.price, quoted.currency = in_main_units(quoted.price, quoted.currency)
+        return quoted
