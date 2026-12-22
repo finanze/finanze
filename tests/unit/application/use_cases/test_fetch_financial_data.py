@@ -22,6 +22,7 @@ from domain.entity_login import (
     LoginResultCode,
     TwoFactor,
 )
+from domain.exception.exceptions import EntityAccessBlocked
 from domain.fetch_pointer import FetchPointer, FetchPointerContext
 from domain.fetch_record import DataSource, FetchRecord
 from domain.settings import (
@@ -777,6 +778,94 @@ class TestPartialFailureReporting:
         )
 
         assert result.code == FetchResultCode.PARTIALLY_COMPLETED
+
+
+class TestAccessBlocked:
+    @pytest.mark.asyncio
+    async def test_blocked_without_data_stops_and_returns_blocked(self):
+        reporter = MagicMock()
+        uc, _, _, _ = _build_use_case(error_reporter=reporter)
+        fetcher = AsyncMock()
+        fetcher.global_position = AsyncMock(side_effect=EntityAccessBlocked("blocked"))
+
+        result = await uc.get_data(
+            TRADE_REPUBLIC,
+            [Feature.POSITION, Feature.AUTO_CONTRIBUTIONS, Feature.TRANSACTIONS],
+            fetcher,
+            FetchOptions(),
+            uuid4(),
+        )
+
+        assert result.code == FetchResultCode.BLOCKED
+        fetcher.auto_contributions.assert_not_awaited()
+        fetcher.transactions.assert_not_awaited()
+        fetcher.close.assert_awaited_once()
+        reporter.capture_exception.assert_not_called()
+        assert _saved_features(uc) == []
+
+    @pytest.mark.asyncio
+    async def test_blocked_midway_keeps_completed_data(self):
+        reporter = MagicMock()
+        uc, position_port, _, _ = _build_use_case(error_reporter=reporter)
+        fetcher = AsyncMock()
+        fetcher.global_position = AsyncMock(return_value=_make_position())
+        fetcher.auto_contributions = AsyncMock(
+            side_effect=EntityAccessBlocked("blocked")
+        )
+        position_port.get_latest_real_position_id = AsyncMock(return_value=None)
+
+        result = await uc.get_data(
+            TRADE_REPUBLIC,
+            [Feature.POSITION, Feature.AUTO_CONTRIBUTIONS, Feature.TRANSACTIONS],
+            fetcher,
+            FetchOptions(),
+            uuid4(),
+        )
+
+        assert result.code == FetchResultCode.PARTIALLY_COMPLETED
+        assert result.details["blocked"] is True
+        assert result.details["completedFeatures"] == [Feature.POSITION.value]
+        assert result.details["failedFeatures"] == [
+            Feature.AUTO_CONTRIBUTIONS.value,
+            Feature.TRANSACTIONS.value,
+        ]
+        fetcher.transactions.assert_not_awaited()
+        reporter.capture_exception.assert_not_called()
+        assert _saved_features(uc) == [Feature.POSITION]
+
+    @pytest.mark.asyncio
+    async def test_blocked_login_maps_to_blocked(self):
+        uc, _, _, _ = _build_use_case()
+        account_id = uuid4()
+        fetcher = await _prepare_logged_in_execute(uc, TRADE_REPUBLIC, account_id)
+        fetcher.login.return_value = EntityLoginResult(LoginResultCode.BLOCKED)
+
+        result = await uc.execute(
+            FetchRequest(entity_account_id=account_id, features=[Feature.POSITION])
+        )
+
+        assert result.code == FetchResultCode.BLOCKED
+        fetcher.global_position.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_blocked_old_txs_confirmation(self):
+        uc, _, _, _ = _build_use_case()
+        account_id, fetcher = await _prepare_old_txs_execute(uc)
+        fetcher.confirm_old_txs_code = AsyncMock(
+            side_effect=EntityAccessBlocked("blocked")
+        )
+
+        result = await uc.execute(
+            FetchRequest(
+                entity_account_id=account_id,
+                features=[Feature.TRANSACTIONS],
+                two_factor=TwoFactor(process_id="ref-1"),
+                fetch_options=FetchOptions(stage=FetchStage.TWO_FACTOR_OLD_TXS),
+            )
+        )
+
+        assert result.code == FetchResultCode.BLOCKED
+        fetcher.close.assert_awaited_once()
 
 
 class TestIsolatedFeaturePersist:

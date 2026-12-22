@@ -28,6 +28,7 @@ from domain.entity_login import (
     LoginResultCode,
     TwoFactor,
 )
+from domain.exception.exceptions import EntityAccessBlocked
 from domain.fetch_record import DataSource
 from domain.fetch_pointer import FetchPointer
 from domain.fetch_result import FetchOptions, FetchStage
@@ -386,6 +387,8 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
                 pension_fund_txs += await self._fetch_pension_fund_txs(
                     pension_account_id, registered_txs, min_creation_date, options
                 )
+            except EntityAccessBlocked:
+                raise
             except Exception as e:
                 self._log.exception(f"Error getting pension fund txs: {e}")
 
@@ -510,6 +513,8 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             fund_txs = await self.fetch_fund_txs(
                 related_security_account_id, registered_txs, min_date, options
             )
+        except EntityAccessBlocked:
+            raise
         except Exception as e:
             self._log.exception(f"Error getting fund txs: {e}")
 
@@ -517,6 +522,8 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             stock_txs = await self.fetch_stock_txs(
                 related_security_account_id, registered_txs, min_date, options
             )
+        except EntityAccessBlocked:
+            raise
         except Exception as e:
             self._log.exception(f"Error getting stock txs: {e}")
 
@@ -1101,6 +1108,8 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             return []
         try:
             events = await self._client.get_financial_events(securities_account_id)
+        except EntityAccessBlocked:
+            raise
         except Exception:
             self._log.exception("Could not fetch MyInvestor dividend events")
             return []
@@ -1125,6 +1134,8 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
                         ] = await self._client.get_financial_event_details(
                             securities_account_id, event_id
                         )
+                    except EntityAccessBlocked:
+                        raise
                     except Exception:
                         self._log.exception(
                             "Could not fetch MyInvestor dividend details"
@@ -1236,6 +1247,8 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
                     current_interest_rate = round(
                         Dezimal(raw_calculate_tae_average) / 100, 4
                     )
+        except EntityAccessBlocked:
+            raise
         except Exception as e:
             self._log.exception(f"Error getting account remuneration: {e}")
 
@@ -1334,6 +1347,8 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
     async def fetch_credits(self) -> Credits:
         try:
             credit_accounts_raw = await self._client.get_credit_accounts()
+        except EntityAccessBlocked:
+            raise
         except Exception as e:
             self._log.exception(f"Error fetching credit accounts: {e}")
             return Credits([])
@@ -2013,6 +2028,8 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
                         info_sheet_url = etf_details.get("urlKiid")
                         issuer = resolve_issuer(None, long_name, name)
                         name = long_name or name
+                    except EntityAccessBlocked:
+                        raise
                     except Exception as e:
                         self._log.exception(
                             f"Error getting ETF details for {isin} in market {market_id}: {e}"

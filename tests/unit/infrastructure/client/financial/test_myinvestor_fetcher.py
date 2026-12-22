@@ -7,6 +7,7 @@ import pytest
 
 from domain.dezimal import Dezimal
 from domain.entity_login import LoginConfirmationType, LoginResultCode, TwoFactor
+from domain.exception.exceptions import EntityAccessBlocked
 from domain.fetch_pointer import FetchPointer, FetchPointerContext
 from domain.fetch_result import FetchOptions, FetchStage
 from domain.global_position import Account, AccountType, CardType
@@ -1239,3 +1240,17 @@ async def test_fetch_cards_fetches_once_and_matches_by_account_id():
     assert debit.used == Dezimal(0)
     assert debit.active is True
     assert debit.related_account == acc1.id
+
+
+@pytest.mark.asyncio
+async def test_blocked_investment_txs_are_not_swallowed():
+    fetcher = MyInvestorFetcherV2()
+    fetcher.fetch_fund_txs = AsyncMock(side_effect=EntityAccessBlocked())
+    fetcher.fetch_stock_txs = AsyncMock(return_value=[])
+
+    with pytest.raises(EntityAccessBlocked):
+        await fetcher._get_investment_txs(
+            set(), "sec-1", date(2025, 1, 1), FetchOptions()
+        )
+
+    fetcher.fetch_stock_txs.assert_not_awaited()

@@ -556,6 +556,7 @@
     "LOGIN_REQUIRED": "É necessário iniciar sessão em {entity}. Inicie sessão novamente.",
     "LOGIN_REQUIRED_SCRAPE": "É necessário iniciar sessão para obter dados. Inicie novamente sessão na entidade.",
     "CURRENTLY_UNAVAILABLE": "{entity} está indisponível devido a manutenção programada. Tente novamente mais tarde.",
+    "BLOCKED": "{entity} bloqueou o acesso a partir da sua ligação por motivos de segurança. Aguarde algumas horas ou tente outra rede (por exemplo, dados móveis ou sem VPN).",
     "REMOTE_FAILED": "A entidade não respondeu corretamente. Tente novamente mais tarde.",
     "LINK_EXPIRED": "A ligação de conexão expirou. Volte a associar a entidade para continuar.",
     "PARTIALLY_COMPLETED": "Nem todas as origens de {entity} foram carregadas com sucesso.",

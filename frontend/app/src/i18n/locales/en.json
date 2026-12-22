@@ -556,6 +556,7 @@
     "LOGIN_REQUIRED": "Login required for {entity}. Please login again.",
     "LOGIN_REQUIRED_SCRAPE": "Login required to fetch data. Please login to the entity again.",
     "CURRENTLY_UNAVAILABLE": "{entity} is currently unavailable due to scheduled maintenance. Please try again later.",
+    "BLOCKED": "{entity} has blocked access from your connection for security reasons. Wait a few hours or try another network (for example, mobile data or without a VPN).",
     "REMOTE_FAILED": "The entity did not respond correctly, please try again later.",
     "LINK_EXPIRED": "The connection link expired. Relink the entity to continue.",
     "PARTIALLY_COMPLETED": "Not all sources were successfully loaded for {entity}.",
