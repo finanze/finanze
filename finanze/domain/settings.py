@@ -218,6 +218,8 @@ class GeneralConfig:
     defaultCurrency: str = "EUR"
     defaultCommodityWeightUnit: str = WeightUnit.GRAM.value
     editMode: EditMode = EditMode.QUICK
+    # None until the user confirms it: ask before using it in any calculation.
+    taxResidenceCountry: Optional[str] = Field(default=None, pattern=r"^[A-Z]{2}$")
 
 
 class AutoRefreshMode(str, Enum):
