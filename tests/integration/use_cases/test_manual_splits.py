@@ -23,16 +23,22 @@ from domain.instrument_history import (
     InstrumentSplit,
 )
 from domain.manual_holdings import (
+    CompleteManualHistoryRequest,
     InvalidManualTrade,
     InvalidManualTradeReason,
     ManualHoldingRequest,
+    ManualPurchase,
 )
 from domain.splits import (
     ApplyManualSplitRequest,
     DiscardManualSplitRequest,
     ShareSplit,
 )
-from domain.transactions import AddManualTransactionRequest, TxType
+from domain.transactions import (
+    AddManualTransactionRequest,
+    TxType,
+    UpdateManualTransactionRequest,
+)
 from infrastructure.controller.mappers.manual_position_mapper import (
     map_manual_products,
 )
@@ -559,3 +565,112 @@ class TestApplying:
             await find.execute(
                 ManualHoldingRequest(entity_id, ProductType.FUND, uuid4())
             )
+
+
+def _bought(entity_id, shares, tx_id=None):
+    return map_manual_transaction(
+        {
+            "ref": f"manual-{uuid4()}",
+            "name": "Manual ETF",
+            "currency": "EUR",
+            "type": "BUY",
+            "date": "2024-02-01T00:00:00",
+            "entity_id": str(entity_id),
+            "product_type": "STOCK_ETF",
+            "amount": str(shares * 100),
+            "shares": str(shares),
+            "price": "100",
+            "fees": "0",
+            "isin": ISIN,
+        },
+        tx_id=tx_id,
+    )
+
+
+class TestPurchasesBeforeASplit:
+    """A holding first saved after a split shows what was bought before it
+    either with the split applied or without."""
+
+    async def _complete(self, env, entity_id, *purchases):  # noqa: F811
+        entry = await env.entry(entity_id)
+        return await env.history.execute(
+            CompleteManualHistoryRequest(
+                entity_id=entity_id,
+                product_type=STOCK,
+                entry_id=entry.id,
+                purchases=[
+                    ManualPurchase(date.fromisoformat(day), D(shares), D(100))
+                    for day, shares in purchases
+                ],
+            )
+        )
+
+    async def _reported_since(self, env, splits):  # noqa: F811
+        entity_id = await _held_since(env, "2024-07-01", "20")
+        splits.provider.splits = [InstrumentSplit(date=SPLIT_DAY, ratio=D(2))]
+        await env.prices.save_splits(ISIN, splits.provider.splits)
+        return entity_id
+
+    @pytest.mark.asyncio
+    async def test_shares_the_split_already_changed(self, env, splits):  # noqa: F811
+        entity_id = await self._reported_since(env, splits)
+
+        result = await self._complete(env, entity_id, ("2024-02-01", 10))
+
+        assert result.explains_everything
+        assert await splits.search(entity_id) == []
+
+    @pytest.mark.asyncio
+    async def test_shares_it_was_never_applied_to(self, env, splits):  # noqa: F811
+        entity_id = await self._reported_since(env, splits)
+
+        result = await self._complete(
+            env, entity_id, ("2024-02-01", 12), ("2024-03-01", 8)
+        )
+
+        assert result.explains_everything
+        [found] = await splits.search(entity_id)
+        assert (found.shares, found.shares_after) == (D(20), D(40))
+
+    @pytest.mark.asyncio
+    async def test_recorded_and_edited_as_transactions(self, env, splits):  # noqa: F811
+        entity_id = await self._reported_since(env, splits)
+
+        # ten became the twenty it shows
+        tx_id = await env.add_tx.execute(
+            AddManualTransactionRequest(txs=[_bought(entity_id, 10)])
+        )
+        assert await splits.search(entity_id) == []
+
+        await env.update_tx.execute(
+            UpdateManualTransactionRequest(tx=_bought(entity_id, 20, tx_id))
+        )
+        [found] = await splits.search(entity_id)
+        assert (found.shares, found.shares_after) == (D(20), D(40))
+
+        with pytest.raises(InvalidManualTrade) as error:
+            await env.update_tx.execute(
+                UpdateManualTransactionRequest(tx=_bought(entity_id, 25, tx_id))
+            )
+        assert error.value.reason == InvalidManualTradeReason.EXCEEDS_HISTORY
+        assert (await env.entry(entity_id)).shares == D(20)
+
+    @pytest.mark.asyncio
+    async def test_added_as_they_were(self, env, splits):  # noqa: F811
+        entity_id = await self._reported_since(env, splits)
+
+        await env.add_tx.execute(
+            AddManualTransactionRequest(txs=[_bought(entity_id, 20)])
+        )
+
+        assert len(await splits.search(entity_id)) == 1
+
+    @pytest.mark.asyncio
+    async def test_more_shares_than_there_are_either_way(self, env, splits):  # noqa: F811
+        entity_id = await self._reported_since(env, splits)
+
+        for shares in (15, 25):
+            with pytest.raises(InvalidManualTrade) as error:
+                await self._complete(env, entity_id, ("2024-02-01", shares))
+            assert error.value.reason == InvalidManualTradeReason.EXCEEDS_HISTORY
+            assert error.value.limit == D(20)

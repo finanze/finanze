@@ -175,7 +175,15 @@ class UpdateManualTransactionImpl(UpdateManualTransaction):
             check_reconciles(
                 state.history,
                 trades,
-                state.split_factor,
+                state.split_factor
+                if moves_holding
+                else await self._holding_ledger.split_factor(
+                    holding.product_type,
+                    holding.asset_key,
+                    [other for other in state.transactions if other.id != existing.id]
+                    + [tx],
+                    state.history,
+                ),
                 today(),
                 held_now=figures.shares if moves_holding else None,
                 slack=slack,
