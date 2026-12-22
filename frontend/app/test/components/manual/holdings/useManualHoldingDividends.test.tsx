@@ -136,6 +136,17 @@ describe("the dividends of the holdings of a page", () => {
     vi.clearAllMocks()
   })
 
+  it("shows the logo of who issues an ETF", async () => {
+    renderPage([draft({ type: "ETF", issuer: "Vanguard" })])
+    fireEvent.click(screen.getByTestId("find-all-dividends"))
+
+    const dialog = await screen.findByTestId("dividends-dialog")
+    expect(dialog.querySelector("img")).toHaveAttribute(
+      "src",
+      "icons/issuers/vanguard.png",
+    )
+  })
+
   it("looks for those of the saved ones and refreshes their entities", async () => {
     api.recordManualDividends.mockResolvedValue({
       transactions: { created: ["tx"], updated: [], deleted: [] },

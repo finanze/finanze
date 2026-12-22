@@ -27,6 +27,8 @@ export interface HoldingDraftLike {
   ticker?: string | null
   // STOCK or ETF, for stocks
   type?: string | null
+  // of a fund or an ETF
+  issuer?: string | null
   // coins
   symbol?: string | null
   contract_address?: string | null
@@ -102,6 +104,7 @@ export function useManualHoldingActions(
               productType === ProductType.STOCK_ETF
                 ? (draft.type ?? null)
                 : null,
+            issuer: draft.issuer ?? null,
             symbol: draft.symbol ?? null,
             contractAddress: draft.contract_address ?? null,
             provider: draft.provider ?? null,

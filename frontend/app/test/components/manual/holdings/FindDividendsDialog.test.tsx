@@ -287,17 +287,26 @@ describe("FindDividendsDialog", () => {
     ).toEqual([6, 0])
   })
 
-  it("leaves out the ones switched off", async () => {
+  it("leaves out the unchecked ones", async () => {
     renderDialog()
     await screen.findByTestId("dividends-0")
+    const all = screen.getByTestId("dividends-0-include-all")
+    const april = screen.getByTestId("dividends-0-2025-04-10-include")
     expect(confirmButton()).toHaveTextContent("Record 2 dividends")
+    expect(all).toBeChecked()
 
-    fireEvent.click(screen.getByTestId("dividends-0-2025-04-10-include"))
+    fireEvent.click(april)
     expect(confirmButton()).toHaveTextContent("Record 1 dividend")
-    fireEvent.click(screen.getByTestId("dividends-0-include-all"))
+    expect(all).toBePartiallyChecked()
+    fireEvent.click(all)
     expect(confirmButton()).toHaveTextContent("Record 2 dividends")
-    fireEvent.click(screen.getByTestId("dividends-0-include-all"))
+    expect(all).toBeChecked()
+    expect(april).toBeChecked()
+    fireEvent.click(all)
 
+    expect(all).not.toBeChecked()
+    expect(all).not.toBePartiallyChecked()
+    expect(april).not.toBeChecked()
     expect(confirmButton()).toHaveTextContent("Record dividends")
     expect(confirmButton()).toBeDisabled()
   })
@@ -688,6 +697,37 @@ describe("FindDividendsDialog", () => {
         "Cannot be looked up, check their ISIN or ticker: Mystery.",
       )
       expect(confirmButton()).toHaveTextContent("Record 3 dividends")
+    })
+
+    it("shows the logo each one has in its page", async () => {
+      byEntry["entry-g"] = byEntry["entry-1"]
+      const etf = { equityType: "ETF", issuer: "Vanguard" }
+      renderDialog([
+        target({ equityType: "STOCK" }),
+        target({ entryId: "entry-oil", isin: "ES02", ...etf }),
+        target({
+          entryId: "entry-g",
+          isin: "ES03",
+          productType: ProductType.FUND,
+          issuer: "Amundi",
+        }),
+      ])
+      await waitFor(() =>
+        expect(screen.queryByTestId("dividends-searching")).toBeNull(),
+      )
+
+      expect(
+        [0, 1, 2].map(index =>
+          screen
+            .getByTestId(`dividends-${index}`)
+            .querySelector("img")
+            ?.getAttribute("src"),
+        ),
+      ).toEqual([
+        "https://static.finanze.me/icons/ticker/ES01.png",
+        "icons/issuers/vanguard.png",
+        "icons/issuers/amundi.png",
+      ])
     })
 
     it("asks for an asset once however many times it is held", async () => {

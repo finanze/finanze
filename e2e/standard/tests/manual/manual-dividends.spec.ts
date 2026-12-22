@@ -233,7 +233,7 @@ test.describe('Manual stocks - finding their dividends', () => {
         await expect(page.locator('main')).toContainText(/€\s*24\s*30/)
     })
 
-    test('leaves out the ones switched off or not received', async ({
+    test('leaves out the unchecked or not received ones', async ({
         authenticatedPage: page,
     }) => {
         await answerSearches(page, found())

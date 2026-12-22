@@ -2,11 +2,11 @@ import { useState } from "react"
 import { ChevronDown } from "lucide-react"
 
 import { useI18n } from "@/i18n"
+import { Checkbox } from "@/components/ui/Checkbox"
 import { DatePicker } from "@/components/ui/DatePicker"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
 import { Sensitive } from "@/components/ui/Sensitive"
-import { Switch } from "@/components/ui/Switch"
 import { formatCurrency, formatDate } from "@/lib/formatters"
 import { cn, getCurrencySymbol } from "@/lib/utils"
 import type { DividendSuggestion, HoldingProductType } from "@/types/position"
@@ -76,8 +76,7 @@ export function DividendRow({
   return (
     <li className="py-2.5" data-testid={id}>
       <div className="flex items-center gap-3">
-        <Switch
-          size="sm"
+        <Checkbox
           checked={draft.included}
           onCheckedChange={included => onChange({ included })}
           disabled={disabled}

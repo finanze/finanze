@@ -11,10 +11,10 @@ import {
   CardTitle,
 } from "@/components/ui/Card"
 import { Button } from "@/components/ui/Button"
+import { Checkbox } from "@/components/ui/Checkbox"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
 import { Sensitive } from "@/components/ui/Sensitive"
-import { Switch } from "@/components/ui/Switch"
 import { formatCurrency, formatDate } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import {
@@ -56,6 +56,7 @@ import {
   type DividendDraft,
   type DividendDrafts,
 } from "./dividendDrafts"
+import { HoldingLogo } from "./HoldingLogo"
 import { HOLDING_BADGE_CLASS } from "./HoldingRowActions"
 import {
   canSplit,
@@ -163,6 +164,7 @@ function FindDividendsForm({
     [targets],
   )
   const several = assets.length > 1
+  const only = several ? null : assets[0]?.target
   const texts = assets.some(({ target }) => canSplit(target.productType))
     ? holdings.splits
     : copy
@@ -547,9 +549,11 @@ function FindDividendsForm({
         <div className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
             {pending.length > 0 && (
-              <Switch
-                size="sm"
-                checked={included.length === pending.length}
+              <Checkbox
+                checked={
+                  included.length === pending.length ||
+                  (included.length > 0 && "indeterminate")
+                }
                 onCheckedChange={value =>
                   changeDraft(
                     key,
@@ -562,9 +566,19 @@ function FindDividendsForm({
                 data-testid={`${id}-include-all`}
               />
             )}
+            {several && (
+              <HoldingLogo target={target} className="hidden sm:flex" />
+            )}
             <div className="min-w-0">
               {several && (
-                <p className="truncate text-sm font-semibold">{target.name}</p>
+                <p className="flex items-center gap-1.5 text-sm font-semibold">
+                  <HoldingLogo
+                    target={target}
+                    size="sm"
+                    className="sm:hidden"
+                  />
+                  <span className="truncate">{target.name}</span>
+                </p>
               )}
               <p className="text-xs text-muted-foreground">
                 {[
@@ -581,7 +595,7 @@ function FindDividendsForm({
           </div>
           {several && pending.length > 0 && (
             <span className="shrink-0 text-xs text-muted-foreground">
-              {copy.withholding}{" "}
+              <span className="max-sm:sr-only">{copy.withholding}</span>{" "}
               <DividendRate
                 id={`${id}-rate`}
                 name={target.name}
@@ -726,16 +740,21 @@ function FindDividendsForm({
   return (
     <Card className={DIALOG_CARD_CLASS} data-testid="dividends-dialog">
       <CardHeader className="flex shrink-0 flex-row items-start justify-between gap-4 space-y-0">
-        <div className="min-w-0 space-y-1">
-          <CardTitle className="text-xl">{texts.title}</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            {several
-              ? texts.descriptionSeveral
-              : texts.description.replace(
-                  "{name}",
-                  assets[0]?.target.name ?? "",
-                )}
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          {only && <HoldingLogo target={only} className="hidden sm:flex" />}
+          <div className="min-w-0 space-y-1">
+            <CardTitle className="flex items-center gap-2 text-xl">
+              {only && (
+                <HoldingLogo target={only} size="sm" className="sm:hidden" />
+              )}
+              {texts.title}
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              {only
+                ? texts.description.replace("{name}", only.name)
+                : texts.descriptionSeveral}
+            </p>
+          </div>
         </div>
         <Button
           variant="ghost"
