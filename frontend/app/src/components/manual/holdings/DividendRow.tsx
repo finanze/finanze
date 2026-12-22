@@ -99,7 +99,11 @@ export function DividendRow({
             <span className="block text-sm font-medium">{day}</span>
             <Sensitive>
               <span className="block text-xs text-muted-foreground">
-                {withUnits(copy.row, words)
+                {copy.row
+                  .replace(
+                    "{units}",
+                    draft.shares === 1 ? words.one : words.other,
+                  )
                   .replace(
                     "{shares}",
                     formatQuantity(draft.shares ?? 0, locale, productType),

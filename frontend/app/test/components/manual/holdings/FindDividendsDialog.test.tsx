@@ -291,6 +291,17 @@ describe("FindDividendsDialog", () => {
     ).toEqual([6, 0])
   })
 
+  it("names a single share in the singular", async () => {
+    api.findManualDividends.mockResolvedValue(
+      result({ suggestions: [suggestion({ shares: 1, amount: 0.25 })] }),
+    )
+    renderDialog()
+
+    expect(
+      await screen.findByTestId("dividends-0-2025-04-10-details"),
+    ).toHaveTextContent("1 share × €0.25")
+  })
+
   it("leaves out the unchecked ones", async () => {
     renderDialog()
     await screen.findByTestId("dividends-0")
