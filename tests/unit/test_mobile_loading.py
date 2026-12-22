@@ -179,7 +179,7 @@ async def test_feature_services_are_created_only_in_lazy(
     )
     # the dividends of ETFs come from extraETF first there too
     components.constructors["InstrumentProviderAdapter"].assert_any_call(
-        enabled_clients=["yf", "ee"]
+        enabled_clients=["yf", "ee", "tv"]
     )
     discarded_dividends = components.constructors["DiscardedDividendRepository"]
     discarded_dividends.assert_called_once_with(client=components.core.db_client)

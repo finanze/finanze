@@ -857,7 +857,7 @@ class LazyComponents:
             manual_holding_ledger,
             d.tx_repo,
             discarded_dividend_repo,
-            InstrumentProviderAdapter(enabled_clients=["yf", "ee"]),
+            InstrumentProviderAdapter(enabled_clients=["yf", "ee", "tv"]),
             InstrumentPriceHistorySQLRepository(client=db_client),
             historic_fx,
         )

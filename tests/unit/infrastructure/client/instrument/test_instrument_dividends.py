@@ -35,12 +35,13 @@ def _yahoo(*dividends, symbol="SYM"):
     return InstrumentDividends(list(dividends), "yfinance", symbol)
 
 
-def _adapter(extraetf=None, yahoo=None):
+def _adapter(extraetf=None, yahoo=None, pay_dates=None):
     adapter = InstrumentProviderAdapter(enabled_clients=[])
-    adapter._ee, adapter._yf = AsyncMock(), AsyncMock()
+    adapter._ee, adapter._yf, adapter._tv = AsyncMock(), AsyncMock(), AsyncMock()
     for method, answer in (
         (adapter._ee.get_dividends, extraetf),
         (adapter._yf.get_dividends, yahoo),
+        (adapter._tv.get_pay_dates, pay_dates or {}),
     ):
         if isinstance(answer, Exception):
             method.side_effect = answer
@@ -133,6 +134,68 @@ class TestProviderChoice:
         found = await adapter.get_dividends(_request(InstrumentType.STOCK), SINCE)
 
         assert found.dividends == [_dividend("2025-06-18", *expected)]
+
+
+class TestPayDates:
+    LAST = date(2025, 6, 18)
+    PAID = date(2025, 7, 1)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "instrument_type", [InstrumentType.STOCK, InstrumentType.ETF]
+    )
+    async def test_tradingview_tells_when_the_last_one_was_paid(self, instrument_type):
+        found = [_dividend("2025-03-18"), _dividend("2025-06-18")]
+        adapter = _adapter(found, _yahoo(*found), {self.LAST: self.PAID})
+
+        dividends = await adapter.get_dividends(_request(instrument_type), SINCE)
+
+        assert [dividend.pay_date for dividend in dividends.dividends] == [
+            None,
+            self.PAID,
+        ]
+        adapter._tv.get_pay_dates.assert_awaited_once_with("IE00TEST0001")
+        # what the client keeps for the next time stays as it was
+        assert found[1].pay_date is None
+
+    @pytest.mark.asyncio
+    async def test_the_date_the_fund_gives_is_kept(self):
+        known = _dividend("2025-03-18", pay_date=date(2025, 4, 2))
+        adapter = _adapter(
+            [known, _dividend("2025-06-18")],
+            pay_dates={known.ex_date: date(2025, 4, 9), self.LAST: self.PAID},
+        )
+
+        found = await adapter.get_dividends(_request(), SINCE)
+
+        assert [dividend.pay_date for dividend in found.dividends] == [
+            date(2025, 4, 2),
+            self.PAID,
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "request_, dividend",
+        [
+            (_request(), _dividend("2025-06-18", pay_date=date(2025, 7, 1))),
+            (_request(isin=None, ticker="SYM"), _dividend("2025-06-18")),
+        ],
+    )
+    async def test_it_is_not_asked_when_it_cannot_help(self, request_, dividend):
+        adapter = _adapter([dividend], _yahoo(dividend))
+
+        await adapter.get_dividends(request_, SINCE)
+
+        adapter._tv.get_pay_dates.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_the_dividends_are_found_without_it(self):
+        dividend = _dividend("2025-06-18")
+        adapter = _adapter(yahoo=_yahoo(dividend), pay_dates=RuntimeError("HTTP 503"))
+
+        found = await adapter.get_dividends(_request(InstrumentType.STOCK), SINCE)
+
+        assert found.dividends == [dividend]
 
 
 def _frame(rows):

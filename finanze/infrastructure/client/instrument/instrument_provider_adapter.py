@@ -303,8 +303,11 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
                 # Yahoo converts it to the currency of each listing
                 dividends = await self._ee.get_dividends(request.isin)
                 if dividends is not None:
-                    return self._normalize_dividends(
-                        InstrumentDividends(dividends, "extraetf"), from_date
+                    return await self._with_pay_dates(
+                        request,
+                        self._normalize_dividends(
+                            InstrumentDividends(dividends, "extraetf"), from_date
+                        ),
                     )
                 self._log.debug("ExtraEtfClient has no dividends, trying YFinance")
             except Exception:
@@ -322,7 +325,9 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
                 )
                 if found is not None:
                     found.dividends = without_repeated(found.dividends)
-                    return self._normalize_dividends(found, from_date)
+                    return await self._with_pay_dates(
+                        request, self._normalize_dividends(found, from_date)
+                    )
             except Exception:
                 failed = True
                 self._log.exception("YFinanceClient get_dividends failed")
@@ -330,6 +335,28 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
         if failed:
             raise InstrumentProviderUnavailable(request.isin or request.ticker or "")
         return None
+
+    async def _with_pay_dates(
+        self, request: InstrumentDataRequest, found: InstrumentDividends
+    ) -> InstrumentDividends:
+        """Yahoo never tells when a dividend was paid, and extraETF not always."""
+        if (
+            self._tv is None
+            or not request.isin
+            or all(dividend.pay_date for dividend in found.dividends)
+        ):
+            return found
+        try:
+            pay_dates = await self._tv.get_pay_dates(request.isin)
+        except Exception:
+            self._log.exception(
+                "TradingViewClient get_pay_dates failed, leaving them unknown"
+            )
+            return found
+        for dividend in found.dividends:
+            if dividend.pay_date is None:
+                dividend.pay_date = pay_dates.get(dividend.ex_date)
+        return found
 
     @staticmethod
     def _normalize_dividends(
