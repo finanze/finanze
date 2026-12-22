@@ -18,6 +18,7 @@ import { EntityRefreshDropdown } from "@/components/EntityRefreshDropdown"
 import MarketForecastPnlHistoryCard from "@/components/marketForecast/MarketForecastPnlHistoryCard"
 import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
+import { CompletedToggle } from "@/components/ui/CompletedToggle"
 import { Card, CardContent } from "@/components/ui/Card"
 import type { MultiSelectOption } from "@/components/ui/MultiSelect"
 import { EntityBadge } from "@/components/ui/EntityBadge"
@@ -1610,20 +1611,11 @@ function MarketForecastInvestmentContent() {
               {t.marketForecast.sections.openDescription}
             </div>
           </div>
-          <Button
-            variant={isClosedVisible ? "default" : "outline"}
-            size="sm"
-            className="h-8 shrink-0 gap-1 px-2 text-xs sm:gap-2 sm:px-3 sm:text-sm"
-            onClick={() => setIsClosedVisible(prev => !prev)}
-          >
-            <History className="h-4 w-4" />
-            <span>
-              {isClosedVisible
-                ? t.investments.historicSection.toggleShort.hide
-                : t.investments.historicSection.toggleShort.show}
-            </span>
-            {isClosedLoading && <LoadingSpinner size="sm" color="invert" />}
-          </Button>
+          <CompletedToggle
+            visible={isClosedVisible}
+            loading={isClosedLoading}
+            onToggle={() => setIsClosedVisible(prev => !prev)}
+          />
         </div>
 
         {filteredOpenPositions.length === 0 ? (

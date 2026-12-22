@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { Banknote } from "lucide-react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { SortControl } from "@/components/ui/SortControl"
@@ -12,7 +13,7 @@ const renderControl = (order: "asc" | "desc") => {
     <SortControl
       options={[
         { value: "amount", label: "Amount" },
-        { value: "gain", label: "Gain" },
+        { value: "gain", label: "Gain", icon: Banknote },
       ]}
       value="amount"
       order={order}

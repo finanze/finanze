@@ -325,10 +325,7 @@
       "heading": "Inversiones pasadas",
       "showToggle": "Ver completadas",
       "hideToggle": "Ocultar completadas",
-      "toggleShort": {
-        "show": "Ver completadas",
-        "hide": "Ocultar completadas"
-      },
+      "toggleShort": "Completadas",
       "empty": "No hay proyectos completados.",
       "emptyFiltered": "No hay proyectos completados para las entidades seleccionadas.",
       "invested": "Invertido",
@@ -3569,7 +3566,6 @@
     },
     "unsavedChanges": "Tienes cambios sin guardar",
     "requiredFields": "Campos requeridos",
-    "sortBy": "Ordenar",
     "sortByAmount": "Cantidad",
     "sortByDate": "Fecha",
     "groupBy": "Agrupar",

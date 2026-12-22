@@ -7,6 +7,7 @@ import { useAppContext } from "@/context/AppContext"
 import { Card, CardContent } from "@/components/ui/Card"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Button } from "@/components/ui/Button"
+import { CompletedToggle } from "@/components/ui/CompletedToggle"
 import { SortControl } from "@/components/ui/SortControl"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
@@ -41,7 +42,6 @@ import {
   Calendar,
   Clock,
   Filter,
-  History,
   Percent,
   RotateCcw,
   Building,
@@ -1294,19 +1294,10 @@ function RealEstateViewContent({
                 order={sortOrder}
                 onOrderChange={setSortOrder}
               />
-              <Button
-                variant={isHistoricVisible ? "default" : "outline"}
-                size="sm"
-                className="flex items-center gap-2 p-2"
-                onClick={onToggleHistoric}
-              >
-                <History size={16} />
-                <span className="hidden min-[450px]:inline">
-                  {isHistoricVisible
-                    ? t.investments.historicSection.toggleShort.hide
-                    : t.investments.historicSection.toggleShort.show}
-                </span>
-              </Button>
+              <CompletedToggle
+                visible={isHistoricVisible}
+                onToggle={onToggleHistoric}
+              />
             </div>
 
             <div className="space-y-4">

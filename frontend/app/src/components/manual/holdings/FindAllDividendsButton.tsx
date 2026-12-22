@@ -1,8 +1,8 @@
 import { Coins } from "lucide-react"
 
 import { useI18n } from "@/i18n"
+import { BADGE_BUTTON_CLASS } from "@/components/ui/badgeButton"
 import { cn } from "@/lib/utils"
-import { HOLDING_BADGE_CLASS } from "./HoldingRowActions"
 import type {
   HoldingDraftLike,
   useManualHoldingActions,
@@ -35,7 +35,7 @@ export function FindAllDividendsButton({
   return (
     <button
       type="button"
-      className={cn(HOLDING_BADGE_CLASS, "ml-auto")}
+      className={cn(BADGE_BUTTON_CLASS, "ml-auto")}
       onClick={() => holdings.openDividends(saved)}
       disabled={holdings.blocked}
       title={holdings.blocked ? copy.trade.saveFirst : undefined}

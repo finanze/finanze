@@ -327,10 +327,7 @@
       "heading": "Investimentos anteriores",
       "showToggle": "Ver concluídos",
       "hideToggle": "Ocultar concluídos",
-      "toggleShort": {
-        "show": "Concluídos",
-        "hide": "Concluídos"
-      },
+      "toggleShort": "Concluídos",
       "empty": "Não há projetos concluídos disponíveis.",
       "emptyFiltered": "Não há projetos concluídos para as entidades selecionadas.",
       "invested": "Investido",
@@ -3518,7 +3515,6 @@
     },
     "unsavedChanges": "Tem alterações por guardar",
     "requiredFields": "Campos obrigatórios",
-    "sortBy": "Ordenar",
     "sortByAmount": "Montante",
     "sortByDate": "Data",
     "groupBy": "Agrupar",

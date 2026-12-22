@@ -327,10 +327,7 @@
       "heading": "Investissements passés",
       "showToggle": "Voir les investissements terminés",
       "hideToggle": "Masquer les investissements terminés",
-      "toggleShort": {
-        "show": "Terminés",
-        "hide": "Terminés"
-      },
+      "toggleShort": "Terminés",
       "empty": "Aucun projet terminé disponible.",
       "emptyFiltered": "Aucun projet terminé pour les entités sélectionnées.",
       "invested": "Investi",
@@ -3515,7 +3512,6 @@
     },
     "unsavedChanges": "Vous avez des modifications non enregistrées",
     "requiredFields": "Champs obligatoires",
-    "sortBy": "Trier",
     "sortByAmount": "Montant",
     "sortByDate": "Date",
     "groupBy": "Regrouper",

@@ -327,10 +327,7 @@
       "heading": "Frühere Investitionen",
       "showToggle": "Abgeschlossene anzeigen",
       "hideToggle": "Abgeschlossene ausblenden",
-      "toggleShort": {
-        "show": "Abgeschlossene",
-        "hide": "Abgeschlossene"
-      },
+      "toggleShort": "Abgeschlossene",
       "empty": "Keine abgeschlossenen Projekte vorhanden.",
       "emptyFiltered": "Keine abgeschlossenen Projekte für die ausgewählten Institute.",
       "invested": "Investiert",
@@ -3570,7 +3567,6 @@
     },
     "unsavedChanges": "Du hast ungespeicherte Änderungen",
     "requiredFields": "Pflichtfelder",
-    "sortBy": "Sortieren",
     "sortByAmount": "Betrag",
     "sortByDate": "Datum",
     "groupBy": "Gruppieren",

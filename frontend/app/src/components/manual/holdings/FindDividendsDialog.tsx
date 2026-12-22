@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { History, Loader2, X } from "lucide-react"
 
 import { useI18n } from "@/i18n"
+import { BADGE_BUTTON_CLASS } from "@/components/ui/badgeButton"
 import { useAppContext } from "@/context/AppContext"
 import {
   Card,
@@ -57,7 +58,6 @@ import {
   type DividendDrafts,
 } from "./dividendDrafts"
 import { HoldingLogo } from "./HoldingLogo"
-import { HOLDING_BADGE_CLASS } from "./HoldingRowActions"
 import {
   canSplit,
   formatQuantity,
@@ -635,7 +635,7 @@ function FindDividendsForm({
             </p>
             <button
               type="button"
-              className={HOLDING_BADGE_CLASS}
+              className={BADGE_BUTTON_CLASS}
               onClick={() => onCompleteHistory(target)}
               disabled={isSaving || searching}
               data-testid={`${id}-complete-history`}

@@ -1,10 +1,15 @@
-import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react"
+import {
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  type LucideIcon,
+} from "lucide-react"
 
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
 
 interface SortControlProps<Field extends string> {
-  options: readonly { value: Field; label: string }[]
+  // with an icon, the label only names it
+  options: readonly { value: Field; label: string; icon?: LucideIcon }[]
   value: Field
   onChange: (value: Field) => void
   order: "asc" | "desc"
@@ -37,20 +42,22 @@ export function SortControl<Field extends string>({
         <Icon size={16} />
       </button>
       <div className="flex items-center rounded-lg bg-muted p-1">
-        {options.map(option => (
+        {options.map(({ value: field, label, icon: FieldIcon }) => (
           <button
-            key={option.value}
+            key={field}
             type="button"
-            onClick={() => onChange(option.value)}
-            aria-pressed={value === option.value}
+            onClick={() => onChange(field)}
+            aria-label={FieldIcon && label}
+            title={FieldIcon && label}
+            aria-pressed={value === field}
             className={cn(
               "rounded-md px-2 py-1 text-xs font-medium transition-all sm:px-3 sm:py-1.5 sm:text-sm",
-              value === option.value
+              value === field
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {option.label}
+            {FieldIcon ? <FieldIcon size={16} /> : label}
           </button>
         ))}
       </div>

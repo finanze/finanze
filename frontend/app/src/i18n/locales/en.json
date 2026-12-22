@@ -327,10 +327,7 @@
       "heading": "Past investments",
       "showToggle": "See completed",
       "hideToggle": "Hide completed",
-      "toggleShort": {
-        "show": "Completed",
-        "hide": "Completed"
-      },
+      "toggleShort": "Completed",
       "empty": "No completed projects available.",
       "emptyFiltered": "No completed projects for the selected entities.",
       "invested": "Invested",
@@ -3570,7 +3567,6 @@
     },
     "unsavedChanges": "You have unsaved changes",
     "requiredFields": "Required fields",
-    "sortBy": "Sort",
     "sortByAmount": "Amount",
     "sortByDate": "Date",
     "groupBy": "Group",

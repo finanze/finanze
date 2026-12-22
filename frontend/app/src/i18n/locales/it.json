@@ -327,10 +327,7 @@
       "heading": "Investimenti passati",
       "showToggle": "Vedi completati",
       "hideToggle": "Nascondi completati",
-      "toggleShort": {
-        "show": "Completati",
-        "hide": "Completati"
-      },
+      "toggleShort": "Completati",
       "empty": "Nessun progetto completato disponibile.",
       "emptyFiltered": "Nessun progetto completato per le entità selezionate.",
       "invested": "Investito",
@@ -3563,7 +3560,6 @@
     },
     "unsavedChanges": "Hai modifiche non salvate",
     "requiredFields": "Campi obbligatori",
-    "sortBy": "Ordina",
     "sortByAmount": "Importo",
     "sortByDate": "Data",
     "groupBy": "Raggruppa",
