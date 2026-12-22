@@ -219,7 +219,6 @@
     "showAllFunds": "Ver todos los fondos",
     "showAllStocks": "Ver todas las acciones",
     "byType": "Por tipo",
-    "sortBy": "",
     "sortAmount": "Importe",
     "sortRelativeGain": "Gan. %",
     "sortAbsoluteGain": "Ganancia",
@@ -352,7 +351,6 @@
       "extendedMaturity": "Vencimiento extendido",
       "extendableMaturity": "Vencimiento prolongable",
       "initialMaturityDate": "Fecha de vencimiento inicial",
-      "sortBy": "",
       "sortMaturity": "Vencimiento",
       "sortStartDate": "Inicio",
       "sortInvested": "Importe"
@@ -4225,6 +4223,7 @@
           "sell": "Vender",
           "history": "Completar historial",
           "dividends": "Buscar dividendos",
+          "dividendsShort": "Dividendos",
           "dividendsAndSplits": "Dividendos y splits",
           "transactionsSingle": "1 transacción",
           "transactionsPlural": "{count} transacciones",

@@ -7,6 +7,7 @@ import { useAppContext } from "@/context/AppContext"
 import { Card, CardContent } from "@/components/ui/Card"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Button } from "@/components/ui/Button"
+import { SortControl } from "@/components/ui/SortControl"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { Badge } from "@/components/ui/Badge"
@@ -37,9 +38,6 @@ import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowDownWideNarrow,
-  ArrowUpDown,
-  ArrowUpNarrowWide,
   Calendar,
   Clock,
   Filter,
@@ -1282,53 +1280,20 @@ function RealEstateViewContent({
             </Card>
 
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                <span className="text-xs sm:text-sm text-muted-foreground flex items-center gap-1">
-                  <ArrowUpDown size={14} />
-                  <span className="hidden min-[400px]:inline">
-                    {t.investments.sortBy}
-                  </span>
-                </span>
-                <div className="flex items-center bg-muted rounded-lg p-1">
-                  {(
-                    [
-                      { value: "amount", label: t.investments.sortAmount },
-                      { value: "start", label: t.investments.sortStart },
-                      {
-                        value: "maturity",
-                        label: t.investments.sortMaturity,
-                      },
-                    ] as const
-                  ).map(option => (
-                    <button
-                      key={option.value}
-                      onClick={() => setSortBy(option.value)}
-                      className={`px-2 py-1 sm:px-3 sm:py-1.5 text-xs sm:text-sm font-medium rounded-md transition-all ${
-                        sortBy === option.value
-                          ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  onClick={() =>
-                    setSortOrder(sortOrder === "asc" ? "desc" : "asc")
-                  }
-                  className="p-1 sm:p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
-                  aria-label={
-                    sortOrder === "asc" ? "Sort descending" : "Sort ascending"
-                  }
-                >
-                  {sortOrder === "asc" ? (
-                    <ArrowUpNarrowWide size={16} />
-                  ) : (
-                    <ArrowDownWideNarrow size={16} />
-                  )}
-                </button>
-              </div>
+              <SortControl
+                options={[
+                  { value: "amount", label: t.investments.sortAmount },
+                  { value: "start", label: t.investments.sortStart },
+                  {
+                    value: "maturity",
+                    label: t.investments.sortMaturity,
+                  },
+                ]}
+                value={sortBy}
+                onChange={setSortBy}
+                order={sortOrder}
+                onOrderChange={setSortOrder}
+              />
               <Button
                 variant={isHistoricVisible ? "default" : "outline"}
                 size="sm"
@@ -1767,61 +1732,26 @@ function RealEstateViewContent({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm text-muted-foreground flex items-center gap-1">
-              <ArrowUpDown size={14} />
-              {t.investments.historicSection.sortBy}
-            </span>
-            <div className="flex items-center bg-muted rounded-lg p-1">
-              {(
-                [
-                  {
-                    value: "maturity",
-                    label: t.investments.historicSection.sortMaturity,
-                  },
-                  {
-                    value: "last_invest_date",
-                    label: t.investments.historicSection.sortStartDate,
-                  },
-                  {
-                    value: "invested",
-                    label: t.investments.historicSection.sortInvested,
-                  },
-                ] as const
-              ).map(option => (
-                <button
-                  key={option.value}
-                  onClick={() => onSetHistoricSortBy(option.value)}
-                  className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
-                    historicSortBy === option.value
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() =>
-                onSetHistoricSortOrder(
-                  historicSortOrder === "asc" ? "desc" : "asc",
-                )
-              }
-              className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
-              aria-label={
-                historicSortOrder === "asc"
-                  ? "Sort descending"
-                  : "Sort ascending"
-              }
-            >
-              {historicSortOrder === "asc" ? (
-                <ArrowUpNarrowWide size={16} />
-              ) : (
-                <ArrowDownWideNarrow size={16} />
-              )}
-            </button>
-          </div>
+          <SortControl
+            options={[
+              {
+                value: "maturity",
+                label: t.investments.historicSection.sortMaturity,
+              },
+              {
+                value: "last_invest_date",
+                label: t.investments.historicSection.sortStartDate,
+              },
+              {
+                value: "invested",
+                label: t.investments.historicSection.sortInvested,
+              },
+            ]}
+            value={historicSortBy}
+            onChange={onSetHistoricSortBy}
+            order={historicSortOrder}
+            onOrderChange={onSetHistoricSortOrder}
+          />
 
           {historicError ? (
             <Card className="p-6">

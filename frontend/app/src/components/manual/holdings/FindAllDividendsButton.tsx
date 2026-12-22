@@ -28,6 +28,9 @@ export function FindAllDividendsButton({
     Boolean(draft?.originalId),
   )
   if (saved.length === 0) return null
+  const label = holdings.findsSplits
+    ? copy.actions.dividendsAndSplits
+    : copy.actions.dividends
 
   return (
     <button
@@ -36,12 +39,12 @@ export function FindAllDividendsButton({
       onClick={() => holdings.openDividends(saved)}
       disabled={holdings.blocked}
       title={holdings.blocked ? copy.trade.saveFirst : undefined}
+      aria-label={label}
       data-testid="find-all-dividends"
     >
       <Coins className="h-3.5 w-3.5" />
-      {holdings.findsSplits
-        ? copy.actions.dividendsAndSplits
-        : copy.actions.dividends}
+      <span className="sm:hidden">{copy.actions.dividendsShort}</span>
+      <span className="hidden sm:inline">{label}</span>
     </button>
   )
 }

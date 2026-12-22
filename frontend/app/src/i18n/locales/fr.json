@@ -221,7 +221,6 @@
     "showAllFunds": "Afficher tous les fonds",
     "showAllStocks": "Afficher toutes les actions",
     "byType": "Par type",
-    "sortBy": "",
     "sortAmount": "Montant",
     "sortRelativeGain": "Gain %",
     "sortAbsoluteGain": "Gain",
@@ -354,7 +353,6 @@
       "extendedMaturity": "Échéance prolongée",
       "extendableMaturity": "Échéance prolongeable",
       "initialMaturityDate": "Date d'échéance initiale",
-      "sortBy": "",
       "sortMaturity": "Échéance",
       "sortStartDate": "Date de début",
       "sortInvested": "Montant"
@@ -4137,6 +4135,7 @@
           "sell": "Vendre",
           "history": "Compléter l'historique",
           "dividends": "Chercher les dividendes",
+          "dividendsShort": "Dividendes",
           "dividendsAndSplits": "Dividendes et divisions",
           "transactionsSingle": "1 transaction",
           "transactionsPlural": "{count} transactions",

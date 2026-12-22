@@ -221,7 +221,6 @@
     "showAllFunds": "Alle Fonds anzeigen",
     "showAllStocks": "Alle Aktien anzeigen",
     "byType": "Pro Typ",
-    "sortBy": "",
     "sortAmount": "Betrag",
     "sortRelativeGain": "Gewinn %",
     "sortAbsoluteGain": "Gewinn",
@@ -354,7 +353,6 @@
       "extendedMaturity": "Verlängerte Fälligkeit",
       "extendableMaturity": "Verlängerbare Fälligkeit",
       "initialMaturityDate": "Anfängliches Fälligkeitsdatum",
-      "sortBy": "",
       "sortMaturity": "Fälligkeit",
       "sortStartDate": "Startdatum",
       "sortInvested": "Betrag"
@@ -4213,6 +4211,7 @@
           "sell": "Verkaufen",
           "history": "Historie ergänzen",
           "dividends": "Dividenden suchen",
+          "dividendsShort": "Dividenden",
           "dividendsAndSplits": "Dividenden und Splits",
           "transactionsSingle": "1 Transaktion",
           "transactionsPlural": "{count} Transaktionen",
