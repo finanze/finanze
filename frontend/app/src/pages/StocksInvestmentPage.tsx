@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/Badge"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { InvestmentPerformanceIndicator } from "@/components/ui/InvestmentPerformanceIndicator"
 import { getColorForName, cn } from "@/lib/utils"
+import { addToFilter } from "@/lib/addToFilter"
 import { fadeListContainer, fadeListItem } from "@/lib/animations"
 import { InvestmentFilters } from "@/components/InvestmentFilters"
 import { InvestmentDistributionChart } from "@/components/InvestmentDistributionChart"
@@ -939,9 +940,10 @@ function StocksViewContent({
                                   entity => entity.name === position.entity,
                                 )
                                 const id = entityObj?.id || position.entity
-                                if (!id) return
-                                setSelectedEntities(prev =>
-                                  prev.includes(id) ? prev : [...prev, id],
+                                addToFilter(
+                                  selectedEntities,
+                                  setSelectedEntities,
+                                  id,
                                 )
                               }}
                               className={cn(

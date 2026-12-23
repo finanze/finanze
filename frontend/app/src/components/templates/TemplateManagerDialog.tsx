@@ -39,6 +39,7 @@ import type { ProductType } from "@/types/position"
 import type { Translations } from "@/i18n"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { cn } from "@/lib/utils"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 import { getIconForProductType } from "@/utils/dashboardUtils"
 import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
@@ -1392,6 +1393,7 @@ export function TemplateManagerDialog({
   }
 
   const handleFieldTouchStart = (index: number) => {
+    triggerHaptic("lift")
     setTouchDragIndex(index)
     setIsTouchDragging(true)
   }
@@ -1418,11 +1420,13 @@ export function TemplateManagerDialog({
       }
     })
     if (closestIndex !== dragOverIndex && closestIndex !== touchDragIndex) {
+      triggerHaptic("selection")
       setDragOverIndex(closestIndex)
     }
   }
 
   const handleFieldTouchEnd = () => {
+    triggerHaptic("drop")
     if (
       touchDragIndex !== null &&
       dragOverIndex !== null &&
@@ -1608,6 +1612,7 @@ export function TemplateManagerDialog({
                 key={template.id ?? template.name}
                 type="button"
                 onClick={() => setSelectedTemplateId(template.id ?? null)}
+                aria-pressed={isActive}
                 className={cn(
                   "w-full rounded-lg border px-4 py-3 text-left transition-colors",
                   isActive
@@ -2147,6 +2152,7 @@ export function TemplateManagerDialog({
                 <Button
                   key={feature}
                   type="button"
+                  aria-pressed={isSelected}
                   variant={isSelected ? "default" : "outline"}
                   className="justify-start"
                   onClick={() => handleSelectFeature(feature)}
@@ -2182,6 +2188,7 @@ export function TemplateManagerDialog({
                     <Button
                       key={product}
                       type="button"
+                      aria-pressed={isSelected}
                       variant={isSelected ? "default" : "outline"}
                       size="sm"
                       className="rounded-full gap-2"

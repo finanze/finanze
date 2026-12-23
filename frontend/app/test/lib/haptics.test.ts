@@ -1,80 +1,147 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { prepareLightHaptic, triggerLightHaptic } from "@/lib/capacitor/haptics"
+import { PlatformType } from "@/types"
+import {
+  areHapticsEnabled,
+  loadHapticsDefault,
+  prepareHaptic,
+  setHapticsEnabled,
+  triggerHaptic,
+} from "@/lib/capacitor/haptics"
 
-const haptics = vi.hoisted(() => ({
-  isIOS: vi.fn(() => true),
-  prepare: vi.fn().mockResolvedValue(undefined),
-  impact: vi.fn().mockResolvedValue(undefined),
+const plugin = vi.hoisted(() => ({
+  isSupported: vi.fn(),
+  prepare: vi.fn(),
+  perform: vi.fn(),
 }))
 
-vi.mock("@/lib/platform", () => ({ isIOS: haptics.isIOS }))
-vi.mock("@/lib/capacitor/plugins", () => ({
-  LightHaptics: { prepare: haptics.prepare, impact: haptics.impact },
-}))
+vi.mock("@/lib/capacitor/plugins", () => ({ HapticFeedback: plugin }))
+
+let now = 0
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  haptics.isIOS.mockReturnValue(true)
-  haptics.prepare.mockReset().mockResolvedValue(undefined)
-  haptics.impact.mockReset().mockResolvedValue(undefined)
+  localStorage.clear()
+  window.platform = { type: PlatformType.IOS }
+  plugin.isSupported.mockReset()
+  plugin.prepare.mockReset().mockResolvedValue(undefined)
+  plugin.perform.mockReset().mockResolvedValue(undefined)
+  now += 10_000
+  vi.spyOn(performance, "now").mockImplementation(() => now)
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("prepared light haptics", () => {
-  it("prepares silently and triggers feedback only on demand", () => {
-    prepareLightHaptic()
-    prepareLightHaptic()
+describe("haptics", () => {
+  it("prepares silently and gives feedback only on demand", () => {
+    prepareHaptic("light")
 
-    expect(haptics.prepare).toHaveBeenCalledTimes(2)
-    expect(haptics.impact).not.toHaveBeenCalled()
+    expect(plugin.prepare).toHaveBeenCalledExactlyOnceWith({ type: "light" })
+    expect(plugin.perform).not.toHaveBeenCalled()
 
-    triggerLightHaptic()
+    triggerHaptic("light")
 
-    expect(haptics.impact).toHaveBeenCalledExactlyOnceWith()
+    expect(plugin.perform).toHaveBeenCalledExactlyOnceWith({ type: "light" })
   })
 
-  it("does not prepare or trigger feedback outside iOS", () => {
-    haptics.isIOS.mockReturnValue(false)
+  it("gives feedback on Android, which needs no preparation", () => {
+    window.platform = { type: PlatformType.ANDROID }
 
-    prepareLightHaptic()
-    triggerLightHaptic()
+    prepareHaptic("selection")
+    triggerHaptic("selection")
 
-    expect(haptics.prepare).not.toHaveBeenCalled()
-    expect(haptics.impact).not.toHaveBeenCalled()
+    expect(plugin.prepare).not.toHaveBeenCalled()
+    expect(plugin.perform).toHaveBeenCalledExactlyOnceWith({
+      type: "selection",
+    })
   })
 
-  it("handles preparation failures without preventing later feedback", async () => {
-    const failure = new Error("Preparation unavailable")
+  it("does nothing outside the mobile apps", () => {
+    window.platform = { type: PlatformType.WEB }
+
+    prepareHaptic("light")
+    triggerHaptic("light")
+
+    expect(plugin.prepare).not.toHaveBeenCalled()
+    expect(plugin.perform).not.toHaveBeenCalled()
+  })
+
+  it("stays quiet while turned off on this device", () => {
+    expect(areHapticsEnabled()).toBe(true)
+
+    setHapticsEnabled(false)
+    prepareHaptic("light")
+    triggerHaptic("light")
+
+    expect(areHapticsEnabled()).toBe(false)
+    expect(plugin.prepare).not.toHaveBeenCalled()
+    expect(plugin.perform).not.toHaveBeenCalled()
+
+    setHapticsEnabled(true)
+    triggerHaptic("light")
+
+    expect(plugin.perform).toHaveBeenCalledTimes(1)
+  })
+
+  it("starts off on Android phones that only have a plain motor", async () => {
+    window.platform = { type: PlatformType.ANDROID }
+    plugin.isSupported.mockResolvedValueOnce({ supported: false })
+    await loadHapticsDefault()
+
+    triggerHaptic("light")
+    expect(areHapticsEnabled()).toBe(false)
+    expect(plugin.perform).not.toHaveBeenCalled()
+
+    setHapticsEnabled(true)
+    triggerHaptic("light")
+    expect(areHapticsEnabled()).toBe(true)
+    expect(plugin.perform).toHaveBeenCalledTimes(1)
+
+    localStorage.clear()
+    plugin.isSupported.mockResolvedValueOnce({ supported: true })
+    await loadHapticsDefault()
+    expect(areHapticsEnabled()).toBe(true)
+  })
+
+  it("does not ask iPhones, which all have haptics", async () => {
+    await loadHapticsDefault()
+
+    expect(plugin.isSupported).not.toHaveBeenCalled()
+    expect(areHapticsEnabled()).toBe(true)
+  })
+
+  it("merges feedback that comes too close to the previous one", () => {
+    triggerHaptic("grab")
+    triggerHaptic("tick")
+    expect(plugin.perform).toHaveBeenCalledExactlyOnceWith({ type: "grab" })
+
+    now += 100
+    triggerHaptic("tick")
+    expect(plugin.perform).toHaveBeenCalledTimes(2)
+
+    now += 100
+    triggerHaptic("grab", 150)
+    expect(plugin.perform).toHaveBeenCalledTimes(2)
+
+    now += 100
+    triggerHaptic("grab", 150)
+    expect(plugin.perform).toHaveBeenCalledTimes(3)
+  })
+
+  it("handles plugin failures without an unhandled rejection", async () => {
+    const failure = new Error("Feedback unavailable")
     const logError = vi.spyOn(console, "error").mockImplementation(() => {})
-    haptics.prepare.mockRejectedValueOnce(failure)
+    plugin.prepare.mockRejectedValueOnce(failure)
+    plugin.perform.mockRejectedValueOnce(failure)
 
-    prepareLightHaptic()
+    prepareHaptic("light")
+    triggerHaptic("light")
     await Promise.resolve()
 
     expect(logError).toHaveBeenCalledWith(
       "Failed to prepare haptic feedback:",
       failure,
     )
-    expect(haptics.impact).not.toHaveBeenCalled()
-
-    prepareLightHaptic()
-    triggerLightHaptic()
-
-    expect(haptics.prepare).toHaveBeenCalledTimes(2)
-    expect(haptics.impact).toHaveBeenCalledExactlyOnceWith()
-  })
-
-  it("handles feedback failures without an unhandled rejection", async () => {
-    const failure = new Error("Feedback unavailable")
-    const logError = vi.spyOn(console, "error").mockImplementation(() => {})
-    haptics.impact.mockRejectedValueOnce(failure)
-
-    triggerLightHaptic()
-    await Promise.resolve()
-
     expect(logError).toHaveBeenCalledWith(
       "Failed to trigger haptic feedback:",
       failure,

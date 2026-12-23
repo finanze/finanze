@@ -57,7 +57,7 @@ vi.mock("@/lib/platform", () => ({
   isNativeMobile: nativeMobile,
   isPWAStandalone: () => false,
 }))
-vi.mock("@/lib/capacitor/haptics", () => ({ triggerLightHaptic: haptic }))
+vi.mock("@/lib/capacitor/haptics", () => ({ triggerHaptic: haptic }))
 vi.mock("@/components/telemetry/TelemetryConsentDialog", () => ({
   TelemetryConsentDialog: () => null,
   useErrorReportingConsent: () => ({ enabled: false, refresh: vi.fn() }),

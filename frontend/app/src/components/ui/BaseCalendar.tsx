@@ -313,6 +313,7 @@ export function BaseCalendar<T>({
                 <button
                   key={year}
                   onClick={() => handleYearSelect(year)}
+                  aria-pressed={year === currentYear}
                   className={`w-full px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors ${
                     year === currentYear
                       ? "bg-gray-100 dark:bg-gray-700 font-medium"

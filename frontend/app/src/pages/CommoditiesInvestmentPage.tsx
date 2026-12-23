@@ -921,6 +921,7 @@ export default function CommoditiesInvestmentPage() {
                               key={type}
                               type="button"
                               onClick={() => setNewEntry(p => ({ ...p, type }))}
+                              aria-pressed={isActive}
                               className={cn(
                                 "flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full border transition-all",
                                 isActive
@@ -977,6 +978,7 @@ export default function CommoditiesInvestmentPage() {
                               onClick={() =>
                                 setNewEntry(p => ({ ...p, unit: u }))
                               }
+                              aria-pressed={isActive}
                               className={cn(
                                 "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all",
                                 isActive
@@ -1577,6 +1579,7 @@ export default function CommoditiesInvestmentPage() {
                               key={u}
                               type="button"
                               onClick={() => updateDraftField("unit", u)}
+                              aria-pressed={isActive}
                               className={cn(
                                 "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all",
                                 isActive

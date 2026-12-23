@@ -18,6 +18,7 @@ import {
 } from "framer-motion"
 import { de, enUS, es, fr, it, pt } from "date-fns/locale"
 import { cn } from "@/lib/utils"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 import { Button } from "./Button"
 import { Popover, PopoverContent, PopoverTrigger } from "./Popover"
 import { useI18n, type Locale } from "@/i18n"
@@ -138,6 +139,7 @@ function DatePicker({
 
   const handleDateSelect = (date: Date | undefined) => {
     if (date) {
+      triggerHaptic("selection")
       const formattedDate = format(date, "yyyy-MM-dd")
       onChange?.(formattedDate)
       setIsOpen(false)

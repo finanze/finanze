@@ -824,6 +824,7 @@ export default function ExportPage() {
                   setFileExportFeature(feature)
                   clearFileExportError("feature")
                 }}
+                aria-pressed={fileExportFeature === feature}
                 className={cn(
                   "items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors",
                   isSecondary && !showSecondaryOnNarrow
@@ -883,6 +884,7 @@ export default function ExportPage() {
                 clearFileImportError("template")
                 clearFileImportError("product")
               }}
+              aria-pressed={fileImportFeature === feature}
               className={cn(
                 "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors",
                 fileImportFeature === feature
@@ -6335,6 +6337,9 @@ export default function ExportPage() {
                                 <div className="grid grid-cols-2 gap-2">
                                   {NUMBER_FORMAT_OPTIONS.map(formatOption => (
                                     <button
+                                      aria-pressed={
+                                        fileImportNumberFormat === formatOption
+                                      }
                                       key={formatOption}
                                       type="button"
                                       onClick={() =>

@@ -875,6 +875,9 @@ export function GeneralTab() {
                                 )
                                 .map(option => (
                                   <button
+                                    aria-pressed={
+                                      autoRefreshMaxOutdated === option
+                                    }
                                     key={option}
                                     type="button"
                                     onClick={() =>

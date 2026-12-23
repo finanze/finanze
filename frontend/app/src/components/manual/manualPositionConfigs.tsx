@@ -207,6 +207,7 @@ const renderTextInputWithSuggestions = <
                 props.updateField(field, isActive ? "" : option.value)
                 props.clearError(field)
               }}
+              aria-pressed={isActive}
               className={cn(
                 "px-2 py-0.5 text-xs font-medium rounded-full border transition-all select-none",
                 isActive
@@ -3058,6 +3059,7 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
                     <button
                       key={`${platform.provider_id}-${idx}`}
                       type="button"
+                      aria-pressed={isSelected}
                       className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-sm transition-colors ${
                         isSelected
                           ? "border-primary bg-primary/10 text-primary"
@@ -5863,6 +5865,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
                         props.updateField("_tracker_candidate", "")
                       }
                     }}
+                    aria-pressed={isActive}
                     className={cn(
                       "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all select-none",
                       isActive

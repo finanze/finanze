@@ -721,6 +721,8 @@
     "dataDisplayModeDescription": "Verberge sensible Finanzdaten, indem Beträge und Prozentwerte unkenntlich gemacht werden.",
     "dataDisplayModeNone": "Aus",
     "dataDisplayModePrivate": "An",
+    "hapticsTitle": "Haptisches Feedback",
+    "hapticsDescription": "Spüre ein leichtes Tippen beim Bedienen von Schaltern, Optionen und Reglern. Gilt nur für dieses Gerät.",
     "bottomNav": {
       "title": "Untere Leiste",
       "inBar": "In der Leiste",

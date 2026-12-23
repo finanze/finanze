@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, type ReactNode } from "react"
 import { useNavigate, useLocation } from "react-router-dom"
 import { isIOS } from "@/lib/platform"
-import { triggerLightHaptic } from "@/lib/capacitor/haptics"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 import { canNavigateBack } from "@/lib/mobile/backNavigation"
 import { useModalRegistry } from "@/context/ModalRegistryContext"
 
@@ -112,7 +112,7 @@ export function SwipeBackGesture({ children }: SwipeBackGestureProps) {
       const wouldPass = dx > window.innerWidth * THRESHOLD_RATIO
       if (wouldPass && !hapticFired.current) {
         hapticFired.current = true
-        triggerLightHaptic()
+        triggerHaptic("light")
       }
       setOffsetX(rubberBand(dx, maxOffset))
     }
@@ -130,7 +130,7 @@ export function SwipeBackGesture({ children }: SwipeBackGestureProps) {
 
       if (passedThreshold && dx > 0) {
         navigating.current = true
-        if (!hapticFired.current) triggerLightHaptic()
+        if (!hapticFired.current) triggerHaptic("light")
         settle(window.innerWidth, () => {
           navigateRef.current(-1)
           navigating.current = false

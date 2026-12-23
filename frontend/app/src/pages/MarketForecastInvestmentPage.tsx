@@ -41,6 +41,7 @@ import {
   formatPercentage,
 } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 import {
   getMarketForecastClosedPositions,
   getMarketForecastPnl,
@@ -1081,6 +1082,9 @@ function MarketForecastInvestmentContent() {
   ])
 
   const handleAccountFilter = (accountId: string) => {
+    if (selectedAccounts.length === 1 && selectedAccounts[0] === accountId)
+      return
+    triggerHaptic("selection")
     setSelectedAccounts([accountId])
   }
 

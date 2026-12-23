@@ -2790,6 +2790,7 @@ export function RealEstateFormModal({
                                               option.value,
                                             )
                                           }
+                                          aria-pressed={isActive}
                                           className={cn(
                                             "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all inline-flex items-center gap-1.5",
                                             isActive
@@ -3121,6 +3122,7 @@ export function RealEstateFormModal({
                                               option.value,
                                             )
                                           }
+                                          aria-pressed={isActive}
                                           className={cn(
                                             "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all",
                                             isActive

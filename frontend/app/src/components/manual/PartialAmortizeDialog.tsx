@@ -156,6 +156,7 @@ export function PartialAmortizeDialog({
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
+                      aria-pressed={taxMode === "percent"}
                       variant={taxMode === "percent" ? "default" : "outline"}
                       size="sm"
                       onClick={() => setTaxMode("percent")}
@@ -164,6 +165,7 @@ export function PartialAmortizeDialog({
                     </Button>
                     <Button
                       type="button"
+                      aria-pressed={taxMode === "amount"}
                       variant={taxMode === "amount" ? "default" : "outline"}
                       size="sm"
                       onClick={() => setTaxMode("amount")}
@@ -178,6 +180,7 @@ export function PartialAmortizeDialog({
                           <Button
                             key={preset}
                             type="button"
+                            aria-pressed={taxPercent === preset}
                             variant={
                               taxPercent === preset ? "default" : "outline"
                             }

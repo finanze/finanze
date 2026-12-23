@@ -12,6 +12,7 @@ import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { InvestmentPerformanceIndicator } from "@/components/ui/InvestmentPerformanceIndicator"
 import { getColorForName, getCurrencySymbol, cn } from "@/lib/utils"
+import { addToFilter } from "@/lib/addToFilter"
 import { fadeListContainer, fadeListItem } from "@/lib/animations"
 import { InvestmentDistributionChart } from "@/components/InvestmentDistributionChart"
 import { InvestmentEvolutionTimeline } from "@/components/InvestmentEvolutionTimeline"
@@ -1200,10 +1201,10 @@ function FundsInvestmentPageContent({
                                   e => e.id === candidateId,
                                 )
                                 if (!isValid) return
-                                setSelectedEntities(prev =>
-                                  prev.includes(candidateId)
-                                    ? prev
-                                    : [...prev, candidateId],
+                                addToFilter(
+                                  selectedEntities,
+                                  setSelectedEntities,
+                                  candidateId,
                                 )
                               }}
                               className={cn(
@@ -1218,13 +1219,13 @@ function FundsInvestmentPageContent({
                             <button
                               type="button"
                               data-no-expand
-                              onClick={() => {
-                                setSelectedPortfolios(prev =>
-                                  prev.includes(position.portfolioName!)
-                                    ? prev
-                                    : [...prev, position.portfolioName!],
+                              onClick={() =>
+                                addToFilter(
+                                  selectedPortfolios,
+                                  setSelectedPortfolios,
+                                  position.portfolioName,
                                 )
-                              }}
+                              }
                               className="text-xs inline-flex items-center rounded-full bg-secondary px-2 py-0.5 font-medium transition-colors hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-offset-0 focus:ring-primary"
                             >
                               {position.portfolioName}

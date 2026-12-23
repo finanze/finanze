@@ -106,6 +106,7 @@ export function DeleteHistoricEntryDialog({
                         key={value}
                         type="button"
                         onClick={() => setTxDeletion(value)}
+                        aria-pressed={txDeletion === value}
                         className={`w-full text-left rounded-md border p-3 transition-colors ${
                           txDeletion === value
                             ? "border-primary bg-primary/5"

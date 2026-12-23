@@ -41,6 +41,7 @@ import {
   X,
 } from "lucide-react"
 import { cn, getCurrencySymbol, getColorForName } from "@/lib/utils"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 import { formatCurrency, formatDate, lowercaseLabel } from "@/lib/formatters"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { Sensitive } from "@/components/ui/Sensitive"
@@ -430,6 +431,7 @@ export default function PendingMoneyPage() {
   }
 
   const toggleCategoryFilter = (category: string) => {
+    triggerHaptic("selection")
     setCategoryFilter(prev =>
       prev.includes(category)
         ? prev.filter(c => c !== category)
@@ -958,6 +960,7 @@ export default function PendingMoneyPage() {
               <button
                 key={chip.status}
                 onClick={() => toggleStatusFilter(chip.status)}
+                aria-pressed={statusFilter.includes(chip.status)}
                 className={cn(
                   "px-2.5 py-1 text-xs font-medium rounded-full transition-all border",
                   statusFilter.includes(chip.status)
@@ -1121,6 +1124,7 @@ export default function PendingMoneyPage() {
           <div className="flex items-center bg-muted rounded-lg p-1">
             <button
               onClick={() => setActiveTab(FlowType.EARNING)}
+              aria-pressed={activeTab === FlowType.EARNING}
               className={cn(
                 "flex items-center gap-2 px-4 py-1.5 text-sm font-medium rounded-md transition-all",
                 activeTab === FlowType.EARNING
@@ -1139,6 +1143,7 @@ export default function PendingMoneyPage() {
             </button>
             <button
               onClick={() => setActiveTab(FlowType.EXPENSE)}
+              aria-pressed={activeTab === FlowType.EXPENSE}
               className={cn(
                 "flex items-center gap-2 px-4 py-1.5 text-sm font-medium rounded-md transition-all",
                 activeTab === FlowType.EXPENSE

@@ -16,13 +16,11 @@ import { BottomNavCard } from "@/components/settings/BottomNavCard"
 
 const scroll = vi.hoisted(() => ({ scrolling: false }))
 const haptics = vi.hoisted(() => ({
-  prepare: vi.fn().mockResolvedValue(undefined),
-  impact: vi.fn().mockResolvedValue(undefined),
+  prepareHaptic: vi.fn(),
+  triggerHaptic: vi.fn(),
 }))
 
-vi.mock("@/lib/capacitor/plugins", () => ({
-  LightHaptics: { prepare: haptics.prepare, impact: haptics.impact },
-}))
+vi.mock("@/lib/capacitor/haptics", () => haptics)
 
 vi.mock("@/context/LayoutScrollContext", () => ({
   useLayoutScroll: () => ({
@@ -72,8 +70,8 @@ beforeEach(() => {
   scroll.scrolling = false
   window.innerWidth = 390
   window.platform = { type: PlatformType.WEB }
-  haptics.prepare.mockReset().mockResolvedValue(undefined)
-  haptics.impact.mockReset().mockResolvedValue(undefined)
+  haptics.prepareHaptic.mockReset()
+  haptics.triggerHaptic.mockReset()
 })
 afterEach(cleanup)
 
@@ -132,16 +130,14 @@ describe("FloatingBottomNav", () => {
     )
   })
 
-  it("prepares feedback silently when the iOS navigation mounts", () => {
-    window.platform = { type: PlatformType.IOS }
+  it("prepares feedback silently when it mounts", () => {
     renderNav()
 
-    expect(haptics.prepare).toHaveBeenCalledExactlyOnceWith()
-    expect(haptics.impact).not.toHaveBeenCalled()
+    expect(haptics.prepareHaptic).toHaveBeenCalledExactlyOnceWith("light")
+    expect(haptics.triggerHaptic).not.toHaveBeenCalled()
   })
 
-  it("triggers a light haptic on iOS section selections from the bar and menu", async () => {
-    window.platform = { type: PlatformType.IOS }
+  it("gives light feedback on section selections from the bar and menu", async () => {
     renderNav(
       "/",
       ["transactions", "dashboard", "crypto", "management"],
@@ -150,56 +146,26 @@ describe("FloatingBottomNav", () => {
 
     const transactions = screen.getByRole("button", { name: "Transactions" })
     fireEvent.pointerDown(transactions, { pointerType: "touch" })
-    expect(haptics.prepare).toHaveBeenCalledTimes(2)
-    expect(haptics.impact).not.toHaveBeenCalled()
+    expect(haptics.prepareHaptic).toHaveBeenCalledTimes(2)
+    expect(haptics.triggerHaptic).not.toHaveBeenCalled()
     fireEvent.pointerUp(transactions)
     fireEvent.click(transactions)
     expect(screen.getByRole("status")).toHaveTextContent("/transactions")
-    await waitFor(() =>
-      expect(haptics.impact).toHaveBeenCalledExactlyOnceWith(),
-    )
+    expect(haptics.triggerHaptic).toHaveBeenCalledExactlyOnceWith("light")
 
-    haptics.impact.mockClear()
+    haptics.triggerHaptic.mockClear()
     fireEvent.click(screen.getByRole("button", { name: "More" }))
-    expect(haptics.impact).not.toHaveBeenCalled()
+    expect(haptics.triggerHaptic).not.toHaveBeenCalled()
     const calculations = await screen.findByRole("button", {
       name: "Calculations",
     })
     fireEvent.pointerDown(calculations, { pointerType: "touch" })
-    expect(haptics.prepare).toHaveBeenCalledTimes(3)
-    expect(haptics.impact).not.toHaveBeenCalled()
+    expect(haptics.prepareHaptic).toHaveBeenCalledTimes(3)
+    expect(haptics.triggerHaptic).not.toHaveBeenCalled()
     fireEvent.click(calculations)
     expect(screen.getByRole("status")).toHaveTextContent("/calculations")
-    await waitFor(() =>
-      expect(haptics.impact).toHaveBeenCalledExactlyOnceWith(),
-    )
+    expect(haptics.triggerHaptic).toHaveBeenCalledExactlyOnceWith("light")
   })
-
-  it("does not wait for iOS feedback to finish before navigating", async () => {
-    window.platform = { type: PlatformType.IOS }
-    haptics.prepare.mockImplementationOnce(() => new Promise<void>(() => {}))
-    haptics.impact.mockImplementationOnce(() => new Promise<void>(() => {}))
-    renderNav()
-
-    fireEvent.click(screen.getByRole("button", { name: "Investments" }))
-
-    expect(screen.getByRole("status")).toHaveTextContent("/investments")
-    await waitFor(() => expect(haptics.impact).toHaveBeenCalledTimes(1))
-  })
-
-  it.each([PlatformType.WEB, PlatformType.ANDROID])(
-    "does not trigger haptics on %s",
-    platform => {
-      window.platform = { type: platform }
-      renderNav()
-
-      fireEvent.click(screen.getByRole("button", { name: "Investments" }))
-
-      expect(screen.getByRole("status")).toHaveTextContent("/investments")
-      expect(haptics.prepare).not.toHaveBeenCalled()
-      expect(haptics.impact).not.toHaveBeenCalled()
-    },
-  )
 
   it.each([
     ["/investments/crypto", "Crypto"],

@@ -327,6 +327,7 @@ export function EntitySelector({
                   key={entity.id}
                   type="button"
                   onClick={() => toggleEntity(entity.id)}
+                  aria-pressed={isSelected}
                   className={cn(
                     "relative flex flex-col items-center gap-1 rounded-lg border p-1.5 m-1 transition-all hover:bg-accent select-none min-w-0",
                     isSelected

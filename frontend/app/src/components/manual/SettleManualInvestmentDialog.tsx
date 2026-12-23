@@ -199,6 +199,7 @@ export function SettleManualInvestmentDialog({
                       <Button
                         key={value}
                         type="button"
+                        aria-pressed={interestMode === value}
                         variant={interestMode === value ? "default" : "outline"}
                         size="sm"
                         onClick={() => setInterestMode(value)}
@@ -262,6 +263,7 @@ export function SettleManualInvestmentDialog({
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
+                      aria-pressed={taxMode === "percent"}
                       variant={taxMode === "percent" ? "default" : "outline"}
                       size="sm"
                       onClick={() => setTaxMode("percent")}
@@ -270,6 +272,7 @@ export function SettleManualInvestmentDialog({
                     </Button>
                     <Button
                       type="button"
+                      aria-pressed={taxMode === "amount"}
                       variant={taxMode === "amount" ? "default" : "outline"}
                       size="sm"
                       onClick={() => setTaxMode("amount")}
