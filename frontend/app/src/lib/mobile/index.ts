@@ -52,12 +52,6 @@ export function init() {
   import("@/lib/pyodide/init").then(({ ensureCoreInitialized }) => {
     ensureCoreInitialized()
   })
-
-  // Warm-start the background worker (worker 2) at launch so it is ready to
-  // attach to the shared DB right after login.
-  import("@/lib/pyodide/init").then(({ warmStartBackgroundWorker }) => {
-    warmStartBackgroundWorker()
-  })
 }
 
 export function triggerDeferredInit() {
@@ -78,12 +72,21 @@ export function triggerLazyInit() {
   })
 }
 
-export function waitForDeferredInit(): Promise<void> {
+export function waitForFeatureFlags(): Promise<void> {
   if (!__MOBILE__) return Promise.resolve()
   if (!isNativeMobile()) return Promise.resolve()
 
-  return import("@/lib/pyodide/init").then(({ waitForDeferredInit }) =>
-    waitForDeferredInit(),
+  return import("@/lib/pyodide/init").then(({ waitForFeatureFlags }) =>
+    waitForFeatureFlags(),
+  )
+}
+
+export function waitForFreshFeatureFlags(): Promise<void> {
+  if (!__MOBILE__) return Promise.resolve()
+  if (!isNativeMobile()) return Promise.resolve()
+
+  return import("@/lib/pyodide/init").then(({ waitForFreshFeatureFlags }) =>
+    waitForFreshFeatureFlags(),
   )
 }
 

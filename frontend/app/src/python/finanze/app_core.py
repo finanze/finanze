@@ -11,7 +11,9 @@ from infrastructure.user_files.capacitor_data_manager import (
 from infrastructure.config.capacitor_server_details_adapter import (
     CapacitorServerDetailsAdapter,
 )
-from infrastructure.client.features.feature_flag_client import FeatureFlagClient
+from infrastructure.client.features.capacitor_feature_flag_client import (
+    CapacitorFeatureFlagClient,
+)
 from infrastructure.telemetry.bridge_error_reporter import (
     BridgeErrorReporter,
     get_environment,
@@ -19,6 +21,8 @@ from infrastructure.telemetry.bridge_error_reporter import (
 from infrastructure.telemetry.capacitor_telemetry_consent import (
     CapacitorTelemetryConsent,
 )
+
+from finanze.build_config import INCLUDE_CONNECTIONS
 
 from domain.platform import OS, Distribution, parse_os
 from domain.telemetry import TelemetryContext
@@ -50,7 +54,7 @@ class MobileAppCore:
         self.data_manager: CapacitorSingleUserDataManager | None = None
 
         self.status: GetStatusImpl | None = None
-        self.ff_client: FeatureFlagClient | None = None
+        self.ff_client: CapacitorFeatureFlagClient | None = None
         self.error_reporter: BridgeErrorReporter | None = None
         self.get_telemetry_consent: GetTelemetryConsentImpl | None = None
         self.update_telemetry_consent: UpdateTelemetryConsentImpl | None = None
@@ -96,9 +100,12 @@ class MobileAppCore:
         server_details = CapacitorServerDetailsAdapter(
             self.operative_system, self.os_version
         )
-        self.ff_client = FeatureFlagClient(
+        self.ff_client = CapacitorFeatureFlagClient(
             users=users, operative_system=server_details.get_os()
         )
+        if not INCLUDE_CONNECTIONS:
+            self.ff_client.fix("CONNECTIONS", "OFF")
+        await self.ff_client.restore()
         self.status = GetStatusImpl(
             self.db_manager,
             self.data_manager,
@@ -160,12 +167,10 @@ class MobileAppCore:
             await self._deferred.initialize()
             self._setup_deferred_routes()
 
-            await self.ff_client.load()
-
-            from finanze.build_config import INCLUDE_CONNECTIONS
-
-            if not INCLUDE_CONNECTIONS:
-                self.ff_client._features["CONNECTIONS"] = "OFF"
+            # Never awaited here: the user's data is on the device, so the login
+            # must work the same with a slow connection or without one
+            self.ff_client.start_loading()
+            self._deferred.start_loading_remote_data()
 
             self._deferred_ready.set()
             print("MobileApp Deferred Components Initialized")
@@ -186,8 +191,6 @@ class MobileAppCore:
 
         self._lazy_loading = True
         try:
-            from finanze.build_config import INCLUDE_CONNECTIONS
-
             if INCLUDE_CONNECTIONS:
                 from infrastructure.client.entity.financial.tr.tr_websocket_patch import (
                     apply_traderepublic_websocket_patch,

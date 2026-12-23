@@ -166,3 +166,47 @@ describe("deferred init recovery", () => {
     ).resolves.toBeUndefined()
   })
 })
+
+describe("startup order", () => {
+  it("loads the background runtime once the deferred routes are ready", async () => {
+    let finishDeferred = () => {}
+    pyodideMocks.callPythonFunction.mockImplementation(
+      (_module: string, fn: string) =>
+        fn === "initialize_deferred"
+          ? new Promise<void>(resolve => (finishDeferred = resolve))
+          : Promise.resolve(undefined),
+    )
+
+    await init.ensureInitialized("GET", "/api/v1/status")
+    init.triggerDeferredInit()
+    await flush()
+    expect(pyodideMocks.initBackgroundWorker).not.toHaveBeenCalled()
+
+    finishDeferred()
+    await flush()
+    expect(pyodideMocks.initBackgroundWorker).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not make the login wait for the background runtime", async () => {
+    pyodideMocks.initBackgroundWorker.mockReturnValue(new Promise(() => {}))
+
+    await expect(
+      init.ensureInitialized("POST", "/api/v1/login"),
+    ).resolves.toBeUndefined()
+  })
+
+  it("asks Python for the flags only after the deferred init", async () => {
+    await init.waitForFeatureFlags()
+    await init.waitForFreshFeatureFlags()
+
+    const calls = pyodideMocks.callPythonFunction.mock.calls.map(
+      call => call[1],
+    )
+    expect(calls.filter(fn => fn === "initialize_deferred")).toHaveLength(1)
+    expect(calls.slice(calls.indexOf("initialize_deferred"))).toEqual([
+      "initialize_deferred",
+      "wait_feature_flags",
+      "wait_fresh_feature_flags",
+    ])
+  })
+})

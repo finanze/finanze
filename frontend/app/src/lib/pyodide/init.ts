@@ -136,6 +136,9 @@ async function ensureDeferredInitialized() {
 
     isDeferredInitialized = true
     logInfo("Deferred initialization complete (all routes ready)")
+
+    // Not earlier: loading both runtimes at once delays the login
+    warmStartBackgroundWorker()
   })().catch(e => {
     deferredInitPromise = null
     appConsole.error("[PyodideInit] Deferred initialization failed:", e)
@@ -143,6 +146,18 @@ async function ensureDeferredInitialized() {
   })
 
   return deferredInitPromise
+}
+
+/** Resolves when the flags are known: the ones saved from the last run count. */
+async function waitForFeatureFlags(): Promise<void> {
+  await ensureDeferredInitialized()
+  await callPythonFunction("init", "wait_feature_flags")
+}
+
+/** Resolves when the flags have been asked for again, whether it worked or not. */
+async function waitForFreshFeatureFlags(): Promise<void> {
+  await ensureDeferredInitialized()
+  await callPythonFunction("init", "wait_fresh_feature_flags")
 }
 
 async function ensureLazyInitialized() {
@@ -346,7 +361,8 @@ export {
   ensureInitialized,
   ensureCoreInitialized,
   triggerDeferredInit,
-  ensureDeferredInitialized as waitForDeferredInit,
+  waitForFeatureFlags,
+  waitForFreshFeatureFlags,
   triggerLazyInit,
   waitForLazyInit,
   warmStartBackgroundWorker,

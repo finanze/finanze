@@ -19,7 +19,8 @@ import {
   hideSplashScreen,
   connectBackgroundWorker,
   disconnectBackgroundWorker,
-  waitForDeferredInit,
+  waitForFeatureFlags,
+  waitForFreshFeatureFlags,
 } from "@/lib/mobile"
 import { isNativeMobile } from "@/lib/platform"
 import { isDeviceInRestrictedRegion } from "@/lib/regionRestriction"
@@ -67,25 +68,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   >(null)
   const [pendingRegister, setPendingRegister] = useState(false)
   const [apiSessionEnabled, setApiSessionEnabled] = useState(false)
-  const deferredFlagsRef = useRef<Promise<void> | null>(null)
+  const knownFlagsRef = useRef<Promise<void> | null>(null)
 
-  // Mobile core /status is served before feature flags are fetched (deferred init).
-  const loadDeferredFeatureFlags = (): Promise<void> => {
+  const syncFeatureFlags = async (): Promise<void> => {
+    const { features } = await checkStatus()
+    setFeatureFlags(features)
+  }
+
+  // Mobile serves /status with the flags saved from the last run. The first
+  // time there are none, so the region check waits for them to load.
+  const waitForKnownFeatureFlags = (): Promise<void> => {
     if (!isNativeMobile()) return Promise.resolve()
-    if (!deferredFlagsRef.current) {
-      deferredFlagsRef.current = waitForDeferredInit()
-        .then(() => checkStatus())
-        .then(({ features }) => setFeatureFlags(features))
+    if (!knownFlagsRef.current) {
+      knownFlagsRef.current = waitForFeatureFlags()
+        .then(syncFeatureFlags)
         .catch(error => {
-          console.error("Failed to load deferred feature flags:", error)
-          deferredFlagsRef.current = null
+          console.error("Failed to load feature flags:", error)
+          knownFlagsRef.current = null
         })
     }
-    return deferredFlagsRef.current
+    return knownFlagsRef.current
+  }
+
+  const refreshFeatureFlags = async (): Promise<void> => {
+    if (!isNativeMobile()) return
+    try {
+      await waitForFreshFeatureFlags()
+      await syncFeatureFlags()
+    } catch (error) {
+      console.error("Failed to refresh feature flags:", error)
+    }
   }
 
   const isRegionBlocked = async (): Promise<boolean> => {
-    await loadDeferredFeatureFlags()
+    await waitForKnownFeatureFlags()
     return isDeviceInRestrictedRegion(getFeatureFlags())
   }
 
@@ -117,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           await syncStatus()
           setIsInitializing(false)
-          loadDeferredFeatureFlags()
+          refreshFeatureFlags()
           return
         } catch {
           await new Promise(resolve => setTimeout(resolve, retryDelay))
