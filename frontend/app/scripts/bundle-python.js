@@ -3,6 +3,7 @@ import fs from "fs"
 import path from "path"
 import { spawnSync } from "child_process"
 import { fileURLToPath } from "url"
+import { writeModuleBundles } from "./precompile-python.mjs"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -445,6 +446,7 @@ const LAZY_PATTERNS = [
 // use cases against the shared SQLite connection.
 const BACKGROUND_PATTERNS = [
   "init_background.py",
+  "mobile_requirements.py",
   "finanze/app_background.py",
   "finanze/logs.py",
   "finanze/version.py",
@@ -845,6 +847,25 @@ function generateWheelsManifestPy(destPythonDir, wheelsDir) {
     path.resolve(__dirname, "../requirements-pyodide-background.txt"),
   )
 
+  const lockPath = path.join(PYODIDE_ROOT, "pyodide-lock.json")
+  const lockedPackages = fs.existsSync(lockPath)
+    ? Object.values(JSON.parse(fs.readFileSync(lockPath, "utf8")).packages)
+    : []
+
+  // Pyodide loads its packages by name, in the only version it ships
+  function pyodidePackageNames(reqs) {
+    return reqs.map(req => {
+      const [name, version] = req.split("==").map(part => part.trim())
+      const locked = lockedPackages.find(pkg => pkg.name === name)
+      if (version && locked && locked.version !== version) {
+        throw new Error(
+          `${name} is pinned to ${version}, but Pyodide ships ${locked.version}.`,
+        )
+      }
+      return name
+    })
+  }
+
   function extractPackageName(req) {
     return req.split("==")[0].split(">=")[0].split("<=")[0].toLowerCase()
   }
@@ -898,29 +919,29 @@ function generateWheelsManifestPy(destPythonDir, wheelsDir) {
   lines.push("")
 
   lines.push("PYODIDE_PACKAGES_CORE = [")
-  for (const req of corePyodideReqs) {
-    lines.push(`    ${JSON.stringify(req)},`)
+  for (const name of pyodidePackageNames(corePyodideReqs)) {
+    lines.push(`    ${JSON.stringify(name)},`)
   }
   lines.push("]")
   lines.push("")
 
   lines.push("PYODIDE_PACKAGES_DEFERRED = [")
-  for (const req of deferredPyodideReqs) {
-    lines.push(`    ${JSON.stringify(req)},`)
+  for (const name of pyodidePackageNames(deferredPyodideReqs)) {
+    lines.push(`    ${JSON.stringify(name)},`)
   }
   lines.push("]")
   lines.push("")
 
   lines.push("PYODIDE_PACKAGES_LAZY = [")
-  for (const req of lazyPyodideReqs) {
-    lines.push(`    ${JSON.stringify(req)},`)
+  for (const name of pyodidePackageNames(lazyPyodideReqs)) {
+    lines.push(`    ${JSON.stringify(name)},`)
   }
   lines.push("]")
   lines.push("")
 
   lines.push("PYODIDE_PACKAGES_BACKGROUND = [")
-  for (const req of backgroundPyodideReqs) {
-    lines.push(`    ${JSON.stringify(req)},`)
+  for (const name of pyodidePackageNames(backgroundPyodideReqs)) {
+    lines.push(`    ${JSON.stringify(name)},`)
   }
   lines.push("]")
   lines.push("")
@@ -950,6 +971,8 @@ if (fs.existsSync(WHEELS_ROOT)) {
   )
   copyWheels(WHEELS_ROOT, DEST_WHEELS_ROOT)
   generateWheelsManifestPy(DEST_ROOT, WHEELS_ROOT)
+  coreFileList.push("wheels_manifest.py")
+  backgroundFileList.push("wheels_manifest.py")
 }
 
 if (fs.existsSync(PYODIDE_ROOT)) {
@@ -972,47 +995,40 @@ fs.writeFileSync(
 coreFileList.push("finanze/build_config.py")
 backgroundFileList.push("finanze/build_config.py")
 
-const manifestCore = {
-  files: coreFileList,
+// What both workers use goes in bundles of its own, so it ships only once
+const backgroundFiles = new Set(backgroundFileList)
+const mainStages = {
+  core: new Set(coreFileList),
+  deferred: new Set(deferredFileList),
+  lazy: new Set(lazyFileList),
 }
-
-const manifestDeferred = {
-  files: deferredFileList,
+const bundles = {}
+for (const [stage, files] of Object.entries(mainStages)) {
+  bundles[stage] = [...files].filter(file => !backgroundFiles.has(file))
+  bundles[`${stage}_shared`] = [...files].filter(file =>
+    backgroundFiles.has(file),
+  )
 }
-
-const manifestLazy = {
-  files: lazyFileList,
-}
-
-const manifestBackground = {
-  files: Array.from(new Set(backgroundFileList)),
-}
-
-fs.writeFileSync(
-  path.join(DEST_ROOT, "manifest_core.json"),
-  JSON.stringify(manifestCore, null, 2),
+bundles.background = [...backgroundFiles].filter(
+  file => !Object.values(mainStages).some(files => files.has(file)),
 )
 
-fs.writeFileSync(
-  path.join(DEST_ROOT, "manifest_deferred.json"),
-  JSON.stringify(manifestDeferred, null, 2),
-)
+await writeModuleBundles({
+  destRoot: DEST_ROOT,
+  pyodideRoot: DEST_PYODIDE_ROOT,
+  wheelsRoot: DEST_WHEELS_ROOT,
+  bundles,
+  precompile: process.env.FINANZE_PYTHON_PRECOMPILE !== "0",
+})
 
-fs.writeFileSync(
-  path.join(DEST_ROOT, "manifest_lazy.json"),
-  JSON.stringify(manifestLazy, null, 2),
-)
+// The app reads the bundles, so the loose files would only take up space
+for (const entry of fs.readdirSync(DEST_ROOT)) {
+  if (entry.startsWith("bundle_") || entry === "wheels") continue
+  fs.rmSync(path.join(DEST_ROOT, entry), { recursive: true, force: true })
+}
 
-fs.writeFileSync(
-  path.join(DEST_ROOT, "manifest_background.json"),
-  JSON.stringify(manifestBackground, null, 2),
-)
-
-const totalFiles =
-  coreFileList.length + deferredFileList.length + lazyFileList.length
 console.log(
-  `Bundle complete. ${totalFiles} files copied (${coreFileList.length} core, ${deferredFileList.length} deferred, ${lazyFileList.length} lazy, ${manifestBackground.files.length} background).`,
-)
-console.log(
-  `Manifests written to ${path.join(DEST_ROOT, "manifest_core.json")}, manifest_deferred.json, manifest_lazy.json and manifest_background.json`,
+  `Bundles written to ${DEST_ROOT}: ${Object.entries(bundles)
+    .map(([name, files]) => `${files.length} ${name}`)
+    .join(", ")} files.`,
 )
