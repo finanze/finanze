@@ -1415,7 +1415,7 @@
         }
       },
       "BTB_FINANCE": {
-        "description": "Obtén posiciones DeFi y de wallet en múltiples redes EVM, sin clave API. Las posiciones de liquidez NFT (tipo Uniswap) solo se leen en Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain y Elysium; la deuda de préstamos, solo en Aave V3.",
+        "description": "Obtén posiciones DeFi y de wallet en múltiples redes EVM, sin clave API. Las posiciones de liquidez NFT (tipo Uniswap) solo se leen en Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain y Elysium; los préstamos solo se leen completos en Aave V3: en otros mercados puede faltar la deuda y algún depósito.",
         "help": "Cobertura y privacidad",
         "hint": {
           "title": "Antes de activar BTB Finance",

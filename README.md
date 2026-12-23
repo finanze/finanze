@@ -223,7 +223,7 @@ BTB Finance is an optional, read-only alternative that needs no API key. It is o
 
 - **Covers**: lending on Aave V3 (deposits and debt), vaults, savings, staking and restaking, Uniswap V2 style pool shares and, optionally, wallet tokens, on the main EVM networks.
 - **NFT liquidity positions** (Uniswap V3/V4 style) are only read on Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain and Elysium.
-- **Not covered**: Curve positions, debt outside Aave V3, Liquity troves, Hyperliquid and Polymarket accounts, and wallet tokens beyond the 100 most valuable.
+- **Not covered**: Curve positions, lending outside Aave V3 in full (the debt is not read, and some deposits may be missing too), Liquity troves, Hyperliquid and Polymarket accounts, and wallet tokens beyond the 100 most valuable.
 - **Incomplete reads**: if any network can't be read, nothing is saved. Your previous data stays and the app tells you which networks failed and when the last complete fetch was.
 - **Limits**: 20 requests per minute, shared by everyone on your IP address. Each wallet takes 2 or 3. Paid access is not supported.
 - **Privacy**: your public wallet addresses are sent to BTB Finance and its blockchain data providers, and deleted 30 days after the last request ([policy](https://mcp.btb.finance/privacy)).

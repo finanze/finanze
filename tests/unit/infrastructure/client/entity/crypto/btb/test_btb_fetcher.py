@@ -233,10 +233,9 @@ async def test_lending_total_covers_tokens_without_a_price(client):
 
     assets = await _assets(client)
 
-    assert [a.symbol for a in assets] == ["aBasWETH", "aBasNEW", "USD"]
-    assert sum((a.market_value or Dezimal(0) for a in assets), Dezimal(0)) == Dezimal(
-        "2677.88"
-    )
+    # The token without a price has no row of its own, or it could count twice.
+    assert [a.symbol for a in assets] == ["aBasWETH", "USD"]
+    assert sum((a.market_value for a in assets), Dezimal(0)) == Dezimal("2677.88")
 
 
 @pytest.mark.asyncio
@@ -271,6 +270,74 @@ async def test_maps_position_kinds_and_leaves_wallet_tokens_out(client):
         Dezimal("6287.15"),
     )
     client.fetch_tokens.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["stablecoin", "token"])
+async def test_coins_held_in_the_wallet_are_not_deposits(client, kind):
+    dai = {
+        **STABLECOIN,
+        "kind": kind,
+        "chainId": 1,
+        "symbol": "DAI",
+        "address": "0x6b175474e89094c44da98b954eedeac495271d0f",
+        "amount": "2500",
+        "usd": 2500,
+    }
+    client.fetch_portfolio.return_value = _portfolio(Sky=[dai])
+    client.fetch_tokens.return_value = {
+        "tokens": [_token("DAI", dai["address"], "2500", 2500)]
+    }
+
+    assert await _assets(client) == []
+
+    (holding,) = await _assets(client, include_wallet_tokens=True)
+    assert holding.position_type == CryptoPositionType.HOLDING
+    assert holding.market_value == Dezimal(2500)
+
+
+@pytest.mark.asyncio
+async def test_rows_without_an_amount_are_skipped(client):
+    ens = {
+        "chainId": 1,
+        "chain": "Ethereum",
+        "kind": "deposit",
+        "name": "BaseRegistrar (ENSv1 .eth ERC-721)",
+        "symbol": "BaseRegistrar (ENSv1 .eth ERC-721)",
+        "address": "0x57f1887a8bf19b14fc0df6fd9b2acc9af147ea85",
+        "amount": "0",
+        "usd": None,
+    }
+    client.fetch_portfolio.return_value = _portfolio(ENS=[ens], ether=[STAKED])
+
+    assert [a.symbol for a in await _assets(client)] == ["weETH"]
+
+
+@pytest.mark.asyncio
+async def test_maps_the_rewards_of_staked_liquidity(client):
+    staked = {"in": "gauge", "reward": "AERO", "earned": 12.5, "earnedUsd": 9.13}
+    unearned = {"in": "gauge", "reward": "AERO", "earned": 0.0}
+    client.fetch_liquidity_positions.return_value = {
+        "positions": [
+            {**LIQUIDITY, "uncollectedFeesUsd": 0.0, "staked": staked},
+            {**LIQUIDITY, "uncollectedFeesUsd": 0.0, "staked": unearned},
+            {**LIQUIDITY, "uncollectedFeesUsd": 0.0, "staked": None},
+        ]
+    }
+
+    assets = await _assets(client)
+
+    assert [_summary(a) for a in assets if a.symbol == "AERO"] == [
+        (
+            CryptoPositionType.REWARD,
+            "AERO",
+            Dezimal("12.5"),
+            Dezimal("9.13"),
+            "8453",
+            "Uniswap V3",
+        )
+    ]
+    assert len(assets) == 4
 
 
 @pytest.mark.asyncio

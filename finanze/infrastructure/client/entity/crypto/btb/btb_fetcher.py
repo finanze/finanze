@@ -128,7 +128,8 @@ class BtbFetcher(CryptoEntityFetcher):
                     contract_address=position.get("address"),
                 )
             )
-        return assets
+        # NFTs such as ENS names, and dust, come with an amount of 0.
+        return [asset for asset in assets if asset.balance != 0]
 
     @classmethod
     def _map_lending_account(
@@ -142,6 +143,7 @@ class BtbFetcher(CryptoEntityFetcher):
             and str(p["chainId"]) == chain
             and p["pool"] == account["pool"]
         ]
+        priced = [p for p in supplied if p["valueUsd"] is not None]
 
         assets = [
             cls._position(
@@ -154,15 +156,14 @@ class BtbFetcher(CryptoEntityFetcher):
                 position_type=CryptoPositionType.SUPPLIED,
                 contract_address=p["address"],
             )
-            for p in supplied
+            for p in priced
         ]
 
-        # The account's total also covers tokens without a price of their own.
+        # Tokens without a price are only counted here, as what is left of the
+        # account's total. As rows of their own they could be priced again later.
         total = Dezimal(str(account["suppliedUsd"]))
-        unpriced = total - sum(
-            (a.market_value or Dezimal(0) for a in assets), Dezimal(0)
-        )
-        if unpriced > 0 and (not assets or any(a.market_value is None for a in assets)):
+        unpriced = total - sum((a.market_value for a in assets), Dezimal(0))
+        if unpriced > 0 and (not priced or len(priced) < len(supplied)):
             assets.append(
                 cls._usd_position(
                     account["name"],
@@ -209,6 +210,19 @@ class BtbFetcher(CryptoEntityFetcher):
                 cls._position(
                     **common,
                     value=position["uncollectedFeesUsd"],
+                    position_type=CryptoPositionType.REWARD,
+                )
+            )
+        staked = position.get("staked") or {}
+        if staked.get("earnedUsd"):
+            assets.append(
+                cls._position(
+                    symbol=staked["reward"],
+                    name=staked["reward"],
+                    amount=Dezimal(str(staked["earned"])),
+                    value=staked["earnedUsd"],
+                    chain=common["chain"],
+                    protocol=common["protocol"],
                     position_type=CryptoPositionType.REWARD,
                 )
             )

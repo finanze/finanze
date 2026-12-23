@@ -19,7 +19,7 @@ import { useAppContext } from "@/context/AppContext"
 import { ApiErrorException } from "@/utils/apiErrors"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/Tabs"
 import { deriveCryptoAddresses, setupIntegration } from "@/services/api"
-import { getIntegrationName } from "@/lib/integrations"
+import { getIntegrationHintParts, getIntegrationName } from "@/lib/integrations"
 
 export interface AddWalletSubmitData {
   name: string
@@ -560,6 +560,12 @@ export function AddWalletForm({
                 )
                 const payload = integrationPayloads[integration.id] ?? {}
                 const fieldErrors = integrationFieldErrors[integration.id] ?? {}
+                // Without credentials to fill in, submitting this form enables
+                // the integration, so say here what the settings say.
+                const hintParts =
+                  schemaEntries.length === 0
+                    ? getIntegrationHintParts(t, integration.id)
+                    : undefined
 
                 return (
                   <div
@@ -576,6 +582,25 @@ export function AddWalletForm({
                       <p className="text-xs text-muted-foreground">
                         {t.walletForm.integrationSetup.helper}
                       </p>
+                      {hintParts && (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {hintParts.map((part, index) =>
+                            part.type === "text" ? (
+                              <span key={index}>{part.value}</span>
+                            ) : (
+                              <a
+                                key={index}
+                                href={part.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline text-primary"
+                              >
+                                {part.label}
+                              </a>
+                            ),
+                          )}
+                        </p>
+                      )}
                     </div>
                     {schemaEntries.map(([field, label]) => {
                       const value = payload[field] ?? ""
