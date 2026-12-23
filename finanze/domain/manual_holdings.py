@@ -35,6 +35,13 @@ TRADE_TX_REF_PREFIX = "manual-trade-"
 ZERO = Dezimal(0)
 
 
+class SuggestionKind(str, Enum):
+    """What is found about a holding for its owner to confirm."""
+
+    DIVIDEND = "DIVIDEND"
+    SPLIT = "SPLIT"
+
+
 def holding_asset_key(
     product_type: ProductType,
     isin: Optional[str],
@@ -534,6 +541,8 @@ class CompleteManualHistoryResult:
     )
     # the holding's id once saved, which changes when its cost is updated
     entry_id: Optional[UUID] = None
+    # the id that save gave each entry of the product
+    entry_ids: dict[UUID, UUID] = field(default_factory=dict)
 
     @property
     def can_update_cost(self) -> bool:

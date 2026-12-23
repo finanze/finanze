@@ -18,11 +18,13 @@ const renderActions = (
   transactionIds: string[] | undefined,
   blocked = false,
   canCompleteHistory?: boolean,
+  onFindDividends?: () => void,
 ) => {
   const handlers = {
     onBuy: vi.fn(),
     onSell: vi.fn(),
     onCompleteHistory: vi.fn(),
+    onFindDividends,
   }
   render(
     <MemoryRouter initialEntries={["/investments/stocks-etfs"]}>
@@ -97,6 +99,24 @@ describe("HoldingRowActions", () => {
     renderActions(["tx-1"], false, false)
     expect(screen.queryByTestId("holding-history")).not.toBeInTheDocument()
     expect(screen.getByTestId("holding-buy")).toBeInTheDocument()
+  })
+
+  it("finds dividends only for what can pay them", () => {
+    const onFindDividends = vi.fn()
+    renderActions(["tx-1"], false, true, onFindDividends)
+    expect(screen.getByTestId("holding-dividends")).toHaveTextContent(
+      "Find dividends",
+    )
+    fireEvent.click(screen.getByTestId("holding-dividends"))
+    expect(onFindDividends).toHaveBeenCalledOnce()
+    cleanup()
+
+    renderActions(["tx-1"], true, true, onFindDividends)
+    expect(screen.getByTestId("holding-dividends")).toBeDisabled()
+    cleanup()
+
+    renderActions(["tx-1"])
+    expect(screen.queryByTestId("holding-dividends")).toBeNull()
   })
 
   it("keeps the edit and delete buttons in the same row", () => {

@@ -124,6 +124,12 @@ class PositionWriteQueries(str, Enum):
         )
     """
 
+    CORRECT_MANUAL_STOCK_SAVE = """
+        UPDATE stock_positions
+        SET shares = ?, market_value = ?, average_buy_price = ?
+        WHERE id = ?
+    """
+
     DELETE_MANUAL_STOCK_HISTORY = """
         DELETE FROM stock_positions
         WHERE id IN (
@@ -500,5 +506,23 @@ class PositionQueries(str, Enum):
     """
 
     ACCOUNT_EXISTS = "SELECT 1 FROM account_positions WHERE id = ? LIMIT 1"
+
+    GET_MANUAL_STOCK_SAVES = """
+        SELECT s.id,
+               s.global_position_id,
+               vdi.date,
+               s.shares,
+               s.initial_investment,
+               s.market_value,
+               s.currency
+        FROM virtual_data_imports vdi
+            JOIN global_positions gp ON gp.id = vdi.global_position_id
+            JOIN stock_positions s ON s.global_position_id = gp.id
+        WHERE vdi.source = 'MANUAL'
+          AND (vdi.feature = 'POSITION' OR vdi.feature IS NULL)
+          AND COALESCE(vdi.entity_id, gp.entity_id) = ?
+          AND COALESCE(NULLIF(s.isin, ''), NULLIF(s.ticker, ''), s.name) = ?
+        ORDER BY vdi.date
+    """
 
     FUND_PORTFOLIO_EXISTS = "SELECT 1 FROM fund_portfolios WHERE id = ? LIMIT 1"

@@ -219,7 +219,6 @@
     "showAllFunds": "Ver todos los fondos",
     "showAllStocks": "Ver todas las acciones",
     "byType": "Por tipo",
-    "sortBy": "",
     "sortAmount": "Importe",
     "sortRelativeGain": "Gan. %",
     "sortAbsoluteGain": "Ganancia",
@@ -326,10 +325,7 @@
       "heading": "Inversiones pasadas",
       "showToggle": "Ver completadas",
       "hideToggle": "Ocultar completadas",
-      "toggleShort": {
-        "show": "Ver completadas",
-        "hide": "Ocultar completadas"
-      },
+      "toggleShort": "Completadas",
       "empty": "No hay proyectos completados.",
       "emptyFiltered": "No hay proyectos completados para las entidades seleccionadas.",
       "invested": "Invertido",
@@ -352,7 +348,6 @@
       "extendedMaturity": "Vencimiento extendido",
       "extendableMaturity": "Vencimiento prolongable",
       "initialMaturityDate": "Fecha de vencimiento inicial",
-      "sortBy": "",
       "sortMaturity": "Vencimiento",
       "sortStartDate": "Inicio",
       "sortInvested": "Importe"
@@ -3572,7 +3567,6 @@
     },
     "unsavedChanges": "Tienes cambios sin guardar",
     "requiredFields": "Campos requeridos",
-    "sortBy": "Ordenar",
     "sortByAmount": "Cantidad",
     "sortByDate": "Fecha",
     "groupBy": "Agrupar",
@@ -4225,6 +4219,9 @@
           "buy": "Comprar",
           "sell": "Vender",
           "history": "Completar historial",
+          "dividends": "Buscar dividendos",
+          "dividendsShort": "Dividendos",
+          "dividendsAndSplits": "Dividendos y splits",
           "transactionsSingle": "1 transacción",
           "transactionsPlural": "{count} transacciones",
           "noTransactions": "Sin transacciones"
@@ -4335,6 +4332,79 @@
           "error": "No se han podido registrar las compras.",
           "existing": "Sus transacciones explican {explained} de {shares} {units}.",
           "setCost": "Fijar también lo invertido en {amount}, lo que costaron estas compras"
+        },
+        "splits": {
+          "title": "Dividendos y splits",
+          "description": "Los dividendos y splits que tuvo {name} mientras lo tenías y aún no están registrados. Revísalos antes de registrarlos.",
+          "descriptionSeveral": "Los dividendos y splits que tuvieron tus posiciones mientras las tenías y aún no están registrados. Revísalos antes de registrarlos.",
+          "searching": "Buscando dividendos y splits…",
+          "searchingSeveral": "Buscando dividendos y splits… {done} de {total}",
+          "split": "Split {new}:{old} · {date}",
+          "reverse": "Split inverso {new}:{old} · {date}",
+          "shares": "{before} → {after} {units}",
+          "hint": "Tu posición no lo refleja. Al aplicarlo se corrige la cantidad desde esa fecha, no lo que te costó. Después se buscan sus dividendos.",
+          "apply": "Aplicar",
+          "discard": "No me afecta",
+          "applied": "Split aplicado",
+          "error": "No se ha podido aplicar el split.",
+          "discarded": {
+            "single": "1 split descartado",
+            "plural": "{count} splits descartados"
+          }
+        },
+        "dividends": {
+          "title": "Buscar dividendos",
+          "description": "Lo que pagó {name} mientras lo tenías y aún no está registrado. Revísalo antes de registrarlo.",
+          "descriptionSeveral": "Lo que pagaron tus posiciones mientras las tenías y aún no está registrado. Revísalo antes de registrarlo.",
+          "searching": "Buscando dividendos…",
+          "searchingSeveral": "Buscando dividendos… {done} de {total}",
+          "include": "Registrar el dividendo del {date}",
+          "includeAll": "Registrar todos los dividendos de {name}",
+          "row": "{shares} {units} × {price}",
+          "net": "{amount} netos",
+          "date": "Fecha de pago",
+          "exDate": "Fecha ex-dividendo: {date}",
+          "amount": "Importe bruto",
+          "withholding": "Retención",
+          "withholdingHint": "Se aplica a todos. Para cambiar uno solo, toca su porcentaje.",
+          "changeWithholding": "Cambiar la retención: {name}",
+          "totals": "{gross} brutos · {withheld} retenidos · {net} netos",
+          "totalsGross": "{gross} brutos",
+          "noPayDate": "Si no se conoce la fecha de pago, se usa la fecha ex-dividendo. Puedes cambiarla.",
+          "partialHistory": "Parte de tus {units} no tiene fecha de compra, así que quizá tenías más.",
+          "changedBetweenSaves": "La cantidad de {units} cambió en torno a esta fecha. Revísala.",
+          "invalidShares": "La cantidad tiene que ser mayor que cero.",
+          "invalidAmount": "El importe tiene que ser mayor que cero.",
+          "notReceived": "No lo he recibido",
+          "notReceivedHint": "Por ejemplo, si lo cobraste en acciones. No se volverá a sugerir.",
+          "restore": "Volver a sugerir",
+          "discarded": {
+            "single": "1 no recibido",
+            "plural": "{count} no recibidos"
+          },
+          "alreadyRecorded": {
+            "single": "1 ya registrado",
+            "plural": "{count} ya registrados"
+          },
+          "unknown": {
+            "single": "Hay 1 dividendo anterior. Indica cuándo compraste tus {units} para incluirlo.",
+            "plural": "Hay {count} dividendos anteriores. Indica cuándo compraste tus {units} para incluirlos."
+          },
+          "nothing": "No quedan dividendos por registrar.",
+          "nothingSince": "No quedan dividendos por registrar desde el {date}.",
+          "nothingSeveral": "Sin dividendos por registrar: {names}.",
+          "notIdentified": "No se pueden buscar sus dividendos. Revisa su ISIN o ticker.",
+          "notIdentifiedSeveral": "No se pueden buscar, revisa su ISIN o ticker: {names}.",
+          "unavailable": "No se han podido buscar sus dividendos.",
+          "unavailableSeveral": "No se han podido buscar: {names}.",
+          "confirm": {
+            "single": "Registrar 1 dividendo",
+            "plural": "Registrar {count} dividendos"
+          },
+          "confirmNone": "Registrar dividendos",
+          "recorded": "Dividendos registrados",
+          "error": "No se han podido registrar los dividendos.",
+          "discardError": "No se ha podido guardar el cambio."
         },
         "delete": {
           "title": "¿Qué ha pasado?",

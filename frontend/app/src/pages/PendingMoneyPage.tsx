@@ -5,6 +5,7 @@ import { useAppContext } from "@/context/AppContext"
 import { useFinancialData } from "@/context/FinancialDataContext"
 import { useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/Button"
+import { SortControl } from "@/components/ui/SortControl"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
 import { Input } from "@/components/ui/Input"
 import { DecimalInput } from "@/components/ui/DecimalInput"
@@ -23,8 +24,6 @@ import {
 import { IconPicker, Icon, type IconName } from "@/components/ui/icon-picker"
 import {
   ArrowLeft,
-  ArrowDownWideNarrow,
-  ArrowUpNarrowWide,
   Ban,
   Banknote,
   BanknoteArrowDown,
@@ -933,52 +932,26 @@ export default function PendingMoneyPage() {
   const renderDetailedControls = () => (
     <>
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">
-            {t.management.sortBy}
-          </span>
-          <div className="flex items-center bg-muted rounded-lg p-1">
-            <button
-              onClick={() => setSortBy(FlowSortField.AMOUNT)}
-              title={t.management.sortByAmount}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
-                sortBy === FlowSortField.AMOUNT
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Banknote size={16} />
-            </button>
-            <button
-              onClick={() => setSortBy(FlowSortField.DATE)}
-              title={t.management.sortByDate}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
-                sortBy === FlowSortField.DATE
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <CalendarDays size={16} />
-            </button>
-          </div>
-          <button
-            onClick={() =>
-              setSortOrder(
-                sortOrder === SortOrder.ASC ? SortOrder.DESC : SortOrder.ASC,
-              )
-            }
-            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
-            aria-label={
-              sortOrder === SortOrder.ASC ? "Sort descending" : "Sort ascending"
-            }
-          >
-            {sortOrder === SortOrder.ASC ? (
-              <ArrowUpNarrowWide size={16} />
-            ) : (
-              <ArrowDownWideNarrow size={16} />
-            )}
-          </button>
-        </div>
+        <SortControl
+          options={[
+            {
+              value: FlowSortField.AMOUNT,
+              label: t.management.sortByAmount,
+              icon: Banknote,
+            },
+            {
+              value: FlowSortField.DATE,
+              label: t.management.sortByDate,
+              icon: CalendarDays,
+            },
+          ]}
+          value={sortBy}
+          onChange={setSortBy}
+          order={sortOrder === SortOrder.ASC ? "asc" : "desc"}
+          onOrderChange={order =>
+            setSortOrder(order === "asc" ? SortOrder.ASC : SortOrder.DESC)
+          }
+        />
 
         <div className="flex items-center gap-2">
           <span className="text-sm text-muted-foreground">

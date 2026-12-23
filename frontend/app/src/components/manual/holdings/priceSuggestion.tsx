@@ -235,7 +235,7 @@ export function PriceSuggestionHint({
     return (
       <p
         className={cn(
-          "inline-flex items-center gap-1 text-xs text-muted-foreground",
+          "flex items-center gap-1 text-xs text-muted-foreground",
           className,
         )}
         data-testid={`${testId}-loading`}

@@ -60,6 +60,7 @@ export interface HoldingTarget {
   isin?: string | null
   ticker?: string | null
   equityType?: string | null
+  issuer?: string | null
   // coins
   symbol?: string | null
   contractAddress?: string | null

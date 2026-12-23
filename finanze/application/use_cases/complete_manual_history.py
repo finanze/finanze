@@ -50,17 +50,30 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
         currency = holding.currency
         if not currency:
             raise InvalidManualTrade(InvalidManualTradeReason.MISSING_CURRENCY)
+        entry = holding.entry
         state = await self._ledger.holding_state(holding)
+        purchase_txs = [
+            self._ledger.purchase_tx(
+                holding.entity, holding.product_type, entry, purchase
+            )
+            for purchase in request.purchases
+        ]
+        # what was bought before a split tells whether the holding shows it
+        split_factor = await self._ledger.split_factor(
+            holding.product_type,
+            holding.asset_key,
+            state.transactions + purchase_txs,
+            state.history,
+        )
         dust = quantity_dust(holding.product_type)
         check_history_purchases(
             request.purchases,
-            purchase_windows(state.history, state.trades, state.split_factor, dust),
+            purchase_windows(state.history, state.trades, split_factor, dust),
             today(),
-            state.split_factor,
+            split_factor,
             dust,
         )
 
-        entry = holding.entry
         current_cost = holding.cost
         completed = build_lot_book(
             holding.shares,
@@ -76,7 +89,7 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
                 )
                 for purchase in request.purchases
             ],
-            state.split_factor,
+            split_factor,
             dust,
         )
         explains_everything = (
@@ -103,6 +116,7 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
         result.entry_id = entry.id
         if request.update_cost and result.can_update_cost:
             entries = holding.entries
+            previous_ids = [saved_entry.id for saved_entry in entries]
             entries[holding.index] = entry_with(
                 entry, holding.shares, result.cost, entry.market_value
             )
@@ -117,16 +131,11 @@ class CompleteManualHistoryImpl(CompleteManualHistory, AtomicUCMixin):
             )
             result.transactions.extend(saved.transactions)
             result.entry_id = entries[holding.index].id
+            result.entry_ids = dict(
+                zip(previous_ids, (saved_entry.id for saved_entry in entries))
+            )
 
         result.transactions.created.extend(
-            await self._ledger.save_transactions(
-                holding.entity.id,
-                [
-                    self._ledger.purchase_tx(
-                        holding.entity, holding.product_type, entry, purchase
-                    )
-                    for purchase in request.purchases
-                ],
-            )
+            await self._ledger.save_transactions(holding.entity.id, purchase_txs)
         )
         return result

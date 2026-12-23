@@ -133,6 +133,23 @@ class InstrumentPriceHistorySQLRepository(InstrumentPriceHistoryPort):
                     ),
                 )
 
+    async def forget_prices_before_split(
+        self, instrument_key: str, split_day: date
+    ) -> None:
+        before_split = (instrument_key, split_day.isoformat())
+        # all or none, as only what is missing at either end is asked for again
+        sql = (
+            "DELETE FROM instrument_price_history "
+            "WHERE instrument_key = ? AND date < ? AND ("
+            "SELECT MIN(created_at) FROM instrument_price_history "
+            "WHERE instrument_key = ? AND date < ?"
+            ") < date(?, '+1 day')"
+        )
+        async with self._db_client.tx(skip_last_update=True) as cursor:
+            await cursor.execute(
+                sql, (*before_split, *before_split, split_day.isoformat())
+            )
+
     async def is_splits_checked(
         self,
         instrument_key: str,

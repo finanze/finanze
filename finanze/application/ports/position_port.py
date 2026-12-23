@@ -13,6 +13,7 @@ from domain.global_position import (
     Loan,
     PositionQueryRequest,
     ProductType,
+    SavedHolding,
     StockDetail,
 )
 
@@ -133,6 +134,20 @@ class PositionPort(metaclass=abc.ABCMeta):
     ):
         """Removes the stock or fund with this asset key from every
         hand-entered snapshot of the entity."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    async def get_manual_stock_saves(
+        self, entity_id: UUID, asset_key: str
+    ) -> list[SavedHolding]:
+        """The stock or ETF with this asset key as each hand-entered save of the
+        entity shows it, oldest first."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    async def correct_manual_stock_saves(self, saves: list[SavedHolding]):
+        """Rewrites the shares and the value the saves show, and with them what
+        each share cost."""
         raise NotImplementedError
 
     @abc.abstractmethod

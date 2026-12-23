@@ -33,6 +33,9 @@ _MINOR_UNITS = {
     "UYW": 4,
 }
 
+# the hundredths some listings are quoted in
+_HUNDREDTHS = {"GBX": "GBP", "ZAC": "ZAR", "ILA": "ILS"}
+
 # a share or unit can be split this finely
 SHARE_DECIMALS = 6
 # and a coin this finely, when the amount is worked out from what was paid
@@ -42,6 +45,18 @@ CRYPTO_DECIMALS = 8
 def currency_precision(currency: Optional[str]) -> int:
     """The decimals amounts of ``currency`` are kept with."""
     return _MINOR_UNITS.get((currency or "").strip().upper(), 2)
+
+
+def in_main_units(
+    amount: Optional[Dezimal], currency: str
+) -> tuple[Optional[Dezimal], str]:
+    """``amount`` and its currency as providers label them, out of pence and the
+    like. London is quoted in both, and only the case tells GBp from GBP."""
+    label = currency.strip()
+    main = "GBP" if label == "GBp" else _HUNDREDTHS.get(label.upper())
+    if main is None:
+        return amount, label.upper()
+    return None if amount is None else amount / Dezimal(100), main
 
 
 def round_money(value: Dezimal, currency: Optional[str]) -> Dezimal:
