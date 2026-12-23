@@ -7,6 +7,8 @@ import { useAppContext } from "@/context/AppContext"
 import { Card, CardContent } from "@/components/ui/Card"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Button } from "@/components/ui/Button"
+import { CompletedToggle } from "@/components/ui/CompletedToggle"
+import { SortControl } from "@/components/ui/SortControl"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { Badge } from "@/components/ui/Badge"
@@ -35,16 +37,12 @@ import { PinAssetButton } from "@/components/ui/PinAssetButton"
 import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import {
   ArrowLeft,
-  ArrowDownWideNarrow,
-  ArrowUpDown,
-  ArrowUpNarrowWide,
   Calendar,
   Percent,
   TrendingUp,
   Building,
   Briefcase,
   Trash2,
-  History,
   RotateCcw,
   Filter,
   Clock,
@@ -1135,66 +1133,24 @@ function FactoringViewContent({
             </Card>
 
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                <span className="text-xs sm:text-sm text-muted-foreground flex items-center gap-1">
-                  <ArrowUpDown size={14} />
-                  <span className="hidden min-[400px]:inline">
-                    {t.investments.sortBy}
-                  </span>
-                </span>
-                <div className="flex items-center bg-muted rounded-lg p-1">
-                  {(
-                    [
-                      { value: "amount", label: t.investments.sortAmount },
-                      { value: "start", label: t.investments.sortStart },
-                      {
-                        value: "maturity",
-                        label: t.investments.sortMaturity,
-                      },
-                    ] as const
-                  ).map(option => (
-                    <button
-                      key={option.value}
-                      onClick={() => setSortBy(option.value)}
-                      className={`px-2 py-1 sm:px-3 sm:py-1.5 text-xs sm:text-sm font-medium rounded-md transition-all ${
-                        sortBy === option.value
-                          ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  onClick={() =>
-                    setSortOrder(sortOrder === "asc" ? "desc" : "asc")
-                  }
-                  className="p-1 sm:p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
-                  aria-label={
-                    sortOrder === "asc" ? "Sort descending" : "Sort ascending"
-                  }
-                >
-                  {sortOrder === "asc" ? (
-                    <ArrowUpNarrowWide size={16} />
-                  ) : (
-                    <ArrowDownWideNarrow size={16} />
-                  )}
-                </button>
-              </div>
-              <Button
-                variant={isHistoricVisible ? "default" : "outline"}
-                size="sm"
-                className="flex items-center gap-2 p-2"
-                onClick={onToggleHistoric}
-              >
-                <History size={16} />
-                <span className="hidden min-[450px]:inline">
-                  {isHistoricVisible
-                    ? t.investments.historicSection.toggleShort.hide
-                    : t.investments.historicSection.toggleShort.show}
-                </span>
-              </Button>
+              <SortControl
+                options={[
+                  { value: "amount", label: t.investments.sortAmount },
+                  { value: "start", label: t.investments.sortStart },
+                  {
+                    value: "maturity",
+                    label: t.investments.sortMaturity,
+                  },
+                ]}
+                value={sortBy}
+                onChange={setSortBy}
+                order={sortOrder}
+                onOrderChange={setSortOrder}
+              />
+              <CompletedToggle
+                visible={isHistoricVisible}
+                onToggle={onToggleHistoric}
+              />
             </div>
 
             <div className="space-y-4">
@@ -1623,61 +1579,26 @@ function FactoringViewContent({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm text-muted-foreground flex items-center gap-1">
-              <ArrowUpDown size={14} />
-              {t.investments.historicSection.sortBy}
-            </span>
-            <div className="flex items-center bg-muted rounded-lg p-1">
-              {(
-                [
-                  {
-                    value: "maturity",
-                    label: t.investments.historicSection.sortMaturity,
-                  },
-                  {
-                    value: "last_invest_date",
-                    label: t.investments.historicSection.sortStartDate,
-                  },
-                  {
-                    value: "invested",
-                    label: t.investments.historicSection.sortInvested,
-                  },
-                ] as const
-              ).map(option => (
-                <button
-                  key={option.value}
-                  onClick={() => onSetHistoricSortBy(option.value)}
-                  className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
-                    historicSortBy === option.value
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() =>
-                onSetHistoricSortOrder(
-                  historicSortOrder === "asc" ? "desc" : "asc",
-                )
-              }
-              className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
-              aria-label={
-                historicSortOrder === "asc"
-                  ? "Sort descending"
-                  : "Sort ascending"
-              }
-            >
-              {historicSortOrder === "asc" ? (
-                <ArrowUpNarrowWide size={16} />
-              ) : (
-                <ArrowDownWideNarrow size={16} />
-              )}
-            </button>
-          </div>
+          <SortControl
+            options={[
+              {
+                value: "maturity",
+                label: t.investments.historicSection.sortMaturity,
+              },
+              {
+                value: "last_invest_date",
+                label: t.investments.historicSection.sortStartDate,
+              },
+              {
+                value: "invested",
+                label: t.investments.historicSection.sortInvested,
+              },
+            ]}
+            value={historicSortBy}
+            onChange={onSetHistoricSortBy}
+            order={historicSortOrder}
+            onOrderChange={onSetHistoricSortOrder}
+          />
 
           {historicError ? (
             <Card className="p-6">

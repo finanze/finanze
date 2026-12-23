@@ -739,6 +739,20 @@ class UpdatePositionResult:
 
 
 @dataclass
+class SavedHolding:
+    """A holding as a save of the hand-kept position shows it that day. Saves
+    of several days can show the same entry."""
+
+    entry_id: UUID
+    position_id: UUID
+    day: date
+    shares: Dezimal
+    cost: Dezimal
+    market_value: Dezimal
+    currency: str
+
+
+@dataclass
 class ManualPositionData:
     entry_id: UUID
     global_position_id: UUID

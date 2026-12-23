@@ -165,3 +165,28 @@ async def test_instrument_info_falls_back_to_justetf_when_yfinance_returns_no_in
     adapter._yf.get_instrument_info.assert_awaited_once_with(request.isin, request.type)
     adapter._je.get_instrument_info.assert_awaited_once_with(request.isin, request.type)
     adapter._ee.get_instrument_info.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "label, price", [("GBp", "68.41"), ("GBX", "68.41"), ("GBP", "6841")]
+)
+async def test_only_pence_are_turned_into_pounds(label, price):
+    adapter = InstrumentProviderAdapter(enabled_clients=[])
+    adapter._yf = AsyncMock()
+    quoted = {"name": "Vanguard S&P 500", "currency": label, "price": Dezimal(6841)}
+    adapter._yf.lookup.return_value = [
+        InstrumentOverview(type=InstrumentType.ETF, **quoted)
+    ]
+    adapter._yf.get_instrument_info.return_value = InstrumentInfo(
+        type=InstrumentType.ETF, **quoted
+    )
+    request = InstrumentDataRequest(type=InstrumentType.ETF, ticker="VUSA.L")
+
+    [found] = await adapter.lookup(request)
+    # the client hands out the same cached answer again
+    await adapter.get_info(request)
+    info = await adapter.get_info(request)
+
+    for quote in (found, info):
+        assert (quote.price, quote.currency) == (Dezimal(price), "GBP")

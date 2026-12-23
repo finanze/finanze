@@ -6,6 +6,7 @@ import { useAppContext } from "@/context/AppContext"
 import { Card, CardContent } from "@/components/ui/Card"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Button } from "@/components/ui/Button"
+import { SortControl } from "@/components/ui/SortControl"
 import { Badge } from "@/components/ui/Badge"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
@@ -47,9 +48,6 @@ import {
 } from "@/components/goals/AssetGoal"
 import {
   ArrowLeft,
-  ArrowDownWideNarrow,
-  ArrowUpDown,
-  ArrowUpNarrowWide,
   Filter,
   FilterX,
   Pencil,
@@ -62,7 +60,6 @@ import {
   ExternalLink,
   Layers,
   ChevronDown,
-  BarChart3,
   Loader2,
   LineChart,
 } from "lucide-react"
@@ -74,6 +71,7 @@ import {
 } from "@/components/ui/MultiSelect"
 import { EntitySelector } from "@/components/EntitySelector"
 import { useNavigate } from "react-router-dom"
+import { FundLogo } from "@/components/ui/FundLogo"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
 import { CopyableValue } from "@/components/ui/CopyableValue"
 import {
@@ -81,6 +79,7 @@ import {
   useManualPositions,
 } from "@/components/manual/ManualPositionsManager"
 import { ManualPositionActions } from "@/components/manual/ManualPositionActions"
+import { FindAllDividendsButton } from "@/components/manual/holdings/FindAllDividendsButton"
 import { HoldingRowActions } from "@/components/manual/holdings/HoldingRowActions"
 import { useManualHoldingActions } from "@/components/manual/holdings/useManualHoldingActions"
 import { useTransactionChangesToast } from "@/components/manual/useTransactionChangesToast"
@@ -997,54 +996,27 @@ function FundsInvestmentPageContent({
             </Card>
 
             <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              <span className="text-xs sm:text-sm text-muted-foreground flex items-center gap-1">
-                <ArrowUpDown size={14} />
-                <span className="hidden min-[400px]:inline">
-                  {t.investments.sortBy}
-                </span>
-              </span>
-              <div className="flex items-center bg-muted rounded-lg p-1">
-                {(
-                  [
-                    { value: "amount", label: t.investments.sortAmount },
-                    {
-                      value: "relativeGain",
-                      label: t.investments.sortRelativeGain,
-                    },
-                    {
-                      value: "absoluteGain",
-                      label: t.investments.sortAbsoluteGain,
-                    },
-                  ] as const
-                ).map(option => (
-                  <button
-                    key={option.value}
-                    onClick={() => setSortBy(option.value)}
-                    className={`px-2 py-1 sm:px-3 sm:py-1.5 text-xs sm:text-sm font-medium rounded-md transition-all ${
-                      sortBy === option.value
-                        ? "bg-background text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              <button
-                onClick={() =>
-                  setSortOrder(sortOrder === "asc" ? "desc" : "asc")
-                }
-                className="p-1 sm:p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
-                aria-label={
-                  sortOrder === "asc" ? "Sort descending" : "Sort ascending"
-                }
-              >
-                {sortOrder === "asc" ? (
-                  <ArrowUpNarrowWide size={16} />
-                ) : (
-                  <ArrowDownWideNarrow size={16} />
-                )}
-              </button>
+              <SortControl
+                options={[
+                  { value: "amount", label: t.investments.sortAmount },
+                  {
+                    value: "relativeGain",
+                    label: t.investments.sortRelativeGain,
+                  },
+                  {
+                    value: "absoluteGain",
+                    label: t.investments.sortAbsoluteGain,
+                  },
+                ]}
+                value={sortBy}
+                onChange={setSortBy}
+                order={sortOrder}
+                onOrderChange={setSortOrder}
+              />
+              <FindAllDividendsButton
+                drafts={sortedDisplayItems.map(item => item.manualDraft)}
+                holdings={holdings}
+              />
             </div>
 
             {/* Positions List */}
@@ -1127,8 +1099,6 @@ function FundsInvestmentPageContent({
                   ? eachLabelSource.toLocaleLowerCase(locale)
                   : ""
 
-                const issuerIcon = getIssuerIconPath(position.issuer)
-
                 return (
                   <Card
                     key={item.key}
@@ -1170,28 +1140,17 @@ function FundsInvestmentPageContent({
                       tabIndex={0}
                       aria-expanded={isExpanded}
                     >
-                      {issuerIcon ? (
-                        <img
-                          src={issuerIcon}
-                          alt={position.issuer!}
-                          className="hidden sm:block h-9 w-9 rounded-md object-contain shrink-0 self-center"
-                        />
-                      ) : (
-                        <div className="hidden sm:flex h-9 w-9 rounded-md bg-muted items-center justify-center shrink-0 self-center">
-                          <BarChart3 className="h-5 w-5 text-muted-foreground" />
-                        </div>
-                      )}
+                      <FundLogo
+                        issuer={position.issuer}
+                        className="hidden sm:flex"
+                      />
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <h3 className="flex items-center gap-1.5 text-base sm:text-lg font-semibold leading-tight">
-                          {issuerIcon ? (
-                            <img
-                              src={issuerIcon}
-                              alt={position.issuer!}
-                              className="sm:hidden h-5 w-5 rounded-sm object-contain shrink-0"
-                            />
-                          ) : (
-                            <BarChart3 className="sm:hidden h-5 w-5 text-muted-foreground shrink-0" />
-                          )}
+                          <FundLogo
+                            issuer={position.issuer}
+                            size="sm"
+                            className="sm:hidden"
+                          />
                           <span>{position.name}</span>
                         </h3>
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1568,6 +1527,9 @@ function FundsInvestmentPageContent({
                                         }
                                         onCompleteHistory={() =>
                                           holdings.openHistory(manualDraft)
+                                        }
+                                        onFindDividends={() =>
+                                          holdings.openDividends([manualDraft])
                                         }
                                         trailing={positionActions}
                                       />

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 import { useI18n } from "@/i18n"
 import { useFinancialData } from "@/context/FinancialDataContext"
@@ -6,15 +6,19 @@ import {
   ProductType,
   type HoldingProductType,
   type HoldingTradeKind,
+  type EntitiesPosition,
   type ManualTransactionChanges,
+  type SavedEntryIds,
 } from "@/types/position"
+import { DataSource } from "@/types"
 import { useManualPositions } from "../ManualPositionsManager"
 import { useTransactionChangesToast } from "../useTransactionChangesToast"
 import { CompleteHistoryDialog } from "./CompleteHistoryDialog"
 import { DeleteHoldingDialog } from "./DeleteHoldingDialog"
+import { FindDividendsDialog } from "./FindDividendsDialog"
 import { TradeHoldingDialog, type HoldingTarget } from "./TradeHoldingDialog"
 import { useManualHoldingTransactions } from "./useManualHoldingTransactions"
-import { holdingAssetKey } from "./holdingUtils"
+import { canSplit, holdingAssetKey } from "./holdingUtils"
 
 export interface HoldingDraftLike {
   originalId?: string
@@ -25,6 +29,8 @@ export interface HoldingDraftLike {
   ticker?: string | null
   // STOCK or ETF, for stocks
   type?: string | null
+  // of a fund or an ETF
+  issuer?: string | null
   // coins
   symbol?: string | null
   contract_address?: string | null
@@ -37,8 +43,50 @@ export interface HoldingDraftLike {
   initial_investment?: number | null
 }
 
+interface HoldingEntryLike {
+  id: string
+  name: string
+  isin?: string | null
+  ticker?: string | null
+}
+
+/** The targets once one of them was saved, which gives a new id to it and to
+ * the others of its entity. */
+function withChanged(
+  targets: HoldingTarget[],
+  target: HoldingTarget,
+  entryIds: SavedEntryIds = {},
+) {
+  const saved = (other: HoldingTarget) => ({
+    ...other,
+    entryId: entryIds[other.entryId] ?? other.entryId,
+  })
+  return { targets: targets.map(saved), changed: saved(target) }
+}
+
+/** The target with the id it has now: a save made elsewhere, as when the quotes
+ * are updated, gives new ones to every holding of the entity. */
+function withCurrentId(
+  target: HoldingTarget,
+  positionsData: EntitiesPosition | null,
+): HoldingTarget {
+  const entries = (positionsData?.positions[target.entityId] ?? [])
+    .filter(position => position.source === DataSource.MANUAL)
+    .flatMap(({ products }) => {
+      const product = products[target.productType] as
+        { entries?: HoldingEntryLike[] } | undefined
+      return product?.entries ?? []
+    })
+  if (entries.some(({ id }) => id === target.entryId)) return target
+  const key = holdingAssetKey(target.productType, target)
+  const saved = entries.find(
+    entry => holdingAssetKey(target.productType, entry) === key,
+  )
+  return saved ? { ...target, entryId: saved.id } : target
+}
+
 /** Buy, sell, complete the history of and delete the hand-kept stocks, funds
- * or coins of a page, with the dialogs for it. */
+ * or coins of a page, and find their dividends, with the dialogs for it. */
 export function useManualHoldingActions(
   productType: HoldingProductType,
   // the manager of the holdings, when the page sits inside another one
@@ -66,6 +114,22 @@ export function useManualHoldingActions(
   } | null>(null)
   const [history, setHistory] = useState<HoldingTarget | null>(null)
   const [deleting, setDeleting] = useState<HoldingTarget | null>(null)
+  const [dividends, setDividends] = useState<{
+    targets: HoldingTarget[]
+    changed: HoldingTarget | null
+  } | null>(null)
+
+  useEffect(() => {
+    setDividends(current => {
+      if (!current) return current
+      const targets = current.targets.map(target =>
+        withCurrentId(target, positionsData),
+      )
+      return targets.every((target, i) => target === current.targets[i])
+        ? current
+        : { ...current, targets }
+    })
+  }, [positionsData])
 
   const targetOf = useCallback(
     (draft: HoldingDraftLike): HoldingTarget | null =>
@@ -82,6 +146,7 @@ export function useManualHoldingActions(
               productType === ProductType.STOCK_ETF
                 ? (draft.type ?? null)
                 : null,
+            issuer: draft.issuer ?? null,
             symbol: draft.symbol ?? null,
             contractAddress: draft.contract_address ?? null,
             provider: draft.provider ?? null,
@@ -114,6 +179,31 @@ export function useManualHoldingActions(
 
   const dialogs = (
     <>
+      <FindDividendsDialog
+        targets={dividends?.targets ?? null}
+        changed={dividends?.changed ?? null}
+        onClose={() => setDividends(null)}
+        onCompleteHistory={setHistory}
+        onRecorded={(targets, changes) => {
+          showTransactionChanges(ht.dividends.recorded, changes)
+          new Set(targets.map(target => target.entityId)).forEach(entityId =>
+            refreshEntity(entityId),
+          )
+          reload()
+        }}
+        onSplitApplied={(target, { entry_ids, transactions }) => {
+          done(
+            target,
+            ht.splits.applied,
+            transactions,
+            entry_ids[target.entryId],
+          )
+          setDividends(
+            current =>
+              current && withChanged(current.targets, target, entry_ids),
+          )
+        }}
+      />
       <TradeHoldingDialog
         target={trade?.target ?? null}
         kind={trade?.kind ?? "BUY"}
@@ -143,6 +233,11 @@ export function useManualHoldingActions(
               result.transactions,
               result.entry_id,
             )
+            setDividends(
+              current =>
+                current &&
+                withChanged(current.targets, history, result.entry_ids),
+            )
           }
         }}
       />
@@ -168,6 +263,7 @@ export function useManualHoldingActions(
 
   return {
     blocked,
+    findsSplits: canSplit(productType),
     transactionsOf: (entryId?: string) =>
       entryId ? (byEntry[entryId]?.transaction_ids ?? []) : undefined,
     // false once every share is explained and nothing is left to fill in
@@ -193,6 +289,10 @@ export function useManualHoldingActions(
       if (target) setTrade({ target, kind })
     },
     openHistory: (draft: HoldingDraftLike) => setHistory(targetOf(draft)),
+    openDividends: (drafts: HoldingDraftLike[]) => {
+      const targets = drafts.map(targetOf).filter(target => target !== null)
+      if (targets.length > 0) setDividends({ targets, changed: null })
+    },
     openDelete: (draft: HoldingDraftLike) => {
       const target = targetOf(draft)
       if (target) setDeleting(target)

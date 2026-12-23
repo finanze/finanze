@@ -32,6 +32,12 @@ class VirtualImportQueries(str, Enum):
             JOIN latest_import_details lid ON vdi.import_id = lid.import_id
     """
 
+    REPLACE_POSITION_SINCE = """
+        UPDATE virtual_data_imports
+        SET global_position_id = ?
+        WHERE global_position_id = ? AND substr(date, 1, 10) >= ?
+    """
+
     IS_POSITION_SHARED = """
         SELECT 1 FROM virtual_data_imports
         WHERE global_position_id = ? AND import_id != ?

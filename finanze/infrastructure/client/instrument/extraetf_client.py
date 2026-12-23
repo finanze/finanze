@@ -1,4 +1,5 @@
 import logging
+from datetime import date
 from typing import Optional
 
 from aiocache import cached, Cache
@@ -10,6 +11,7 @@ from domain.instrument import (
     InstrumentOverview,
     InstrumentType,
 )
+from domain.instrument_history import InstrumentDividend
 from infrastructure.client.http.http_session import get_http_session
 
 
@@ -93,34 +95,8 @@ class ExtraEtfClient:
         if instrument_type not in (InstrumentType.ETF,):
             return None
 
-        isin = query.strip()
-        params = {"isin": isin, "extraetf_locale": "es"}
-        response = await self._session.get(
-            f"{self.BASE_URL}/api-v2/detail/",
-            params=params,
-            timeout=6,
-        )
-        if not response.ok:
-            body = await response.text()
-            self._log.error(
-                "ExtraETF get_instrument_info error status=%s body=%s",
-                response.status,
-                body,
-            )
-            if response.status == 404:
-                return None
-            response.raise_for_status()
-
-        data = await response.json()
-        if not isinstance(data, dict):
-            return None
-
-        results = data.get("results")
-        if not isinstance(results, list) or not results:
-            return None
-
-        item = results[0]
-        if not isinstance(item, dict):
+        item = await self._detail(query.strip())
+        if item is None:
             return None
 
         name = item.get("fondname")
@@ -155,7 +131,7 @@ class ExtraEtfClient:
             price = Dezimal(str(price_val))
         except Exception:
             self._log.exception(
-                "Failed to parse price for isin=%s price=%s", isin, price_val
+                "Failed to parse price for isin=%s price=%s", query, price_val
             )
             return None
 
@@ -166,6 +142,48 @@ class ExtraEtfClient:
             price=price,
             symbol=None,
         )
+
+    @cached(cache=Cache.MEMORY, ttl=3600)
+    async def get_dividends(self, isin: str) -> Optional[list[InstrumentDividend]]:
+        """Every dividend of the ETF, oldest first. None when it does not know
+        the ETF, or knows it pays dividends but lists none."""
+        item = await self._detail(isin.strip())
+        if item is None:
+            return None
+        by_year = item.get("distribution_frequency_months")
+        currency = _safe_str(item.get("currency"))
+        dividends = []
+        if isinstance(by_year, dict) and currency:
+            dividends = [
+                dividend
+                for rows in by_year.values()
+                for row in rows or []
+                if (dividend := _map_dividend(row, currency)) is not None
+            ]
+        if not dividends and not item.get("is_accumulating"):
+            return None
+        return sorted(dividends, key=lambda dividend: dividend.ex_date)
+
+    async def _detail(self, isin: str) -> Optional[dict]:
+        response = await self._session.get(
+            f"{self.BASE_URL}/api-v2/detail/",
+            params={"isin": isin, "extraetf_locale": "es"},
+            timeout=6,
+        )
+        if not response.ok:
+            body = await response.text()
+            self._log.error(
+                "ExtraETF detail error status=%s body=%s", response.status, body
+            )
+            if response.status == 404:
+                return None
+            response.raise_for_status()
+
+        data = await response.json()
+        results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(results, list) or not results:
+            return None
+        return results[0] if isinstance(results[0], dict) else None
 
     @cached(cache=Cache.MEMORY, ttl=3600)
     async def _search(self, query: str, limit: int = 50, offset: int = 0) -> list[dict]:
@@ -202,6 +220,32 @@ class ExtraEtfClient:
             return docs
 
         return []
+
+
+def _iso_day(value: object) -> Optional[date]:
+    try:
+        return date.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+
+
+def _map_dividend(row: object, currency: str) -> Optional[InstrumentDividend]:
+    if not isinstance(row, dict):
+        return None
+    ex_date = _iso_day(row.get("ex_date"))
+    try:
+        # in the currency of the fund, the other ones are converted from it
+        amount = Dezimal(str(row.get("total_in_tc")))
+    except Exception:
+        return None
+    if ex_date is None or not amount.val.is_finite() or amount <= 0:
+        return None
+    return InstrumentDividend(
+        ex_date=ex_date,
+        amount=amount,
+        currency=currency,
+        pay_date=_iso_day(row.get("pay_date")),
+    )
 
 
 def _safe_str(value: object) -> Optional[str]:

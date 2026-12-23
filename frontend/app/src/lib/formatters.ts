@@ -101,6 +101,10 @@ export const formatIban = (iban?: string | null, reveal?: boolean) => {
 
 export const shortIban = (iban: string) => `•• ${iban.slice(-4)}`
 
+/** A day without time is that day everywhere, not midnight in UTC. */
+const parseDate = (value: string): Date =>
+  new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value)
+
 export const formatDate = (
   dateInput: string | Date | null | undefined,
   locale: string,
@@ -114,7 +118,7 @@ export const formatDate = (
     return "—"
   }
 
-  const date = dateInput instanceof Date ? dateInput : new Date(dateInput)
+  const date = dateInput instanceof Date ? dateInput : parseDate(dateInput)
   if (Number.isNaN(date.getTime())) {
     return "—"
   }

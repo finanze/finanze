@@ -109,4 +109,11 @@ describe("useTransactionChangesToast", () => {
   it("builds a link that filters the transactions page by id", () => {
     expect(transactionsLink(["x", "y"])).toBe("/transactions?id=x&id=y")
   })
+
+  it("does not name each one when they are too many for an address", () => {
+    const ids = Array.from({ length: 101 }, (_, index) => `tx-${index}`)
+
+    expect(transactionsLink(ids.slice(1))).toContain("id=tx-100")
+    expect(transactionsLink(ids)).toBe("/transactions")
+  })
 })
