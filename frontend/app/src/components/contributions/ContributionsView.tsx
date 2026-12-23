@@ -83,6 +83,7 @@ import {
   type StockInvestments,
 } from "@/types/position"
 import { getIssuerIconPath } from "@/utils/issuerIcons"
+import { getStockIconUrls } from "@/utils/stockIcons"
 import { saveManualContributions } from "@/services/api"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 
@@ -182,11 +183,8 @@ function SuggestionIcon({
         const issuerPath = getIssuerIconPath(suggestion.issuer ?? null)
         return issuerPath ? [`/${issuerPath}`] : []
       }
-      return [
-        suggestion.ticker?.trim()
-          ? `https://static.finanze.me/icons/ticker/${encodeURIComponent(suggestion.ticker.trim())}.png`
-          : null,
-      ].filter((v): v is string => Boolean(v))
+      // The value of a stock suggestion is its ISIN
+      return getStockIconUrls(suggestion.value, suggestion.ticker)
     }
     if (targetType === ContributionTargetType.FUND) {
       const issuerPath = getIssuerIconPath(suggestion.issuer ?? null)

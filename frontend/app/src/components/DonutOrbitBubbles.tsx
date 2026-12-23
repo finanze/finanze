@@ -55,10 +55,10 @@ export const DonutOrbitBubbles: React.FC<DonutOrbitBubblesProps> = ({
   minPercentage = 2,
   collapsedHidden = false,
 }) => {
-  const [failedIcons, setFailedIcons] = useState<Set<number>>(new Set())
-  const [usingFallback, setUsingFallback] = useState<Set<number>>(new Set())
-  const [invertMap, setInvertMap] = useState<Record<number, boolean>>({})
-  const imgRefs = useRef<Record<number, HTMLImageElement | null>>({})
+  // By URL and not by position: the data changes with the filters
+  const [failedIcons, setFailedIcons] = useState<Set<string>>(new Set())
+  const [invertMap, setInvertMap] = useState<Record<string, boolean>>({})
+  const imgRefs = useRef<Record<string, HTMLImageElement | null>>({})
   const [isDarkMode, setIsDarkMode] = useState(false)
   const [expandedOffset, setExpandedOffset] = useState(0)
 
@@ -71,50 +71,33 @@ export const DonutOrbitBubbles: React.FC<DonutOrbitBubblesProps> = ({
     return () => observer.disconnect()
   }, [])
 
-  const handleIconError = useCallback(
-    (index: number) => {
-      const bubble = data[index]
-      if (bubble?.fallbackIconUrl && !usingFallback.has(index)) {
-        setUsingFallback(prev => {
-          const next = new Set(prev)
-          next.add(index)
-          return next
-        })
-        return
-      }
-      setFailedIcons(prev => {
-        const next = new Set(prev)
-        next.add(index)
-        return next
-      })
-    },
-    [data, usingFallback],
-  )
+  const handleIconError = useCallback((url: string) => {
+    setFailedIcons(prev => new Set(prev).add(url))
+  }, [])
 
   const handleIconLoad = useCallback(
-    (index: number, img: HTMLImageElement) => {
-      imgRefs.current[index] = img
+    (url: string, img: HTMLImageElement) => {
       if (img.naturalWidth <= 1 || img.naturalHeight <= 1) {
-        handleIconError(index)
+        handleIconError(url)
         return
       }
+      imgRefs.current[url] = img
       setInvertMap(prev => ({
         ...prev,
-        [index]: shouldInvertIcon(img, isDarkMode),
+        [url]: shouldInvertIcon(img, isDarkMode),
       }))
     },
     [isDarkMode, handleIconError],
   )
 
   useEffect(() => {
-    const next: Record<number, boolean> = {}
+    const next: Record<string, boolean> = {}
     let changed = false
-    for (const [key, img] of Object.entries(imgRefs.current)) {
+    for (const [url, img] of Object.entries(imgRefs.current)) {
       if (!img) continue
-      const idx = Number(key)
       const val = shouldInvertIcon(img, isDarkMode)
-      next[idx] = val
-      if (invertMap[idx] !== val) changed = true
+      next[url] = val
+      if (invertMap[url] !== val) changed = true
     }
     if (changed) setInvertMap(prev => ({ ...prev, ...next }))
   }, [isDarkMode])
@@ -174,20 +157,20 @@ export const DonutOrbitBubbles: React.FC<DonutOrbitBubblesProps> = ({
     size: string,
     textClass: string,
   ) => {
-    const isFallback = usingFallback.has(bubble.index)
-    const iconSrc = isFallback ? bubble.fallbackIconUrl : bubble.iconUrl
-    const hasValidIcon = iconSrc && !failedIcons.has(bubble.index)
-    if (hasValidIcon) {
+    const iconSrc = [bubble.iconUrl, bubble.fallbackIconUrl].find(
+      url => url && !failedIcons.has(url),
+    )
+    if (iconSrc) {
       return (
         <img
-          key={isFallback ? "fb" : "primary"}
-          src={iconSrc!}
+          key={iconSrc}
+          src={iconSrc}
           alt=""
           draggable={false}
           className={cn(
             size,
             "rounded-full object-contain shrink-0 pointer-events-none select-none",
-            invertMap[bubble.index] && "invert",
+            invertMap[iconSrc] && "invert",
           )}
           style={
             {
@@ -195,8 +178,8 @@ export const DonutOrbitBubbles: React.FC<DonutOrbitBubblesProps> = ({
               WebkitTouchCallout: "none",
             } as React.CSSProperties
           }
-          onLoad={e => handleIconLoad(bubble.index, e.currentTarget)}
-          onError={() => handleIconError(bubble.index)}
+          onLoad={e => handleIconLoad(iconSrc, e.currentTarget)}
+          onError={() => handleIconError(iconSrc)}
         />
       )
     }
