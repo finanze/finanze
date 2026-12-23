@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from "framer-motion"
 import { X } from "lucide-react"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   Card,
   CardContent,
@@ -76,6 +78,9 @@ export function SettleManualInvestmentDialog({
   const [pendingCapital, setPendingCapital] = useState<number | null>(0)
   const [createInvestmentTx, setCreateInvestmentTx] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  useModalBackHandler(isOpen, onClose)
+  useModalBackLock(isOpen && isSubmitting)
 
   const symbol = getCurrencySymbol(currency)
 

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card"
 import { useI18n } from "@/i18n"
 import { AdvancedSettingsForm } from "@/components/ui/AdvancedSettingsForm"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 
 interface AdvancedSettingsProps {
   isOpen: boolean
@@ -12,6 +13,7 @@ interface AdvancedSettingsProps {
 
 export function AdvancedSettings({ isOpen, onClose }: AdvancedSettingsProps) {
   const { t } = useI18n()
+  useModalBackHandler(isOpen, onClose)
 
   return (
     <AnimatePresence>

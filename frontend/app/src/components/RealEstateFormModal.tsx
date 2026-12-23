@@ -1369,6 +1369,12 @@ export function RealEstateFormModal({
   }, [hasUnsavedChanges, onClose])
 
   useModalBackHandler(isOpen, handleClose)
+  useModalBackHandler(isOpen && showFlowSuggestions.type !== null, () =>
+    setShowFlowSuggestions({ type: null, position: null }),
+  )
+  useModalBackHandler(isOpen && showRemoveUnassignedDialog, () =>
+    setShowRemoveUnassignedDialog(false),
+  )
 
   const getFrequencyLabel = (
     freq?: FlowFrequency | string,

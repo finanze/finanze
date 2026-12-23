@@ -61,6 +61,7 @@ import {
 } from "@/components/goals/CategoryGoalButton"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   PurchaseDateField,
   SpotValueHint,
@@ -127,7 +128,8 @@ export default function CommoditiesInvestmentPage() {
   useModalBackHandler(showAddForm, () => setShowAddForm(false))
   useModalBackHandler(!!editingCommodityId, () => setEditingCommodityId(null))
   useModalBackHandler(!!deleteTarget, () => setDeleteTarget(null))
-  useModalBackHandler(showDiscardConfirm, () => setShowDiscardConfirm(false))
+  useModalBackHandler(hasChanges, () => setShowDiscardConfirm(true))
+  useModalBackLock(isSaving)
 
   const toggleCardExpanded = useCallback((key: string) => {
     setExpandedCards(prev => ({ ...prev, [key]: !prev[key] }))

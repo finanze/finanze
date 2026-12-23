@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { X } from "lucide-react"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   Card,
   CardContent,
@@ -129,6 +130,7 @@ function SettleDepositForm({
   const [hasInvestmentTx, setHasInvestmentTx] = useState<boolean | null>(null)
   const [createInvestmentTx, setCreateInvestmentTx] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  useModalBackLock(isSubmitting)
 
   useEffect(() => {
     let cancelled = false

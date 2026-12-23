@@ -24,6 +24,9 @@ const label = {
 }
 
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: en, locale }) }))
+vi.mock("@/hooks/useModalBackHandler", () => ({
+  useModalBackHandler: vi.fn(),
+}))
 vi.mock("@/context/LabelsContext", () => ({
   useLabels: () => ({ getLabel: () => label, getLabelName: () => label.name }),
 }))

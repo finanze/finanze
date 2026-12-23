@@ -1,20 +1,25 @@
 import { useState } from "react"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
+import { ModalRegistryProvider } from "../../src/context/ModalRegistryContext"
 import { AnimatedPopup } from "../../src/components/ui/AnimatedPopup"
 
 function AnimatedPopupHarness() {
   const [open, setOpen] = useState(false)
 
   return (
-    <>
+    <ModalRegistryProvider>
       <button type="button" onClick={() => setOpen(value => !value)}>
         Toggle popup
       </button>
-      <AnimatedPopup open={open} data-testid="popup">
+      <AnimatedPopup
+        open={open}
+        onClose={() => setOpen(false)}
+        data-testid="popup"
+      >
         Popup content
       </AnimatedPopup>
-    </>
+    </ModalRegistryProvider>
   )
 }
 

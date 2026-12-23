@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { MemoryRouter, useLocation } from "react-router-dom"
+import { ModalRegistryProvider } from "@/context/ModalRegistryContext"
 import { I18nProvider } from "@/i18n"
 import { PlatformType } from "@/types"
 import { BottomNavProvider } from "@/context/BottomNavContext"
@@ -52,11 +53,13 @@ function renderNav(
   const tree = () => (
     <I18nProvider>
       <MemoryRouter initialEntries={[path]}>
-        <BottomNavProvider>
-          {editing && <BottomNavCard />}
-          <FloatingBottomNav />
-          <Location />
-        </BottomNavProvider>
+        <ModalRegistryProvider>
+          <BottomNavProvider>
+            {editing && <BottomNavCard />}
+            <FloatingBottomNav />
+            <Location />
+          </BottomNavProvider>
+        </ModalRegistryProvider>
       </MemoryRouter>
     </I18nProvider>
   )

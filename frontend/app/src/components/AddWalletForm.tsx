@@ -16,6 +16,8 @@ import {
 } from "@/types"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import { ApiErrorException } from "@/utils/apiErrors"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/Tabs"
 import { deriveCryptoAddresses, setupIntegration } from "@/services/api"
@@ -92,6 +94,9 @@ export function AddWalletForm({
   >({})
   const [integrationSetupError, setIntegrationSetupError] = useState("")
   const [isSettingUpIntegrations, setIsSettingUpIntegrations] = useState(false)
+
+  useModalBackHandler(true, onCancel)
+  useModalBackLock(isLoading || isSettingUpIntegrations)
 
   const addressErrorMap = t.walletForm.addressErrors as Record<string, string>
   const genericErrorMap = t.walletForm.errors as Record<string, string>

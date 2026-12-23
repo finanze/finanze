@@ -177,6 +177,10 @@ export function MultiSelect({
 
       <AnimatedPopup
         open={isOpen && !disabled}
+        onClose={() => {
+          setIsOpen(false)
+          setSearchTerm("")
+        }}
         className="absolute z-50 w-full mt-1 bg-background border border-input rounded-md shadow-lg"
       >
         <div className="p-2 border-b">

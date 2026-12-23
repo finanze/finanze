@@ -1347,11 +1347,6 @@ export function ManualPositionsManager({
     addedByMistakeRef.current.clear()
   }, [closeForm, hasLocalChanges, initialDrafts, isQuickMode, isSaving])
 
-  useModalBackHandler(showCancelConfirm, () => setShowCancelConfirm(false))
-  useModalBackHandler(showDiscardFormConfirm, () =>
-    setShowDiscardFormConfirm(false),
-  )
-  useModalBackHandler(deleteTarget !== null, () => setDeleteTarget(null))
   useModalBackHandler(formState !== null, handleCloseForm)
   useModalBackHandler(isEditMode && !formState, handleCancelEdit)
 

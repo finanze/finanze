@@ -124,6 +124,7 @@ import {
   type FileImportPreviewStrings,
 } from "@/components/FileImportPreviewDialog"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 
 const EXPORT_SECTIONS = [
   "position",
@@ -780,23 +781,6 @@ export default function ExportPage() {
     ai: AIImportMetadata | null
   } | null>(null)
   const fileImportJob = useFileImportJob()
-
-  useModalBackHandler(isTemplateDialogOpen, () =>
-    setIsTemplateDialogOpen(false),
-  )
-  useModalBackHandler(showImportPreviewDialog, () =>
-    setShowImportPreviewDialog(false),
-  )
-  useModalBackHandler(showImportConfirm, () => setShowImportConfirm(false))
-  useModalBackHandler(showErrorDetails, () => setShowErrorDetails(false))
-  useModalBackHandler(showExportConfig, () => setShowExportConfig(false))
-  useModalBackHandler(showImportConfig, () => setShowImportConfig(false))
-  useModalBackHandler(isFileExportDialogOpen, () =>
-    setIsFileExportDialogOpen(false),
-  )
-  useModalBackHandler(isFileImportDialogOpen, () =>
-    setIsFileImportDialogOpen(false),
-  )
 
   useEffect(() => {
     setFileExportNumberFormat(defaultNumberFormat)
@@ -2773,6 +2757,17 @@ export default function ExportPage() {
     setImportPreviewData(null)
     setAiPreview(null)
   }
+
+  useModalBackHandler(showExportConfig, handleCloseExportConfig)
+  useModalBackHandler(showImportConfig, handleCloseImportConfig)
+  useModalBackHandler(isFileExportDialogOpen, handleCloseFileExportDialog)
+  useModalBackHandler(isFileImportDialogOpen, handleCloseFileImportDialog)
+  useModalBackLock(
+    (showExportConfig && isSavingExportConfig) ||
+      (showImportConfig && isSavingImportConfig) ||
+      (isFileExportDialogOpen && isFileExporting) ||
+      (isFileImportDialogOpen && isFileImporting),
+  )
 
   const handleConfirmImportPreview = () => {
     if (isFileImporting) {

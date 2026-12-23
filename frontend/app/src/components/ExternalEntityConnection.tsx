@@ -44,6 +44,7 @@ import {
   openExternalAuthLink,
 } from "@/lib/externalAuth"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import { cn } from "@/lib/utils"
 import { getIntegrationName } from "@/lib/integrations"
 
@@ -123,13 +124,6 @@ export function useExternalEntityConnection() {
   const [linkingExternalEntityId, setLinkingExternalEntityId] = useState<
     string | null
   >(null)
-
-  useModalBackHandler(showAddExternalEntity, () =>
-    setShowAddExternalEntity(false),
-  )
-  useModalBackHandler(showCompleteExternalModal, () =>
-    setShowCompleteExternalModal(false),
-  )
 
   useEffect(() => {
     fetchExternalIntegrations()
@@ -521,6 +515,10 @@ export function useExternalEntityConnection() {
     }
     setView("entities")
   }
+
+  useModalBackHandler(showAddExternalEntity, closeAddExternalEntity)
+  useModalBackHandler(showCompleteExternalModal, dismissCompleteModal)
+  useModalBackLock(showCompleteExternalModal && completingConnection)
 
   return {
     // Providers

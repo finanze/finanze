@@ -546,10 +546,6 @@ function CryptoInvestmentContent({
   >(null)
   const [addressesDialogWalletName, setAddressesDialogWalletName] = useState("")
 
-  useModalBackHandler(showEditDialog, () => setShowEditDialog(false))
-  useModalBackHandler(showDeleteConfirm, () => setShowDeleteConfirm(false))
-  useModalBackHandler(showConnectConfirm, () => setShowConnectConfirm(false))
-  useModalBackHandler(showAddressesDialog, () => setShowAddressesDialog(false))
   const [selectedDerivative, setSelectedDerivative] =
     useState<DerivativeDetail | null>(null)
   useModalBackHandler(!!selectedDerivative, () => setSelectedDerivative(null))

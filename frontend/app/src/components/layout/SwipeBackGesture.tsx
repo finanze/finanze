@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, type ReactNode } from "react"
 import { useNavigate, useLocation } from "react-router-dom"
-import { isNativeMobile } from "@/lib/platform"
+import { isIOS } from "@/lib/platform"
 import { triggerLightHaptic } from "@/lib/capacitor/haptics"
 import { canNavigateBack } from "@/lib/mobile/backNavigation"
 import { useModalRegistry } from "@/context/ModalRegistryContext"
@@ -9,6 +9,9 @@ const EDGE_ZONE = 30
 const THRESHOLD_RATIO = 0.3
 const MIN_VELOCITY = 0.3
 const DAMPEN_MAX = 0.25
+const SETTLE_MS = 150
+
+type SwipePhase = "idle" | "dragging" | "settling"
 
 function rubberBand(raw: number, maxOffset: number): number {
   if (raw <= 0) return 0
@@ -37,6 +40,7 @@ export function SwipeBackGesture({ children }: SwipeBackGestureProps) {
   const location = useLocation()
   const { hasOpen } = useModalRegistry()
   const [offsetX, setOffsetX] = useState(0)
+  const [phase, setPhase] = useState<SwipePhase>("idle")
   const containerRef = useRef<HTMLDivElement>(null)
   const tracking = useRef(false)
   const startX = useRef(0)
@@ -48,8 +52,8 @@ export function SwipeBackGesture({ children }: SwipeBackGestureProps) {
   const navigateRef = useRef(navigate)
   navigateRef.current = navigate
 
-  const enabled =
-    isNativeMobile() && canNavigateBack(location.pathname, location.state)
+  // Android has its own back gesture, which reaches BackButtonHandler
+  const enabled = isIOS() && canNavigateBack(location.pathname, location.state)
   const enabledRef = useRef(enabled)
   enabledRef.current = enabled
   const hasOpenRef = useRef(hasOpen)
@@ -58,6 +62,18 @@ export function SwipeBackGesture({ children }: SwipeBackGestureProps) {
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
+    let settleTimer: ReturnType<typeof setTimeout> | undefined
+
+    const settle = (offset: number, onSettled?: () => void) => {
+      setPhase("settling")
+      setOffsetX(offset)
+      clearTimeout(settleTimer)
+      settleTimer = setTimeout(() => {
+        onSettled?.()
+        setOffsetX(0)
+        setPhase("idle")
+      }, SETTLE_MS)
+    }
 
     const onStart = (e: TouchEvent) => {
       if (!enabledRef.current || navigating.current) return
@@ -87,6 +103,8 @@ export function SwipeBackGesture({ children }: SwipeBackGestureProps) {
           tracking.current = false
           return
         }
+        clearTimeout(settleTimer)
+        setPhase("dragging")
       }
 
       e.preventDefault()
@@ -95,18 +113,14 @@ export function SwipeBackGesture({ children }: SwipeBackGestureProps) {
       if (wouldPass && !hapticFired.current) {
         hapticFired.current = true
         triggerLightHaptic()
-      } else if (!wouldPass && hapticFired.current) {
-        hapticFired.current = false
       }
       setOffsetX(rubberBand(dx, maxOffset))
     }
 
     const onEnd = (e: TouchEvent) => {
-      if (!tracking.current) {
-        setOffsetX(0)
-        return
-      }
+      if (!tracking.current) return
       tracking.current = false
+      if (directionLocked.current !== "horizontal") return
       const touch = e.changedTouches[0]
       const dx = touch.clientX - startX.current
       const elapsed = (Date.now() - startTime.current) / 1000
@@ -116,26 +130,33 @@ export function SwipeBackGesture({ children }: SwipeBackGestureProps) {
 
       if (passedThreshold && dx > 0) {
         navigating.current = true
-        triggerLightHaptic()
-        setOffsetX(window.innerWidth)
-        setTimeout(() => {
+        if (!hapticFired.current) triggerLightHaptic()
+        settle(window.innerWidth, () => {
           navigateRef.current(-1)
-          setOffsetX(0)
           navigating.current = false
-        }, 150)
+        })
       } else {
-        setOffsetX(0)
+        settle(0)
       }
+    }
+
+    const onCancel = () => {
+      if (!tracking.current) return
+      tracking.current = false
+      if (directionLocked.current === "horizontal") settle(0)
     }
 
     el.addEventListener("touchstart", onStart, { passive: true })
     el.addEventListener("touchmove", onMove, { passive: false })
     el.addEventListener("touchend", onEnd, { passive: true })
+    el.addEventListener("touchcancel", onCancel, { passive: true })
 
     return () => {
       el.removeEventListener("touchstart", onStart)
       el.removeEventListener("touchmove", onMove)
       el.removeEventListener("touchend", onEnd)
+      el.removeEventListener("touchcancel", onCancel)
+      clearTimeout(settleTimer)
     }
   }, [])
 
@@ -145,23 +166,24 @@ export function SwipeBackGesture({ children }: SwipeBackGestureProps) {
       className="relative min-h-full"
       style={{ touchAction: "pan-y" }}
     >
-      {enabled && offsetX > 0 && (
+      {phase !== "idle" && (
         <div
           className="fixed inset-0 bg-black pointer-events-none z-[1]"
           style={{
             opacity: Math.min(0.15, (offsetX / window.innerWidth) * 0.2),
+            transition:
+              phase === "settling" ? `opacity ${SETTLE_MS}ms` : undefined,
           }}
         />
       )}
       <div
         style={{
-          transform:
-            enabled && offsetX > 0 ? `translateX(${offsetX}px)` : undefined,
+          transform: phase !== "idle" ? `translateX(${offsetX}px)` : undefined,
           transition:
-            enabled && !tracking.current && offsetX > 0
-              ? "transform 150ms ease-out"
+            phase === "settling"
+              ? `transform ${SETTLE_MS}ms ease-out`
               : undefined,
-          willChange: enabled && tracking.current ? "transform" : undefined,
+          willChange: phase === "dragging" ? "transform" : undefined,
         }}
       >
         {children}

@@ -306,6 +306,7 @@ export function BaseCalendar<T>({
             </Button>
             <AnimatedPopup
               open={showYearPicker}
+              onClose={() => setShowYearPicker(false)}
               className="absolute right-0 top-full mt-1 z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-lg max-h-60 overflow-y-auto"
             >
               {yearOptions.map(year => (

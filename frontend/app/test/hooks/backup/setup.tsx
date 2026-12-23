@@ -1,6 +1,7 @@
 import { type ReactNode } from "react"
 import { vi } from "vitest"
 import { render, renderHook } from "@testing-library/react"
+import { ModalRegistryProvider } from "@/context/ModalRegistryContext"
 import { I18nProvider } from "@/i18n"
 import { BackupStatusContent } from "@/components/backup/BackupStatusContent"
 import { BackupStatusPopover } from "@/components/layout/BackupStatusPopover"
@@ -119,7 +120,11 @@ function DualInstanceUI() {
 }
 
 function Wrapper({ children }: { children: ReactNode }) {
-  return <I18nProvider>{children}</I18nProvider>
+  return (
+    <I18nProvider>
+      <ModalRegistryProvider>{children}</ModalRegistryProvider>
+    </I18nProvider>
+  )
 }
 
 function PopoverUI() {

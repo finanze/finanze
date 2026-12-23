@@ -47,7 +47,6 @@ import {
   BiometricType,
 } from "@/lib/mobile/biometric"
 import type { BiometricAvailability } from "@/lib/mobile/biometric"
-import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { generateFloatingLogos } from "@/lib/floatingLogos"
 import { copyToClipboard } from "@/lib/clipboard"
 import { CloudRestore } from "@/components/auth/CloudRestore"
@@ -85,9 +84,6 @@ export default function LoginPage() {
     () => localStorage.getItem(REMEMBER_SESSION_KEY) === "true",
   )
 
-  useModalBackHandler(showAdvancedSettings, () =>
-    setShowAdvancedSettings(false),
-  )
   const [versionMismatch, setVersionMismatch] =
     useState<VersionMismatchInfo | null>(null)
   const [biometricAvailability, setBiometricAvailability] =

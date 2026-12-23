@@ -45,7 +45,6 @@ import {
 } from "@/components/ui/Popover"
 import { RealEstateFormModal } from "@/components/RealEstateFormModal"
 import { FlowFrequency } from "@/types"
-import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 export default function RealEstateDetailsPage() {
   const { t, locale } = useI18n()
   const { showToast } = useAppContext()
@@ -58,9 +57,6 @@ export default function RealEstateDetailsPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [property, setProperty] = useState<RealEstate | null>(null)
   const [isExpensesExpanded, setIsExpensesExpanded] = useState(false)
-
-  useModalBackHandler(isDeleteDialogOpen, () => setIsDeleteDialogOpen(false))
-  useModalBackHandler(isEditModalOpen, () => setIsEditModalOpen(false))
 
   useEffect(() => {
     setIsExpensesExpanded(false)

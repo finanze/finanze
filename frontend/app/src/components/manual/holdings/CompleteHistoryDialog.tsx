@@ -3,6 +3,7 @@ import { X } from "lucide-react"
 
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   Card,
   CardContent,
@@ -97,6 +98,7 @@ function CompleteHistoryForm({
   const [updateCost, setUpdateCost] = useState(true)
   const [serverError, setServerError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  useModalBackLock(isSubmitting)
 
   const formatShares = (value: number) =>
     formatQuantity(value, locale, target.productType)

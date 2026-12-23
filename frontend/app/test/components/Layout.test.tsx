@@ -22,8 +22,9 @@ import {
 } from "@/hooks/useReturnNavigation"
 import { returnScrollKey } from "@/lib/returnTo"
 
-const { nativeMobile, openModal } = vi.hoisted(() => ({
+const { nativeMobile, openModal, haptic } = vi.hoisted(() => ({
   nativeMobile: vi.fn(() => false),
+  haptic: vi.fn(),
   openModal: vi.fn(() => false),
 }))
 
@@ -46,16 +47,17 @@ vi.mock("@/context/AppContext", () => ({
   }),
 }))
 vi.mock("@/context/ModalRegistryContext", () => ({
-  useModalRegistry: () => ({ dismissTop: vi.fn(), hasOpen: openModal }),
+  useModalRegistry: () => ({ hasOpen: openModal }),
 }))
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: {} }) }))
 vi.mock("@/lib/platform", () => ({
   getPlatformType: () => "WEB",
   isAndroid: () => false,
-  isIOS: () => false,
+  isIOS: nativeMobile,
   isNativeMobile: nativeMobile,
   isPWAStandalone: () => false,
 }))
+vi.mock("@/lib/capacitor/haptics", () => ({ triggerLightHaptic: haptic }))
 vi.mock("@/components/telemetry/TelemetryConsentDialog", () => ({
   TelemetryConsentDialog: () => null,
   useErrorReportingConsent: () => ({ enabled: false, refresh: vi.fn() }),
@@ -164,6 +166,52 @@ describe.each([
       expect(scrollRoot.scrollTop).toBe(659)
     })
     expect(sessionStorage.getItem(returnScrollKey("transactions"))).toBeNull()
+  })
+
+  it("puts the page back when the system takes over the swipe", async () => {
+    nativeMobile.mockReturnValue(true)
+    render(<TestApp />)
+    fireEvent.click(screen.getByRole("button", { name: "Labels" }))
+    const gestureRoot = screen.getByRole("main")
+      .firstElementChild as HTMLElement
+    const content = gestureRoot.lastElementChild as HTMLElement
+
+    fireEvent.touchStart(gestureRoot, {
+      touches: [{ clientX: 10, clientY: 400 }],
+    })
+    fireEvent.touchMove(gestureRoot, {
+      touches: [{ clientX: 40, clientY: 400 }],
+    })
+    expect(content.style.transform).not.toBe("")
+
+    fireEvent.touchCancel(gestureRoot, {
+      changedTouches: [{ clientX: 40, clientY: 400 }],
+    })
+    expect(content.style.transform).toBe("translateX(0px)")
+    expect(content.style.transition).toContain("transform")
+    await waitFor(() => expect(content.style.transform).toBe(""))
+
+    const scroll = { clientX: 200, clientY: 100 }
+    expect(fireEvent.touchMove(gestureRoot, { touches: [scroll] })).toBe(true)
+    fireEvent.touchEnd(gestureRoot, { changedTouches: [scroll] })
+    expect(content.style.transform).toBe("")
+    expect(haptic).not.toHaveBeenCalled()
+    expect(screen.getByRole("button", { name: "Return" })).toBeInTheDocument()
+  })
+
+  it("taps once per completed swipe", async () => {
+    nativeMobile.mockReturnValue(true)
+    render(<TestApp />)
+    fireEvent.click(screen.getByRole("button", { name: "Labels" }))
+
+    swipeRight(screen.getByRole("main").firstElementChild as HTMLElement)
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("link", { name: "Dashboard" }),
+      ).toBeInTheDocument(),
+    )
+    expect(haptic).toHaveBeenCalledTimes(1)
   })
 
   it.each([

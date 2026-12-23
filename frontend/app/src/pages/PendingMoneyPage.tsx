@@ -127,10 +127,6 @@ export default function PendingMoneyPage() {
   const observerRef = useRef<IntersectionObserver | null>(null)
 
   useModalBackHandler(isDialogOpen, () => setIsDialogOpen(false))
-  useModalBackHandler(isDeleteDialogOpen, () => setIsDeleteDialogOpen(false))
-  useModalBackHandler(isCompleteDialogOpen, () =>
-    setIsCompleteDialogOpen(false),
-  )
 
   const [formData, setFormData] = useState<PendingFlowFormState>({
     name: "",

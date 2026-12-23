@@ -37,6 +37,7 @@ import type {
 import { TemplateFieldType, TemplateType } from "@/types"
 import type { ProductType } from "@/types/position"
 import type { Translations } from "@/i18n"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { cn } from "@/lib/utils"
 import { getIconForProductType } from "@/utils/dashboardUtils"
 import { Badge } from "@/components/ui/Badge"
@@ -274,6 +275,7 @@ export function TemplateManagerDialog({
   productLabels,
   t,
 }: TemplateManagerDialogProps) {
+  useModalBackHandler(isOpen, onClose)
   const templateTexts = t.export.templates
   const fieldLabelMap = useMemo(
     () => templateTexts.fieldLabels as Record<string, string>,
