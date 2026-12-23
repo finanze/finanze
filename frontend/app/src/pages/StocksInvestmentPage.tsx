@@ -44,6 +44,7 @@ import {
 } from "lucide-react"
 import { getIconForAssetType } from "@/utils/dashboardUtils"
 import { getIssuerIconPath } from "@/utils/issuerIcons"
+import { getStockIconUrls } from "@/utils/stockIcons"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
 import { StockLogo } from "@/components/ui/StockLogo"
 import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
@@ -440,35 +441,23 @@ function StocksViewContent({
   }, [displayPositions])
 
   const orbitBubbleData = useMemo<OrbitBubbleItem[]>(() => {
-    const iconMap = new Map<string, string | null>()
+    const iconMap = new Map<string, string[]>()
     displayPositions.forEach(p => {
       const key = p.name || p.symbol
       if (iconMap.has(key)) return
       const issuerIcon = getIssuerIconPath(p.issuer)
       if (issuerIcon) {
-        iconMap.set(key, issuerIcon)
-        return
-      }
-      const tickerToken = p.symbol?.split(".")[0]?.trim()
-      const isinTrimmed = p.isin?.trim()
-      if (isinTrimmed) {
-        iconMap.set(
-          key,
-          `https://static.finanze.me/icons/ticker/${encodeURIComponent(isinTrimmed)}.png`,
-        )
-      } else if (tickerToken) {
-        iconMap.set(
-          key,
-          `https://static.finanze.me/icons/ticker/${encodeURIComponent(tickerToken)}.png`,
-        )
-      } else {
-        iconMap.set(key, null)
+        iconMap.set(key, [issuerIcon])
+      } else if (p.equityType !== EquityType.ETF) {
+        // The ticker of an ETF can be the one of a company
+        iconMap.set(key, getStockIconUrls(p.isin, p.symbol))
       }
     })
-    return chartData.map(entry => ({
-      ...entry,
-      iconUrl: iconMap.get(entry.name) ?? null,
-    }))
+    return chartData.map(entry => {
+      const [iconUrl = null, fallbackIconUrl = null] =
+        iconMap.get(entry.name) ?? []
+      return { ...entry, iconUrl, fallbackIconUrl }
+    })
   }, [chartData, displayPositions])
 
   const totalValue = useMemo(
