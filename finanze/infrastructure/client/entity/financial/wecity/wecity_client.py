@@ -180,7 +180,11 @@ class WecityAPIClient:
 
     @cached(cache=Cache.MEMORY, ttl=120)
     async def get_investments(self):
-        return (await self._get_request("/customers/me/invests-all"))["return"]["data"]
+        investments = (await self._get_request("/customers/me/invests-all"))["return"][
+            "data"
+        ]
+        # Keyed by investment id, but an empty list if the user has never invested
+        return investments or {}
 
     @cached(cache=Cache.MEMORY, ttl=120)
     async def get_investment_details(self, investment_id: int):

@@ -156,6 +156,7 @@ const DEFAULT_FETCH_OPTIONS: FetchOptions = {
 }
 
 const OLD_TXS_REQUIREMENT_TOAST_DURATION_MS = 15000
+const BLOCKED_TOAST_DURATION_MS = 15000
 
 const formatEntityError = (
   message: string | undefined,
@@ -163,11 +164,20 @@ const formatEntityError = (
   fallback: string,
 ): string => (message || fallback).replace("{entity}", entityName)
 
+const failureToastOptions = (code: LoginResultCode | FetchResultCode) =>
+  code === LoginResultCode.BLOCKED || code === FetchResultCode.BLOCKED
+    ? { reportable: false, duration: BLOCKED_TOAST_DURATION_MS }
+    : undefined
+
 const formatPartialFetchMessage = (
   t: Translations,
   entityName: string,
   failedFeatures?: Feature[],
+  blocked?: boolean,
 ): string => {
+  if (blocked) {
+    return `${formatPartialFetchMessage(t, entityName, failedFeatures)} ${t.errors.BLOCKED.replace("{entity}", entityName)}`
+  }
   if (failedFeatures && failedFeatures.length > 0) {
     const labels = failedFeatures
       .map(feature => t.features[feature] || feature)
@@ -687,7 +697,11 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
                   selectedEntity.name,
                   t.common.loginErrorEntity,
                 )
-                showToast(errorMessage, "error")
+                showToast(
+                  errorMessage,
+                  "error",
+                  failureToastOptions(confirmResponse.code),
+                )
                 resetState()
                 setView("entities")
               }
@@ -771,7 +785,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
             selectedEntity.name,
             t.common.loginErrorEntity,
           )
-          showToast(finalMessage, "error")
+          showToast(finalMessage, "error", failureToastOptions(response.code))
           resetState()
           setView("entities")
         }
@@ -1162,12 +1176,19 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
                         t,
                         entity.name,
                         confirmResponse.details?.failedFeatures,
+                        confirmResponse.details?.blocked,
                       )
                     : t.common.fetchSuccessEntity.replace(
                         "{entity}",
                         entity.name,
                       )
-                  notify(successMessage, isPartial ? "warning" : "success")
+                  notify(
+                    successMessage,
+                    isPartial ? "warning" : "success",
+                    confirmResponse.details?.blocked
+                      ? { duration: BLOCKED_TOAST_DURATION_MS }
+                      : undefined,
+                  )
                   if (!isPartial) {
                     recordAutoRefreshSuccess(entity.id)
                   }
@@ -1233,6 +1254,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
                       t.common.fetchErrorEntity,
                     ),
                     "error",
+                    failureToastOptions(confirmResponse.code),
                   )
                   resetState({ preserveSelectedFeatures: true })
                 }
@@ -1379,8 +1401,15 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
             t,
             entityName,
             response.details?.failedFeatures,
+            response.details?.blocked,
           )
-          notify(warningMessage, "warning")
+          notify(
+            warningMessage,
+            "warning",
+            response.details?.blocked
+              ? { duration: BLOCKED_TOAST_DURATION_MS }
+              : undefined,
+          )
           response.details?.incomplete?.forEach(incomplete =>
             notify(
               formatIncompleteFetchMessage(t, locale, incomplete),
@@ -1589,7 +1618,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
             entityName,
             t.common.fetchErrorEntity,
           )
-          notify(finalMessage, "error")
+          notify(finalMessage, "error", failureToastOptions(response.code))
           if (silent && entity) {
             recordAutoRefreshFailure(entity.id, response)
           }
@@ -1928,6 +1957,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
                     t.common.loginError,
                   ),
                   "error",
+                  failureToastOptions(confirmResponse.code),
                 )
                 resetState()
                 setView("entities")
@@ -1977,6 +2007,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
               t.common.loginError,
             ),
             "error",
+            failureToastOptions(loginResponse.code),
           )
           resetState()
           setView("entities")

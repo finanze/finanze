@@ -73,6 +73,7 @@ export const RETRIABLE_FETCH_CODES: FetchResultCode[] = [
   FetchResultCode.COOLDOWN,
   FetchResultCode.REMOTE_FAILED,
   FetchResultCode.INCOMPLETE_DATA,
+  FetchResultCode.BLOCKED,
   FetchResultCode.UNEXPECTED_LOGIN_ERROR,
 ]
 

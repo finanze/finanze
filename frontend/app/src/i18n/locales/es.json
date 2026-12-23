@@ -554,6 +554,7 @@
     "LOGIN_REQUIRED": "Se requiere iniciar sesión en {entity}. Por favor inicie sesión nuevamente.",
     "LOGIN_REQUIRED_SCRAPE": "Se requiere iniciar sesión para obtener datos. Por favor inicie sesión en la entidad nuevamente.",
     "CURRENTLY_UNAVAILABLE": "{entity} no está disponible por mantenimiento programado. Inténtalo más tarde.",
+    "BLOCKED": "{entity} ha bloqueado el acceso desde tu conexión por seguridad. Espera unas horas o prueba con otra red (por ejemplo, datos móviles o sin VPN).",
     "REMOTE_FAILED": "La entidad no ha respondido correctamente, inténtalo en un rato.",
     "LINK_EXPIRED": "El enlace de conexión ha expirado. Vuelve a enlazar la entidad para continuar.",
     "INCOMPLETE_DATA": "{entity} no ha podido leerlo todo ({affected}), así que se han conservado tus datos anteriores. Última obtención completa: {date}.",
@@ -761,6 +762,14 @@
       "fr-FR": "Francés"
     },
     "defaultCurrency": "Moneda principal",
+    "taxResidence": {
+      "label": "País de residencia fiscal",
+      "description": "El país donde pagas tus impuestos.",
+      "bankHint": "Al conectar un banco se elegirá automáticamente.",
+      "detected": "Detectado",
+      "byDefault": "Por defecto",
+      "clear": "Quitar país de residencia fiscal"
+    },
     "defaultCommodityWeightUnit": "Unidad de peso materias primas",
     "currencyOptions": {
       "EUR": "EUR - Euro",
@@ -3368,6 +3377,10 @@
     "fieldError": "Campo {field}: valor inválido {value}",
     "duplicatedMessage": "Omitida en {entry}: la referencia {ref} ya la usa otra transacción de esta entidad.",
     "unknownErrorMessage": "Error desconocido en {entry}"
+  },
+  "countryGroups": {
+    "europeanUnion": "Unión Europea",
+    "otherCountries": "Otros países"
   },
   "countries": {
     "AT": "Austria",

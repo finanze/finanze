@@ -555,6 +555,7 @@
     "LOGIN_REQUIRED": "Accesso richiesto per {entity}. Effettua di nuovo l'accesso.",
     "LOGIN_REQUIRED_SCRAPE": "È richiesto l'accesso per recuperare i dati. Effettua di nuovo l'accesso all'entità.",
     "CURRENTLY_UNAVAILABLE": "{entity} non è al momento disponibile per manutenzione programmata. Riprova più tardi.",
+    "BLOCKED": "{entity} ha bloccato l'accesso dalla tua connessione per motivi di sicurezza. Attendi qualche ora o prova con un'altra rete (ad esempio, dati mobili o senza VPN).",
     "REMOTE_FAILED": "L'entità non ha risposto correttamente, riprova più tardi.",
     "LINK_EXPIRED": "Il link di connessione è scaduto. Ricollega l'entità per continuare.",
     "INCOMPLETE_DATA": "{entity} non è riuscita a leggere tutto ({affected}), quindi i dati precedenti sono stati mantenuti. Ultimo recupero completo: {date}.",
@@ -762,6 +763,14 @@
       "fr-FR": "Francese"
     },
     "defaultCurrency": "Valuta Principale",
+    "taxResidence": {
+      "label": "Paese di residenza fiscale",
+      "description": "Il paese in cui paghi le tasse.",
+      "bankHint": "Verrà selezionato automaticamente quando colleghi una banca.",
+      "detected": "Rilevato",
+      "byDefault": "Predefinito",
+      "clear": "Rimuovi il paese di residenza fiscale"
+    },
     "defaultCommodityWeightUnit": "Unità di peso predefinita per le materie prime",
     "currencyOptions": {
       "EUR": "EUR - Euro",
@@ -3364,6 +3373,10 @@
     "fieldError": "Campo {field}: valore non valido {value}",
     "duplicatedMessage": "Saltata in {entry}: il riferimento {ref} è già usato da un'altra transazione di questa entità.",
     "unknownErrorMessage": "Errore sconosciuto in {entry}"
+  },
+  "countryGroups": {
+    "europeanUnion": "Unione europea",
+    "otherCountries": "Altri paesi"
   },
   "countries": {
     "AT": "Austria",
