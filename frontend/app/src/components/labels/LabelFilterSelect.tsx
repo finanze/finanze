@@ -213,6 +213,10 @@ export function LabelFilterSelect({
 
       <AnimatedPopup
         open={isOpen}
+        onClose={() => {
+          setIsOpen(false)
+          setSearchTerm("")
+        }}
         className="absolute z-50 mt-1 w-full min-w-[220px] rounded-md border border-input bg-background shadow-lg"
       >
         <div className="border-b p-2">

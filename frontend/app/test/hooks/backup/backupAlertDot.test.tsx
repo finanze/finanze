@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest"
 import { screen, waitFor, act, cleanup } from "@testing-library/react"
 import { render } from "@testing-library/react"
 import { type ReactNode } from "react"
+import { ModalRegistryProvider } from "@/context/ModalRegistryContext"
 import { I18nProvider } from "@/i18n"
 import {
   BackupAlertProvider,
@@ -148,7 +149,9 @@ function Wrapper({ children }: { children: ReactNode }) {
   return (
     <I18nProvider>
       <BackupAlertProvider>
-        <BottomNavProvider>{children}</BottomNavProvider>
+        <ModalRegistryProvider>
+          <BottomNavProvider>{children}</BottomNavProvider>
+        </ModalRegistryProvider>
       </BackupAlertProvider>
     </I18nProvider>
   )

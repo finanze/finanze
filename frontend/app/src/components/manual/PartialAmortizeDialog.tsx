@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from "framer-motion"
 import { X } from "lucide-react"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   Card,
   CardContent,
@@ -57,6 +59,9 @@ export function PartialAmortizeDialog({
   const [taxAmount, setTaxAmount] = useState<number | null>(0)
   const [createInvestmentTx, setCreateInvestmentTx] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  useModalBackHandler(isOpen, onClose)
+  useModalBackLock(isOpen && isSubmitting)
 
   const symbol = getCurrencySymbol(currency)
 
@@ -151,6 +156,7 @@ export function PartialAmortizeDialog({
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
+                      aria-pressed={taxMode === "percent"}
                       variant={taxMode === "percent" ? "default" : "outline"}
                       size="sm"
                       onClick={() => setTaxMode("percent")}
@@ -159,6 +165,7 @@ export function PartialAmortizeDialog({
                     </Button>
                     <Button
                       type="button"
+                      aria-pressed={taxMode === "amount"}
                       variant={taxMode === "amount" ? "default" : "outline"}
                       size="sm"
                       onClick={() => setTaxMode("amount")}
@@ -173,6 +180,7 @@ export function PartialAmortizeDialog({
                           <Button
                             key={preset}
                             type="button"
+                            aria-pressed={taxPercent === preset}
                             variant={
                               taxPercent === preset ? "default" : "outline"
                             }

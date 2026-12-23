@@ -287,6 +287,7 @@ export function EntityRefreshDropdown({
 
       <AnimatedPopup
         open={isOpen}
+        onClose={() => setIsOpen(false)}
         className="absolute right-0 mt-2 w-72 rounded-md shadow-md bg-popover z-50 border"
       >
         <div className="py-1" role="menu" aria-orientation="vertical">

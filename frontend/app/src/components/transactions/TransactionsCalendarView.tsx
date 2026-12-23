@@ -98,7 +98,6 @@ export function TransactionsCalendarView({
   useModalBackHandler(selectedDayIndex !== null, () =>
     setSelectedDayIndex(null),
   )
-  useModalBackHandler(showYearPicker, () => setShowYearPicker(false))
 
   const transactionsByDate = useMemo(() => {
     const map = new Map<string, TransactionItem[]>()
@@ -330,12 +329,14 @@ export function TransactionsCalendarView({
               </Button>
               <AnimatedPopup
                 open={showYearPicker}
+                onClose={() => setShowYearPicker(false)}
                 className="absolute right-0 top-full mt-1 z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-lg max-h-60 overflow-y-auto"
               >
                 {yearOptions.map(year => (
                   <button
                     key={year}
                     onClick={() => handleYearSelect(year)}
+                    aria-pressed={year === currentYear}
                     className={`w-full px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors ${
                       year === currentYear
                         ? "bg-gray-100 dark:bg-gray-700 font-medium"

@@ -14,6 +14,16 @@ export function init() {
   if (!__MOBILE__) return
   if (!isNativeMobile()) return
 
+  import("@/lib/capacitor/haptics").then(({ loadHapticsDefault }) => {
+    loadHapticsDefault()
+  })
+  import("@/lib/mobile/hapticDetector").then(({ startHapticDetector }) => {
+    startHapticDetector()
+  })
+  import("@/lib/mobile/pressFeedback").then(({ startPressFeedback }) => {
+    startPressFeedback()
+  })
+
   // Set up mobile external login API
   if (__CONNECTIONS__) {
     import("@/lib/capacitor/loginHandlers").then(

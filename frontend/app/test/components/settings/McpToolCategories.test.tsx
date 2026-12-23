@@ -107,6 +107,7 @@ function renderCategories(
         onChange={onChange}
       />
     </I18nProvider>,
+    { wrapper: ModalRegistryProvider },
   )
 }
 

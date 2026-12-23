@@ -721,6 +721,8 @@
     "dataDisplayModeDescription": "Hide sensitive financial data by blurring amounts and percentages.",
     "dataDisplayModeNone": "Off",
     "dataDisplayModePrivate": "On",
+    "hapticsTitle": "Haptic feedback",
+    "hapticsDescription": "Feel a light tap when you use switches, options and sliders. Only applies to this device.",
     "bottomNav": {
       "title": "Bottom bar",
       "inBar": "In the bar",

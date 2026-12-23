@@ -36,6 +36,7 @@ export function SortControl<Field extends string>({
         onClick={() => onOrderChange(ascending ? "desc" : "asc")}
         className="-ml-1 rounded-md px-1 py-2 text-muted-foreground transition-all hover:bg-muted hover:text-foreground sm:-ml-1.5 sm:p-1.5"
         aria-label={turnAround}
+        data-haptic="selection"
         title={turnAround}
         data-testid="sort-order"
       >

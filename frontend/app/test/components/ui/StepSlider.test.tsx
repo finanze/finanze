@@ -3,6 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { StepSlider, type StepSliderOption } from "@/components/ui/StepSlider"
 
+const triggerHaptic = vi.hoisted(() => vi.fn())
+
+vi.mock("@/lib/capacitor/haptics", () => ({
+  prepareHaptic: vi.fn(),
+  triggerHaptic,
+}))
+
 type Interval = "SHORT" | "MEDIUM" | "LONG"
 
 const options: StepSliderOption<Interval>[] = [
@@ -13,6 +20,7 @@ const options: StepSliderOption<Interval>[] = [
 
 afterEach(() => {
   cleanup()
+  triggerHaptic.mockReset()
 })
 
 function Harness({ onChange }: { onChange: (value: Interval) => void }) {
@@ -67,6 +75,19 @@ describe("StepSlider", () => {
     )
   })
 
+  it("gives feedback on each step and when a label changes it", () => {
+    render(<Harness onChange={vi.fn()} />)
+
+    fireEvent.click(screen.getByTestId("interval-MEDIUM"))
+    expect(triggerHaptic).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByTestId("interval-SHORT"))
+    expect(triggerHaptic).toHaveBeenCalledExactlyOnceWith("selection")
+
+    fireEvent.keyDown(thumb(), { key: "ArrowRight" })
+    expect(triggerHaptic).toHaveBeenCalledTimes(2)
+  })
+
   it("does not change while disabled", () => {
     const onChange = vi.fn()
     render(
@@ -82,7 +103,10 @@ describe("StepSlider", () => {
 
     fireEvent.click(screen.getByTestId("interval-SHORT"))
     fireEvent.keyDown(thumb(), { key: "ArrowLeft" })
+    thumb().setPointerCapture = vi.fn()
+    fireEvent.pointerDown(thumb())
 
     expect(onChange).not.toHaveBeenCalled()
+    expect(triggerHaptic).not.toHaveBeenCalled()
   })
 })

@@ -20,6 +20,7 @@ import {
 } from "lucide-react"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 import { useAppContext } from "@/context/AppContext"
 import { AuthResultCode } from "@/types"
 import {
@@ -47,7 +48,6 @@ import {
   BiometricType,
 } from "@/lib/mobile/biometric"
 import type { BiometricAvailability } from "@/lib/mobile/biometric"
-import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { generateFloatingLogos } from "@/lib/floatingLogos"
 import { copyToClipboard } from "@/lib/clipboard"
 import { CloudRestore } from "@/components/auth/CloudRestore"
@@ -85,9 +85,6 @@ export default function LoginPage() {
     () => localStorage.getItem(REMEMBER_SESSION_KEY) === "true",
   )
 
-  useModalBackHandler(showAdvancedSettings, () =>
-    setShowAdvancedSettings(false),
-  )
   const [versionMismatch, setVersionMismatch] =
     useState<VersionMismatchInfo | null>(null)
   const [biometricAvailability, setBiometricAvailability] =
@@ -166,6 +163,11 @@ export default function LoginPage() {
     }
   }, [])
 
+  const showError = useCallback((message: string) => {
+    triggerHaptic("error")
+    setError(message)
+  }, [])
+
   const handleBiometricLogin = useCallback(async () => {
     if (!__MOBILE__ || !isNativeMobile()) return
     if (!hasStoredCredentials) return
@@ -195,7 +197,7 @@ export default function LoginPage() {
           await deleteCredentials()
           setHasStoredCredentials(false)
         }
-        setError(
+        showError(
           code === AuthResultCode.INVALID_CREDENTIALS
             ? t.login.invalidCredentials
             : code === AuthResultCode.USER_NOT_FOUND
@@ -208,7 +210,7 @@ export default function LoginPage() {
     } finally {
       setIsBiometricLoading(false)
     }
-  }, [hasStoredCredentials, login, showToast, t])
+  }, [hasStoredCredentials, login, showError, showToast, t])
 
   useEffect(() => {
     checkBiometricStatus()
@@ -300,12 +302,12 @@ export default function LoginPage() {
     setErrorDetails(null)
 
     if ((isSignupMode || isChangingPassword) && password !== repeatPassword) {
-      setError(t.login.passwordsDontMatch)
+      showError(t.login.passwordsDontMatch)
       return
     }
 
     if (isSignupMode && !USERNAME_PATTERN.test(username)) {
-      setError(t.login.invalidUsername)
+      showError(t.login.invalidUsername)
       return
     }
 
@@ -313,7 +315,7 @@ export default function LoginPage() {
       (isSignupMode || isChangingPassword) &&
       !PASSWORD_PATTERN.test(password)
     ) {
-      setError(t.login.invalidPasswordFormat)
+      showError(t.login.invalidPasswordFormat)
       return
     }
 
@@ -358,7 +360,7 @@ export default function LoginPage() {
       } else if (isSignupMode) {
         const signupResult = await signup(username, password, remember)
         if (!signupResult) {
-          setError(t.login.invalidCredentials)
+          showError(t.login.invalidCredentials)
         } else {
           await saveCredentialsIfEnabled()
         }
@@ -369,16 +371,16 @@ export default function LoginPage() {
             await saveCredentialsIfEnabled()
             break
           case AuthResultCode.INVALID_CREDENTIALS:
-            setError(t.login.invalidCredentials)
+            showError(t.login.invalidCredentials)
             setErrorCode(code)
             break
           case AuthResultCode.USER_NOT_FOUND:
-            setError(t.login.userNotFound)
+            showError(t.login.userNotFound)
             setErrorCode(code)
             break
           case AuthResultCode.UNEXPECTED_ERROR:
           default:
-            setError(t.login.unexpectedErrorContact)
+            showError(t.login.unexpectedErrorContact)
             setErrorCode(AuthResultCode.UNEXPECTED_ERROR)
             if (message) {
               setErrorDetails(message)
@@ -394,15 +396,15 @@ export default function LoginPage() {
           error.message?.toLowerCase().includes("unauthorized") ||
           error.message?.toLowerCase().includes("invalid")
         ) {
-          setError(t.login.invalidCredentials)
+          showError(t.login.invalidCredentials)
           showToast(t.login.invalidCredentials, "error", { reportable: false })
         } else {
           const errorMessage = error.message || t.login.changePasswordError
-          setError(errorMessage)
+          showError(errorMessage)
           showToast(errorMessage, "error")
         }
       } else {
-        setError(t.login.unexpectedErrorContact)
+        showError(t.login.unexpectedErrorContact)
         setErrorCode(AuthResultCode.UNEXPECTED_ERROR)
         if (error?.message) {
           setErrorDetails(error.message)

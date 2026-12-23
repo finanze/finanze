@@ -19,6 +19,7 @@ import {
   PopoverContent,
 } from "@/components/ui/Popover"
 import { cn } from "@/lib/utils"
+import { addToFilter } from "@/lib/addToFilter"
 import { fadeListContainer, fadeListItem } from "@/lib/animations"
 import { InvestmentDistributionChart } from "@/components/InvestmentDistributionChart"
 import { InvestmentEvolutionTimeline } from "@/components/InvestmentEvolutionTimeline"
@@ -1261,12 +1262,10 @@ function FactoringViewContent({
                                   entity => entity.name === position.entity,
                                 )?.id ??
                                 position.entity
-                              setSelectedEntities(prev =>
-                                targetId && prev.includes(targetId)
-                                  ? prev
-                                  : targetId
-                                    ? [...prev, targetId]
-                                    : prev,
+                              addToFilter(
+                                selectedEntities,
+                                setSelectedEntities,
+                                targetId,
                               )
                             }}
                           />
@@ -1696,12 +1695,10 @@ function FactoringViewContent({
                   event: React.MouseEvent<HTMLDivElement>,
                 ) => {
                   event.stopPropagation()
-                  const id = item.entityId
-                  if (!id) {
-                    return
-                  }
-                  setSelectedEntities(prev =>
-                    prev.includes(id) ? prev : [...prev, id],
+                  addToFilter(
+                    selectedEntities,
+                    setSelectedEntities,
+                    item.entityId,
                   )
                 }
 

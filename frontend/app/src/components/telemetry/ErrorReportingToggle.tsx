@@ -59,6 +59,7 @@ export function ErrorReportingToggle({
             type="button"
             role="switch"
             aria-checked={isOn}
+            aria-disabled={isSaving}
             data-testid="error-reporting-toggle"
             onClick={event => {
               // On touch devices the tap also opens the popover with the details.

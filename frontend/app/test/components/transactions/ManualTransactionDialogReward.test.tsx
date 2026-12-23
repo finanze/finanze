@@ -17,6 +17,9 @@ import { TxType } from "@/types/transactions"
 const financial = vi.hoisted(() => ({ positionsData: null as any }))
 
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: en, locale: "en-US" }) }))
+vi.mock("@/hooks/useModalBackHandler", () => ({
+  useModalBackHandler: vi.fn(),
+}))
 vi.mock("@/context/AppContext", () => ({
   useAppContext: () => ({
     settings: { general: { defaultCurrency: "EUR" } },

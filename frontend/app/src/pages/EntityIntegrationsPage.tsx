@@ -47,6 +47,7 @@ import {
 } from "@/types"
 import { createCryptoWallet } from "@/services/api"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   useExternalEntityConnection,
   ExternalEntityConnectionModals,
@@ -132,6 +133,7 @@ export default function EntityIntegrationsPage() {
     setView,
     startExternalLogin,
     disconnectEntity,
+    resetState,
   } = useEntityWorkflow()
 
   const { t } = useI18n()
@@ -171,16 +173,6 @@ export default function EntityIntegrationsPage() {
   )
   const goToEnableBankingSetup = () =>
     navigate(`/entities?tab=providers&focus=${ENABLE_BANKING_PROVIDER}`)
-
-  useModalBackHandler(showManageAccounts, () => setShowManageAccounts(false))
-  useModalBackHandler(showAddWallet, () => setShowAddWallet(false))
-  useModalBackHandler(showManageWallets, () => setShowManageWallets(false))
-  useModalBackHandler(view === "login", () => setView("entities"))
-  useModalBackHandler(view === "external-login", () => setView("entities"))
-  useModalBackHandler(view === "features", () => setView("entities"))
-  useModalBackHandler(!!inAppConfirmation, cancelInAppConfirmation)
-  useModalBackHandler(pinRequired, () => setView("entities"))
-  useModalBackHandler(challengeRequired, () => setView("entities"))
 
   const isCryptoWalletConnected = (entity: any) => {
     return (
@@ -403,6 +395,19 @@ export default function EntityIntegrationsPage() {
     setShowManageWallets(false)
     setShowAddWallet(true)
   }
+
+  const closeEntityView = () => {
+    if (!isLoggingIn) resetState()
+    setView("entities")
+  }
+
+  useModalBackHandler(showManageWallets, handleBackFromManageWallets)
+  useModalBackHandler(view === "login" && !pinRequired, closeEntityView)
+  useModalBackHandler(view === "features" && !pinRequired, closeEntityView)
+  useModalBackHandler(view === "external-login", () => setView("entities"))
+  useModalBackHandler(inAppConfirmation, cancelInAppConfirmation)
+  useModalBackHandler(challengeRequired, cancelChallenge)
+  useModalBackLock(pinRequired && isLoggingIn)
 
   // Scroll to enabled crypto wallets section when URL hash is present
   const { hash } = useLocation()

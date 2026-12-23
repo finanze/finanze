@@ -1,5 +1,6 @@
 import React, { useState } from "react"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import { Button } from "@/components/ui/Button"
 import { Switch } from "@/components/ui/Switch"
 import { Label } from "@/components/ui/Label"
@@ -32,6 +33,7 @@ export function DeletePropertyDialog({
   const [removeRelatedFlows, setRemoveRelatedFlows] = useState(true)
 
   useModalBackHandler(isOpen, onCancel)
+  useModalBackLock(isOpen && isLoading)
 
   if (!isOpen) return null
 

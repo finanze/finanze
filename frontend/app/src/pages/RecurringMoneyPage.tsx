@@ -210,6 +210,10 @@ function CategoryFilterSelect({
         role="group"
         aria-label={t.management.categoryFilter.title}
         open={isOpen}
+        onClose={() => {
+          setIsOpen(false)
+          setSearchTerm("")
+        }}
         className="absolute left-0 top-full z-50 mt-1 w-full min-w-[220px] rounded-md border border-input bg-background shadow-lg"
       >
         <div className="border-b p-2">
@@ -409,7 +413,6 @@ export default function RecurringMoneyPage() {
   }, [tab])
 
   useModalBackHandler(isDialogOpen, () => setIsDialogOpen(false))
-  useModalBackHandler(isDeleteDialogOpen, () => setIsDeleteDialogOpen(false))
 
   const toggleFlowExpanded = useCallback((id: string) => {
     setExpandedFlows(prev => ({ ...prev, [id]: !prev[id] }))
