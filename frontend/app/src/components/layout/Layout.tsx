@@ -7,10 +7,9 @@ import { useAppContext } from "@/context/AppContext"
 import { motion, AnimatePresence } from "framer-motion"
 import { PlatformType } from "@/types"
 import { useI18n } from "@/i18n"
-import { useLocation, useNavigate } from "react-router-dom"
+import { useLocation } from "react-router-dom"
 import {
   getPlatformType,
-  isAndroid,
   isNativeMobile,
   isPWAStandalone,
 } from "@/lib/platform"
@@ -21,8 +20,6 @@ import {
 } from "@/context/LayoutScrollContext"
 import { cn } from "@/lib/utils"
 import { SwipeBackGesture } from "./SwipeBackGesture"
-import { useModalRegistry } from "@/context/ModalRegistryContext"
-import { canNavigateBack } from "@/lib/mobile/backNavigation"
 import { ErrorBoundary } from "@/components/ErrorBoundary"
 import {
   TelemetryConsentDialog,
@@ -35,56 +32,6 @@ interface LayoutProps {
 }
 
 const NARROW_BREAKPOINT = 768
-
-function BackButtonHandler() {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const { dismissTop, hasOpen } = useModalRegistry()
-  const pathnameRef = useRef(location.pathname)
-  pathnameRef.current = location.pathname
-  const locationStateRef = useRef<unknown>(location.state)
-  locationStateRef.current = location.state
-  const navigateRef = useRef(navigate)
-  navigateRef.current = navigate
-  const dismissTopRef = useRef(dismissTop)
-  dismissTopRef.current = dismissTop
-  const hasOpenRef = useRef(hasOpen)
-  hasOpenRef.current = hasOpen
-
-  useEffect(() => {
-    if (!isAndroid()) return
-
-    let cleanup: (() => void) | undefined
-    let mounted = true
-
-    import("@capacitor/app").then(({ App }) => {
-      if (!mounted) return
-
-      const listener = App.addListener("backButton", () => {
-        if (hasOpenRef.current()) {
-          dismissTopRef.current()
-          return
-        }
-        if (canNavigateBack(pathnameRef.current, locationStateRef.current)) {
-          navigateRef.current(-1)
-          return
-        }
-        App.minimizeApp()
-      })
-
-      cleanup = () => {
-        listener.then(l => l.remove())
-      }
-    })
-
-    return () => {
-      mounted = false
-      cleanup?.()
-    }
-  }, [])
-
-  return null
-}
 
 function LayoutContent({ children }: LayoutProps) {
   const { toast, hideToast, showToast } = useAppContext()
@@ -125,7 +72,6 @@ function LayoutContent({ children }: LayoutProps) {
 
   return (
     <>
-      <BackButtonHandler />
       <div className="flex h-screen h-[100svh] min-h-0 overflow-hidden bg-gray-50 dark:bg-black text-gray-900 dark:text-gray-100">
         {!isNarrowView && <Sidebar />}
         <main

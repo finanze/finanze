@@ -106,6 +106,9 @@ vi.mock("@/i18n", () => ({
   }),
 }))
 
+vi.mock("@/hooks/useModalBackHandler", () => ({
+  useModalBackHandler: vi.fn(),
+}))
 vi.mock("@/context/DataDisplayModeContext", () => ({
   useDataDisplayMode: () => ({ mode: "NONE" }),
 }))

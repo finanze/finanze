@@ -4,6 +4,7 @@ import { History, Loader2, X } from "lucide-react"
 import { useI18n } from "@/i18n"
 import { BADGE_BUTTON_CLASS } from "@/components/ui/badgeButton"
 import { useAppContext } from "@/context/AppContext"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   Card,
   CardContent,
@@ -173,6 +174,7 @@ function FindDividendsForm({
   // undefined until typed: what was withheld the last time stands in for it
   const [typedRate, setTypedRate] = useState<number | null>()
   const [isSaving, setIsSaving] = useState(false)
+  useModalBackLock(isSaving)
   // closing it does not undo what was already saved
   const [hasSaved, setHasSaved] = useState(false)
   const mounted = useRef(true)

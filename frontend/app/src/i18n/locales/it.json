@@ -720,6 +720,8 @@
     "dataDisplayModeDescription": "Nascondi i dati finanziari sensibili sfocando importi e percentuali.",
     "dataDisplayModeNone": "Disattivata",
     "dataDisplayModePrivate": "Attiva",
+    "hapticsTitle": "Feedback aptico",
+    "hapticsDescription": "Avverti un leggero tocco quando usi interruttori, opzioni e cursori. Vale solo per questo dispositivo.",
     "bottomNav": {
       "title": "Barra inferiore",
       "inBar": "Nella barra",

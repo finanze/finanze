@@ -1,6 +1,7 @@
 import { type ReactNode } from "react"
 import { vi } from "vitest"
 import { render } from "@testing-library/react"
+import { ModalRegistryProvider } from "@/context/ModalRegistryContext"
 import { I18nProvider } from "@/i18n"
 import { EntityRefreshDropdown } from "@/components/EntityRefreshDropdown"
 import {
@@ -162,10 +163,12 @@ function ContextCapture() {
 function Wrapper({ children }: { children: ReactNode }) {
   return (
     <I18nProvider>
-      <EntityWorkflowProvider>
-        {children}
-        <ContextCapture />
-      </EntityWorkflowProvider>
+      <ModalRegistryProvider>
+        <EntityWorkflowProvider>
+          {children}
+          <ContextCapture />
+        </EntityWorkflowProvider>
+      </ModalRegistryProvider>
     </I18nProvider>
   )
 }

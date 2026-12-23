@@ -1163,6 +1163,7 @@ export function SavingsCalculator() {
                   {Object.values(SavingsPeriodicity).map(p => (
                     <Button
                       key={p}
+                      aria-pressed={periodicity === p}
                       variant={periodicity === p ? "default" : "outline"}
                       size="sm"
                       onClick={() => setPeriodicity(p)}
@@ -1178,6 +1179,7 @@ export function SavingsCalculator() {
                 <Label>{t.calculations.savings.mode.label}</Label>
                 <div className="flex flex-col gap-1.5">
                   <Button
+                    aria-pressed={mode === "contribution"}
                     variant={mode === "contribution" ? "default" : "outline"}
                     size="sm"
                     onClick={() => setMode("contribution")}
@@ -1189,6 +1191,7 @@ export function SavingsCalculator() {
                     </span>
                   </Button>
                   <Button
+                    aria-pressed={mode === "target"}
                     variant={mode === "target" ? "default" : "outline"}
                     size="sm"
                     onClick={() => setMode("target")}
@@ -1200,6 +1203,7 @@ export function SavingsCalculator() {
                     </span>
                   </Button>
                   <Button
+                    aria-pressed={mode === "years"}
                     variant={mode === "years" ? "default" : "outline"}
                     size="sm"
                     onClick={() => setMode("years")}
@@ -1211,6 +1215,7 @@ export function SavingsCalculator() {
                     </span>
                   </Button>
                   <Button
+                    aria-pressed={mode === "retirement"}
                     variant={mode === "retirement" ? "default" : "outline"}
                     size="sm"
                     onClick={() => {
@@ -1548,6 +1553,7 @@ export function SavingsCalculator() {
                     </CardTitle>
                     <div className="inline-flex rounded-md border border-border overflow-hidden">
                       <button
+                        aria-pressed={chartView === "yearly"}
                         className={cn(
                           "px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-medium transition-colors",
                           chartView === "yearly"
@@ -1559,6 +1565,7 @@ export function SavingsCalculator() {
                         {t.calculations.savings.yearlyView}
                       </button>
                       <button
+                        aria-pressed={chartView === "period"}
                         className={cn(
                           "px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-medium transition-colors border-l border-border",
                           chartView === "period"

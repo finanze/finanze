@@ -1,8 +1,33 @@
 import * as React from "react"
 import * as PopoverPrimitive from "@radix-ui/react-popover"
+import { BackButtonClose } from "@/components/ui/BackButtonClose"
 import { cn } from "@/lib/utils"
 
-const Popover = PopoverPrimitive.Root
+function Popover({
+  open: controlledOpen,
+  defaultOpen = false,
+  onOpenChange,
+  children,
+  ...props
+}: PopoverPrimitive.PopoverProps) {
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
+  const open = controlledOpen ?? uncontrolledOpen
+  const handleOpenChange = (nextOpen: boolean) => {
+    setUncontrolledOpen(nextOpen)
+    onOpenChange?.(nextOpen)
+  }
+
+  return (
+    <PopoverPrimitive.Root
+      open={open}
+      onOpenChange={handleOpenChange}
+      {...props}
+    >
+      {open && <BackButtonClose onClose={() => handleOpenChange(false)} />}
+      {children}
+    </PopoverPrimitive.Root>
+  )
+}
 
 const PopoverTrigger = PopoverPrimitive.Trigger
 

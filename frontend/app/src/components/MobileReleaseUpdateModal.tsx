@@ -8,6 +8,7 @@ import {
   CardFooter,
 } from "@/components/ui/Card"
 import { useI18n } from "@/i18n"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { GitHubRelease } from "@/types/release"
 import {
   cleanReleaseNotes,
@@ -55,6 +56,8 @@ export function MobileReleaseUpdateModal({
 }: MobileReleaseUpdateModalProps) {
   const { t, locale } = useI18n()
   const [showFullNotes, setShowFullNotes] = useState(false)
+
+  useModalBackHandler(isOpen, onClose)
 
   if (!isOpen) return null
 

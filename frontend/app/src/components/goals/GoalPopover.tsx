@@ -1,6 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react"
 
-import { BackButtonClose } from "@/components/ui/BackButtonClose"
 import {
   Popover,
   PopoverContent,
@@ -55,7 +54,6 @@ export function GoalPopover({
           if (touch) event.preventDefault()
         }}
       >
-        {open && <BackButtonClose onClose={close} />}
         <GoalEditor
           productType={productType}
           assetKey={assetKey}

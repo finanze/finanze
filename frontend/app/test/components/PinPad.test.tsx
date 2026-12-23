@@ -1,4 +1,6 @@
+import { useEffect } from "react"
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,7 +10,10 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { PinPad } from "@/components/PinPad"
-import { ModalRegistryProvider } from "@/context/ModalRegistryContext"
+import {
+  ModalRegistryProvider,
+  useModalRegistry,
+} from "@/context/ModalRegistryContext"
 import en from "@/i18n/locales/en.json"
 
 const mocks = vi.hoisted(() => ({
@@ -84,5 +89,29 @@ describe("PinPad authenticator", () => {
         "003456",
       ),
     )
+  })
+
+  it("asks for confirmation on the Android back gesture", () => {
+    let dismissTop: () => boolean = () => false
+    function Back() {
+      const registry = useModalRegistry()
+      useEffect(() => {
+        dismissTop = registry.dismissTop
+      }, [registry])
+      return null
+    }
+    render(
+      <ModalRegistryProvider>
+        <Back />
+        <PinPad />
+      </ModalRegistryProvider>,
+    )
+
+    act(() => void dismissTop())
+
+    expect(
+      screen.getByText(en.pinpad.cancelConfirmationTitle),
+    ).toBeInTheDocument()
+    expect(mocks.cancelEntityLogin).not.toHaveBeenCalled()
   })
 })

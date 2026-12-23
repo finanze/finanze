@@ -472,6 +472,7 @@ export default function MarketForecastPnlHistoryCard({
             key={key}
             type="button"
             onClick={() => selectRange(key)}
+            aria-pressed={active}
             className={cn(
               "h-full px-2.5 text-xs font-medium transition-colors",
               index > 0 && "border-l border-input",

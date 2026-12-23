@@ -38,6 +38,7 @@ import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { Sensitive } from "@/components/ui/Sensitive"
 import { getAccountTypeColor, getAccountTypeIcon } from "@/utils/dashboardUtils"
 import { cn } from "@/lib/utils"
+import { addToFilter } from "@/lib/addToFilter"
 import { SourceBadge } from "@/components/ui/SourceBadge"
 import { EntityBadge } from "@/components/ui/EntityBadge"
 import {
@@ -990,11 +991,9 @@ export default function BankingPage() {
       if (entityType && !BANKING_ACCOUNT_ENTITY_TYPES.includes(entityType)) {
         return
       }
-      setSelectedEntities(prev =>
-        prev.includes(entityId) ? prev : [...prev, entityId],
-      )
+      addToFilter(selectedEntities, setSelectedEntities, entityId)
     },
-    [entities],
+    [entities, selectedEntities],
   )
 
   const updateAccountsSummary = useCallback((summary: AccountsSummary) => {

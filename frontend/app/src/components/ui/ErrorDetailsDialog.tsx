@@ -7,6 +7,7 @@ import {
   CardFooter,
 } from "@/components/ui/Card"
 import { useI18n } from "@/i18n"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { ImportError, ImportErrorType } from "@/types"
 
 interface ErrorDetailsDialogProps {
@@ -23,6 +24,8 @@ export function ErrorDetailsDialog({
   description,
 }: ErrorDetailsDialogProps) {
   const { t } = useI18n()
+
+  useModalBackHandler(isOpen, onClose)
 
   if (!isOpen) return null
 

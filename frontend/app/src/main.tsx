@@ -15,6 +15,7 @@ import { initDevPlatformOverride } from "@/lib/dev/initDevPlatformOverride"
 import { initE2eMockExternalLogin } from "@/lib/dev/initE2eMockExternalLogin"
 import { initE2eMockChallengeWindow } from "@/lib/dev/initE2eMockChallengeWindow"
 import { ErrorBoundary } from "@/components/ErrorBoundary"
+import { BackButtonHandler } from "@/components/layout/BackButtonHandler"
 import * as mobile from "@/lib/mobile"
 import { initTelemetry } from "@/lib/telemetry"
 
@@ -35,6 +36,7 @@ async function bootstrap(): Promise<void> {
           <I18nProvider>
             <ErrorBoundary scope="app">
               <ModalRegistryProvider>
+                <BackButtonHandler />
                 <AuthProvider>
                   <AppProvider>
                     <CloudProvider>

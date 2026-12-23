@@ -41,6 +41,7 @@ import { LocalModelsManagerDialog } from "@/components/settings/LocalModelsDialo
 import { getAIModels, getAIProviders, validateAIModel } from "@/services/api"
 import { ExternalIntegrationStatus, ExternalIntegrationType } from "@/types"
 import { cn } from "@/lib/utils"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 import { formatCurrency } from "@/lib/formatters"
 import { formatFileSize } from "@/utils/releaseUtils"
 import {
@@ -189,6 +190,7 @@ function PriorityRow({
         selected && "bg-accent/40",
       )}
       whileDrag={{ zIndex: 10 }}
+      onDragEnd={() => triggerHaptic("drop")}
       data-testid={testId}
     >
       <Button
@@ -198,7 +200,11 @@ function PriorityRow({
         disabled={disabled}
         aria-label={copy.reorderProvider.replace("{provider}", name)}
         title={copy.reorderProvider.replace("{provider}", name)}
-        onPointerDown={event => !disabled && controls.start(event)}
+        onPointerDown={event => {
+          if (disabled) return
+          triggerHaptic("lift")
+          controls.start(event)
+        }}
         onTouchStartCapture={event => event.stopPropagation()}
         onKeyDown={event => {
           if (event.key === "ArrowUp" || event.key === "ArrowDown") {
@@ -478,6 +484,7 @@ export function AIProviderPriorityEditor({
       `${aiEntryKey(item)}:${entries.slice(0, index).filter(previous => aiEntryKey(previous) === aiEntryKey(item)).length}`,
   )
   const reorder = (keys: string[]) => {
+    triggerHaptic("selection")
     const selected = entries[editingIndex]
     const next = keys
       .map(key => entries[priorityKeys.indexOf(key)])

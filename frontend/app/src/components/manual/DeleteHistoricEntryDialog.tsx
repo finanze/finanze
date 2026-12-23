@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from "framer-motion"
 import { X } from "lucide-react"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   Card,
   CardContent,
@@ -38,6 +40,9 @@ export function DeleteHistoricEntryDialog({
     HistoricTxDeletion.NONE,
   )
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  useModalBackHandler(isOpen, onClose)
+  useModalBackLock(isOpen && isSubmitting)
 
   const options: [HistoricTxDeletion, string, string][] = [
     [HistoricTxDeletion.NONE, dt.keepTxs, dt.keepTxsHint],
@@ -101,6 +106,7 @@ export function DeleteHistoricEntryDialog({
                         key={value}
                         type="button"
                         onClick={() => setTxDeletion(value)}
+                        aria-pressed={txDeletion === value}
                         className={`w-full text-left rounded-md border p-3 transition-colors ${
                           txDeletion === value
                             ? "border-primary bg-primary/5"

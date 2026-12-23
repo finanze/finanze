@@ -124,6 +124,7 @@ import {
   type FileImportPreviewStrings,
 } from "@/components/FileImportPreviewDialog"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 
 const EXPORT_SECTIONS = [
   "position",
@@ -781,23 +782,6 @@ export default function ExportPage() {
   } | null>(null)
   const fileImportJob = useFileImportJob()
 
-  useModalBackHandler(isTemplateDialogOpen, () =>
-    setIsTemplateDialogOpen(false),
-  )
-  useModalBackHandler(showImportPreviewDialog, () =>
-    setShowImportPreviewDialog(false),
-  )
-  useModalBackHandler(showImportConfirm, () => setShowImportConfirm(false))
-  useModalBackHandler(showErrorDetails, () => setShowErrorDetails(false))
-  useModalBackHandler(showExportConfig, () => setShowExportConfig(false))
-  useModalBackHandler(showImportConfig, () => setShowImportConfig(false))
-  useModalBackHandler(isFileExportDialogOpen, () =>
-    setIsFileExportDialogOpen(false),
-  )
-  useModalBackHandler(isFileImportDialogOpen, () =>
-    setIsFileImportDialogOpen(false),
-  )
-
   useEffect(() => {
     setFileExportNumberFormat(defaultNumberFormat)
     setFileImportNumberFormat(defaultNumberFormat)
@@ -840,6 +824,7 @@ export default function ExportPage() {
                   setFileExportFeature(feature)
                   clearFileExportError("feature")
                 }}
+                aria-pressed={fileExportFeature === feature}
                 className={cn(
                   "items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors",
                   isSecondary && !showSecondaryOnNarrow
@@ -899,6 +884,7 @@ export default function ExportPage() {
                 clearFileImportError("template")
                 clearFileImportError("product")
               }}
+              aria-pressed={fileImportFeature === feature}
               className={cn(
                 "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors",
                 fileImportFeature === feature
@@ -2773,6 +2759,17 @@ export default function ExportPage() {
     setImportPreviewData(null)
     setAiPreview(null)
   }
+
+  useModalBackHandler(showExportConfig, handleCloseExportConfig)
+  useModalBackHandler(showImportConfig, handleCloseImportConfig)
+  useModalBackHandler(isFileExportDialogOpen, handleCloseFileExportDialog)
+  useModalBackHandler(isFileImportDialogOpen, handleCloseFileImportDialog)
+  useModalBackLock(
+    (showExportConfig && isSavingExportConfig) ||
+      (showImportConfig && isSavingImportConfig) ||
+      (isFileExportDialogOpen && isFileExporting) ||
+      (isFileImportDialogOpen && isFileImporting),
+  )
 
   const handleConfirmImportPreview = () => {
     if (isFileImporting) {
@@ -6340,6 +6337,9 @@ export default function ExportPage() {
                                 <div className="grid grid-cols-2 gap-2">
                                   {NUMBER_FORMAT_OPTIONS.map(formatOption => (
                                     <button
+                                      aria-pressed={
+                                        fileImportNumberFormat === formatOption
+                                      }
                                       key={formatOption}
                                       type="button"
                                       onClick={() =>

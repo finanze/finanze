@@ -1,6 +1,7 @@
 import * as React from "react"
 import * as SliderPrimitive from "@radix-ui/react-slider"
 import { cn } from "@/lib/utils"
+import { prepareHaptic, triggerHaptic } from "@/lib/capacitor/haptics"
 import { useI18n } from "@/i18n"
 
 export type SliderScale = "linear" | "exponential"
@@ -30,6 +31,10 @@ const POSITION_STEPS = 1000
 // Exponential sliders move along the curve by 1/200 of the track per key press
 const KEY_POSITIONS = 5
 const DEFAULT_CURVE = 4
+// Haptic ticks along the track, or one per step when there are fewer
+const MAX_TICKS = 20
+// A release right after the last tick would feel like another tick
+const RELEASE_HAPTIC_GAP_MS = 150
 const INCREASE_KEYS = ["ArrowRight", "ArrowUp", "PageUp"]
 const DECREASE_KEYS = ["ArrowLeft", "ArrowDown", "PageDown"]
 
@@ -95,7 +100,29 @@ function Slider({
   const [dragPosition, setDragPosition] = React.useState<number | null>(null)
   const dragging = dragPosition !== null
 
+  const tickAt = (position: number) =>
+    (max - min) / step <= MAX_TICKS
+      ? snap(fromPosition(position))
+      : Math.round((position / POSITION_STEPS) * MAX_TICKS)
+
+  const slideHaptic = (from: number, to: number) => {
+    if (to === 0 || to === POSITION_STEPS) triggerHaptic("limit")
+    else if (tickAt(from) !== tickAt(to)) triggerHaptic("tick")
+  }
+
+  const handlePointerDown = () => {
+    if (disabled) return
+    triggerHaptic("grab")
+    prepareHaptic("tick")
+  }
+
+  const handleRelease = () => {
+    setDragPosition(null)
+    triggerHaptic("grab", RELEASE_HAPTIC_GAP_MS)
+  }
+
   const handleSlide = ([position]: number[]) => {
+    slideHaptic(dragPosition ?? toPosition(current ?? min), position)
     setDragPosition(position)
     const next = snap(fromPosition(position))
     if (next !== current) onValueChange(next)
@@ -149,7 +176,8 @@ function Slider({
           onValueChange={handleSlide}
           onValueCommit={handleSlideCommit}
           onKeyDown={handleKeyDown}
-          onLostPointerCapture={() => setDragPosition(null)}
+          onPointerDown={handlePointerDown}
+          onLostPointerCapture={handleRelease}
           min={0}
           max={POSITION_STEPS}
           step={1}

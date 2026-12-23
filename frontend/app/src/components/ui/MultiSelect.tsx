@@ -177,6 +177,10 @@ export function MultiSelect({
 
       <AnimatedPopup
         open={isOpen && !disabled}
+        onClose={() => {
+          setIsOpen(false)
+          setSearchTerm("")
+        }}
         className="absolute z-50 w-full mt-1 bg-background border border-input rounded-md shadow-lg"
       >
         <div className="p-2 border-b">
@@ -190,7 +194,11 @@ export function MultiSelect({
             onClick={e => e.stopPropagation()}
           />
         </div>
-        <div className="max-h-60 overflow-auto">
+        <div
+          role="listbox"
+          aria-multiselectable
+          className="max-h-60 overflow-auto"
+        >
           {filteredOptions.length === 0 ? (
             <div className="p-2 text-sm text-muted-foreground text-center">
               {t.common.noOptionsFound}
@@ -200,6 +208,8 @@ export function MultiSelect({
               return (
                 <div
                   key={option.value}
+                  role="option"
+                  aria-selected={value.includes(option.value)}
                   className={cn(
                     "flex items-center justify-between px-3 py-2 text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground",
                     value.includes(option.value) &&

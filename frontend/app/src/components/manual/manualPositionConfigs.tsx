@@ -207,6 +207,7 @@ const renderTextInputWithSuggestions = <
                 props.updateField(field, isActive ? "" : option.value)
                 props.clearError(field)
               }}
+              aria-pressed={isActive}
               className={cn(
                 "px-2 py-0.5 text-xs font-medium rounded-full border transition-all select-none",
                 isActive
@@ -818,6 +819,7 @@ function EuriborSuggestField(
       </div>
       <AnimatedPopup
         open={isOpen}
+        onClose={() => setIsOpen(false)}
         className="rounded-md border bg-popover text-popover-foreground shadow-md max-h-48 overflow-y-auto"
       >
         {isLoading ? (
@@ -1829,6 +1831,7 @@ function FundInstrumentSearchField({
         </button>
         <AnimatedPopup
           open={hasSearched || Boolean(searchError)}
+          onClose={closeDropdown}
           className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-md border border-border bg-popover shadow-lg"
         >
           {searchError ? (
@@ -2332,6 +2335,7 @@ function StockInstrumentSearchField({
         </button>
         <AnimatedPopup
           open={hasSearched || Boolean(searchError)}
+          onClose={closeDropdown}
           className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-md border border-border bg-popover shadow-lg"
         >
           {searchError ? (
@@ -2633,6 +2637,7 @@ function CryptoSearchField({
           <AnimatedPopup
             ref={dropdownRef}
             open={hasSearched || Boolean(searchError)}
+            onClose={closeDropdown}
             className="fixed z-[99999] overflow-hidden rounded-md border border-border bg-popover shadow-lg"
             style={dropdownStyle}
           >
@@ -3054,6 +3059,7 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
                     <button
                       key={`${platform.provider_id}-${idx}`}
                       type="button"
+                      aria-pressed={isSelected}
                       className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-sm transition-colors ${
                         isSelected
                           ? "border-primary bg-primary/10 text-primary"
@@ -5859,6 +5865,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
                         props.updateField("_tracker_candidate", "")
                       }
                     }}
+                    aria-pressed={isActive}
                     className={cn(
                       "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all select-none",
                       isActive

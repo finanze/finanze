@@ -516,12 +516,6 @@ export function ContributionsView() {
     setQuickSaveRequest(request => request + 1)
   }, [])
 
-  useModalBackHandler(isModalOpen, () => setIsModalOpen(false))
-  useModalBackHandler(showCancelConfirm, () => setShowCancelConfirm(false))
-  useModalBackHandler(showModalDiscardConfirm, () =>
-    setShowModalDiscardConfirm(false),
-  )
-
   const selectedModalEntityName = useMemo(() => {
     if (!modalForm?.entity_id) return ""
     return financialEntities.find(e => e.id === modalForm.entity_id)?.name || ""
@@ -1039,6 +1033,9 @@ export function ContributionsView() {
     }
     closeModal()
   }, [areFormStatesEqual, closeModal, modalForm])
+
+  useModalBackHandler(isModalOpen, handleRequestCloseModal)
+  useModalBackHandler(isEditMode && !isModalOpen, handleRequestCancelEdit)
 
   const handleConfirmDiscardModal = useCallback(() => {
     setShowModalDiscardConfirm(false)
@@ -2013,6 +2010,7 @@ export function ContributionsView() {
                               </div>
                               <AnimatedPopup
                                 open={subtypeDropdownOpen && !isCryptoOnly}
+                                onClose={() => setSubtypeDropdownOpen(false)}
                                 role="listbox"
                                 className="absolute z-50 w-full mt-1 bg-background border border-input rounded-md shadow-lg max-h-60 overflow-auto"
                               >

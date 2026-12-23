@@ -721,6 +721,8 @@
     "dataDisplayModeDescription": "Oculte dados financeiros sensíveis desfocando montantes e percentagens.",
     "dataDisplayModeNone": "Desativado",
     "dataDisplayModePrivate": "Ativado",
+    "hapticsTitle": "Resposta tátil",
+    "hapticsDescription": "Sinta um toque ligeiro ao usar interruptores, opções e controlos deslizantes. Aplica-se apenas a este dispositivo.",
     "bottomNav": {
       "title": "Barra inferior",
       "inBar": "Na barra",

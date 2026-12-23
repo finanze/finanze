@@ -18,6 +18,7 @@ import {
 import { EntitySelector } from "@/components/EntitySelector"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import {
   Card,
   CardContent,
@@ -2822,6 +2823,8 @@ export function ManualTransactionDialog({
     if (isSubmitting) return
     onClose()
   }
+
+  useModalBackHandler(isOpen, handleClose)
 
   return (
     <AnimatePresence>

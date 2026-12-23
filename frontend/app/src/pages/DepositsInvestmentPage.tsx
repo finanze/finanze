@@ -11,6 +11,7 @@ import { SortControl } from "@/components/ui/SortControl"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { cn } from "@/lib/utils"
+import { addToFilter } from "@/lib/addToFilter"
 import { fadeListContainer, fadeListItem } from "@/lib/animations"
 import { InvestmentFilters } from "@/components/InvestmentFilters"
 import { InvestmentDistributionChart } from "@/components/InvestmentDistributionChart"
@@ -812,12 +813,10 @@ function DepositsViewContent({
                                 : (entities.find(
                                     e => e.name === position.entity,
                                   )?.id ?? position.entity)
-                              setSelectedEntities(prev =>
-                                targetId && prev.includes(targetId)
-                                  ? prev
-                                  : targetId
-                                    ? [...prev, targetId]
-                                    : prev,
+                              addToFilter(
+                                selectedEntities,
+                                setSelectedEntities,
+                                targetId,
                               )
                             }}
                           />

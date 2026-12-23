@@ -721,6 +721,8 @@
     "dataDisplayModeDescription": "Masquez les données financières sensibles en floutant les montants et les pourcentages.",
     "dataDisplayModeNone": "Désactivé",
     "dataDisplayModePrivate": "Activé",
+    "hapticsTitle": "Retour haptique",
+    "hapticsDescription": "Ressentez une légère vibration en utilisant les interrupteurs, les options et les curseurs. Uniquement sur cet appareil.",
     "bottomNav": {
       "title": "Barre inférieure",
       "inBar": "Dans la barre",

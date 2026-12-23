@@ -4,10 +4,17 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { Slider, type SliderScale } from "@/components/ui/Slider"
 import en from "@/i18n/locales/en.json"
 
+const triggerHaptic = vi.hoisted(() => vi.fn())
+
+vi.mock("@/lib/capacitor/haptics", () => ({
+  prepareHaptic: vi.fn(),
+  triggerHaptic,
+}))
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: en, locale: "en-US" }) }))
 
 afterEach(() => {
   cleanup()
+  triggerHaptic.mockReset()
 })
 
 function Harness({
@@ -42,6 +49,22 @@ function Harness({
       aria-label="slider"
     />
   )
+}
+
+function withPointerCapture(run: () => void) {
+  const capture = {
+    setPointerCapture: Element.prototype.setPointerCapture,
+    hasPointerCapture: Element.prototype.hasPointerCapture,
+    releasePointerCapture: Element.prototype.releasePointerCapture,
+  }
+  Element.prototype.setPointerCapture = vi.fn()
+  Element.prototype.hasPointerCapture = () => true
+  Element.prototype.releasePointerCapture = vi.fn()
+  try {
+    run()
+  } finally {
+    Object.assign(Element.prototype, capture)
+  }
 }
 
 const thumb = () => screen.getByRole("slider")
@@ -99,15 +122,7 @@ describe("Slider", () => {
   })
 
   it("follows the pointer between steps and glides to the value on release", () => {
-    const capture = {
-      setPointerCapture: Element.prototype.setPointerCapture,
-      hasPointerCapture: Element.prototype.hasPointerCapture,
-      releasePointerCapture: Element.prototype.releasePointerCapture,
-    }
-    Element.prototype.setPointerCapture = vi.fn()
-    Element.prototype.hasPointerCapture = () => true
-    Element.prototype.releasePointerCapture = vi.fn()
-    try {
+    withPointerCapture(() => {
       render(
         <form>
           <Harness initial={2} min={0} max={10} step={1} />
@@ -130,8 +145,32 @@ describe("Slider", () => {
       fireEvent(root, new Event("lostpointercapture", { bubbles: true }))
       expect(handle.style.left).toContain("50%")
       expect(root.className).toContain("transition-[left]")
-    } finally {
-      Object.assign(Element.prototype, capture)
-    }
+    })
+  })
+
+  it.each([
+    ["each step", 1, 70, ["grab", "tick", "limit", "grab"]],
+    [
+      "spaced points when steps are tiny",
+      0.01,
+      54,
+      ["grab", "tick", "limit", "grab"],
+    ],
+  ])("ticks on %s while it is dragged", (_, step, nextTick, expected) => {
+    withPointerCapture(() => {
+      render(<Harness initial={5} min={0} max={10} step={step} />)
+      const root = thumb().closest(".touch-none") as HTMLElement
+      root.getBoundingClientRect = () =>
+        ({ left: 0, width: 100, top: 0, height: 24 }) as DOMRect
+
+      fireEvent.pointerDown(root, { pointerId: 1, clientX: 50 })
+      fireEvent.pointerMove(root, { pointerId: 1, clientX: 51 })
+      fireEvent.pointerMove(root, { pointerId: 1, clientX: nextTick })
+      fireEvent.pointerMove(root, { pointerId: 1, clientX: 100 })
+      fireEvent.pointerUp(root, { pointerId: 1, clientX: 100 })
+      fireEvent(root, new Event("lostpointercapture", { bubbles: true }))
+
+      expect(triggerHaptic.mock.calls.map(([type]) => type)).toEqual(expected)
+    })
   })
 })
