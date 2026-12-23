@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   Card,
   CardHeader,
@@ -35,6 +36,7 @@ export function EditDialog({
   placeholder,
 }: EditDialogProps) {
   useModalBackHandler(isOpen, onCancel)
+  useModalBackLock(isOpen && isLoading)
 
   if (!isOpen) return null
 

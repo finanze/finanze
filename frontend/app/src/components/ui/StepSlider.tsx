@@ -1,6 +1,7 @@
 import * as React from "react"
 import * as SliderPrimitive from "@radix-ui/react-slider"
 import { cn } from "@/lib/utils"
+import { prepareHaptic, triggerHaptic } from "@/lib/capacitor/haptics"
 
 export interface StepSliderOption<T extends string> {
   value: T
@@ -21,6 +22,8 @@ interface StepSliderProps<T extends string> {
 }
 
 const THUMB_SIZE = 16
+// A release right after the last step would feel like a second step
+const RELEASE_HAPTIC_GAP_MS = 150
 
 // Radix keeps the thumb inside the track, so its centre moves from half a thumb
 // in at the first step to half a thumb in at the last one; stops and labels follow it
@@ -62,12 +65,25 @@ function StepSlider<T extends string>({
     if (option && option.value !== value) onValueChange(option.value)
   }
 
+  const handlePointerDown = () => {
+    if (disabled) return
+    triggerHaptic("grab")
+    prepareHaptic("selection")
+  }
+
   return (
     <div className={cn("px-3", className)} data-testid={testId}>
       <SliderPrimitive.Root
         value={[shownIndex]}
-        onValueChange={([index]) => setDragIndex(index)}
+        onValueChange={([index]) => {
+          triggerHaptic("selection")
+          setDragIndex(index)
+        }}
         onValueCommit={([index]) => commit(index)}
+        onPointerDown={handlePointerDown}
+        onLostPointerCapture={() =>
+          triggerHaptic("grab", RELEASE_HAPTIC_GAP_MS)
+        }
         min={0}
         max={Math.max(count - 1, 0)}
         step={1}
@@ -129,7 +145,10 @@ function StepSlider<T extends string>({
             tabIndex={-1}
             disabled={disabled}
             data-testid={testId ? `${testId}-${option.value}` : undefined}
-            onClick={() => commit(index)}
+            onClick={() => {
+              if (index !== selectedIndex) triggerHaptic("selection")
+              commit(index)
+            }}
             className={cn(
               "absolute top-0 -translate-x-1/2 whitespace-nowrap rounded px-1 py-0.5 text-xs tabular-nums transition-[color,transform] duration-200 disabled:cursor-not-allowed",
               index === shownIndex

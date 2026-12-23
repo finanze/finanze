@@ -20,6 +20,7 @@ import {
   PopoverContent,
 } from "@/components/ui/Popover"
 import { getColorForName, cn } from "@/lib/utils"
+import { addToFilter } from "@/lib/addToFilter"
 import { fadeListContainer, fadeListItem } from "@/lib/animations"
 import { InvestmentDistributionChart } from "@/components/InvestmentDistributionChart"
 import { InvestmentEvolutionTimeline } from "@/components/InvestmentEvolutionTimeline"
@@ -1395,8 +1396,10 @@ function RealEstateViewContent({
                                 entity => entity.name === position.entity,
                               )
                               const id = entityObj?.id || position.entity
-                              setSelectedEntities(prev =>
-                                prev.includes(id) ? prev : [...prev, id],
+                              addToFilter(
+                                selectedEntities,
+                                setSelectedEntities,
+                                id,
                               )
                             }}
                             className={cn(
@@ -1840,12 +1843,10 @@ function RealEstateViewContent({
                   event: React.MouseEvent<HTMLDivElement>,
                 ) => {
                   event.stopPropagation()
-                  const id = item.entityId
-                  if (!id) {
-                    return
-                  }
-                  setSelectedEntities(prev =>
-                    prev.includes(id) ? prev : [...prev, id],
+                  addToFilter(
+                    selectedEntities,
+                    setSelectedEntities,
+                    item.entityId,
                   )
                 }
 

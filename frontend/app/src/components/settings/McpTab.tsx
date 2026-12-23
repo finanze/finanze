@@ -342,6 +342,7 @@ export function McpTab() {
                   key={option}
                   type="button"
                   size="sm"
+                  aria-pressed={option === client}
                   variant={option === client ? "default" : "outline"}
                   onClick={() => setClient(option)}
                 >

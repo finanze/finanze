@@ -43,6 +43,7 @@ import { McpTab } from "@/components/settings/McpTab"
 import { AIModelsCard } from "@/components/ai/AIModelsCard"
 import { AI_SETTINGS_TAB } from "@/components/ai/TaskAIProviders"
 import { BottomNavCard } from "@/components/settings/BottomNavCard"
+import { HapticsCard } from "@/components/settings/HapticsCard"
 import { isNativeMobile } from "@/lib/platform"
 import {
   checkBiometricAvailability,
@@ -316,6 +317,7 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-1 rounded-lg bg-muted p-1 w-fit">
                     <button
                       onClick={() => setThemeMode("light")}
+                      aria-pressed={theme === "light"}
                       className={cn(
                         "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                         theme === "light"
@@ -334,6 +336,7 @@ export default function SettingsPage() {
                     </button>
                     <button
                       onClick={() => setThemeMode("dark")}
+                      aria-pressed={theme === "dark"}
                       className={cn(
                         "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                         theme === "dark"
@@ -352,6 +355,7 @@ export default function SettingsPage() {
                     </button>
                     <button
                       onClick={() => setThemeMode("system")}
+                      aria-pressed={theme === "system"}
                       className={cn(
                         "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                         theme === "system"
@@ -386,6 +390,7 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-1 rounded-lg bg-muted p-1 w-fit">
                     <button
                       onClick={() => setDataDisplayMode(DataDisplayMode.NONE)}
+                      aria-pressed={dataDisplayMode === DataDisplayMode.NONE}
                       className={cn(
                         "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                         dataDisplayMode === DataDisplayMode.NONE
@@ -399,6 +404,7 @@ export default function SettingsPage() {
                       onClick={() =>
                         setDataDisplayMode(DataDisplayMode.PRIVATE)
                       }
+                      aria-pressed={dataDisplayMode === DataDisplayMode.PRIVATE}
                       className={cn(
                         "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                         dataDisplayMode === DataDisplayMode.PRIVATE
@@ -414,6 +420,8 @@ export default function SettingsPage() {
               </Card>
 
               <BottomNavCard />
+
+              {isNativeMobile() && <HapticsCard />}
 
               {isNativeMobile() && (
                 <Card className="-mx-6 md:mx-0 rounded-none md:rounded-lg border-x-0 md:border-x">

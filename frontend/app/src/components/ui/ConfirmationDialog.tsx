@@ -4,6 +4,7 @@ import { type ReactNode } from "react"
 import { Button } from "@/components/ui/Button"
 import { AlertTriangle } from "lucide-react"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   Card,
   CardHeader,
@@ -44,6 +45,7 @@ export function ConfirmationDialog({
   const { t } = useI18n()
 
   useModalBackHandler(isOpen, onCancel)
+  useModalBackLock(isOpen && isLoading)
 
   const dialogContent = (
     <AnimatePresence>

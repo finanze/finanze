@@ -43,6 +43,7 @@ import { DatePicker } from "@/components/ui/DatePicker"
 import { formatCurrency, formatIban } from "@/lib/formatters"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { cn } from "@/lib/utils"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 import { readReturnTo } from "@/lib/returnTo"
 import { Sensitive } from "@/components/ui/Sensitive"
 import {
@@ -98,7 +99,6 @@ import {
 } from "@/components/manual/holdings/holdingUtils"
 import { TransactionsCalendarView } from "@/components/transactions/TransactionsCalendarView"
 import { useLocation, useNavigate } from "react-router-dom"
-import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { Input } from "@/components/ui/Input"
 import {
   TransactionLabels,
@@ -407,8 +407,6 @@ export default function TransactionsPage() {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isDeletingTransaction, setIsDeletingTransaction] = useState(false)
 
-  useModalBackHandler(isDialogOpen, () => setIsDialogOpen(false))
-  useModalBackHandler(isDeleteDialogOpen, () => setIsDeleteDialogOpen(false))
   const [historicEntryName, setHistoricEntryName] = useState<string | null>(
     initialHistoricEntryNameRef.current,
   )
@@ -850,6 +848,15 @@ export default function TransactionsPage() {
     type: "entity" | "productType" | "transactionType" | "label",
     value: string,
   ) => {
+    const applied: string[] = {
+      label: filters.labels,
+      entity: filters.entities,
+      productType: filters.product_types,
+      transactionType: filters.types,
+    }[type]
+    if (applied.includes(value)) return
+
+    triggerHaptic("selection")
     setFilters(prev => {
       switch (type) {
         case "label":
@@ -2134,6 +2141,7 @@ export default function TransactionsPage() {
             <div className="flex h-8 items-center rounded-md border border-gray-200 dark:border-gray-700 p-0.5 sm:h-9 sm:p-1">
               <button
                 onClick={() => handleViewModeChange("list")}
+                aria-pressed={viewMode === "list"}
                 className={`flex h-full items-center gap-1 rounded px-2 py-0 text-xs font-medium transition-colors sm:px-2.5 sm:text-sm ${
                   viewMode === "list"
                     ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
@@ -2147,6 +2155,7 @@ export default function TransactionsPage() {
               </button>
               <button
                 onClick={() => handleViewModeChange("calendar")}
+                aria-pressed={viewMode === "calendar"}
                 className={`flex h-full items-center gap-1 rounded px-2 py-0 text-xs font-medium transition-colors sm:px-2.5 sm:text-sm ${
                   viewMode === "calendar"
                     ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900"

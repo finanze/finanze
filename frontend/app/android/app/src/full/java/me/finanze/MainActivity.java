@@ -18,6 +18,7 @@ import me.finanze.plugins.ApkUpdaterPlugin;
 import me.finanze.plugins.BackupProcessorPlugin;
 import me.finanze.plugins.DeviceCountryPlugin;
 import me.finanze.plugins.FileTransferPlugin;
+import me.finanze.plugins.HapticFeedbackPlugin;
 import me.finanze.plugins.ImageProcessorPlugin;
 import me.finanze.plugins.LoopbackCallbackPlugin;
 import me.finanze.plugins.NativeCookiesPlugin;
@@ -34,6 +35,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         registerPlugin(BackupProcessorPlugin.class);
         registerPlugin(DeviceCountryPlugin.class);
         registerPlugin(FileTransferPlugin.class);
+        registerPlugin(HapticFeedbackPlugin.class);
         registerPlugin(ImageProcessorPlugin.class);
         registerPlugin(LoopbackCallbackPlugin.class);
         registerPlugin(NativeCookiesPlugin.class);

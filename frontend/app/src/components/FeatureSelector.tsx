@@ -163,6 +163,7 @@ export function FeatureSelector() {
                   whileTap={{ scale: 0.98 }}
                 >
                   <Button
+                    aria-pressed={selectedFeatures.includes(feature)}
                     variant={
                       selectedFeatures.includes(feature) ? "default" : "outline"
                     }

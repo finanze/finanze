@@ -6,6 +6,7 @@ import { EyeOff, Lock, ShieldCheck, SlidersHorizontal, X } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { useI18n } from "@/i18n"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   getCachedConsent,
   loadConsent,
@@ -59,6 +60,7 @@ export function TelemetryConsentDialog({
   const [isSaving, setIsSaving] = useState(false)
 
   useModalBackHandler(isOpen, onClose)
+  useModalBackLock(isOpen && isSaving)
 
   const enable = async () => {
     try {

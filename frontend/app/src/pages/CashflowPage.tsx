@@ -1374,6 +1374,7 @@ function CashflowAnalysis() {
                           key={side}
                           type="button"
                           onClick={() => setBreakdownSide(side)}
+                          aria-pressed={breakdownSide === side}
                           className={cn(
                             "rounded px-2 py-0.5 text-xs font-medium",
                             breakdownSide === side

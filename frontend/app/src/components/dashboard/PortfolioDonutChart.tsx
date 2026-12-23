@@ -530,6 +530,7 @@ export function PortfolioDonutChart({
             </Button>
             <AnimatedPopup
               open={isOptionsOpen}
+              onClose={() => setIsOptionsOpen(false)}
               className="absolute right-0 mt-2 w-80 rounded-md shadow-md bg-popover z-[99999] border p-4 text-popover-foreground"
             >
               <div className="space-y-3">

@@ -18,7 +18,7 @@ import {
 } from "framer-motion"
 import { de, enUS, es, fr, it, pt } from "date-fns/locale"
 import { cn } from "@/lib/utils"
-import { BackButtonClose } from "./BackButtonClose"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 import { Button } from "./Button"
 import { Popover, PopoverContent, PopoverTrigger } from "./Popover"
 import { useI18n, type Locale } from "@/i18n"
@@ -81,7 +81,6 @@ function DatePicker({
   const lastMonth = lastDate
     ? new Date(lastDate.getFullYear(), lastDate.getMonth(), 1)
     : undefined
-  const close = React.useCallback(() => setIsOpen(false), [])
   const [currentMonth, setCurrentMonth] = React.useState<Date>(() => {
     if (value) {
       return parse(value, "yyyy-MM-dd", new Date())
@@ -140,6 +139,7 @@ function DatePicker({
 
   const handleDateSelect = (date: Date | undefined) => {
     if (date) {
+      triggerHaptic("selection")
       const formattedDate = format(date, "yyyy-MM-dd")
       onChange?.(formattedDate)
       setIsOpen(false)
@@ -269,7 +269,6 @@ function DatePicker({
   return (
     <div className="relative">
       <Popover open={isOpen} onOpenChange={handleOpenChange}>
-        {isOpen && <BackButtonClose onClose={close} />}
         <PopoverTrigger asChild>
           <Button
             id={id}

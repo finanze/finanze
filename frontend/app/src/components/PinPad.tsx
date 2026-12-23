@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import { ArrowRight, Delete, X } from "lucide-react"
 import { useEntityWorkflow } from "@/context/EntityWorkflowContext"
 import { useAppContext } from "@/context/AppContext"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { useI18n } from "@/i18n"
 import { FetchStage, LoginConfirmationType } from "@/types"
 import { cancelEntityLogin } from "@/services/api"
@@ -192,6 +193,8 @@ export function PinPad() {
     }
     setShowCancelDialog(true)
   }
+
+  useModalBackHandler(true, handleCancelRequest)
 
   const handleCancelConfirm = () => {
     setShowCancelDialog(false)

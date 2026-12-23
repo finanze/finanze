@@ -1369,6 +1369,12 @@ export function RealEstateFormModal({
   }, [hasUnsavedChanges, onClose])
 
   useModalBackHandler(isOpen, handleClose)
+  useModalBackHandler(isOpen && showFlowSuggestions.type !== null, () =>
+    setShowFlowSuggestions({ type: null, position: null }),
+  )
+  useModalBackHandler(isOpen && showRemoveUnassignedDialog, () =>
+    setShowRemoveUnassignedDialog(false),
+  )
 
   const getFrequencyLabel = (
     freq?: FlowFrequency | string,
@@ -2784,6 +2790,7 @@ export function RealEstateFormModal({
                                               option.value,
                                             )
                                           }
+                                          aria-pressed={isActive}
                                           className={cn(
                                             "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all inline-flex items-center gap-1.5",
                                             isActive
@@ -3115,6 +3122,7 @@ export function RealEstateFormModal({
                                               option.value,
                                             )
                                           }
+                                          aria-pressed={isActive}
                                           className={cn(
                                             "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all",
                                             isActive

@@ -30,6 +30,7 @@ import {
   updateTrackedLoans,
 } from "@/services/api"
 import { waitForLazyInit } from "@/lib/mobile"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 import { reportError } from "@/lib/telemetry"
 import { stripEmptySheetsGlobals } from "@/lib/settingsUtils"
 import { useI18n } from "@/i18n"
@@ -134,6 +135,9 @@ interface AppContextType {
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined)
+
+// The control that saved the change may have just given its own feedback
+const SUCCESS_HAPTIC_GAP_MS = 400
 
 const defaultSettings: AppSettings = {
   export: {
@@ -332,6 +336,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       options?: { reportable?: boolean; duration?: number },
     ) => {
       setToast({ message, type, reportable: options?.reportable ?? true })
+      if (type === "error") triggerHaptic("error")
+      if (type === "success") triggerHaptic("success", SUCCESS_HAPTIC_GAP_MS)
       if (toastTimerRef.current) {
         clearTimeout(toastTimerRef.current)
       }

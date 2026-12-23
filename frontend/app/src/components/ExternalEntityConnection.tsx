@@ -44,6 +44,7 @@ import {
   openExternalAuthLink,
 } from "@/lib/externalAuth"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import { cn } from "@/lib/utils"
 import { getIntegrationName } from "@/lib/integrations"
 
@@ -123,13 +124,6 @@ export function useExternalEntityConnection() {
   const [linkingExternalEntityId, setLinkingExternalEntityId] = useState<
     string | null
   >(null)
-
-  useModalBackHandler(showAddExternalEntity, () =>
-    setShowAddExternalEntity(false),
-  )
-  useModalBackHandler(showCompleteExternalModal, () =>
-    setShowCompleteExternalModal(false),
-  )
 
   useEffect(() => {
     fetchExternalIntegrations()
@@ -522,6 +516,10 @@ export function useExternalEntityConnection() {
     setView("entities")
   }
 
+  useModalBackHandler(showAddExternalEntity, closeAddExternalEntity)
+  useModalBackHandler(showCompleteExternalModal, dismissCompleteModal)
+  useModalBackLock(showCompleteExternalModal && completingConnection)
+
   return {
     // Providers
     enabledEntityProviders,
@@ -670,6 +668,7 @@ export function ExternalEntityConnectionModals({
                           <button
                             key={provider.id}
                             onClick={() => handleSelectProvider(provider.id)}
+                            aria-pressed={selectedProvider === provider.id}
                             className={`border rounded-md py-3 px-3 text-sm font-medium transition-colors flex items-center justify-center gap-2 ${selectedProvider === provider.id ? "bg-gray-200 dark:bg-gray-800 border-gray-400 dark:border-gray-600" : "hover:bg-gray-100 dark:hover:bg-gray-900 border-gray-200 dark:border-gray-700"}`}
                           >
                             <AdaptiveLogo
