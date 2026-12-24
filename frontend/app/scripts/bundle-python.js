@@ -4,6 +4,7 @@ import path from "path"
 import { spawnSync } from "child_process"
 import { fileURLToPath } from "url"
 import { writeModuleBundles } from "./precompile-python.mjs"
+import { saveDataclassCode } from "./save-dataclass-code.mjs"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -117,6 +118,7 @@ const CORE_PATTERNS = [
   "init.py",
   "controller.py",
   "mobile_requirements.py",
+  "dataclass_code.py",
   "finanze/domain/platform.py",
   "finanze/domain/status.py",
   "finanze/domain/user.py",
@@ -447,6 +449,7 @@ const LAZY_PATTERNS = [
 const BACKGROUND_PATTERNS = [
   "init_background.py",
   "mobile_requirements.py",
+  "dataclass_code.py",
   "finanze/app_background.py",
   "finanze/logs.py",
   "finanze/version.py",
@@ -1002,7 +1005,7 @@ const mainStages = {
   deferred: new Set(deferredFileList),
   lazy: new Set(lazyFileList),
 }
-const bundles = {}
+let bundles = {}
 for (const [stage, files] of Object.entries(mainStages)) {
   bundles[stage] = [...files].filter(file => !backgroundFiles.has(file))
   bundles[`${stage}_shared`] = [...files].filter(file =>
@@ -1013,12 +1016,21 @@ bundles.background = [...backgroundFiles].filter(
   file => !Object.values(mainStages).some(files => files.has(file)),
 )
 
+const precompile = process.env.FINANZE_PYTHON_PRECOMPILE !== "0"
+if (precompile && fs.existsSync(DEST_PYODIDE_ROOT)) {
+  bundles = await saveDataclassCode({
+    destRoot: DEST_ROOT,
+    pyodideRoot: DEST_PYODIDE_ROOT,
+    bundles,
+  })
+}
+
 await writeModuleBundles({
   destRoot: DEST_ROOT,
   pyodideRoot: DEST_PYODIDE_ROOT,
   wheelsRoot: DEST_WHEELS_ROOT,
   bundles,
-  precompile: process.env.FINANZE_PYTHON_PRECOMPILE !== "0",
+  precompile,
 })
 
 // The app reads the bundles, so the loose files would only take up space
@@ -1032,3 +1044,6 @@ console.log(
     .map(([name, files]) => `${files.length} ${name}`)
     .join(", ")} files.`,
 )
+
+// The backends started to save their dataclasses leave timers behind
+process.exit()

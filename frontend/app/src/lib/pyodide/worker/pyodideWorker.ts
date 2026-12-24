@@ -1,5 +1,7 @@
 import { loadPyodide, type PyodideInterface } from "pyodide"
 import { readModuleBundle, type BundledFile } from "./moduleBundle"
+// The *_shared bundles hold what both workers use (scripts/bundle-python.js)
+import stageBundles from "./stageBundles.json"
 
 // Earlier versions copied every Pyodide file here. They already ship inside the
 // app, and the copies outlived app updates.
@@ -204,14 +206,6 @@ function createMainProxy(methodPrefix: string): any {
 
 const PYTHON_ROOT = "/python"
 
-// The *_shared ones hold what both workers use (scripts/bundle-python.js)
-const STAGE_BUNDLES = {
-  core: ["core", "core_shared"],
-  deferred: ["deferred", "deferred_shared"],
-  lazy: ["lazy", "lazy_shared"],
-  background: ["background", "core_shared", "deferred_shared", "lazy_shared"],
-}
-
 async function fetchBundle(name: string): Promise<BundledFile[]> {
   const url = `${PYTHON_ROOT}/bundle_${name}.bin`
   const response = await fetch(url)
@@ -224,10 +218,10 @@ async function fetchBundle(name: string): Promise<BundledFile[]> {
   return readModuleBundle(await response.arrayBuffer())
 }
 
-async function loadModules(stage: keyof typeof STAGE_BUNDLES): Promise<void> {
+async function loadModules(stage: keyof typeof stageBundles): Promise<void> {
   if (!pyodide) throw new Error("Pyodide not initialized")
 
-  const bundles = await Promise.all(STAGE_BUNDLES[stage].map(fetchBundle))
+  const bundles = await Promise.all(stageBundles[stage].map(fetchBundle))
 
   const { FS } = pyodide
   const createdDirs = new Set<string>()
@@ -247,6 +241,8 @@ async function loadModules(stage: keyof typeof STAGE_BUNDLES): Promise<void> {
       `for path in ("${PYTHON_ROOT}", "${PYTHON_ROOT}/finanze"):`,
       "    if path not in sys.path: sys.path.insert(0, path)",
       "importlib.invalidate_caches()",
+      "import dataclass_code",
+      `dataclass_code.load_saved(${JSON.stringify(stageBundles[stage])})`,
     ].join("\n"),
   )
 }

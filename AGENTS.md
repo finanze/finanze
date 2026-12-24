@@ -64,3 +64,18 @@ The Electron and mobile application source lives under `frontend/`, with the app
 - Keep mobile routes in `frontend/app/src/python/finanze/mobile_routes.py` in sync with all endpoint changes.
 - Staged Pyodide requirements live in `frontend/app/requirements-*.txt`. Keep core dependencies minimal and place other dependencies in the appropriate loading stage.
 - Packages available at https://pyodide.org/en/latest/usage/packages-in-pyodide.html belong in the matching `requirements-pyodide-*.txt` file, since they are built specially for Pyodide. Compatible pure-Python packages belong in the corresponding `requirements-*.txt` file without the `pyodide-` prefix.
+
+#### Dataclass Code Compiled at Build Time
+
+Python generates and compiles the methods of every `@dataclass` when the module is imported, which is slow on a phone. `pnpm build:python` runs `frontend/app/scripts/save-dataclass-code.mjs`, which starts both workers in Node against an empty fake phone, saves that code already compiled, and starts them again to check that nothing is left to compile. `frontend/app/src/python/dataclass_code.py` uses it on the phone and compiles as usual whatever is missing.
+
+- Adding or changing classes needs nothing: the code is generated again in every build and is never committed.
+- The build fails if a worker does not start in Node or still compiles a dataclass. Fix the cause and do not relax the check: on the phone the app would work the same, only slower, so nobody would notice.
+- When adding a loading stage or bundle, update `frontend/app/src/lib/pyodide/worker/stageBundles.json` and `WORKERS` in the script. The startup must keep working when the phone has no data and answers `null` to everything.
+
+When updating Python, Pyodide or Pydantic:
+
+- Change the Pyodide version in both `frontend/app/package.json` and `frontend/app/scripts/sync-pyodide.mjs` (the build stops if they differ), and keep the Python of `.github/workflows/ci.yml` on the same minor version, as its tests check these internals.
+- Read `dataclasses.py` of the new Python version. `dataclass_code.py` relies on it running the generated text with a plain `exec(text, globals, locals)`, using `inspect.signature` only for the default docstring, and ignoring a `TypeError` there. It also relies on Pydantic building on the standard `dataclasses` and honoring `PYDANTIC_DISABLE_PLUGINS`.
+- Run `pnpm install:pyodide`, `pnpm build:mobile`, `tests/unit/mobile/test_dataclass_code.py` and `frontend/app/test/lib/pyodide/dataclassCode.test.ts`, and check that the Mobile E2E workflow passes.
+- If it cannot be adapted, remove it instead of patching more internals: the step in `bundle-python.js`, the module, its two lines in `pyodideWorker.ts` and its tests. The login took about 1.4 s longer without it on a slow Android phone.
