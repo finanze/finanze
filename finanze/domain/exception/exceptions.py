@@ -85,6 +85,14 @@ class TooManyRequests(Exception):
         self.completed = completed
 
 
+class IncompleteFetchData(Exception):
+    """Part of the data could not be read, so it must not replace the last complete one."""
+
+    def __init__(self, affected: list[str] | None = None):
+        self.affected = affected or []
+        super().__init__(f"Incomplete data: {', '.join(self.affected) or 'all'}")
+
+
 class ExternalProviderAppNotLinked(Exception):
     pass
 

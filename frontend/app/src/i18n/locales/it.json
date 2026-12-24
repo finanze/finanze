@@ -553,6 +553,9 @@
     "BLOCKED": "{entity} ha bloccato l'accesso dalla tua connessione per motivi di sicurezza. Attendi qualche ora o prova con un'altra rete (ad esempio, dati mobili o senza VPN).",
     "REMOTE_FAILED": "L'entità non ha risposto correttamente, riprova più tardi.",
     "LINK_EXPIRED": "Il link di connessione è scaduto. Ricollega l'entità per continuare.",
+    "INCOMPLETE_DATA": "{entity} non è riuscita a leggere tutto ({affected}), quindi i dati precedenti sono stati mantenuti. Ultimo recupero completo: {date}.",
+    "INCOMPLETE_DATA_ALL": "tutte le reti",
+    "INCOMPLETE_DATA_NEVER": "mai",
     "PARTIALLY_COMPLETED": "Non tutte le fonti sono state caricate correttamente per {entity}.",
     "PARTIALLY_COMPLETED_FEATURES": "Alcune funzionalità non sono state caricate per {entity}: {features}.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} non ha consentito di recuperare i movimenti più vecchi di 3 mesi. Richiedili prima nell'app di {entity} sul tuo dispositivo principale, approva la firma lì e aggiorna di nuovo.",
@@ -1414,6 +1417,37 @@
             {
               "type": "text",
               "value": " (è disponibile un piano gratuito), crea una chiave API e incollala qui sotto."
+            }
+          ]
+        }
+      },
+      "BTB_FINANCE": {
+        "description": "Recupera le posizioni DeFi e dei wallet su numerose reti EVM, senza chiave API. I prestiti vengono letti su Aave V3, SparkLend, HyperLend e Venus; negli altri mercati di prestito possono mancare il debito e alcuni depositi. Le posizioni di liquidità NFT (tipo Uniswap) vengono lette solo su Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain ed Elysium.",
+        "help": "Copertura e privacy",
+        "hint": {
+          "title": "Prima di attivare BTB Finance",
+          "parts": [
+            {
+              "type": "text",
+              "value": "Gli indirizzi pubblici dei tuoi wallet vengono inviati a BTB Finance, che li consulta tramite i suoi fornitori di dati blockchain e li elimina 30 giorni dopo l'ultima richiesta. Consulta la sua "
+            },
+            {
+              "type": "link",
+              "label": "informativa sulla privacy",
+              "url": "https://mcp.btb.finance/privacy"
+            },
+            {
+              "type": "text",
+              "value": " e la "
+            },
+            {
+              "type": "link",
+              "label": "documentazione e copertura dell'API",
+              "url": "https://mcp.btb.finance/developers"
+            },
+            {
+              "type": "text",
+              "value": "."
             }
           ]
         }

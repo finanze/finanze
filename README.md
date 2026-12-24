@@ -217,6 +217,14 @@ Some financial entities such as Trade Republic support crypto too.
 
 Zerion is also supported (by providing your free API key), which allows to multiple crypto asset tracking and DeFi.
 
+#### BTB Finance
+
+BTB Finance is an optional, read-only alternative that needs no API key. It is off by default.
+
+- **Covers**: lending on Aave V3, SparkLend, HyperLend and Venus (deposits and debt), vaults, staking, Uniswap-style liquidity pools and, optionally, wallet tokens, on the main EVM networks.
+- **Not covered**: Curve and other lending markets.
+- **Privacy**: your public wallet addresses are sent to BTB Finance ([policy](https://mcp.btb.finance/privacy)).
+
 #### Other entity types
 
 This app also is capable of tracking market forecast platforms such as Polymarket, tracking transactions, PnL and current & historic positions (not manual data).
