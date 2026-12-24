@@ -90,6 +90,13 @@ class BtbFetcher(CryptoEntityFetcher):
         if include_wallet_tokens:
             tokens = await self._client.fetch_tokens(address)
             counted = {(a.chain, a.contract_address) for a in assets}
+            # Those without a price have no row, but are in their account's total.
+            counted |= {
+                (normalize_crypto_chain(str(p["chainId"])), p["address"].lower())
+                for protocol in portfolio["protocols"]
+                for p in protocol["positions"]
+                if p["kind"] == LENDING_TOKEN_KIND
+            }
             assets.extend(
                 holding
                 for holding in map(self._map_token, tokens["tokens"])

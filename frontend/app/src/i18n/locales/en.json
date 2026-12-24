@@ -1423,7 +1423,7 @@
         }
       },
       "BTB_FINANCE": {
-        "description": "Fetch DeFi and wallet positions across many EVM networks, no API key needed. Uniswap-style NFT liquidity positions are only read on Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain and Elysium; lending is only read in full on Aave V3: in other markets the debt, and some deposits, may be missing.",
+        "description": "Fetch DeFi and wallet positions across many EVM networks, no API key needed. Loans are read on Aave V3, SparkLend, HyperLend and Venus; in other lending markets the debt, and some deposits, may be missing. Uniswap-style NFT liquidity positions are only read on Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain and Elysium.",
         "help": "Coverage and privacy",
         "hint": {
           "title": "Before enabling BTB Finance",

@@ -211,14 +211,11 @@ Alcune entità finanziarie, come Trade Republic, supportano anche le criptovalut
 
 #### BTB Finance
 
-BTB Finance è un'alternativa facoltativa e di sola lettura che non richiede una chiave API. Resta disattivata finché non la attivi nelle impostazioni delle integrazioni.
+BTB Finance è un'alternativa facoltativa e di sola lettura che non richiede una chiave API. È disattivata per impostazione predefinita.
 
-- **Include**: prestiti su Aave V3 (depositi e debiti), vault, risparmio, staking e restaking, quote di pool in stile Uniswap V2 e, facoltativamente, i token del wallet, sulle principali reti EVM.
-- **Le posizioni di liquidità NFT** (in stile Uniswap V3/V4) vengono lette solo su Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain ed Elysium.
-- **Non include**: posizioni Curve, prestiti fuori da Aave V3 per intero (il debito non viene letto e possono mancare anche alcuni depositi), trove di Liquity, account Hyperliquid e Polymarket e token del wallet oltre i 100 di maggior valore.
-- **Letture incomplete**: se una rete non può essere letta, non viene salvato nulla. I dati precedenti restano e l'app indica quali reti non hanno risposto e quando è avvenuto l'ultimo recupero completo.
-- **Limiti**: 20 richieste al minuto, condivise da tutti gli utenti del tuo indirizzo IP. Ogni wallet ne richiede 2 o 3. L'accesso a pagamento non è supportato.
-- **Privacy**: gli indirizzi pubblici dei tuoi wallet vengono inviati a BTB Finance e ai suoi fornitori di dati blockchain ed eliminati 30 giorni dopo l'ultima richiesta ([informativa](https://mcp.btb.finance/privacy)).
+- **Include**: prestiti su Aave V3, SparkLend, HyperLend e Venus (depositi e debiti), vault, staking, pool di liquidità in stile Uniswap e, facoltativamente, i token del wallet, sulle principali reti EVM.
+- **Non include**: Curve e gli altri mercati di prestito.
+- **Privacy**: gli indirizzi pubblici dei tuoi wallet vengono inviati a BTB Finance ([informativa](https://mcp.btb.finance/privacy)).
 
 #### Altri tipi di entità
 

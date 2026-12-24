@@ -416,6 +416,32 @@ async def test_wallet_tokens_do_not_repeat_defi_positions(client):
 
 
 @pytest.mark.asyncio
+async def test_wallet_tokens_do_not_repeat_deposits_without_a_price(client):
+    address = "0x00000000000000000000000000000000000000AA"
+    unpriced = {
+        **LENDING_TOKEN,
+        "name": "aBasNEW (supplied)",
+        "address": address,
+        "valueUsd": None,
+    }
+    client.fetch_portfolio.return_value = _portfolio(
+        Aave_V3=[{**LENDING_ACCOUNT, "borrowedUsd": 0}, LENDING_TOKEN, unpriced]
+    )
+    chain_id = LENDING_TOKEN["chainId"]
+    client.fetch_tokens.return_value = {
+        "tokens": [
+            _token("aBasNEW", address.lower(), "5", 100, chain_id=chain_id),
+            _token("aBasWETH", LENDING_TOKEN["address"], "1", 1, chain_id=chain_id),
+        ]
+    }
+
+    assets = await _assets(client, include_wallet_tokens=True)
+
+    assert [a.symbol for a in assets] == ["aBasWETH", "USD"]
+    assert sum((a.market_value for a in assets), Dezimal(0)) == Dezimal("2677.88")
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "method", ["fetch_portfolio", "fetch_liquidity_positions", "fetch_tokens"]
 )

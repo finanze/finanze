@@ -1423,7 +1423,7 @@
         }
       },
       "BTB_FINANCE": {
-        "description": "Rufe DeFi- und Wallet-Positionen über viele EVM-Netzwerke hinweg ab, ohne API-Schlüssel. NFT-Liquiditätspositionen (wie bei Uniswap) werden nur auf Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain und Elysium gelesen, Kredite werden nur bei Aave V3 vollständig gelesen: In anderen Märkten können die Schulden und manche Einlagen fehlen.",
+        "description": "Rufe DeFi- und Wallet-Positionen über viele EVM-Netzwerke hinweg ab, ohne API-Schlüssel. Kredite werden bei Aave V3, SparkLend, HyperLend und Venus gelesen; in anderen Kreditmärkten können die Schulden und manche Einlagen fehlen. NFT-Liquiditätspositionen (wie bei Uniswap) werden nur auf Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain und Elysium gelesen.",
         "help": "Abdeckung und Datenschutz",
         "hint": {
           "title": "Bevor du BTB Finance aktivierst",

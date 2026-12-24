@@ -1411,7 +1411,7 @@
         }
       },
       "BTB_FINANCE": {
-        "description": "Récupérez les positions DeFi et de portefeuilles sur plusieurs réseaux EVM, sans clé API. Les positions de liquidité NFT (type Uniswap) ne sont lues que sur Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain et Elysium ; les prêts ne sont lus en entier que sur Aave V3 : sur les autres marchés, la dette et certains dépôts peuvent manquer.",
+        "description": "Récupérez les positions DeFi et de portefeuilles sur plusieurs réseaux EVM, sans clé API. Les prêts sont lus sur Aave V3, SparkLend, HyperLend et Venus ; sur les autres marchés de prêt, la dette et certains dépôts peuvent manquer. Les positions de liquidité NFT (type Uniswap) ne sont lues que sur Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain et Elysium.",
         "help": "Couverture et confidentialité",
         "hint": {
           "title": "Avant d'activer BTB Finance",
