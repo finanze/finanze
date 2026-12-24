@@ -4,7 +4,9 @@ from uuid import uuid4
 from application.ports.instrument_price_history_port import InstrumentPriceHistoryPort
 from domain.dezimal import Dezimal
 from domain.instrument_history import InstrumentPricePoint
-from infrastructure.repository.db.client import DBClient
+from infrastructure.repository.db.client import DBClient, DBCursor
+
+_ROWS_PER_INSERT = 100
 
 
 class InstrumentPriceHistorySQLRepository(InstrumentPriceHistoryPort):
@@ -41,18 +43,16 @@ class InstrumentPriceHistorySQLRepository(InstrumentPriceHistoryPort):
     ) -> None:
         if not points:
             return
-        sql = (
-            "INSERT INTO instrument_price_history "
-            "(id, instrument_key, date, price, currency, source, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP) "
-            "ON CONFLICT (instrument_key, date) DO UPDATE SET "
-            "price = excluded.price, currency = excluded.currency, "
-            "source = excluded.source"
-        )
         async with self._db_client.tx(skip_last_update=True) as cursor:
-            for point in points:
-                await cursor.execute(
-                    sql,
+            await self._insert_rows(
+                cursor,
+                "INSERT INTO instrument_price_history "
+                "(id, instrument_key, date, price, currency, source, created_at)",
+                "(?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+                "ON CONFLICT (instrument_key, date) DO UPDATE SET "
+                "price = excluded.price, currency = excluded.currency, "
+                "source = excluded.source",
+                [
                     (
                         str(uuid4()),
                         instrument_key,
@@ -60,8 +60,22 @@ class InstrumentPriceHistorySQLRepository(InstrumentPriceHistoryPort):
                         str(point.price),
                         point.currency,
                         source,
-                    ),
-                )
+                    )
+                    for point in points
+                ],
+            )
+
+    @staticmethod
+    async def _insert_rows(
+        cursor: DBCursor, insert: str, row: str, on_conflict: str, rows: list[tuple]
+    ) -> None:
+        # every statement crosses the native bridge on mobile
+        for start in range(0, len(rows), _ROWS_PER_INSERT):
+            batch = rows[start : start + _ROWS_PER_INSERT]
+            await cursor.execute(
+                f"{insert} VALUES {', '.join([row] * len(batch))} {on_conflict}",
+                tuple(value for values in batch for value in values),
+            )
 
     async def get_covered_range(self, instrument_key: str) -> tuple[date, date] | None:
         sql = (
@@ -228,16 +242,14 @@ class InstrumentPriceHistorySQLRepository(InstrumentPriceHistoryPort):
     async def mark_empty_gap_days(self, instrument_key: str, days: list[date]) -> None:
         if not days:
             return
-        sql = (
-            "INSERT INTO instrument_price_gap (id, instrument_key, gap_date) "
-            "VALUES (?, ?, ?) "
-            "ON CONFLICT (instrument_key, gap_date) DO NOTHING"
-        )
         async with self._db_client.tx(skip_last_update=True) as cursor:
-            for day in days:
-                await cursor.execute(
-                    sql, (str(uuid4()), instrument_key, day.isoformat())
-                )
+            await self._insert_rows(
+                cursor,
+                "INSERT INTO instrument_price_gap (id, instrument_key, gap_date)",
+                "(?, ?, ?)",
+                "ON CONFLICT (instrument_key, gap_date) DO NOTHING",
+                [(str(uuid4()), instrument_key, day.isoformat()) for day in days],
+            )
 
     async def is_no_result(self, instrument_key: str) -> bool:
         sql = "SELECT 1 FROM instrument_no_result WHERE instrument_key = ?"

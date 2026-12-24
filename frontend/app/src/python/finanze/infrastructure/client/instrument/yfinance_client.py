@@ -116,22 +116,6 @@ class YFinanceClient:
         distinct = len({point.price for point in points})
         return distinct / len(points) >= 0.5
 
-    async def _resolve_candidates(
-        self, query: str, instrument_type: InstrumentType
-    ) -> list[str]:
-        if not query:
-            return []
-        try:
-            raw = await js.jsBridge.yahooFinance.lookup(query, instrument_type.value)
-            items = json.loads(raw)
-        except Exception:
-            self._log.exception("yahooFinance bridge candidate lookup failed")
-            return [query] if self._looks_like_ticker(query) else []
-        symbols = [item["symbol"] for item in items if item.get("symbol")]
-        if not symbols:
-            return [query] if self._looks_like_ticker(query) else []
-        return sorted(symbols, key=self._exchange_priority)
-
     @staticmethod
     def _looks_like_isin(query: str) -> bool:
         return (
@@ -154,6 +138,8 @@ class YFinanceClient:
             symbol, from_date.isoformat(), to_date.isoformat()
         )
         data = json.loads(raw)
+        if data is None:
+            raise InstrumentProviderUnavailable(symbol)
         currency = data.get("currency")
         if not currency:
             return [], None
@@ -177,20 +163,17 @@ class YFinanceClient:
         query = request.isin or request.ticker or request.name
         if not query:
             return [], None, None
-        candidates = await self._resolve_candidates(query, request.type)
-        if preferred_symbol:
-            candidates.insert(0, preferred_symbol)
-        if request.name and request.name != query:
-            name_candidates = await self._resolve_candidates(request.name, request.type)
-            candidates.extend(
-                candidate
-                for candidate in name_candidates
-                if candidate not in candidates
-            )
+        failed = False
+        candidates = [preferred_symbol] if preferred_symbol else []
+        for wanted in dict.fromkeys((query, request.name)):
+            try:
+                candidates += await self._symbol_candidates(wanted, request.type)
+            except Exception:
+                self._log.exception("yahooFinance bridge searchSymbols failed")
+                failed = True
 
         seen: set[str] = set()
         fallback: Optional[tuple[list, str]] = None
-        failed = False
         for candidate in candidates:
             if not candidate or candidate in seen:
                 continue

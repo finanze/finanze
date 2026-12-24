@@ -201,3 +201,78 @@ describe("yahooFinanceBridge dividends", () => {
     ).toEqual(["BIG.MC"])
   })
 })
+
+describe("yahooFinanceBridge.getHistory", () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    fetchMock.mockReset()
+    vi.stubGlobal("fetch", fetchMock)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const getHistory = async () =>
+    JSON.parse(
+      await yahooFinanceBridge.getHistory("TEST", "2025-01-01", "2025-12-31"),
+    )
+
+  const notFound = {
+    chart: { result: null, error: { code: "Not Found" } },
+  }
+
+  it("lists the closing prices", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        chart: {
+          result: [
+            {
+              meta: { currency: "EUR" },
+              timestamp: [1748822400, 1748908800],
+              indicators: { quote: [{ close: [10, null] }] },
+            },
+          ],
+        },
+      }),
+    })
+
+    expect(await getHistory()).toEqual({
+      points: [{ date: "2025-06-02", price: 10 }],
+      currency: "EUR",
+    })
+  })
+
+  it.each([404, 400])(
+    "has no prices when Yahoo says so with a %i",
+    async status => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status,
+        json: async () => notFound,
+      })
+
+      expect(await getHistory()).toEqual({ points: [], currency: null })
+    },
+  )
+
+  it("answers null when Yahoo cannot be asked", async () => {
+    fetchMock.mockRejectedValue(new Error("Offline"))
+    expect(await getHistory()).toBeNull()
+
+    fetchMock.mockResolvedValue({ ok: false, status: 429 })
+    expect(await getHistory()).toBeNull()
+
+    // someone else's page, such as the one of a public Wi-Fi
+    const json = async () => {
+      throw new SyntaxError("Unexpected token <")
+    }
+    fetchMock.mockResolvedValue({ ok: false, status: 404, json })
+    expect(await getHistory()).toBeNull()
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json })
+    expect(await getHistory()).toBeNull()
+  })
+})

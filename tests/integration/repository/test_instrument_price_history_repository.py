@@ -34,6 +34,12 @@ _SCHEMA = """
         source VARCHAR(64) NOT NULL,
         resolved_at TIMESTAMP NOT NULL
     );
+    CREATE TABLE instrument_price_gap (
+        id CHAR(36) PRIMARY KEY,
+        instrument_key VARCHAR(255) NOT NULL,
+        gap_date DATE NOT NULL,
+        UNIQUE (instrument_key, gap_date)
+    );
     CREATE TABLE instrument_split_cache (
         id CHAR(36) PRIMARY KEY,
         instrument_key VARCHAR(255) NOT NULL,
@@ -97,6 +103,33 @@ async def test_upsert_and_read_history(setup):
         "IE00TEST", date(2025, 1, 1), date(2025, 1, 10)
     )
     assert stored[0].price == Dezimal(102)
+
+
+@pytest.mark.asyncio
+async def test_years_of_days_take_few_statements(connected):
+    repository, connection = connected
+    statements = []
+    connection.set_trace_callback(statements.append)
+    start = date(2024, 1, 1)
+    days = [start + timedelta(days=offset) for offset in range(731)]
+    points = [
+        InstrumentPricePoint(date=day, price=Dezimal(position), currency="EUR")
+        for position, day in enumerate(days)
+    ]
+
+    await repository.upsert("IE00TEST", points[:300], source="old")
+    await repository.upsert("IE00TEST", points, source="yfinance")
+    await repository.mark_empty_gap_days("IE00TEST", days[:150])
+    await repository.mark_empty_gap_days("IE00TEST", days)
+
+    assert sum(sql.startswith("INSERT") for sql in statements) < 25
+    stored = await repository.get_history("IE00TEST", days[0], days[-1])
+    assert [(p.date, p.price, p.source) for p in stored] == [
+        (p.date, p.price, "yfinance") for p in points
+    ]
+    assert await repository.get_empty_gap_days("IE00TEST", days[0], days[-1]) == set(
+        days
+    )
 
 
 @pytest.mark.asyncio

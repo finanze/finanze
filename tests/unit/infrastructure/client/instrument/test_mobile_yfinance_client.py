@@ -2,16 +2,22 @@
 
 import importlib.util
 import json
+import logging
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from application.use_cases.instrument_history_common import InstrumentHistoryLoader
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import InstrumentProviderUnavailable
 from domain.instrument import InstrumentDataRequest, InstrumentType
+from infrastructure.client.instrument.instrument_provider_adapter import (
+    InstrumentProviderAdapter,
+)
+from tests.unit.application.use_cases.instrument_history_fakes import MemoryPriceHistory
 
 D = Dezimal
 CLIENT = (
@@ -32,6 +38,9 @@ class _Bridge:
 
     async def searchSymbols(self, query, _type):
         return json.dumps(self.symbols.get(query, []))
+
+    async def getHistory(self, symbol, _since, _until):
+        return json.dumps(self.charts.get(symbol))
 
     async def getSplits(self, symbol, _since, _until):
         chart = self.charts.get(symbol)
@@ -68,6 +77,77 @@ def _chart(dividends=(), splits=((DAY, 10),)):
         ],
         "splits": [{"date": day.isoformat(), "ratio": ratio} for day, ratio in splits],
     }
+
+
+def _prices(*prices, currency="USD"):
+    return {
+        "points": [
+            {"date": (DAY + timedelta(days=offset)).isoformat(), "price": price}
+            for offset, price in enumerate(prices)
+        ],
+        "currency": currency,
+    }
+
+
+NO_PRICES = {"points": [], "currency": None}
+
+
+class TestHistory:
+    @pytest.mark.asyncio
+    async def test_the_prices_of_its_listing(self, yahoo):
+        client = yahoo({"US02079K3059": ["GOOGL"]}, {"GOOGL": _prices(175, 176)})
+
+        points, symbol, source = await client.get_history(_request(), SINCE, UNTIL)
+
+        assert [point.price for point in points] == [D(175), D(176)]
+        assert (symbol, source) == ("GOOGL", "yfinance")
+
+    @pytest.mark.asyncio
+    async def test_not_answering_is_not_having_no_prices(self, yahoo):
+        found = {"US02079K3059": ["GOOGL"]}
+        without_prices = yahoo(found, {"GOOGL": NO_PRICES})
+        assert await without_prices.get_history(_request(), SINCE, UNTIL) == (
+            [],
+            None,
+            None,
+        )
+        assert await yahoo({}).get_history(_request(ticker=None), SINCE, UNTIL) == (
+            [],
+            None,
+            None,
+        )
+
+        for symbols in (found, {"US02079K3059": None}):
+            with pytest.raises(InstrumentProviderUnavailable):
+                await yahoo(symbols).get_history(_request(), SINCE, UNTIL)
+
+    @pytest.mark.asyncio
+    async def test_a_known_listing_does_not_need_the_search(self, yahoo):
+        client = yahoo({"US02079K3059": None}, {"GOOGL": _prices(175)})
+
+        points, symbol, _ = await client.get_history(
+            _request(), SINCE, UNTIL, preferred_symbol="GOOGL"
+        )
+
+        assert ([point.price for point in points], symbol) == ([D(175)], "GOOGL")
+
+    @pytest.mark.asyncio
+    async def test_the_prices_missed_offline_are_asked_again(self, yahoo):
+        storage = MemoryPriceHistory()
+
+        async def history(client):
+            provider = InstrumentProviderAdapter.__new__(InstrumentProviderAdapter)
+            provider._log = logging.getLogger(__name__)
+            provider._yf = client
+            loader = InstrumentHistoryLoader(provider, storage)
+            return await loader.history("GOOGL", _request(), SINCE, UNTIL, UNTIL)
+
+        assert await history(yahoo({"US02079K3059": None})) == []
+        assert await history(yahoo({"US02079K3059": ["GOOGL"]})) == []
+        assert (storage.no_result, storage.gaps["GOOGL"]) == (set(), set())
+
+        online = yahoo({"US02079K3059": ["GOOGL"]}, {"GOOGL": _prices(175)})
+        assert [point.price for point in await history(online)] == [D(175)]
 
 
 class TestSplits:

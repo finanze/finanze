@@ -272,6 +272,9 @@ async function resolveSymbol(
   }
 }
 
+/** Yahoo answered that it has no prices, which is not failing to ask it. */
+class NoChartDataError extends Error {}
+
 async function yfChart(
   symbol: string,
   fromDate: string,
@@ -295,6 +298,10 @@ async function yfChart(
     `${YF_BASE}/v8/finance/chart/${encodeURIComponent(symbol)}?${params}`,
     { headers: { "User-Agent": USER_AGENT }, credentials: "include" },
   )
+  if (res.status === 404 || res.status === 400) {
+    const answer = await res.json().catch(() => null)
+    if (answer?.chart?.error) throw new NoChartDataError(symbol)
+  }
   if (!res.ok) throw new Error(`Chart failed: ${res.status}`)
 
   const data = await res.json()
@@ -352,6 +359,7 @@ async function yfChart(
   return { points, currency, splits, dividends }
 }
 
+/** The prices of a listing, or null when Yahoo could not be asked. */
 async function getHistory(
   symbol: string,
   fromDate: string,
@@ -361,8 +369,11 @@ async function getHistory(
     const { points, currency } = await yfChart(symbol, fromDate, toDate)
     return JSON.stringify({ points, currency })
   } catch (error) {
+    if (error instanceof NoChartDataError) {
+      return JSON.stringify({ points: [], currency: null })
+    }
     appConsole.warn("[YahooFinanceBridge] getHistory failed", symbol, error)
-    return JSON.stringify({ points: [], currency: null })
+    return JSON.stringify(null)
   }
 }
 
