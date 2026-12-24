@@ -196,6 +196,55 @@ class TestGetGainsTimeline:
         assert point.metrics.gain == Dezimal(50)
 
     @pytest.mark.asyncio
+    async def test_work_grows_with_the_assets_that_changed_and_not_faster(
+        self, monkeypatch
+    ):
+        calls = 0
+        identity_key = GetGainsTimelineImpl._identity_key
+
+        def counted(identity):
+            nonlocal calls
+            calls += 1
+            return identity_key(identity)
+
+        monkeypatch.setattr(
+            GetGainsTimelineImpl, "_identity_key", staticmethod(counted)
+        )
+
+        async def work(assets):
+            nonlocal calls
+            calls = 0
+            use_case, _ = _build(
+                [
+                    AssetSnapshot(
+                        holder="broker",
+                        moment=datetime(2025, 1, day, 12),
+                        valuations=[
+                            AssetValuation(
+                                product_type=ProductType.FUND,
+                                asset_key=f"FUND{index}",
+                                currency="EUR",
+                                market_value=Dezimal(day * 100),
+                                quantity=Dezimal(day),
+                            )
+                            for index in range(assets)
+                        ],
+                    )
+                    for day in (1, 2, 3)
+                ]
+            )
+            result = await use_case.execute(
+                GainsTimelineQuery(
+                    assets=[GainsAssetFilter(product_type=ProductType.FUND)],
+                    entities=[uuid4()],
+                )
+            )
+            assert result.points[-1].metrics.value == Dezimal(300 * assets)
+            return calls
+
+        assert await work(40) < 3 * await work(20)
+
+    @pytest.mark.asyncio
     async def test_filters_values_and_flows_by_fund_portfolio_and_equity_type(self):
         moment = datetime(2025, 1, 1, 12)
         use_case, _ = _build(

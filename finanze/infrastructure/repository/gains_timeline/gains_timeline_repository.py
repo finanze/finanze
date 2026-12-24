@@ -30,6 +30,12 @@ _AGGREGATED_MARKET_TYPES = {
     ProductType.FUND,
     ProductType.CRYPTO,
 }
+_LISTED_TYPES = {ProductType.STOCK_ETF, ProductType.FUND}
+# every other column is NULL for them, and on mobile each one costs time per row
+_LISTED_COLUMNS = (
+    "global_position_id, product_type, asset_key, portfolio_name, equity_type,"
+    " currency, market_value, quantity, cost_basis"
+)
 
 
 def _parse_date(value: Optional[str]) -> Optional[date]:
@@ -105,13 +111,9 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         selected_crypto_wallet_ids = self._selected_crypto_wallet_ids(assets)
         if not product_types or not entity_ids:
             return []
-        product_placeholders = ", ".join("?" for _ in product_types)
-        entity_placeholders = ", ".join("?" for _ in entity_ids)
-        sql = (
-            GainsTimelineQueries.GET_FLOWS_BASE.value
-            + f" WHERE it.product_type IN ({product_placeholders})"
-            + f" AND it.entity_id IN ({entity_placeholders})"
-            + " ORDER BY it.date ASC"
+        sql = GainsTimelineQueries.GET_FLOWS.value.format(
+            product_types=", ".join("?" for _ in product_types),
+            entity_ids=", ".join("?" for _ in entity_ids),
         )
         params = [*product_types, *entity_ids]
         async with self._db_client.read() as cursor:
@@ -351,8 +353,9 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         selected_crypto_wallet_ids = self._selected_crypto_wallet_ids(assets)
         position_placeholders = ", ".join("?" for _ in position_ids)
         product_placeholders = ", ".join("?" for _ in product_types)
+        only_listed = all(asset.product_type in _LISTED_TYPES for asset in assets)
         sql = (
-            "SELECT * FROM ("
+            f"SELECT {_LISTED_COLUMNS if only_listed else '*'} FROM ("
             + GainsTimelineQueries.GET_ASSET_VALUATIONS_BASE.value
             + f") WHERE global_position_id IN ({position_placeholders})"
             + f" AND product_type IN ({product_placeholders})"
@@ -366,6 +369,11 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
             if row["market_value"] is None or not row["asset_key"]:
                 continue
             product_type = ProductType(row["product_type"])
+            if product_type in _LISTED_TYPES:
+                valuations[row["global_position_id"]].append(
+                    self._listed_valuation(product_type, row)
+                )
+                continue
             wallet_id = (
                 UUID(row["wallet_id"])
                 if product_type == ProductType.CRYPTO
@@ -423,6 +431,21 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
             position_id: self._merge_market_asset_valuations(position_valuations)
             for position_id, position_valuations in valuations.items()
         }
+
+    @staticmethod
+    def _listed_valuation(product_type: ProductType, row) -> AssetValuation:
+        return AssetValuation(
+            product_type=product_type,
+            asset_key=row["asset_key"],
+            currency=row["currency"],
+            market_value=Dezimal(row["market_value"]),
+            portfolio_name=row["portfolio_name"] or None,
+            equity_type=EquityType(row["equity_type"]) if row["equity_type"] else None,
+            quantity=Dezimal(row["quantity"]) if row["quantity"] is not None else None,
+            cost_basis=Dezimal(row["cost_basis"])
+            if row["cost_basis"] is not None
+            else None,
+        )
 
     @staticmethod
     def _merge_market_asset_valuations(

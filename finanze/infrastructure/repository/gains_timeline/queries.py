@@ -14,6 +14,16 @@ def _account_key(alias: str) -> str:
     )
 
 
+def _stock_key(alias: str) -> str:
+    return (
+        f"COALESCE(NULLIF({alias}.isin, ''), NULLIF({alias}.ticker, ''), {alias}.name)"
+    )
+
+
+def _fund_key(alias: str) -> str:
+    return f"COALESCE(NULLIF({alias}.isin, ''), {alias}.name)"
+
+
 class GainsTimelineQueries(str, Enum):
     GET_REAL_SNAPSHOTS_BASE = f"""
         SELECT gp.id, gp.entity_id, {_account_key("gp")} AS ea_key,
@@ -222,127 +232,181 @@ class GainsTimelineQueries(str, Enum):
         FROM real_estate_cf_positions
     """
 
-    GET_FLOWS_BASE = f"""
-        SELECT it.entity_id,
-               {_account_key("it")} AS ea_key,
-               it.source,
-               it.product_type,
-               it.type,
-               it.date,
-               it.name AS asset_name,
-               it.amount,
-               it.price,
-               it.currency,
-               it.shares AS quantity,
-               it.split_ratio,
-               it.net_amount,
-               COALESCE(it.fees, '0') AS fees,
-               COALESCE(it.retentions, '0') AS retentions,
+    # what a movement does not say about its asset is taken from the snapshots that
+    # hold it. They are read once: looking them up again for every movement blocks
+    # a phone for seconds. MIN(f.rowid) makes SQLite take the type of the first row
+    GET_FLOWS = f"""
+        WITH single_accounts AS MATERIALIZED (
+            SELECT entity_id, MIN(id) AS id
+            FROM entity_accounts
+            GROUP BY entity_id
+            HAVING COUNT(*) = 1
+        ),
+        flows AS MATERIALIZED (
+            SELECT it.*,
+                   COALESCE(it.entity_account_id, sa.id, '') AS ea_key,
+                   CASE it.product_type
+                       WHEN 'STOCK_ETF' THEN {_stock_key("it")}
+                       WHEN 'FUND' THEN {_fund_key("it")}
+                       WHEN 'CRYPTO' THEN
+                           {crypto_key("it.asset_contract_address", "it.ticker", "it.name")}
+                       ELSE it.name
+                   END AS own_key,
+                   CASE
+                       WHEN it.product_type = 'FUND'
+                           AND COALESCE(it.portfolio_name, '') = '' THEN 'PORTFOLIO'
+                       WHEN it.product_type = 'STOCK_ETF'
+                           AND COALESCE(it.product_subtype, '') NOT IN ('STOCK', 'ETF')
+                           THEN 'EQUITY_TYPE'
+                       WHEN it.product_type = 'DEPOSIT' AND it.source = 'REAL'
+                           THEN 'DEPOSIT'
+                   END AS missing
+            FROM investment_transactions it
+                LEFT JOIN single_accounts sa ON sa.entity_id = it.entity_id
+            WHERE it.product_type IN ({{product_types}})
+              AND it.entity_id IN ({{entity_ids}})
+        ),
+        snapshots AS MATERIALIZED (
+            SELECT gp.id, gp.entity_id, gp.source, gp.date,
+                   COALESCE(gp.entity_account_id, sa.id, '') AS ea_key
+            FROM global_positions gp
+                LEFT JOIN single_accounts sa ON sa.entity_id = gp.entity_id
+            WHERE gp.entity_id IN (
+                SELECT entity_id FROM flows WHERE missing IS NOT NULL
+            )
+        ),
+        funds_seen AS MATERIALIZED (
+            SELECT s.entity_id, s.ea_key, s.source, f.currency,
+                   {_fund_key("f")} AS asset_key,
+                   s.date,
+                   MAX(p.name) AS portfolio_name
+            FROM snapshots s
+                JOIN fund_positions f ON f.global_position_id = s.id
+                LEFT JOIN fund_portfolios p ON p.id = f.portfolio_id
+            WHERE {_fund_key("f")} IN (
+                SELECT own_key FROM flows WHERE missing = 'PORTFOLIO'
+            )
+            GROUP BY 1, 2, 3, 4, 5, 6
+            HAVING COUNT(DISTINCT COALESCE(p.name, '')) = 1
+        ),
+        stocks_seen AS MATERIALIZED (
+            SELECT s.entity_id, s.ea_key, s.source,
+                   {_stock_key("f")} AS asset_key,
+                   s.date,
+                   CASE WHEN f.type IN ('STOCK', 'ETF') THEN f.type END AS equity_type,
+                   MIN(f.rowid) AS position
+            FROM snapshots s
+                JOIN stock_positions f ON f.global_position_id = s.id
+            WHERE {_stock_key("f")} IN (
+                SELECT own_key FROM flows WHERE missing = 'EQUITY_TYPE'
+            )
+            GROUP BY 1, 2, 3, 4, 5
+        ),
+        deposits_seen AS MATERIALIZED (
+            SELECT s.entity_id, s.ea_key, s.date, d.currency, d.maturity,
+                   substr(d.creation, 1, 10) AS created,
+                   'DEPOSIT:' || substr(d.creation, 1, 10) || ':' || d.maturity || ':' || d.amount || ':' || d.currency AS asset_key,
+                   d.rowid AS position
+            FROM snapshots s
+                JOIN deposit_positions d ON d.global_position_id = s.id
+            WHERE EXISTS (SELECT 1 FROM flows WHERE missing = 'DEPOSIT')
+        )
+        SELECT fl.entity_id,
+               fl.ea_key,
+               fl.source,
+               fl.product_type,
+               fl.type,
+               fl.date,
+               fl.name AS asset_name,
+               fl.amount,
+               fl.price,
+               fl.currency,
+               fl.shares AS quantity,
+               fl.split_ratio,
+               fl.net_amount,
+               COALESCE(fl.fees, '0') AS fees,
+               COALESCE(fl.retentions, '0') AS retentions,
                CASE
-                   WHEN it.product_type = 'STOCK_ETF' THEN
-                       COALESCE(NULLIF(it.isin, ''), NULLIF(it.ticker, ''), it.name)
-                   WHEN it.product_type = 'FUND' THEN
-                       COALESCE(NULLIF(it.isin, ''), it.name)
-                   WHEN it.product_type = 'CRYPTO' THEN
-                       {crypto_key("it.asset_contract_address", "it.ticker", "it.name")}
-                   WHEN it.product_type = 'DEPOSIT' AND it.source = 'REAL' THEN (
-                       SELECT 'DEPOSIT:' || substr(d.creation, 1, 10) || ':' || d.maturity || ':' || d.amount || ':' || d.currency
-                       FROM deposit_positions d
-                           JOIN global_positions dgp ON dgp.id = d.global_position_id
-                       WHERE dgp.entity_id = it.entity_id
-                                                 AND {_account_key("dgp")} = {_account_key("it")}
-                         AND d.currency = it.currency
+                   WHEN fl.missing = 'DEPOSIT' THEN (
+                       SELECT s.asset_key
+                       FROM deposits_seen s
+                       WHERE s.entity_id = fl.entity_id
+                         AND s.ea_key = fl.ea_key
+                         AND s.currency = fl.currency
                          AND (
                              (
-                                 it.type = 'INVESTMENT'
-                                 AND substr(d.creation, 1, 10) = substr(it.date, 1, 10)
+                                 fl.type = 'INVESTMENT'
+                                 AND s.created = substr(fl.date, 1, 10)
                              )
                              OR (
-                                 it.type = 'REPAYMENT'
-                                 AND d.maturity = substr(it.date, 1, 10)
-                             )
-                             OR (
-                                 it.type = 'INTEREST'
-                                 AND d.maturity = substr(it.date, 1, 10)
+                                 fl.type IN ('REPAYMENT', 'INTEREST')
+                                 AND s.maturity = substr(fl.date, 1, 10)
                              )
                          )
-                                               ORDER BY dgp.date ASC
+                       ORDER BY s.date ASC, s.position ASC
                        LIMIT 1
                    )
-                   ELSE it.name
+                   ELSE fl.own_key
                END AS asset_key,
                CASE
-                   WHEN it.product_type = 'FUND' THEN COALESCE(
-                       NULLIF(it.portfolio_name, ''),
+                   WHEN fl.product_type = 'FUND' THEN COALESCE(
+                       NULLIF(fl.portfolio_name, ''),
                        (
-                           SELECT p.name
-                           FROM fund_positions f
-                               JOIN global_positions gp ON gp.id = f.global_position_id
-                               LEFT JOIN fund_portfolios p ON p.id = f.portfolio_id
-                           WHERE gp.entity_id = it.entity_id
-                                                         AND {_account_key("gp")} = {_account_key("it")}
-                             AND gp.source = it.source
-                             AND f.currency = it.currency
-                             AND COALESCE(NULLIF(f.isin, ''), f.name) = COALESCE(NULLIF(it.isin, ''), it.name)
-                             AND gp.date >= it.date
-                           GROUP BY gp.date
-                           HAVING COUNT(DISTINCT COALESCE(p.name, '')) = 1
-                           ORDER BY gp.date ASC
+                           SELECT s.portfolio_name
+                           FROM funds_seen s
+                           WHERE s.entity_id = fl.entity_id
+                             AND s.ea_key = fl.ea_key
+                             AND s.source = fl.source
+                             AND s.currency = fl.currency
+                             AND s.asset_key = fl.own_key
+                             AND s.date >= fl.date
+                           ORDER BY s.date ASC
                            LIMIT 1
                        ),
                        (
-                           SELECT p.name
-                           FROM fund_positions f
-                               JOIN global_positions gp ON gp.id = f.global_position_id
-                               LEFT JOIN fund_portfolios p ON p.id = f.portfolio_id
-                           WHERE gp.entity_id = it.entity_id
-                                                         AND {_account_key("gp")} = {_account_key("it")}
-                             AND gp.source = it.source
-                             AND f.currency = it.currency
-                             AND COALESCE(NULLIF(f.isin, ''), f.name) = COALESCE(NULLIF(it.isin, ''), it.name)
-                             AND gp.date < it.date
-                           GROUP BY gp.date
-                           HAVING COUNT(DISTINCT COALESCE(p.name, '')) = 1
-                           ORDER BY gp.date DESC
+                           SELECT s.portfolio_name
+                           FROM funds_seen s
+                           WHERE s.entity_id = fl.entity_id
+                             AND s.ea_key = fl.ea_key
+                             AND s.source = fl.source
+                             AND s.currency = fl.currency
+                             AND s.asset_key = fl.own_key
+                             AND s.date < fl.date
+                           ORDER BY s.date DESC
                            LIMIT 1
                        )
                    )
                END AS portfolio_name,
                CASE
-                   WHEN it.product_type = 'STOCK_ETF' THEN COALESCE(
+                   WHEN fl.product_type = 'STOCK_ETF' THEN COALESCE(
                        CASE
-                           WHEN it.product_subtype IN ('STOCK', 'ETF') THEN it.product_subtype
+                           WHEN fl.product_subtype IN ('STOCK', 'ETF') THEN fl.product_subtype
                        END,
                        (
-                           SELECT CASE
-                               WHEN s.type IN ('STOCK', 'ETF') THEN s.type
-                           END
-                           FROM stock_positions s
-                               JOIN global_positions gp ON gp.id = s.global_position_id
-                           WHERE gp.entity_id = it.entity_id
-                                                         AND {_account_key("gp")} = {_account_key("it")}
-                             AND gp.source = it.source
-                             AND COALESCE(NULLIF(s.isin, ''), NULLIF(s.ticker, ''), s.name) = COALESCE(NULLIF(it.isin, ''), NULLIF(it.ticker, ''), it.name)
-                                                         AND gp.date >= it.date
-                                                     ORDER BY gp.date ASC
-                                                     LIMIT 1
-                                             ),
-                                             (
-                                                     SELECT CASE
-                                                             WHEN s.type IN ('STOCK', 'ETF') THEN s.type
-                                                     END
-                                                     FROM stock_positions s
-                                                             JOIN global_positions gp ON gp.id = s.global_position_id
-                                                     WHERE gp.entity_id = it.entity_id
-                                                         AND {_account_key("gp")} = {_account_key("it")}
-                                                         AND gp.source = it.source
-                                                         AND COALESCE(NULLIF(s.isin, ''), NULLIF(s.ticker, ''), s.name) = COALESCE(NULLIF(it.isin, ''), NULLIF(it.ticker, ''), it.name)
-                                                     ORDER BY gp.date DESC
+                           SELECT s.equity_type
+                           FROM stocks_seen s
+                           WHERE s.entity_id = fl.entity_id
+                             AND s.ea_key = fl.ea_key
+                             AND s.source = fl.source
+                             AND s.asset_key = fl.own_key
+                             AND s.date >= fl.date
+                           ORDER BY s.date ASC
+                           LIMIT 1
+                       ),
+                       (
+                           SELECT s.equity_type
+                           FROM stocks_seen s
+                           WHERE s.entity_id = fl.entity_id
+                             AND s.ea_key = fl.ea_key
+                             AND s.source = fl.source
+                             AND s.asset_key = fl.own_key
+                           ORDER BY s.date DESC
                            LIMIT 1
                        )
                    )
                END AS equity_type
-        FROM investment_transactions it
+        FROM flows fl
+        ORDER BY fl.date ASC
     """
 
     GET_DEPOSIT_TERMS_BASE = f"""
