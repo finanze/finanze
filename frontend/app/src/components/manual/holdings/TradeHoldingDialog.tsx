@@ -3,6 +3,7 @@ import { X } from "lucide-react"
 
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   Card,
   CardContent,
@@ -60,6 +61,7 @@ export interface HoldingTarget {
   isin?: string | null
   ticker?: string | null
   equityType?: string | null
+  issuer?: string | null
   // coins
   symbol?: string | null
   contractAddress?: string | null
@@ -156,6 +158,7 @@ function TradeHoldingForm({
   const [showFees, setShowFees] = useState(false)
   const [tradesAfter, setTradesAfter] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  useModalBackLock(isSubmitting)
 
   useEffect(() => {
     let cancelled = false

@@ -7,9 +7,11 @@ import { useAppContext } from "@/context/AppContext"
 import { Card, CardContent } from "@/components/ui/Card"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Button } from "@/components/ui/Button"
+import { SortControl } from "@/components/ui/SortControl"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { cn } from "@/lib/utils"
+import { addToFilter } from "@/lib/addToFilter"
 import { fadeListContainer, fadeListItem } from "@/lib/animations"
 import { InvestmentFilters } from "@/components/InvestmentFilters"
 import { InvestmentDistributionChart } from "@/components/InvestmentDistributionChart"
@@ -26,9 +28,6 @@ import { PinAssetButton } from "@/components/ui/PinAssetButton"
 import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import {
   ArrowLeft,
-  ArrowDownWideNarrow,
-  ArrowUpDown,
-  ArrowUpNarrowWide,
   Calendar,
   CalendarCheck,
   ChevronDown,
@@ -699,50 +698,17 @@ function DepositsViewContent({
               </CardContent>
             </Card>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              <span className="text-xs sm:text-sm text-muted-foreground flex items-center gap-1">
-                <ArrowUpDown size={14} />
-                <span className="hidden min-[400px]:inline">
-                  {t.investments.sortBy}
-                </span>
-              </span>
-              <div className="flex items-center bg-muted rounded-lg p-1">
-                {(
-                  [
-                    { value: "amount", label: t.investments.sortAmount },
-                    { value: "start", label: t.investments.sortStart },
-                    { value: "maturity", label: t.investments.sortMaturity },
-                  ] as const
-                ).map(option => (
-                  <button
-                    key={option.value}
-                    onClick={() => setSortBy(option.value)}
-                    className={`px-2 py-1 sm:px-3 sm:py-1.5 text-xs sm:text-sm font-medium rounded-md transition-all ${
-                      sortBy === option.value
-                        ? "bg-background text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              <button
-                onClick={() =>
-                  setSortOrder(sortOrder === "asc" ? "desc" : "asc")
-                }
-                className="p-1 sm:p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
-                aria-label={
-                  sortOrder === "asc" ? "Sort descending" : "Sort ascending"
-                }
-              >
-                {sortOrder === "asc" ? (
-                  <ArrowUpNarrowWide size={16} />
-                ) : (
-                  <ArrowDownWideNarrow size={16} />
-                )}
-              </button>
-            </div>
+            <SortControl
+              options={[
+                { value: "amount", label: t.investments.sortAmount },
+                { value: "start", label: t.investments.sortStart },
+                { value: "maturity", label: t.investments.sortMaturity },
+              ]}
+              value={sortBy}
+              onChange={setSortBy}
+              order={sortOrder}
+              onOrderChange={setSortOrder}
+            />
 
             <div className="space-y-4">
               {sortedDisplayItems.map(item => {
@@ -847,12 +813,10 @@ function DepositsViewContent({
                                 : (entities.find(
                                     e => e.name === position.entity,
                                   )?.id ?? position.entity)
-                              setSelectedEntities(prev =>
-                                targetId && prev.includes(targetId)
-                                  ? prev
-                                  : targetId
-                                    ? [...prev, targetId]
-                                    : prev,
+                              addToFilter(
+                                selectedEntities,
+                                setSelectedEntities,
+                                targetId,
                               )
                             }}
                           />

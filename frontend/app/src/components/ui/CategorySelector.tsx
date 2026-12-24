@@ -84,6 +84,7 @@ export const CategorySelector = ({
       />
       <AnimatedPopup
         open={isOpen && categoriesToShow.length > 0}
+        onClose={() => setIsOpen(false)}
         className="absolute z-50 w-full mt-1 bg-white dark:bg-black border border-gray-200 dark:border-gray-700 rounded-md shadow-lg max-h-48 overflow-y-auto"
       >
         {categoriesToShow.map(category => (

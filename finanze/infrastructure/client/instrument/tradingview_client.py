@@ -1,4 +1,5 @@
 import logging
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from aiocache import cached, Cache
@@ -10,8 +11,20 @@ from domain.instrument import (
 from infrastructure.client.http.http_session import get_http_session
 
 
+def _day(timestamp: float) -> date:
+    return datetime.fromtimestamp(timestamp, timezone.utc).date()
+
+
 class TradingViewClient:
     SEARCH_URL = "https://symbol-search.tradingview.com/symbol_search/v3/"
+    SCANNER_URL = "https://scanner.tradingview.com/global/scan"
+    # its amounts are left out: the ones in euros do not match what was paid
+    PAY_DATE_COLUMNS = (
+        "dividend_ex_date_recent",
+        "dividend_payment_date_recent",
+        "dividend_ex_date_upcoming",
+        "dividend_payment_date_upcoming",
+    )
 
     def __init__(self):
         self._session = get_http_session()
@@ -38,6 +51,33 @@ class TradingViewClient:
             if overview:
                 results.append(overview)
         return results
+
+    @cached(cache=Cache.MEMORY, ttl=3600)
+    async def get_pay_dates(self, isin: str) -> dict[date, date]:
+        """When the last dividend and the next one are paid, by ex-date. It does
+        not know the ones before."""
+        response = await self._session.post(
+            self.SCANNER_URL,
+            json={
+                "filter": [{"left": "isin", "operation": "equal", "right": isin}],
+                "columns": self.PAY_DATE_COLUMNS,
+            },
+            timeout=10,
+        )
+        if not response.ok:
+            body = await response.text()
+            self._log.error(
+                "TradingView scan error status=%s body=%s", response.status, body
+            )
+            response.raise_for_status()
+        pay_dates = {}
+        # a row for each listing, as some have another ex-date
+        for row in (await response.json()).get("data") or []:
+            last_ex, last_pay, next_ex, next_pay = row["d"]
+            for ex_date, pay_date in ((last_ex, last_pay), (next_ex, next_pay)):
+                if ex_date and pay_date and ex_date <= pay_date:
+                    pay_dates[_day(ex_date)] = _day(pay_date)
+        return pay_dates
 
     @staticmethod
     def _build_query(request: InstrumentDataRequest) -> Optional[str]:

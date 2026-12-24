@@ -26,6 +26,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card"
 import { Button } from "@/components/ui/Button"
 import { cn } from "@/lib/utils"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 
 interface NavRowProps {
   id: BottomNavItemId
@@ -61,6 +62,7 @@ function NavRow({
       dragControls={controls}
       className="relative flex min-h-14 items-center gap-2 rounded-md bg-background py-1 pr-1"
       whileDrag={{ zIndex: 10, boxShadow: "0 4px 16px #00000020" }}
+      onDragEnd={() => triggerHaptic("drop")}
       data-testid={`bottom-nav-row-${id}`}
     >
       <Button
@@ -71,7 +73,10 @@ function NavRow({
         title={copy.reorder.replace("{page}", entry.label)}
         aria-keyshortcuts="ArrowUp ArrowDown"
         onTouchStartCapture={event => event.stopPropagation()}
-        onPointerDown={event => controls.start(event)}
+        onPointerDown={event => {
+          triggerHaptic("lift")
+          controls.start(event)
+        }}
         onKeyDown={event => {
           if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return
           event.preventDefault()
@@ -200,7 +205,10 @@ export function BottomNavCard() {
           <Reorder.Group
             axis="y"
             values={nav.bar}
-            onReorder={nav.reorderBar}
+            onReorder={ids => {
+              triggerHaptic("selection")
+              nav.reorderBar(ids)
+            }}
             className="divide-y divide-border"
           >
             {nav.bar.map(id => (
@@ -233,7 +241,10 @@ export function BottomNavCard() {
           <Reorder.Group
             axis="y"
             values={nav.menu}
-            onReorder={nav.reorderMenu}
+            onReorder={ids => {
+              triggerHaptic("selection")
+              nav.reorderMenu(ids)
+            }}
             className="divide-y divide-border"
           >
             {nav.menu.map(id => (

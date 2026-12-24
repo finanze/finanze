@@ -78,6 +78,7 @@ export function LoginQuickSettings({
             {languages.map(lang => (
               <Button
                 key={lang.code}
+                aria-pressed={locale === lang.code}
                 variant={locale === lang.code ? "default" : "outline"}
                 size="sm"
                 onClick={() => changeLocale(lang.code)}

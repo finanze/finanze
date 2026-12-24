@@ -5,6 +5,7 @@ import { useAppContext } from "@/context/AppContext"
 import { useFinancialData } from "@/context/FinancialDataContext"
 import { useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/Button"
+import { SortControl } from "@/components/ui/SortControl"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
 import { Input } from "@/components/ui/Input"
 import { DecimalInput } from "@/components/ui/DecimalInput"
@@ -23,8 +24,6 @@ import {
 import { IconPicker, Icon, type IconName } from "@/components/ui/icon-picker"
 import {
   ArrowLeft,
-  ArrowDownWideNarrow,
-  ArrowUpNarrowWide,
   Ban,
   Banknote,
   BanknoteArrowDown,
@@ -42,6 +41,7 @@ import {
   X,
 } from "lucide-react"
 import { cn, getCurrencySymbol, getColorForName } from "@/lib/utils"
+import { triggerHaptic } from "@/lib/capacitor/haptics"
 import { formatCurrency, formatDate, lowercaseLabel } from "@/lib/formatters"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { Sensitive } from "@/components/ui/Sensitive"
@@ -128,10 +128,6 @@ export default function PendingMoneyPage() {
   const observerRef = useRef<IntersectionObserver | null>(null)
 
   useModalBackHandler(isDialogOpen, () => setIsDialogOpen(false))
-  useModalBackHandler(isDeleteDialogOpen, () => setIsDeleteDialogOpen(false))
-  useModalBackHandler(isCompleteDialogOpen, () =>
-    setIsCompleteDialogOpen(false),
-  )
 
   const [formData, setFormData] = useState<PendingFlowFormState>({
     name: "",
@@ -435,6 +431,7 @@ export default function PendingMoneyPage() {
   }
 
   const toggleCategoryFilter = (category: string) => {
+    triggerHaptic("selection")
     setCategoryFilter(prev =>
       prev.includes(category)
         ? prev.filter(c => c !== category)
@@ -933,52 +930,26 @@ export default function PendingMoneyPage() {
   const renderDetailedControls = () => (
     <>
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">
-            {t.management.sortBy}
-          </span>
-          <div className="flex items-center bg-muted rounded-lg p-1">
-            <button
-              onClick={() => setSortBy(FlowSortField.AMOUNT)}
-              title={t.management.sortByAmount}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
-                sortBy === FlowSortField.AMOUNT
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Banknote size={16} />
-            </button>
-            <button
-              onClick={() => setSortBy(FlowSortField.DATE)}
-              title={t.management.sortByDate}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
-                sortBy === FlowSortField.DATE
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <CalendarDays size={16} />
-            </button>
-          </div>
-          <button
-            onClick={() =>
-              setSortOrder(
-                sortOrder === SortOrder.ASC ? SortOrder.DESC : SortOrder.ASC,
-              )
-            }
-            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
-            aria-label={
-              sortOrder === SortOrder.ASC ? "Sort descending" : "Sort ascending"
-            }
-          >
-            {sortOrder === SortOrder.ASC ? (
-              <ArrowUpNarrowWide size={16} />
-            ) : (
-              <ArrowDownWideNarrow size={16} />
-            )}
-          </button>
-        </div>
+        <SortControl
+          options={[
+            {
+              value: FlowSortField.AMOUNT,
+              label: t.management.sortByAmount,
+              icon: Banknote,
+            },
+            {
+              value: FlowSortField.DATE,
+              label: t.management.sortByDate,
+              icon: CalendarDays,
+            },
+          ]}
+          value={sortBy}
+          onChange={setSortBy}
+          order={sortOrder === SortOrder.ASC ? "asc" : "desc"}
+          onOrderChange={order =>
+            setSortOrder(order === "asc" ? SortOrder.ASC : SortOrder.DESC)
+          }
+        />
 
         <div className="flex items-center gap-2">
           <span className="text-sm text-muted-foreground">
@@ -989,6 +960,7 @@ export default function PendingMoneyPage() {
               <button
                 key={chip.status}
                 onClick={() => toggleStatusFilter(chip.status)}
+                aria-pressed={statusFilter.includes(chip.status)}
                 className={cn(
                   "px-2.5 py-1 text-xs font-medium rounded-full transition-all border",
                   statusFilter.includes(chip.status)
@@ -1152,6 +1124,7 @@ export default function PendingMoneyPage() {
           <div className="flex items-center bg-muted rounded-lg p-1">
             <button
               onClick={() => setActiveTab(FlowType.EARNING)}
+              aria-pressed={activeTab === FlowType.EARNING}
               className={cn(
                 "flex items-center gap-2 px-4 py-1.5 text-sm font-medium rounded-md transition-all",
                 activeTab === FlowType.EARNING
@@ -1170,6 +1143,7 @@ export default function PendingMoneyPage() {
             </button>
             <button
               onClick={() => setActiveTab(FlowType.EXPENSE)}
+              aria-pressed={activeTab === FlowType.EXPENSE}
               className={cn(
                 "flex items-center gap-2 px-4 py-1.5 text-sm font-medium rounded-md transition-all",
                 activeTab === FlowType.EXPENSE

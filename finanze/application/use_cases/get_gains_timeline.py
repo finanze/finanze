@@ -21,6 +21,7 @@ from application.ports.instrument_history_provider import InstrumentHistoryProvi
 from application.ports.metal_price_history_provider import MetalPriceHistoryProvider
 from application.ports.instrument_price_history_port import InstrumentPriceHistoryPort
 from application.use_cases.instrument_history_common import (
+    SPLIT_ADJUSTED_SOURCES,
     InstrumentHistoryLoader,
     days_between,
 )
@@ -63,6 +64,16 @@ from domain.gains_timeline import (
 )
 from domain.global_position import EquityType, ProductType
 from domain.instrument import InstrumentDataRequest, InstrumentType
+from domain.instrument_history import InstrumentPricePoint
+from domain.manual_holdings import HoldingRecord
+from domain.manual_lots import split_factor_from
+from domain.splits import (
+    REPORT_DAYS,
+    ShareCounts,
+    ShareMove,
+    followed_splits,
+    recorded_split,
+)
 from domain.trade_matching import (
     QUANTITY_MATCH_TOLERANCE,
     SHARE_SLACK,
@@ -498,6 +509,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         self._lock = asyncio.Lock()
         self._cache: dict[str, _CacheEntry] = {}
         self._splits_by_key: dict[_InstrumentKey, dict[date, Dezimal]] = {}
+        # what providers list as splits and changed no share count: they only
+        # divided the prices before them
+        self._price_splits_by_key: dict[_InstrumentKey, dict[date, Dezimal]] = {}
         # holders kept by hand in the calculation under way
         self._reconstructed_holders: frozenset[str] = frozenset()
         # hand-entered metal groups read by the calculation under way
@@ -2679,8 +2693,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     if flow.split_ratio is None:
                         if flow_day not in split_ratios:
                             has_unquantified_trade = True
-                    else:
-                        split_ratios.setdefault(flow_day, flow.split_ratio)
+                    elif not recorded_split(flow_day, flow.split_ratio, split_ratios):
+                        split_ratios[flow_day] = flow.split_ratio
                     split_flows_by_day[flow_day].append(flow)
                 elif flow.transaction_type in _POSITION_CHANGING_TYPES:
                     quantity_flows_by_day[flow_day].append(flow)
@@ -3981,6 +3995,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         explicit_splits: Optional[list[GainsSplit]] = None,
     ) -> _PriceHistory:
         self._splits_by_key = {}
+        self._price_splits_by_key = {}
 
         def matches_split(product_type: ProductType, asset_key: str) -> bool:
             return any(
@@ -3997,8 +4012,10 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             if ratio <= 0:
                 return
             ratios = self._splits_by_key.setdefault((product_type, asset_key), {})
-            existing = ratios.get(split_day)
-            if existing is not None and existing != ratio:
+            if recorded_split(split_day, ratio, ratios):
+                # told by the transactions of another entity too
+                return
+            if split_day in ratios:
                 raise ValueError(
                     f"Conflicting manual split ratios for {asset_key} on {split_day}."
                 )
@@ -4147,11 +4164,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 snapshot_requests, snapshot_windows
             )
             for asset_key, splits in snapshot_splits.items():
-                explicit = self._splits_by_key.setdefault(
-                    (ProductType.STOCK_ETF, asset_key), {}
-                )
-                for split_day, ratio in splits.items():
-                    explicit.setdefault(split_day, ratio)
+                self._follow_splits(asset_key, splits, snapshots, flows)
         if self._instrument_history_provider is None:
             return {}
         replay_windows, _ = self._replay_windows(
@@ -4257,17 +4270,96 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             provider_splits = await self._load_splits(
                 remaining_requests, remaining_windows
             )
-            for key, splits in provider_splits.items():
-                explicit_splits = self._splits_by_key.setdefault(
-                    (ProductType.STOCK_ETF, key), {}
-                )
-                for split_day, ratio in splits.items():
-                    explicit_splits.setdefault(split_day, ratio)
-        prices = {
-            key: {point.date: point.price for point in points}
+            for asset_key, splits in provider_splits.items():
+                self._follow_splits(asset_key, splits, snapshots, flows)
+        return {
+            key: self._prices_of_shares(key, points)
             for key, points in history_points.items()
         }
-        return prices
+
+    def _follow_splits(
+        self,
+        asset_key: str,
+        reported: dict[date, Dezimal],
+        snapshots: list[AssetSnapshot],
+        flows: list[GainsFlow],
+    ):
+        """Tells the splits a provider reports that changed how many shares there
+        are from those that only changed the prices before them."""
+        key = (ProductType.STOCK_ETF, asset_key)
+        recorded = self._splits_by_key.get(key, {})
+        followed = followed_splits(
+            recorded, reported, self._share_counts(asset_key, snapshots, flows)
+        )
+        self._splits_by_key[key] = followed
+        self._price_splits_by_key[key] = {
+            # another ratio may be recorded for that day, as 1 to discard it
+            day: ratio / followed.get(day, Dezimal(1))
+            for day, ratio in reported.items()
+            if ratio > 0 and not recorded_split(day, ratio, followed)
+        }
+
+    def _share_counts(
+        self, asset_key: str, snapshots: list[AssetSnapshot], flows: list[GainsFlow]
+    ) -> list[ShareCounts]:
+        """The shares of a stock each holding of it shows, and what moved them."""
+        records: dict[tuple, dict[date, tuple[datetime, Dezimal]]] = defaultdict(dict)
+        moves: dict[tuple, list[ShareMove]] = defaultdict(list)
+        unknown: set[tuple] = set()
+        for snapshot in snapshots:
+            for valuation in snapshot.valuations:
+                if (
+                    valuation.product_type != ProductType.STOCK_ETF
+                    or valuation.asset_key != asset_key
+                    or valuation.quantity is None
+                ):
+                    continue
+                identity = self._identity_key(
+                    self._valuation_identity(snapshot.holder, valuation)
+                )
+                day = snapshot.moment.date()
+                known = records[identity].get(day)
+                if known is None or known[0] <= snapshot.moment:
+                    records[identity][day] = (snapshot.moment, valuation.quantity)
+        for flow in flows:
+            if (
+                flow.product_type != ProductType.STOCK_ETF
+                or flow.asset_key != asset_key
+                or flow.transaction_type not in _POSITION_CHANGING_TYPES
+            ):
+                continue
+            identity = self._identity_key(self._flow_identity(flow))
+            quantity = self._signed_flow_quantity(flow)
+            if quantity is None:
+                unknown.add(identity)
+            else:
+                moves[identity].append(ShareMove(flow.moment.date(), quantity))
+        hand_kept = self._hand_kept_holders(snapshots)
+        return [
+            ShareCounts(
+                records=[
+                    HoldingRecord(day, shares)
+                    for day, (_, shares) in sorted(by_day.items())
+                ],
+                moves=moves[identity],
+                delay_days=0 if identity[0] in hand_kept else REPORT_DAYS,
+            )
+            for identity, by_day in records.items()
+            if identity not in unknown
+        ]
+
+    def _prices_of_shares(
+        self, key: _InstrumentKey, points: list[InstrumentPricePoint]
+    ) -> dict[date, Dezimal]:
+        """The price each day of the shares that are held now, without what the
+        provider divided it by when no shares were given for it."""
+        factor = split_factor_from(self._price_splits_by_key.get(key, {}))
+        return {
+            point.date: point.price * factor(point.date)
+            if (point.source or "").lower() in SPLIT_ADJUSTED_SOURCES
+            else point.price
+            for point in points
+        }
 
     def _net_quantity_is_zero(self, flows) -> bool:
         quantity = Dezimal(0)

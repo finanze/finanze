@@ -57,6 +57,7 @@ from domain.global_position import (
     PositionDirection,
     PositionQueryRequest,
     ProductType,
+    SavedHolding,
     RealEstateCFDetail,
     RealEstateCFInvestments,
     StockDetail,
@@ -1822,6 +1823,39 @@ class PositionSQLRepository(PositionPort):
                 PositionWriteQueries.DELETE_ORPHAN_MANUAL_POSITION_DATA,
                 (product_type.value, str(entity_id)),
             )
+
+    async def get_manual_stock_saves(
+        self, entity_id: UUID, asset_key: str
+    ) -> list[SavedHolding]:
+        async with self._db_client.read() as cursor:
+            await cursor.execute(
+                PositionQueries.GET_MANUAL_STOCK_SAVES, (str(entity_id), asset_key)
+            )
+            return [
+                SavedHolding(
+                    entry_id=UUID(row["id"]),
+                    position_id=UUID(row["global_position_id"]),
+                    day=datetime.fromisoformat(row["date"]).date(),
+                    shares=Dezimal(row["shares"]),
+                    cost=Dezimal(row["initial_investment"]),
+                    market_value=Dezimal(row["market_value"]),
+                    currency=row["currency"],
+                )
+                for row in await cursor.fetchall()
+            ]
+
+    async def correct_manual_stock_saves(self, saves: list[SavedHolding]):
+        async with self._db_client.tx() as cursor:
+            for save in saves:
+                await cursor.execute(
+                    PositionWriteQueries.CORRECT_MANUAL_STOCK_SAVE,
+                    (
+                        str(save.shares),
+                        str(save.market_value),
+                        str(save.cost / save.shares),
+                        str(save.entry_id),
+                    ),
+                )
 
     async def fund_portfolio_exists(self, entry_id: UUID) -> bool:
         async with self._db_client.read() as cursor:

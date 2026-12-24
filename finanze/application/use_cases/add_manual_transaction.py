@@ -190,7 +190,12 @@ class AddManualTransactionImpl(AddManualTransaction):
                 check_reconciles(
                     state.history,
                     state.trades + [trade_of(tx)],
-                    state.split_factor,
+                    await self._holding_ledger.split_factor(
+                        holding.product_type,
+                        holding.asset_key,
+                        state.transactions + [tx],
+                        state.history,
+                    ),
                     today(),
                     slack=slack,
                 )

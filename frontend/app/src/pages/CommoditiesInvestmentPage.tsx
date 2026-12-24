@@ -61,6 +61,7 @@ import {
 } from "@/components/goals/CategoryGoalButton"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   PurchaseDateField,
   SpotValueHint,
@@ -127,7 +128,8 @@ export default function CommoditiesInvestmentPage() {
   useModalBackHandler(showAddForm, () => setShowAddForm(false))
   useModalBackHandler(!!editingCommodityId, () => setEditingCommodityId(null))
   useModalBackHandler(!!deleteTarget, () => setDeleteTarget(null))
-  useModalBackHandler(showDiscardConfirm, () => setShowDiscardConfirm(false))
+  useModalBackHandler(hasChanges, () => setShowDiscardConfirm(true))
+  useModalBackLock(isSaving)
 
   const toggleCardExpanded = useCallback((key: string) => {
     setExpandedCards(prev => ({ ...prev, [key]: !prev[key] }))
@@ -919,6 +921,7 @@ export default function CommoditiesInvestmentPage() {
                               key={type}
                               type="button"
                               onClick={() => setNewEntry(p => ({ ...p, type }))}
+                              aria-pressed={isActive}
                               className={cn(
                                 "flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full border transition-all",
                                 isActive
@@ -975,6 +978,7 @@ export default function CommoditiesInvestmentPage() {
                               onClick={() =>
                                 setNewEntry(p => ({ ...p, unit: u }))
                               }
+                              aria-pressed={isActive}
                               className={cn(
                                 "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all",
                                 isActive
@@ -1575,6 +1579,7 @@ export default function CommoditiesInvestmentPage() {
                               key={u}
                               type="button"
                               onClick={() => updateDraftField("unit", u)}
+                              aria-pressed={isActive}
                               className={cn(
                                 "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all",
                                 isActive

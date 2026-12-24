@@ -1,4 +1,5 @@
 import abc
+from datetime import date
 from typing import Optional
 from uuid import UUID
 
@@ -25,6 +26,14 @@ class VirtualImportRegistry(metaclass=abc.ABCMeta):
     async def delete_by_import_feature_and_entity(
         self, import_id: UUID, feature: Feature, entity_id: UUID
     ):
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    async def replace_position_since(
+        self, position_id: UUID, replacement_id: UUID, since: date
+    ):
+        """The imports from that day on refer to another position, while the
+        earlier ones keep theirs."""
         raise NotImplementedError
 
     @abc.abstractmethod

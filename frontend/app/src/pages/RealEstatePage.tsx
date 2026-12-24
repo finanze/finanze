@@ -33,7 +33,6 @@ import { deleteRealEstate, getImageUrl } from "@/services/api"
 import { RealEstateFormModal } from "@/components/RealEstateFormModal"
 import { fadeListContainer, fadeListItem } from "@/lib/animations"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
-import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 
 const formatEstimatedMarketValue = (
   value: number,
@@ -61,11 +60,6 @@ export default function RealEstatePage() {
   )
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
 
-  useModalBackHandler(isFormModalOpen, () => {
-    setIsFormModalOpen(false)
-    setEditingProperty(null)
-  })
-  useModalBackHandler(isDeleteDialogOpen, () => setIsDeleteDialogOpen(false))
   const [imageCacheKeys, setImageCacheKeys] = useState<Record<string, string>>(
     {},
   )

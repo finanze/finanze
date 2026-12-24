@@ -9,6 +9,7 @@ import {
   CardFooter,
 } from "@/components/ui/Card"
 import { useI18n } from "@/i18n"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { GitHubRelease } from "@/types/release"
 import { PlatformType } from "@/types"
 import {
@@ -68,6 +69,8 @@ export function ReleaseUpdateModal({
   const [showFullNotes, setShowFullNotes] = useState(false)
   const [showManualDownloads, setShowManualDownloads] =
     useState(!autoUpdateSupported)
+
+  useModalBackHandler(isOpen, onClose)
 
   if (!isOpen) return null
 

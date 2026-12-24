@@ -13,6 +13,7 @@ import { useFinancialData } from "@/context/FinancialDataContext"
 import { useLabels } from "@/context/LabelsContext"
 import { useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/Button"
+import { SortControl } from "@/components/ui/SortControl"
 import { PinAssetButton } from "@/components/ui/PinAssetButton"
 import { Input } from "@/components/ui/Input"
 import { DecimalInput } from "@/components/ui/DecimalInput"
@@ -40,8 +41,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  ArrowDownWideNarrow,
-  ArrowUpNarrowWide,
   Banknote,
   BanknoteArrowDown,
   BanknoteArrowUp,
@@ -211,6 +210,10 @@ function CategoryFilterSelect({
         role="group"
         aria-label={t.management.categoryFilter.title}
         open={isOpen}
+        onClose={() => {
+          setIsOpen(false)
+          setSearchTerm("")
+        }}
         className="absolute left-0 top-full z-50 mt-1 w-full min-w-[220px] rounded-md border border-input bg-background shadow-lg"
       >
         <div className="border-b p-2">
@@ -410,7 +413,6 @@ export default function RecurringMoneyPage() {
   }, [tab])
 
   useModalBackHandler(isDialogOpen, () => setIsDialogOpen(false))
-  useModalBackHandler(isDeleteDialogOpen, () => setIsDeleteDialogOpen(false))
 
   const toggleFlowExpanded = useCallback((id: string) => {
     setExpandedFlows(prev => ({ ...prev, [id]: !prev[id] }))
@@ -2603,48 +2605,24 @@ export default function RecurringMoneyPage() {
             animate="show"
             className="flex items-center gap-3 flex-wrap"
           >
-            <div className="flex items-center bg-muted rounded-lg p-1">
-              <button
-                onClick={() => setSortBy("amount")}
-                title={t.management.sortByAmount}
-                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
-                  sortBy === "amount"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Banknote size={16} />
-              </button>
-              <button
-                onClick={() => setSortBy("date")}
-                title={t.management.sortByDate}
-                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
-                  sortBy === "date"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <CalendarDays size={16} />
-              </button>
-            </div>
-            <button
-              onClick={() =>
-                setSortOrder(prev => (prev === "asc" ? "desc" : "asc"))
-              }
-              className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
-              aria-label={
-                sortOrder === "asc" ? t.banking.descending : t.banking.ascending
-              }
-              title={
-                sortOrder === "asc" ? t.banking.descending : t.banking.ascending
-              }
-            >
-              {sortOrder === "desc" ? (
-                <ArrowDownWideNarrow size={16} />
-              ) : (
-                <ArrowUpNarrowWide size={16} />
-              )}
-            </button>
+            <SortControl
+              options={[
+                {
+                  value: "amount",
+                  label: t.management.sortByAmount,
+                  icon: Banknote,
+                },
+                {
+                  value: "date",
+                  label: t.management.sortByDate,
+                  icon: CalendarDays,
+                },
+              ]}
+              value={sortBy}
+              onChange={setSortBy}
+              order={sortOrder}
+              onOrderChange={setSortOrder}
+            />
 
             <div className="flex items-center gap-2 ml-auto flex-wrap max-w-full justify-end">
               <span className="text-sm text-muted-foreground">

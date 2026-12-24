@@ -12,7 +12,10 @@ from application.ports.historic_exchange_rate_provider import (
 from application.ports.instrument_history_provider import InstrumentHistoryProvider
 from application.ports.instrument_info_provider import InstrumentInfoProvider
 from application.ports.instrument_price_history_port import InstrumentPriceHistoryPort
-from application.use_cases.instrument_history_common import InstrumentHistoryLoader
+from application.use_cases.instrument_history_common import (
+    SPLIT_ADJUSTED_SOURCES,
+    InstrumentHistoryLoader,
+)
 from dateutil.tz import tzlocal
 from domain.crypto_price_history import (
     CRYPTO_HISTORY_CURRENCY,
@@ -32,6 +35,8 @@ from domain.instrument_price import (
 )
 from domain.manual_holdings import HOLDING_PRODUCT_TYPES, holding_asset_key
 from domain.manual_lots import split_factor_from
+from domain.money import in_main_units
+from domain.splits import with_splits
 from domain.use_cases.get_instrument_price import GetInstrumentPrice
 
 # providers whose prices come in the currency they say: yfinance reads it from
@@ -40,22 +45,12 @@ _LABELLED_SOURCES = {"yfinance", "justetf"}
 # Finect labels its series with the currency it was asked for, so the label
 # only holds when the instrument's own currency confirms it
 _CONFIRMED_SOURCES = {"finect"}
-# providers known to report closes in today's units after a split
-_SPLIT_ADJUSTED_SOURCES = {"yfinance"}
 # after the source of a cached price that is not a close
 _APPROXIMATE = "approximate"
 
 
 def _today() -> date:
     return datetime.now(tzlocal()).date()
-
-
-def _pence(currency: str) -> bool:
-    return (
-        len(currency) >= 3
-        and currency[:2].upper() == "GB"
-        and (currency[-1] in ("p", "P") or currency[-1].upper() == "X")
-    )
 
 
 class GetInstrumentPriceImpl(GetInstrumentPrice):
@@ -114,6 +109,10 @@ class GetInstrumentPriceImpl(GetInstrumentPrice):
             asset_key, instrument_type, request.name, currency
         )
 
+        # first, as a split just found leaves the prices kept before it outdated
+        factor = await self._split_factor(
+            request.product_type, asset_key, data_request, request.day, today
+        )
         # up to yesterday, so later days of the same instrument need no fetch
         yesterday = today - timedelta(days=1)
         earliest = request.day - timedelta(days=PRICE_MAX_STALENESS_DAYS)
@@ -140,10 +139,7 @@ class GetInstrumentPriceImpl(GetInstrumentPrice):
             return None
         quote_price, quote_currency = quote
 
-        factor = await self._split_factor(
-            request.product_type, asset_key, data_request, request.day, today
-        )
-        if factor != 1 and (point.source or "").lower() not in _SPLIT_ADJUSTED_SOURCES:
+        if factor != 1 and (point.source or "").lower() not in SPLIT_ADJUSTED_SOURCES:
             return None
         price = await self._convert(
             quote_price * factor, quote_currency, currency, point.date
@@ -229,12 +225,7 @@ class GetInstrumentPriceImpl(GetInstrumentPrice):
     ) -> Optional[tuple[Dezimal, str]]:
         """The close and the currency it is really in, when that is known."""
         source = (point.source or "").lower()
-        price = point.price
-        currency = (point.currency or "").strip()
-        if _pence(currency):
-            currency = "GBP"
-            price = price / Dezimal(100)
-        currency = currency.upper()
+        price, currency = in_main_units(point.price, point.currency or "")
         if len(currency) != 3 or not currency.isalpha() or price <= 0:
             return None
         if source in _LABELLED_SOURCES:
@@ -262,20 +253,27 @@ class GetInstrumentPriceImpl(GetInstrumentPrice):
         held on ``day``, from the same splits the holdings follow."""
         splits: dict[date, Dezimal] = {}
         if self._gains_timeline_port is not None:
-            for split in await self._gains_timeline_port.get_split_ratios(
-                [GainsAssetFilter(product_type=product_type, asset_keys=[asset_key])]
-            ):
-                if split.asset_key == asset_key and split.ratio > 0:
-                    splits[split.day] = split.ratio
+            splits = with_splits(
+                {},
+                {
+                    split.day: split.ratio
+                    for split in await self._gains_timeline_port.get_split_ratios(
+                        [
+                            GainsAssetFilter(
+                                product_type=product_type, asset_keys=[asset_key]
+                            )
+                        ]
+                    )
+                    if split.asset_key == asset_key
+                },
+            )
         if product_type == ProductType.STOCK_ETF:
             provider_splits = await self._history.splits(
                 {asset_key: request},
                 {asset_key: (day, today - timedelta(days=1))},
                 today,
             )
-            for split_day, ratio in provider_splits.get(asset_key, {}).items():
-                if ratio > 0:
-                    splits.setdefault(split_day, ratio)
+            splits = with_splits(splits, provider_splits.get(asset_key, {}))
         return split_factor_from(splits)(day)
 
     async def _convert(

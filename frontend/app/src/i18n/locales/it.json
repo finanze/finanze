@@ -221,7 +221,6 @@
     "showAllFunds": "Mostra tutti i fondi",
     "showAllStocks": "Mostra tutte le azioni",
     "byType": "Per tipo",
-    "sortBy": "",
     "sortAmount": "Importo",
     "sortRelativeGain": "Guadagno %",
     "sortAbsoluteGain": "Guadagno",
@@ -328,10 +327,7 @@
       "heading": "Investimenti passati",
       "showToggle": "Vedi completati",
       "hideToggle": "Nascondi completati",
-      "toggleShort": {
-        "show": "Completati",
-        "hide": "Completati"
-      },
+      "toggleShort": "Completati",
       "empty": "Nessun progetto completato disponibile.",
       "emptyFiltered": "Nessun progetto completato per le entità selezionate.",
       "invested": "Investito",
@@ -354,7 +350,6 @@
       "extendedMaturity": "Scadenza estesa",
       "extendableMaturity": "Scadenza prorogabile",
       "initialMaturityDate": "Data di scadenza iniziale",
-      "sortBy": "",
       "sortMaturity": "Scadenza",
       "sortStartDate": "Data di inizio",
       "sortInvested": "Importo"
@@ -728,6 +723,8 @@
     "dataDisplayModeDescription": "Nascondi i dati finanziari sensibili sfocando importi e percentuali.",
     "dataDisplayModeNone": "Disattivata",
     "dataDisplayModePrivate": "Attiva",
+    "hapticsTitle": "Feedback aptico",
+    "hapticsDescription": "Avverti un leggero tocco quando usi interruttori, opzioni e cursori. Vale solo per questo dispositivo.",
     "bottomNav": {
       "title": "Barra inferiore",
       "inBar": "Nella barra",
@@ -3600,7 +3597,6 @@
     },
     "unsavedChanges": "Hai modifiche non salvate",
     "requiredFields": "Campi obbligatori",
-    "sortBy": "Ordina",
     "sortByAmount": "Importo",
     "sortByDate": "Data",
     "groupBy": "Raggruppa",
@@ -4240,6 +4236,9 @@
           "buy": "Compra",
           "sell": "Vendi",
           "history": "Completa lo storico",
+          "dividends": "Cerca dividendi",
+          "dividendsShort": "Dividendi",
+          "dividendsAndSplits": "Dividendi e split",
           "transactionsSingle": "1 transazione",
           "transactionsPlural": "{count} transazioni",
           "noTransactions": "Nessuna transazione"
@@ -4350,6 +4349,79 @@
           "error": "Non è stato possibile registrare gli acquisti.",
           "existing": "Le sue transazioni spiegano {explained} {units} su {shares}.",
           "setCost": "Imposta anche l'importo investito a {amount}, quanto sono costati questi acquisti"
+        },
+        "splits": {
+          "title": "Dividendi e split",
+          "description": "I dividendi e gli split di {name} mentre lo avevi e non ancora registrati. Controllali prima di registrarli.",
+          "descriptionSeveral": "I dividendi e gli split delle tue posizioni mentre le avevi e non ancora registrati. Controllali prima di registrarli.",
+          "searching": "Ricerca di dividendi e split…",
+          "searchingSeveral": "Ricerca di dividendi e split… {done} di {total}",
+          "split": "Split {new}:{old} · {date}",
+          "reverse": "Split inverso {new}:{old} · {date}",
+          "shares": "{before} → {after} {units}",
+          "hint": "La tua posizione non lo riflette. Applicandolo si corregge la quantità da quella data, non quanto ti è costata. Poi si cercano i suoi dividendi.",
+          "apply": "Applica",
+          "discard": "Non mi riguarda",
+          "applied": "Split applicato",
+          "error": "Non è stato possibile applicare lo split.",
+          "discarded": {
+            "single": "1 split scartato",
+            "plural": "{count} split scartati"
+          }
+        },
+        "dividends": {
+          "title": "Cerca dividendi",
+          "description": "Ciò che {name} ha pagato mentre lo avevi e non è ancora registrato. Controllalo prima di registrarlo.",
+          "descriptionSeveral": "Ciò che le tue posizioni hanno pagato mentre le avevi e non è ancora registrato. Controllalo prima di registrarlo.",
+          "searching": "Ricerca dei dividendi…",
+          "searchingSeveral": "Ricerca dei dividendi… {done} di {total}",
+          "include": "Registra il dividendo del {date}",
+          "includeAll": "Registra tutti i dividendi di {name}",
+          "row": "{shares} {units} × {price}",
+          "net": "{amount} netti",
+          "date": "Data di pagamento",
+          "exDate": "Data di stacco: {date}",
+          "amount": "Importo lordo",
+          "withholding": "Ritenuta",
+          "withholdingHint": "Si applica a tutti. Per cambiarne solo uno, tocca la sua percentuale.",
+          "changeWithholding": "Cambia la ritenuta: {name}",
+          "totals": "{gross} lordi · {withheld} trattenuti · {net} netti",
+          "totalsGross": "{gross} lordi",
+          "noPayDate": "Se la data di pagamento non è nota, si usa la data di stacco. Puoi cambiarla.",
+          "partialHistory": "Alcune delle tue {units} non hanno una data di acquisto, quindi forse ne avevi di più.",
+          "changedBetweenSaves": "Il numero di {units} è cambiato intorno a questa data. Controllalo.",
+          "invalidShares": "La quantità deve essere maggiore di zero.",
+          "invalidAmount": "L'importo deve essere maggiore di zero.",
+          "notReceived": "Non l'ho ricevuto",
+          "notReceivedHint": "Per esempio, se lo hai ricevuto in azioni. Non verrà più suggerito.",
+          "restore": "Suggerisci di nuovo",
+          "discarded": {
+            "single": "1 non ricevuto",
+            "plural": "{count} non ricevuti"
+          },
+          "alreadyRecorded": {
+            "single": "1 già registrato",
+            "plural": "{count} già registrati"
+          },
+          "unknown": {
+            "single": "C'è 1 dividendo precedente. Indica quando hai comprato le tue {units} per includerlo.",
+            "plural": "Ci sono {count} dividendi precedenti. Indica quando hai comprato le tue {units} per includerli."
+          },
+          "nothing": "Non ci sono altri dividendi da registrare.",
+          "nothingSince": "Non ci sono altri dividendi da registrare dal {date}.",
+          "nothingSeveral": "Senza dividendi da registrare: {names}.",
+          "notIdentified": "Non è possibile cercare i suoi dividendi. Controlla l'ISIN o il ticker.",
+          "notIdentifiedSeveral": "Non è possibile cercarli, controlla l'ISIN o il ticker: {names}.",
+          "unavailable": "Non è stato possibile cercare i suoi dividendi.",
+          "unavailableSeveral": "Non è stato possibile cercare: {names}.",
+          "confirm": {
+            "single": "Registra 1 dividendo",
+            "plural": "Registra {count} dividendi"
+          },
+          "confirmNone": "Registra dividendi",
+          "recorded": "Dividendi registrati",
+          "error": "Non è stato possibile registrare i dividendi.",
+          "discardError": "Non è stato possibile salvare la modifica."
         },
         "delete": {
           "title": "Cosa è successo?",

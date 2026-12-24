@@ -110,3 +110,94 @@ describe("yahooFinanceBridge.getSplits", () => {
     expect(JSON.parse(result)).toBeNull()
   })
 })
+
+describe("yahooFinanceBridge dividends", () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    fetchMock.mockReset()
+    vi.stubGlobal("fetch", fetchMock)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const answer = (body: unknown) =>
+    fetchMock.mockResolvedValue({ ok: true, json: async () => body })
+
+  const chart = (result: object) => ({ chart: { result: [result] } })
+
+  const getDividends = async () =>
+    JSON.parse(
+      await yahooFinanceBridge.getDividends("TEST", "2025-01-01", "2025-12-31"),
+    )
+
+  it("dates them by the day of their exchange", async () => {
+    answer(
+      chart({
+        // midnight in Sydney is still the day before in UTC
+        meta: { currency: "AUD", gmtoffset: 36000 },
+        timestamp: [1748822400],
+        indicators: { quote: [{ close: [10] }] },
+        events: {
+          dividends: {
+            "1748786400": { amount: 0.5, date: 1748786400 },
+            "1756648800": { amount: 0.25, date: 1756648800, currency: "USD" },
+            "1764597600": { amount: 0, date: 1764597600 },
+          },
+          splits: {
+            "1748822400": { date: 1748822400, numerator: 2, denominator: 1 },
+          },
+        },
+      }),
+    )
+
+    expect(await getDividends()).toEqual({
+      known: true,
+      currency: "AUD",
+      dividends: [
+        { date: "2025-06-02", amount: 0.5, currency: null },
+        { date: "2025-09-01", amount: 0.25, currency: "USD" },
+      ],
+      splits: [{ date: "2025-06-02", ratio: 2 }],
+    })
+  })
+
+  it("tells a listing without dividends from one without quotes", async () => {
+    answer(
+      chart({
+        meta: { currency: "EUR" },
+        timestamp: [1748822400],
+        indicators: { quote: [{ close: [10] }] },
+      }),
+    )
+    expect(await getDividends()).toMatchObject({ known: true, dividends: [] })
+
+    answer(chart({ meta: { currency: "EUR" } }))
+    expect(await getDividends()).toMatchObject({ known: false, dividends: [] })
+  })
+
+  it("answers null when it cannot be asked", async () => {
+    fetchMock.mockRejectedValue(new Error("Offline"))
+
+    expect(await getDividends()).toBeNull()
+    expect(
+      JSON.parse(await yahooFinanceBridge.searchSymbols("ES01", "STOCK")),
+    ).toBeNull()
+  })
+
+  it("lists the symbols of the kind asked for", async () => {
+    answer({
+      quotes: [
+        { symbol: "BIG.MC", quoteType: "EQUITY" },
+        { symbol: "BIGETF", quoteType: "ETF" },
+        { quoteType: "EQUITY" },
+      ],
+    })
+
+    expect(
+      JSON.parse(await yahooFinanceBridge.searchSymbols("ES01", "STOCK")),
+    ).toEqual(["BIG.MC"])
+  })
+})

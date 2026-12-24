@@ -549,6 +549,10 @@ function registerWorkerBridge(): void {
       requestMain("jsBridge.yahooFinance.getHistory", args),
     getSplits: (...args: any[]) =>
       requestMain("jsBridge.yahooFinance.getSplits", args),
+    getDividends: (...args: any[]) =>
+      requestMain("jsBridge.yahooFinance.getDividends", args),
+    searchSymbols: (...args: any[]) =>
+      requestMain("jsBridge.yahooFinance.searchSymbols", args),
   }
 
   const telemetry = {

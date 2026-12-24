@@ -83,6 +83,7 @@ import {
   type StockInvestments,
 } from "@/types/position"
 import { getIssuerIconPath } from "@/utils/issuerIcons"
+import { getStockIconUrls } from "@/utils/stockIcons"
 import { saveManualContributions } from "@/services/api"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 
@@ -182,11 +183,8 @@ function SuggestionIcon({
         const issuerPath = getIssuerIconPath(suggestion.issuer ?? null)
         return issuerPath ? [`/${issuerPath}`] : []
       }
-      return [
-        suggestion.ticker?.trim()
-          ? `https://static.finanze.me/icons/ticker/${encodeURIComponent(suggestion.ticker.trim())}.png`
-          : null,
-      ].filter((v): v is string => Boolean(v))
+      // The value of a stock suggestion is its ISIN
+      return getStockIconUrls(suggestion.value, suggestion.ticker)
     }
     if (targetType === ContributionTargetType.FUND) {
       const issuerPath = getIssuerIconPath(suggestion.issuer ?? null)
@@ -517,12 +515,6 @@ export function ContributionsView() {
     quickSavePendingRef.current = true
     setQuickSaveRequest(request => request + 1)
   }, [])
-
-  useModalBackHandler(isModalOpen, () => setIsModalOpen(false))
-  useModalBackHandler(showCancelConfirm, () => setShowCancelConfirm(false))
-  useModalBackHandler(showModalDiscardConfirm, () =>
-    setShowModalDiscardConfirm(false),
-  )
 
   const selectedModalEntityName = useMemo(() => {
     if (!modalForm?.entity_id) return ""
@@ -1041,6 +1033,9 @@ export function ContributionsView() {
     }
     closeModal()
   }, [areFormStatesEqual, closeModal, modalForm])
+
+  useModalBackHandler(isModalOpen, handleRequestCloseModal)
+  useModalBackHandler(isEditMode && !isModalOpen, handleRequestCancelEdit)
 
   const handleConfirmDiscardModal = useCallback(() => {
     setShowModalDiscardConfirm(false)
@@ -2015,6 +2010,7 @@ export function ContributionsView() {
                               </div>
                               <AnimatedPopup
                                 open={subtypeDropdownOpen && !isCryptoOnly}
+                                onClose={() => setSubtypeDropdownOpen(false)}
                                 role="listbox"
                                 className="absolute z-50 w-full mt-1 bg-background border border-input rounded-md shadow-lg max-h-60 overflow-auto"
                               >

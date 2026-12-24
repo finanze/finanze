@@ -1239,6 +1239,7 @@ export default function NetWorthTimelineCard({
             key={key}
             type="button"
             onClick={() => selectRange(key)}
+            aria-pressed={active}
             className={cn(
               "h-full px-2.5 text-xs font-medium transition-colors",
               index > 0 && "border-l border-input",
@@ -1347,6 +1348,7 @@ export default function NetWorthTimelineCard({
                   key={kind}
                   type="button"
                   onClick={() => setChartType(kind)}
+                  aria-pressed={chartType === kind}
                   className={cn(
                     "flex-1 text-xs font-medium transition-colors",
                     index > 0 && "border-l border-input",

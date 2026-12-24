@@ -4,7 +4,12 @@ import pytest
 
 from domain.dezimal import Dezimal
 from domain.manual_entry_options import ManualPurchase
-from domain.money import currency_precision, round_money, round_shares
+from domain.money import (
+    currency_precision,
+    in_main_units,
+    round_money,
+    round_shares,
+)
 
 D = Dezimal
 
@@ -32,6 +37,28 @@ def test_amounts_round_half_up_to_the_minor_unit(value, currency, rounded):
     result = round_money(D(value), currency)
 
     assert str(result) == rounded
+
+
+@pytest.mark.parametrize(
+    "amount, label, expected",
+    [
+        ("6841", "GBp", ("68.41", "GBP")),
+        ("6841", "GBX", ("68.41", "GBP")),
+        ("6841", "Gbx", ("68.41", "GBP")),
+        ("108.79", "GBP", ("108.79", "GBP")),
+        ("5250", "ZAc", ("52.5", "ZAR")),
+        ("9900", "ILA", ("99", "ILS")),
+        ("12.5", " usd ", ("12.5", "USD")),
+    ],
+)
+def test_only_what_is_quoted_in_hundredths_is_divided(amount, label, expected):
+    value, currency = in_main_units(D(amount), label)
+
+    assert (value, currency) == (D(expected[0]), expected[1])
+
+
+def test_a_listing_without_a_price_still_gets_its_currency():
+    assert in_main_units(None, "GBX") == (None, "GBP")
 
 
 def test_shares_keep_six_decimals():

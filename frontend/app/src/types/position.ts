@@ -669,6 +669,9 @@ export interface CompleteManualHistoryRequest {
   preview?: boolean
 }
 
+/** The id a save gave each entry of the product, by the one it had. */
+export type SavedEntryIds = Record<string, string>
+
 export interface CompleteManualHistoryResponse {
   explains_everything: boolean
   cost: number | null
@@ -676,6 +679,7 @@ export interface CompleteManualHistoryResponse {
   can_update_cost: boolean
   // the holding's id once saved, which changes when its cost is updated
   entry_id?: string | null
+  entry_ids?: SavedEntryIds
   transactions: ManualTransactionChanges
 }
 
@@ -741,6 +745,109 @@ export interface ManualHoldingTransactions {
   transaction_ids: string[]
   // some of its history can still be filled in with purchases
   can_complete_history?: boolean
+}
+
+export type DividendSearchStatus = "DONE" | "NOT_IDENTIFIED" | "UNAVAILABLE"
+
+export type SharesCertainty =
+  "KNOWN" | "PARTIAL_HISTORY" | "CHANGED_BETWEEN_SAVES"
+
+/** A dividend a hand-kept holding was paid that nobody recorded. */
+export interface DividendSuggestion {
+  ex_date: string
+  // when it was paid, or the ex-date when that is not known
+  date: string
+  pay_date_known: boolean
+  shares: number
+  certainty: SharesCertainty
+  // as announced
+  per_share: number
+  per_share_currency: string
+  // before anything is withheld
+  amount: number
+  price: number
+  currency: string
+  discarded: boolean
+}
+
+export interface ManualDividends {
+  status: DividendSearchStatus
+  suggestions: DividendSuggestion[]
+  already_recorded: number
+  // paid before its first save, when nothing says how many shares there were
+  unknown_shares: number
+  first_recorded: string | null
+  searched_since: string | null
+  // the percentage withheld from the last one recorded
+  retention_rate: number | null
+  source: string | null
+  symbol: string | null
+}
+
+export interface NewManualDividend {
+  ex_date: string
+  date: string
+  shares: number
+  amount: number
+  currency: string
+  retentions: number
+  price?: number
+}
+
+interface ManualHoldingRequest {
+  entity_id: string
+  product_type: HoldingProductType
+  entry_id: string
+}
+
+export interface RecordManualDividendsRequest extends ManualHoldingRequest {
+  dividends: NewManualDividend[]
+}
+
+export interface RecordManualDividendsResponse {
+  transactions: ManualTransactionChanges
+}
+
+export interface DiscardManualDividendRequest extends ManualHoldingRequest {
+  ex_date: string
+  // false to have it suggested again
+  discarded: boolean
+}
+
+/** A split that a hand-kept stock or ETF went through and its shares do not
+ * show: ``new`` shares for every ``old`` ones. */
+export interface SplitSuggestion {
+  date: string
+  new: number
+  old: number
+  // what the holding shows now, and what it would once applied
+  shares: number
+  shares_after: number
+  market_value: number
+  market_value_after: number
+  currency: string
+  discarded: boolean
+}
+
+export interface ManualSplits {
+  suggestions: SplitSuggestion[]
+}
+
+export interface ApplyManualSplitRequest extends ManualHoldingRequest {
+  date: string
+  new: number
+  old: number
+}
+
+export interface ApplyManualSplitResponse {
+  entry_ids: SavedEntryIds
+  transactions: ManualTransactionChanges
+}
+
+export interface DiscardManualSplitRequest extends ManualHoldingRequest {
+  date: string
+  // false to have it suggested again
+  discarded: boolean
 }
 
 export type InvalidTradeReason =

@@ -385,3 +385,36 @@ async def test_gains_split_lookup_keeps_wide_coverage_after_narrow_refresh(
     await use_case._load_splits({"ACME": request}, wide)
 
     assert provider.get_splits.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_forgets_what_it_kept_before_a_split(connected):
+    repository, connection = connected
+    split_day = date(2025, 6, 10)
+    days = [date(2025, 6, 6), date(2025, 6, 9), split_day]
+    for key in ("STALE", "FRESH"):
+        await repository.upsert(
+            key,
+            [
+                InstrumentPricePoint(date=day, price=Dezimal(100), currency="EUR")
+                for day in days
+            ],
+            source="yfinance",
+        )
+    connection.execute(
+        "UPDATE instrument_price_history SET created_at = '2025-06-11T09:00:00'"
+    )
+    connection.execute(
+        "UPDATE instrument_price_history SET created_at = '2025-06-10T18:00:00' "
+        "WHERE instrument_key = 'STALE' AND date = '2025-06-09'"
+    )
+    connection.commit()
+
+    async def kept(key):
+        await repository.forget_prices_before_split(key, split_day)
+        points = await repository.get_history(key, days[0], days[-1])
+        return [point.date for point in points]
+
+    # no hole is left in the middle, which would not be asked for again
+    assert await kept("STALE") == [split_day]
+    assert await kept("FRESH") == days

@@ -48,6 +48,8 @@ const state = vi.hoisted(() => ({
   exchangeRates: { EUR: { USD: 1.25 } },
 }))
 
+const api = vi.hoisted(() => ({ findManualSplits: vi.fn() }))
+
 const timeline = vi.hoisted(() => ({
   props: null as TimelineProps | null,
 }))
@@ -56,6 +58,7 @@ vi.mock("@/hooks/useModalBackHandler", () => ({
   useModalBackHandler: () => {},
 }))
 vi.mock("@/services/api", () => ({
+  findManualSplits: api.findManualSplits,
   getManualHoldingTransactions: vi.fn().mockResolvedValue({ holdings: [] }),
 }))
 vi.mock("@/i18n", () => ({
@@ -328,5 +331,75 @@ describe("StocksInvestmentPage stock evolution", () => {
     fireEvent.keyDown(header, { key: "Enter" })
 
     expect(header).toHaveAttribute("aria-expanded", "true")
+  })
+})
+
+describe("StocksInvestmentPage dividends", () => {
+  const draft = (id: string, name: string, isin: string) => ({
+    localId: `local-${id}`,
+    originalId: id,
+    entityId: "entity-a",
+    entityName: "Broker",
+    name,
+    isin,
+    currency: "EUR",
+    shares: 10,
+    market_value: 1000,
+    initial_investment: 900,
+  })
+  const searched = () => api.findManualSplits.mock.calls
+
+  beforeEach(() => {
+    api.findManualSplits.mockReset().mockReturnValue(new Promise(() => {}))
+  })
+
+  it("looks for those of one or of all the hand-kept ones", () => {
+    setStocks([
+      makeStock({
+        id: "hand-1",
+        source: DataSource.MANUAL,
+        name: "By hand",
+        market_value: 2000,
+      }),
+      makeStock({
+        id: "hand-2",
+        source: DataSource.MANUAL,
+        name: "Also by hand",
+      }),
+    ])
+    state.manual = {
+      ...makeManualState(),
+      drafts: [
+        draft("hand-1", "By hand", "ES0001"),
+        draft("hand-2", "Also by hand", "ES0002"),
+      ],
+    }
+    renderPage()
+
+    const header = stockHeader("By hand")
+    fireEvent.click(header)
+    fireEvent.click(
+      within(header.parentElement as HTMLElement).getByTestId(
+        "holding-dividends",
+      ),
+    )
+    expect(searched()).toEqual([["entity-a", ProductType.STOCK_ETF, "hand-1"]])
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: en.common.cancel })[0],
+    )
+    api.findManualSplits.mockClear()
+    fireEvent.click(screen.getByTestId("find-all-dividends"))
+    expect(searched().map(([, , entryId]) => entryId)).toEqual([
+      "hand-1",
+      "hand-2",
+    ])
+  })
+
+  it("offers nothing when none is kept by hand", () => {
+    renderPage()
+
+    expect(screen.queryByTestId("find-all-dividends")).toBeNull()
+    expect(screen.queryByTestId("holding-dividends")).toBeNull()
   })
 })

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen } from "@testing-library/react"
 import { AddWalletForm } from "@/components/AddWalletForm"
+import { ModalRegistryProvider } from "@/context/ModalRegistryContext"
 import en from "@/i18n/locales/en.json"
 import { ExternalIntegrationStatus, type Entity } from "@/types"
 
@@ -32,17 +33,19 @@ function renderForm(
 ) {
   state.integrations = [{ id, name: id, status, payload_schema }]
   render(
-    <AddWalletForm
-      entity={
-        {
-          id: "entity",
-          name: "Entity",
-          required_external_integrations: [id],
-        } as unknown as Entity
-      }
-      onSubmit={vi.fn()}
-      onCancel={vi.fn()}
-    />,
+    <ModalRegistryProvider>
+      <AddWalletForm
+        entity={
+          {
+            id: "entity",
+            name: "Entity",
+            required_external_integrations: [id],
+          } as unknown as Entity
+        }
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    </ModalRegistryProvider>,
   )
 }
 

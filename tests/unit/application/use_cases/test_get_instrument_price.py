@@ -238,13 +238,14 @@ class TestCurrency:
         assert await use_case.execute(_ask(date(2025, 3, 12))) is None
 
     @pytest.mark.asyncio
-    async def test_pence_are_turned_into_pounds(self):
-        use_case, _ = _use_case(FakeHistoryProvider(_closes("GBp")))
+    @pytest.mark.parametrize("quoted_in, units", [("GBp", 100), ("GBP", 1)])
+    async def test_only_pence_are_turned_into_pounds(self, quoted_in, units):
+        use_case, _ = _use_case(FakeHistoryProvider(_closes(quoted_in)))
 
         suggestion = await use_case.execute(_ask(date(2025, 3, 12), currency="GBP"))
 
         assert suggestion.quote_currency == "GBP"
-        assert suggestion.price == _close(date(2025, 3, 12)) / D(100)
+        assert suggestion.price == _close(date(2025, 3, 12)) / D(units)
 
     @pytest.mark.asyncio
     async def test_finect_closes_count_once_the_fund_confirms_its_currency(self):

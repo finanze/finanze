@@ -221,7 +221,6 @@
     "showAllFunds": "Show all funds",
     "showAllStocks": "Show all stocks",
     "byType": "Per type",
-    "sortBy": "",
     "sortAmount": "Amount",
     "sortRelativeGain": "Gain %",
     "sortAbsoluteGain": "Gain",
@@ -328,10 +327,7 @@
       "heading": "Past investments",
       "showToggle": "See completed",
       "hideToggle": "Hide completed",
-      "toggleShort": {
-        "show": "Completed",
-        "hide": "Completed"
-      },
+      "toggleShort": "Completed",
       "empty": "No completed projects available.",
       "emptyFiltered": "No completed projects for the selected entities.",
       "invested": "Invested",
@@ -354,7 +350,6 @@
       "extendedMaturity": "Extended maturity",
       "extendableMaturity": "Extendable maturity",
       "initialMaturityDate": "Initial maturity date",
-      "sortBy": "",
       "sortMaturity": "Maturity",
       "sortStartDate": "Start date",
       "sortInvested": "Amount"
@@ -729,6 +724,8 @@
     "dataDisplayModeDescription": "Hide sensitive financial data by blurring amounts and percentages.",
     "dataDisplayModeNone": "Off",
     "dataDisplayModePrivate": "On",
+    "hapticsTitle": "Haptic feedback",
+    "hapticsDescription": "Feel a light tap when you use switches, options and sliders. Only applies to this device.",
     "bottomNav": {
       "title": "Bottom bar",
       "inBar": "In the bar",
@@ -3607,7 +3604,6 @@
     },
     "unsavedChanges": "You have unsaved changes",
     "requiredFields": "Required fields",
-    "sortBy": "Sort",
     "sortByAmount": "Amount",
     "sortByDate": "Date",
     "groupBy": "Group",
@@ -4247,6 +4243,9 @@
           "buy": "Buy",
           "sell": "Sell",
           "history": "Complete history",
+          "dividends": "Find dividends",
+          "dividendsShort": "Dividends",
+          "dividendsAndSplits": "Dividends and splits",
           "transactionsSingle": "1 transaction",
           "transactionsPlural": "{count} transactions",
           "noTransactions": "No transactions"
@@ -4357,6 +4356,79 @@
           "error": "The purchases could not be recorded.",
           "existing": "{explained} of {shares} {units} are explained by its transactions.",
           "setCost": "Also set the invested amount to {amount}, what these purchases cost"
+        },
+        "splits": {
+          "title": "Dividends and splits",
+          "description": "The dividends and splits {name} had while you held it and are not recorded yet. Check them before recording them.",
+          "descriptionSeveral": "The dividends and splits your positions had while you held them and are not recorded yet. Check them before recording them.",
+          "searching": "Looking for dividends and splits…",
+          "searchingSeveral": "Looking for dividends and splits… {done} of {total}",
+          "split": "Split {new}:{old} · {date}",
+          "reverse": "Reverse split {new}:{old} · {date}",
+          "shares": "{before} → {after} {units}",
+          "hint": "Your position does not show it. Applying it corrects the quantity from that date on, not what it cost you. Its dividends are looked up afterwards.",
+          "apply": "Apply",
+          "discard": "It does not affect me",
+          "applied": "Split applied",
+          "error": "The split could not be applied.",
+          "discarded": {
+            "single": "1 split dismissed",
+            "plural": "{count} splits dismissed"
+          }
+        },
+        "dividends": {
+          "title": "Find dividends",
+          "description": "What {name} paid while you held it and is not recorded yet. Check it before recording it.",
+          "descriptionSeveral": "What your positions paid while you held them and is not recorded yet. Check it before recording it.",
+          "searching": "Looking for dividends…",
+          "searchingSeveral": "Looking for dividends… {done} of {total}",
+          "include": "Record the dividend of {date}",
+          "includeAll": "Record every dividend of {name}",
+          "row": "{shares} {units} × {price}",
+          "net": "{amount} net",
+          "date": "Payment date",
+          "exDate": "Ex-dividend date: {date}",
+          "amount": "Gross amount",
+          "withholding": "Withholding",
+          "withholdingHint": "Applies to all of them. To change just one, tap its percentage.",
+          "changeWithholding": "Change the withholding: {name}",
+          "totals": "{gross} gross · {withheld} withheld · {net} net",
+          "totalsGross": "{gross} gross",
+          "noPayDate": "Where the payment date is not known, the ex-dividend date is used. You can change it.",
+          "partialHistory": "Some of your {units} have no purchase date, so you may have held more.",
+          "changedBetweenSaves": "How many {units} you held changed around this date. Check the count.",
+          "invalidShares": "The quantity has to be more than zero.",
+          "invalidAmount": "The amount has to be more than zero.",
+          "notReceived": "I did not receive it",
+          "notReceivedHint": "If you took it in shares, for example. It will not be suggested again.",
+          "restore": "Suggest it again",
+          "discarded": {
+            "single": "1 not received",
+            "plural": "{count} not received"
+          },
+          "alreadyRecorded": {
+            "single": "1 already recorded",
+            "plural": "{count} already recorded"
+          },
+          "unknown": {
+            "single": "There is 1 earlier dividend. Say when you bought your {units} to include it.",
+            "plural": "There are {count} earlier dividends. Say when you bought your {units} to include them."
+          },
+          "nothing": "There are no dividends left to record.",
+          "nothingSince": "There are no dividends left to record since {date}.",
+          "nothingSeveral": "Without dividends left to record: {names}.",
+          "notIdentified": "Its dividends cannot be looked up. Check its ISIN or ticker.",
+          "notIdentifiedSeveral": "Cannot be looked up, check their ISIN or ticker: {names}.",
+          "unavailable": "Its dividends could not be looked up.",
+          "unavailableSeveral": "Could not be looked up: {names}.",
+          "confirm": {
+            "single": "Record 1 dividend",
+            "plural": "Record {count} dividends"
+          },
+          "confirmNone": "Record dividends",
+          "recorded": "Dividends recorded",
+          "error": "The dividends could not be recorded.",
+          "discardError": "The change could not be saved."
         },
         "delete": {
           "title": "What happened?",

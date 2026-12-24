@@ -1,6 +1,8 @@
 import { motion, AnimatePresence } from "framer-motion"
 import { useLocation } from "react-router-dom"
 import { useEntityWorkflow } from "@/context/EntityWorkflowContext"
+import { useModalBackHandler } from "@/hooks/useModalBackHandler"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import { useI18n } from "@/i18n"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
@@ -25,6 +27,14 @@ export function GlobalEntityModals() {
   const location = useLocation()
 
   const isOnEntitiesPage = location.pathname === "/entities"
+  const showsModals = !!selectedEntity && !isOnEntitiesPage
+
+  useModalBackHandler(showsModals && view === "external-login", () =>
+    setView("entities"),
+  )
+  useModalBackHandler(showsModals && inAppConfirmation, cancelInAppConfirmation)
+  useModalBackHandler(showsModals && challengeRequired, cancelChallenge)
+  useModalBackLock(showsModals && pinRequired && isLoggingIn)
 
   return (
     <>

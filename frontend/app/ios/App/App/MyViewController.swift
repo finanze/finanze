@@ -9,7 +9,7 @@ class MyViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ImageProcessorPlugin())
         bridge?.registerPluginInstance(PdfRendererPlugin())
         bridge?.registerPluginInstance(DeviceCountryPlugin())
-        bridge?.registerPluginInstance(LightHapticsPlugin())
+        bridge?.registerPluginInstance(HapticFeedbackPlugin())
         bridge?.registerPluginInstance(LoopbackCallbackPlugin())
         #if CONNECTIONS
         bridge?.registerPluginInstance(LoginWebViewPlugin())

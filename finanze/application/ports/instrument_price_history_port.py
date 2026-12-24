@@ -45,6 +45,14 @@ class InstrumentPriceHistoryPort(metaclass=abc.ABCMeta):
         raise NotImplementedError
 
     @abc.abstractmethod
+    async def forget_prices_before_split(
+        self, instrument_key: str, split_day: date
+    ) -> None:
+        """Drops the prices before a split if any was kept since before it took
+        place, as providers have divided them by it since."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
     async def is_splits_checked(
         self,
         instrument_key: str,

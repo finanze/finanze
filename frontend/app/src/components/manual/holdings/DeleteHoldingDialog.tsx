@@ -3,6 +3,7 @@ import { CircleCheckBig, Trash2, Undo2, X } from "lucide-react"
 
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
+import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   Card,
   CardContent,
@@ -124,6 +125,7 @@ function DeleteHoldingChoices({
   const [fees, setFees] = useState<number | null>(null)
   const [showFees, setShowFees] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  useModalBackLock(isSubmitting)
 
   useEffect(() => {
     let cancelled = false

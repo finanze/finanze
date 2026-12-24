@@ -11,6 +11,8 @@ from domain.instrument_history import InstrumentPricePoint
 
 # Only blacklist a fetch's empty tail once providers have had time to publish it.
 TAIL_SETTLE_DAYS = 7
+# providers known to give old prices divided by every split since
+SPLIT_ADJUSTED_SOURCES = {"yfinance"}
 
 
 def has_weekday(from_date: date, to_date: date) -> bool:
@@ -252,6 +254,8 @@ class InstrumentHistoryLoader:
             if storage is not None:
                 if splits:
                     await storage.save_splits(key, splits)
+                    for split in splits:
+                        await storage.forget_prices_before_split(price_key, split.date)
                 await storage.mark_splits_checked(key, window_start, checked_until)
             if splits:
                 result[key] = {split.date: split.ratio for split in splits}

@@ -221,7 +221,6 @@
     "showAllFunds": "Alle Fonds anzeigen",
     "showAllStocks": "Alle Aktien anzeigen",
     "byType": "Pro Typ",
-    "sortBy": "",
     "sortAmount": "Betrag",
     "sortRelativeGain": "Gewinn %",
     "sortAbsoluteGain": "Gewinn",
@@ -328,10 +327,7 @@
       "heading": "Frühere Investitionen",
       "showToggle": "Abgeschlossene anzeigen",
       "hideToggle": "Abgeschlossene ausblenden",
-      "toggleShort": {
-        "show": "Abgeschlossene",
-        "hide": "Abgeschlossene"
-      },
+      "toggleShort": "Abgeschlossene",
       "empty": "Keine abgeschlossenen Projekte vorhanden.",
       "emptyFiltered": "Keine abgeschlossenen Projekte für die ausgewählten Institute.",
       "invested": "Investiert",
@@ -354,7 +350,6 @@
       "extendedMaturity": "Verlängerte Fälligkeit",
       "extendableMaturity": "Verlängerbare Fälligkeit",
       "initialMaturityDate": "Anfängliches Fälligkeitsdatum",
-      "sortBy": "",
       "sortMaturity": "Fälligkeit",
       "sortStartDate": "Startdatum",
       "sortInvested": "Betrag"
@@ -729,6 +724,8 @@
     "dataDisplayModeDescription": "Verberge sensible Finanzdaten, indem Beträge und Prozentwerte unkenntlich gemacht werden.",
     "dataDisplayModeNone": "Aus",
     "dataDisplayModePrivate": "An",
+    "hapticsTitle": "Haptisches Feedback",
+    "hapticsDescription": "Spüre ein leichtes Tippen beim Bedienen von Schaltern, Optionen und Reglern. Gilt nur für dieses Gerät.",
     "bottomNav": {
       "title": "Untere Leiste",
       "inBar": "In der Leiste",
@@ -3607,7 +3604,6 @@
     },
     "unsavedChanges": "Du hast ungespeicherte Änderungen",
     "requiredFields": "Pflichtfelder",
-    "sortBy": "Sortieren",
     "sortByAmount": "Betrag",
     "sortByDate": "Datum",
     "groupBy": "Gruppieren",
@@ -4247,6 +4243,9 @@
           "buy": "Kaufen",
           "sell": "Verkaufen",
           "history": "Historie ergänzen",
+          "dividends": "Dividenden suchen",
+          "dividendsShort": "Dividenden",
+          "dividendsAndSplits": "Dividenden und Splits",
           "transactionsSingle": "1 Transaktion",
           "transactionsPlural": "{count} Transaktionen",
           "noTransactions": "Keine Transaktionen"
@@ -4357,6 +4356,79 @@
           "error": "Die Käufe konnten nicht erfasst werden.",
           "existing": "Ihre Transaktionen erklären {explained} {units} (insgesamt {shares}).",
           "setCost": "Auch den investierten Betrag auf {amount} setzen, was diese Käufe gekostet haben"
+        },
+        "splits": {
+          "title": "Dividenden und Splits",
+          "description": "Dividenden und Splits von {name}, während du es gehalten hast, die noch nicht erfasst sind. Prüfe sie vor dem Erfassen.",
+          "descriptionSeveral": "Dividenden und Splits deiner Positionen, während du sie gehalten hast, die noch nicht erfasst sind. Prüfe sie vor dem Erfassen.",
+          "searching": "Dividenden und Splits werden gesucht…",
+          "searchingSeveral": "Dividenden und Splits werden gesucht… {done} von {total}",
+          "split": "Aktiensplit {new}:{old} · {date}",
+          "reverse": "Reverse Split {new}:{old} · {date}",
+          "shares": "{before} → {after} {units}",
+          "hint": "Deine Position zeigt ihn nicht. Beim Anwenden wird die Anzahl ab diesem Datum korrigiert, nicht was sie dich gekostet hat. Danach werden die Dividenden gesucht.",
+          "apply": "Anwenden",
+          "discard": "Betrifft mich nicht",
+          "applied": "Split angewendet",
+          "error": "Der Split konnte nicht angewendet werden.",
+          "discarded": {
+            "single": "1 Split verworfen",
+            "plural": "{count} Splits verworfen"
+          }
+        },
+        "dividends": {
+          "title": "Dividenden suchen",
+          "description": "Was {name} gezahlt hat, während du es gehalten hast, und noch nicht erfasst ist. Prüfe es vor dem Erfassen.",
+          "descriptionSeveral": "Was deine Positionen gezahlt haben, während du sie gehalten hast, und noch nicht erfasst ist. Prüfe es vor dem Erfassen.",
+          "searching": "Dividenden werden gesucht…",
+          "searchingSeveral": "Dividenden werden gesucht… {done} von {total}",
+          "include": "Dividende vom {date} erfassen",
+          "includeAll": "Alle Dividenden von {name} erfassen",
+          "row": "{shares} {units} × {price}",
+          "net": "{amount} netto",
+          "date": "Zahltag",
+          "exDate": "Ex-Dividenden-Tag: {date}",
+          "amount": "Bruttobetrag",
+          "withholding": "Quellensteuer",
+          "withholdingHint": "Gilt für alle. Tippe auf den Prozentsatz einer Dividende, um nur diese zu ändern.",
+          "changeWithholding": "Quellensteuer ändern: {name}",
+          "totals": "{gross} brutto · {withheld} einbehalten · {net} netto",
+          "totalsGross": "{gross} brutto",
+          "noPayDate": "Ist der Zahltag nicht bekannt, wird der Ex-Dividenden-Tag verwendet. Du kannst ihn ändern.",
+          "partialHistory": "Für einen Teil deiner {units} fehlt das Kaufdatum, du hattest also vielleicht mehr.",
+          "changedBetweenSaves": "Die Anzahl deiner {units} hat sich um diesen Tag herum geändert. Prüfe sie.",
+          "invalidShares": "Die Menge muss größer als null sein.",
+          "invalidAmount": "Der Betrag muss größer als null sein.",
+          "notReceived": "Nicht erhalten",
+          "notReceivedHint": "Zum Beispiel, wenn du sie in Aktien erhalten hast. Sie wird nicht mehr vorgeschlagen.",
+          "restore": "Wieder vorschlagen",
+          "discarded": {
+            "single": "1 nicht erhalten",
+            "plural": "{count} nicht erhalten"
+          },
+          "alreadyRecorded": {
+            "single": "1 bereits erfasst",
+            "plural": "{count} bereits erfasst"
+          },
+          "unknown": {
+            "single": "Es gibt 1 frühere Dividende. Gib an, wann du deine {units} gekauft hast, um sie einzubeziehen.",
+            "plural": "Es gibt {count} frühere Dividenden. Gib an, wann du deine {units} gekauft hast, um sie einzubeziehen."
+          },
+          "nothing": "Es gibt keine Dividenden mehr zu erfassen.",
+          "nothingSince": "Seit dem {date} gibt es keine Dividenden mehr zu erfassen.",
+          "nothingSeveral": "Ohne Dividenden zu erfassen: {names}.",
+          "notIdentified": "Die Dividenden können nicht gesucht werden. Prüfe ISIN oder Ticker.",
+          "notIdentifiedSeveral": "Können nicht gesucht werden, prüfe ISIN oder Ticker: {names}.",
+          "unavailable": "Die Dividenden konnten nicht gesucht werden.",
+          "unavailableSeveral": "Konnten nicht gesucht werden: {names}.",
+          "confirm": {
+            "single": "1 Dividende erfassen",
+            "plural": "{count} Dividenden erfassen"
+          },
+          "confirmNone": "Dividenden erfassen",
+          "recorded": "Dividenden erfasst",
+          "error": "Die Dividenden konnten nicht erfasst werden.",
+          "discardError": "Die Änderung konnte nicht gespeichert werden."
         },
         "delete": {
           "title": "Was ist passiert?",

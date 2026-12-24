@@ -346,14 +346,34 @@ export async function dismissShareSheet(timeout = 15_000): Promise<void> {
     await driver.switchAppiumContext('NATIVE_APP')
     try {
         if (driver.isAndroid) {
+            const appInFront = async () =>
+                (await driver.getCurrentPackage()) === APP_PACKAGE
             const opened = await browser
-                .waitUntil(
-                    async () =>
-                        (await driver.getCurrentPackage()) !== APP_PACKAGE,
-                    { timeout, interval: 500 },
-                )
+                .waitUntil(async () => !(await appInFront()), {
+                    timeout,
+                    interval: 500,
+                })
                 .catch(() => false)
-            if (opened) await driver.back()
+            if (opened) {
+                // Android swallows the back key while the share sheet is still opening.
+                await browser.waitUntil(
+                    async () => {
+                        if (await appInFront()) return true
+                        await driver.back()
+                        return browser
+                            .waitUntil(appInFront, {
+                                timeout: 5_000,
+                                interval: 500,
+                            })
+                            .catch(() => false)
+                    },
+                    {
+                        timeout,
+                        interval: 500,
+                        timeoutMsg: 'Android share sheet was not dismissed',
+                    },
+                )
+            }
         } else {
             const sheet = $('~ActivityListView')
             const opened = await sheet

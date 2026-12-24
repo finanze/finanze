@@ -33,9 +33,24 @@ interface DeviceCountryPlugin {
   }>
 }
 
-interface LightHapticsPlugin {
-  prepare(): Promise<void>
-  impact(): Promise<void>
+export type HapticType =
+  | "selection"
+  | "tick"
+  | "toggleOn"
+  | "toggleOff"
+  | "light"
+  | "grab"
+  | "limit"
+  | "lift"
+  | "drop"
+  | "success"
+  | "error"
+
+interface HapticFeedbackPlugin {
+  /** Android only: every iPhone has haptics. */
+  isSupported(): Promise<{ supported: boolean }>
+  prepare(options: { type: HapticType }): Promise<void>
+  perform(options: { type: HapticType }): Promise<void>
 }
 
 interface PdfRendererPlugin {
@@ -50,7 +65,7 @@ interface PdfRendererPlugin {
 const BackupProcessor = registerPlugin<BackupProcessorPlugin>("BackupProcessor")
 const ImageProcessor = registerPlugin<ImageProcessorPlugin>("ImageProcessor")
 const DeviceCountry = registerPlugin<DeviceCountryPlugin>("DeviceCountry")
-const LightHaptics = registerPlugin<LightHapticsPlugin>("LightHaptics")
+const HapticFeedback = registerPlugin<HapticFeedbackPlugin>("HapticFeedback")
 const PdfRenderer = registerPlugin<PdfRendererPlugin>("PdfRenderer")
 
 declare global {
@@ -79,7 +94,7 @@ export {
   BackupProcessor,
   ImageProcessor,
   DeviceCountry,
-  LightHaptics,
+  HapticFeedback,
   TlsHttp,
   PdfRenderer,
 }

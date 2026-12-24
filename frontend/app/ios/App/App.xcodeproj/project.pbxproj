@@ -27,7 +27,7 @@
 		AA00000000SPM00000000001 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000SPM00000000002 /* CapApp-SPM */; };
 		B1C2D3E4F5061728394A5B6C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5061728394A5B6D /* PrivacyInfo.xcprivacy */; };
 		C1D2E3F4A5B60718293A4BD0 /* DeviceCountryPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D2E3F4A5B60718293A4BD1 /* DeviceCountryPlugin.swift */; };
-		D1E2F3A4B5C60718293A4BE0 /* LightHapticsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C60718293A4BE1 /* LightHapticsPlugin.swift */; };
+		D1E2F3A4B5C60718293A4BE0 /* HapticFeedbackPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C60718293A4BE1 /* HapticFeedbackPlugin.swift */; };
 		E1F2A3B4C5D60718293A4BF0 /* LoopbackCallbackPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D60718293A4BF1 /* LoopbackCallbackPlugin.swift */; };
 		F1A2B3C4D5E60718293A4C00 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E60718293A4C01 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
@@ -69,7 +69,7 @@
 		A1B2C3D4E5F60718293A4BC3 /* PdfRendererPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PdfRendererPlugin.swift; sourceTree = "<group>"; };
 		B1C2D3E4F5061728394A5B6D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		C1D2E3F4A5B60718293A4BD1 /* DeviceCountryPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCountryPlugin.swift; sourceTree = "<group>"; };
-		D1E2F3A4B5C60718293A4BE1 /* LightHapticsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightHapticsPlugin.swift; sourceTree = "<group>"; };
+		D1E2F3A4B5C60718293A4BE1 /* HapticFeedbackPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticFeedbackPlugin.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D60718293A4BF1 /* LoopbackCallbackPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoopbackCallbackPlugin.swift; sourceTree = "<group>"; };
 		F1A2B3C4D5E60718293A4C01 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -126,7 +126,7 @@
 				A1B2C3D4E5F60718293A4BC1 /* ImageProcessorPlugin.swift */,
 				A1B2C3D4E5F60718293A4BC3 /* PdfRendererPlugin.swift */,
 				C1D2E3F4A5B60718293A4BD1 /* DeviceCountryPlugin.swift */,
-				D1E2F3A4B5C60718293A4BE1 /* LightHapticsPlugin.swift */,
+				D1E2F3A4B5C60718293A4BE1 /* HapticFeedbackPlugin.swift */,
 				E1F2A3B4C5D60718293A4BF1 /* LoopbackCallbackPlugin.swift */,
 				9A1B2C3D4E5F60718293A4BA /* NativeCookiesPlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -256,7 +256,7 @@
 				A1B2C3D4E5F60718293A4BC0 /* ImageProcessorPlugin.swift in Sources */,
 				A1B2C3D4E5F60718293A4BC2 /* PdfRendererPlugin.swift in Sources */,
 				C1D2E3F4A5B60718293A4BD0 /* DeviceCountryPlugin.swift in Sources */,
-				D1E2F3A4B5C60718293A4BE0 /* LightHapticsPlugin.swift in Sources */,
+				D1E2F3A4B5C60718293A4BE0 /* HapticFeedbackPlugin.swift in Sources */,
 				E1F2A3B4C5D60718293A4BF0 /* LoopbackCallbackPlugin.swift in Sources */,
 				8D8FDB822F1FEE4600E8F3FA /* MyViewController.swift in Sources */,
 				9A1B2C3D4E5F60718293A4B7 /* FileTransferPlugin.swift in Sources */,

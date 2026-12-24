@@ -124,6 +124,7 @@ describe("Portuguese and French locales", () => {
       <I18nProvider>
         <LoginQuickSettings />
       </I18nProvider>,
+      { wrapper: ModalRegistryProvider },
     )
     fireEvent.click(screen.getAllByRole("button")[0])
     fireEvent.click(await screen.findByRole("button", { name: label }))
