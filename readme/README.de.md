@@ -208,6 +208,14 @@ Einige Finanzinstitute, beispielsweise Trade Republic, unterstützen ebenfalls K
 
 Zerion wird ebenfalls unterstützt. Mit einem kostenlosen API-Schlüssel kannst du mehrere Krypto-Assets und DeFi verfolgen.
 
+#### BTB Finance
+
+BTB Finance ist eine optionale, rein lesende Alternative ohne API-Schlüssel. Sie ist standardmäßig deaktiviert.
+
+- **Enthalten**: Kredite bei Aave V3, SparkLend, HyperLend und Venus (Einlagen und Schulden), Vaults, Staking, Liquiditätspools nach Art von Uniswap und optional Wallet-Token in den wichtigsten EVM-Netzwerken.
+- **Nicht enthalten**: Curve und andere Kreditmärkte.
+- **Datenschutz**: Deine öffentlichen Wallet-Adressen werden an BTB Finance gesendet ([Richtlinie](https://mcp.btb.finance/privacy)).
+
 #### Weitere Entitätstypen
 
 Mit der App lassen sich auch Prognosemärkte wie Polymarket verfolgen, darunter Transaktionen, Gewinn und Verlust (PnL) sowie aktuelle und historische Positionen (keine manuell erfassten Daten).

@@ -23,6 +23,7 @@ from domain.entity import Entity, EntityType
 from domain.exception.exceptions import (
     EntityNotFound,
     ExternalIntegrationRequired,
+    IncompleteFetchData,
     TooManyRequests,
 )
 from domain.external_integration import (
@@ -111,6 +112,9 @@ class ConnectCryptoWalletImpl(ConnectCryptoWallet):
                 failed_addresses[address] = (
                     CryptoWalletConnectionFailureCode.TOO_MANY_REQUESTS
                 )
+            except IncompleteFetchData as e:
+                # The address itself is fine: its positions come with the first fetch.
+                self._log.warning(e)
             except ExternalIntegrationRequired:
                 # Not an address problem: surface it via the API's structured handler.
                 raise
