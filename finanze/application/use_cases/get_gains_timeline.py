@@ -1741,7 +1741,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             )
             for identity in transfer_reconciliation_identities:
                 unreconciled_flows.pop(identity, None)
-            prior_values: Optional[dict[_AssetIdentity, Dezimal]] = None
             for identity in changed_identities:
                 if identity in backfilled_today or self._is_metal_group(identity):
                     # the carried-back holding already explains the snapshot, and
@@ -1905,16 +1904,12 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     # snapshot elsewhere in the holder must not re-infer them
                     unreconciled_flows.pop(identity, None)
                     continue
-                if prior_values is None:
-                    prior_values = self._values_under_current_identities(
-                        previous_asset_values, current_values
-                    )
                 inferred, inferred_provenance = self._inferred_flow(
                     identity,
                     previous_assets.get(identity),
                     current_assets.get(identity),
                     previous_values_by_asset=current_values,
-                    prior_values_by_asset=prior_values,
+                    prior_values_by_asset=previous_asset_values,
                     flows=unreconciled_flows.get(identity, []),
                     has_settlement=identity in settlement_identities,
                     target_currency=query.base_currency,
@@ -1938,7 +1933,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         current_valuation.quantity,
                         current_values.get(identity, Dezimal(0)),
                         previous.quantity,
-                        prior_values.get(identity, Dezimal(0)),
+                        previous_asset_values.get(identity, Dezimal(0)),
                     )
                     match = self._pending_residual_match(
                         pending,
@@ -1990,7 +1985,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                             previous,
                             current_valuation,
                             previous_values_by_asset=current_values,
-                            prior_values_by_asset=prior_values,
+                            prior_values_by_asset=previous_asset_values,
                             flows=unreconciled_flows.get(identity, []),
                             has_settlement=identity in settlement_identities,
                             target_currency=query.base_currency,
@@ -4724,24 +4719,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
     ) -> tuple[str, ProductType, str, str, str]:
         holder, product_type, asset_key, currency, _, _, wallet_id = identity
         return holder, product_type, asset_key, currency, wallet_id
-
-    @classmethod
-    def _values_under_current_identities(
-        cls,
-        previous_values: dict[_AssetIdentity, Dezimal],
-        current_values: dict[_AssetIdentity, Dezimal],
-    ) -> dict[_AssetIdentity, Dezimal]:
-        """The previous values, found also by the identity each asset has now."""
-        by_key = {
-            cls._identity_key(identity): value
-            for identity, value in previous_values.items()
-        }
-        values = dict(previous_values)
-        for identity in current_values:
-            value = by_key.get(cls._identity_key(identity))
-            if value is not None:
-                values[identity] = value
-        return values
 
     @staticmethod
     def _requires_market_position_observation(flow: GainsFlow) -> bool:

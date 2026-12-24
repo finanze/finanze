@@ -196,6 +196,71 @@ class TestGetGainsTimeline:
         assert point.metrics.gain == Dezimal(50)
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("product_type", "sold", "kept"),
+        [
+            (
+                ProductType.FUND,
+                {"portfolio_name": "Large"},
+                {"portfolio_name": "Small"},
+            ),
+            (ProductType.FUND, {"portfolio_name": "Large"}, {}),
+            (
+                ProductType.STOCK_ETF,
+                {"equity_type": EquityType.ETF},
+                {"equity_type": EquityType.STOCK},
+            ),
+        ],
+    )
+    @pytest.mark.parametrize("sold_first", [True, False])
+    async def test_an_unrecorded_sale_is_told_apart_from_the_same_asset_held_twice(
+        self, product_type, sold, kept, sold_first
+    ):
+        def snapshot(day, quantity):
+            valuations = [
+                AssetValuation(
+                    product_type=product_type,
+                    asset_key="IE00TWICE001",
+                    currency="EUR",
+                    market_value=Dezimal(10 * quantity),
+                    quantity=Dezimal(quantity),
+                    cost_basis=Dezimal(6 * quantity),
+                    **sold,
+                ),
+                AssetValuation(
+                    product_type=product_type,
+                    asset_key="IE00TWICE001",
+                    currency="EUR",
+                    market_value=Dezimal(10),
+                    quantity=Dezimal(1),
+                    cost_basis=Dezimal(8),
+                    **kept,
+                ),
+            ]
+            return AssetSnapshot(
+                holder="broker",
+                moment=datetime(2025, 1, day, 12),
+                valuations=valuations if sold_first else valuations[::-1],
+            )
+
+        use_case, _ = _build([snapshot(1, 10), snapshot(2, 5)])
+
+        result = await use_case.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=product_type)],
+                entities=[uuid4()],
+            )
+        )
+
+        assert [
+            (point.metrics.value, point.metrics.net_contributions, point.metrics.gain)
+            for point in result.points
+        ] == [
+            (Dezimal(110), Dezimal(68), Dezimal(42)),
+            (Dezimal(60), Dezimal(18), Dezimal(42)),
+        ]
+
+    @pytest.mark.asyncio
     async def test_work_grows_with_the_assets_that_changed_and_not_faster(
         self, monkeypatch
     ):
