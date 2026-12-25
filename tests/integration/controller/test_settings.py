@@ -221,6 +221,21 @@ class TestUpdateSettings:
         assert body["data"]["autoRefresh"]["mode"] == "NO_2FA"
 
     @pytest.mark.asyncio
+    async def test_wallet_discovery_interval_can_be_changed(self, client):
+        await _signup_and_stay_logged_in(client)
+
+        body = await (await client.get(SETTINGS_URL)).get_json()
+        assert body["data"]["walletDiscovery"] == {"interval": "TWELVE_HOURS"}
+
+        chosen = _build_settings()
+        chosen["data"]["walletDiscovery"] = {"interval": "EVERY_UPDATE"}
+        response = await client.post(SETTINGS_URL, json=chosen)
+        assert response.status_code == 204
+
+        body = await (await client.get(SETTINGS_URL)).get_json()
+        assert body["data"]["walletDiscovery"] == {"interval": "EVERY_UPDATE"}
+
+    @pytest.mark.asyncio
     async def test_tax_residence_country_can_be_chosen_and_cleared(self, client):
         await _signup_and_stay_logged_in(client)
 

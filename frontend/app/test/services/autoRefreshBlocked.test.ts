@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   getAutoRefreshCandidates,
   recordAutoRefreshFailure,
+  requiresUserAction,
   resetAutoRefreshState,
 } from "@/services/autoRefreshService"
 import { AutoRefreshMaxOutdatedTime, FetchResultCode } from "@/types"
@@ -32,5 +33,17 @@ describe("auto-refresh after an entity blocks access", () => {
 
     vi.advanceTimersByTime(3 * 60 * 60 * 1000)
     expect(candidates()).toHaveLength(1)
+  })
+})
+
+describe("auto-refresh of a bank that shares no accounts", () => {
+  it("waits for the user", () => {
+    expect(
+      requiresUserAction({
+        lastAttempt: "2026-01-01T00:00:00Z",
+        retryCount: 0,
+        lastCode: FetchResultCode.NO_SHARED_ACCOUNTS,
+      }),
+    ).toBe(true)
   })
 })

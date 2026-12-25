@@ -19,6 +19,7 @@ from domain.settings import (
     PartialSettings,
     Settings,
     TrackedQuotesConfig,
+    WalletDiscoveryConfig,
 )
 from infrastructure.config.base_config import BASE_CONFIG
 from infrastructure.config.config_migrator import ConfigMigrator
@@ -80,6 +81,9 @@ def parse_section(key: str, value: Any):
     if key == "data":
         value = _without_invalid_field(
             value, "trackedQuotes", lambda stored: TrackedQuotesConfig(**stored)
+        )
+        value = _without_invalid_field(
+            value, "walletDiscovery", lambda stored: WalletDiscoveryConfig(**stored)
         )
     if key == "general":
         value = _without_invalid_field(

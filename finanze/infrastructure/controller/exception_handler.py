@@ -12,6 +12,7 @@ from domain.exception.exceptions import (
     BackupConflict,
     BenchmarkHistoryUnavailable,
     BackupTransferFailed,
+    CloudAccessBlocked,
     CryptoAssetsUnavailable,
     EntityNotFound,
     ExecutionConflict,
@@ -243,6 +244,10 @@ def handle_permission_denied(e):
     return jsonify({"code": "PERMISSION_DENIED", "message": str(e)}), 403
 
 
+def handle_cloud_access_blocked(e):
+    return jsonify({"code": "CLOUD_ACCESS_BLOCKED", "message": str(e)}), 403
+
+
 def handle_external_provider_app_not_linked(e):
     return jsonify({"code": "EXTERNAL_PROVIDER_APP_NOT_LINKED"}), 409
 
@@ -302,6 +307,7 @@ def register_exception_handlers(
     )
     app.register_error_handler(MigrationAheadOfTime, handle_migration_ahead_of_time)
     app.register_error_handler(PermissionDenied, handle_permission_denied)
+    app.register_error_handler(CloudAccessBlocked, handle_cloud_access_blocked)
     app.register_error_handler(LocalModelError, handle_local_model_error)
     app.register_error_handler(
         ExternalProviderAppNotLinked, handle_external_provider_app_not_linked

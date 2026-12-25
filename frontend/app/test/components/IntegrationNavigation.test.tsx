@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import EntityIntegrationsPage from "@/pages/EntityIntegrationsPage"
@@ -233,6 +234,43 @@ describe("Integration tabs", () => {
     ).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByLabelText("API Key")).toBeVisible())
     expect(screen.getByText("OpenAI").closest(".ring-2")).not.toBeNull()
+  })
+
+  it.each([
+    ["shows the notice of a provider without fields", "BTB_FINANCE", true],
+    ["shows nothing when it has no notice either", "UNKNOWN_PROVIDER", false],
+  ])("%s", async (_, id, hasNotice) => {
+    state.app.externalIntegrations = [
+      {
+        id,
+        name: "Provider",
+        type: "CRYPTO_PROVIDER",
+        status: "OFF",
+        available: true,
+        payload_schema: {},
+      },
+    ]
+    renderRoute(`/entities?tab=providers&focus=${id}`)
+
+    const card = await screen.findByTestId(`integration-card-${id}`)
+    await waitFor(() =>
+      expect(
+        within(card).getByRole("button", { name: en.common.setup }),
+      ).toBeVisible(),
+    )
+    expect(card).not.toHaveTextContent(en.common.notAvailable)
+    expect(
+      within(card)
+        .queryAllByRole("link")
+        .map(link => [link.textContent, link.getAttribute("href")]),
+    ).toEqual(
+      hasNotice
+        ? [
+            ["Privacy", "https://mcp.btb.finance/privacy"],
+            ["Coverage", "https://mcp.btb.finance/developers"],
+          ]
+        : [],
+    )
   })
 
   it("retains provider drafts and entity categories across tab switches", async () => {

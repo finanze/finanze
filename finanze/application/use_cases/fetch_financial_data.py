@@ -2,7 +2,7 @@ import asyncio
 import logging
 import os
 from asyncio import Lock
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
 from typing import List, Optional
 from uuid import UUID, uuid4
@@ -704,6 +704,16 @@ class FetchFinancialDataImpl(FetchFinancialData):
             registered_txs = await self._transaction_port.get_refs_by_entity_account(
                 entity_account_id
             )
+            if specific_fetcher.uses_stored_investment_txs:
+                stored = await self._transaction_port.get_by_entity(entity.id)
+                options = replace(
+                    options,
+                    stored_investment_txs=[
+                        tx
+                        for tx in stored.investment or []
+                        if tx.entity_account_id == entity_account_id
+                    ],
+                )
 
         transactions = await specific_fetcher.transactions(registered_txs, options)
 
@@ -733,6 +743,10 @@ class FetchFinancialDataImpl(FetchFinancialData):
                     )
             if transactions:
                 await self._transaction_port.save(transactions)
+                if transactions.renamed_investments:
+                    await self._transaction_port.rename_investments(
+                        entity_account_id, transactions.renamed_investments
+                    )
             if previous and account_txs:
                 await self._transaction_label_port.restore(
                     {

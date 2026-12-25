@@ -13,6 +13,7 @@ import {
   AutoRefreshMode,
   AutoRefreshMaxOutdatedTime,
   DEFAULT_TRACKED_QUOTES_INTERVAL,
+  DEFAULT_WALLET_DISCOVERY_INTERVAL,
   type Entity,
   type ExchangeRates,
   type ExternalIntegration,
@@ -165,6 +166,7 @@ const defaultSettings: AppSettings = {
       entities: [],
     },
     trackedQuotes: { interval: DEFAULT_TRACKED_QUOTES_INTERVAL },
+    walletDiscovery: { interval: DEFAULT_WALLET_DISCOVERY_INTERVAL },
   },
 }
 
@@ -263,6 +265,11 @@ const mergeSettingsWithDefaults = (
         interval:
           incoming?.data?.trackedQuotes?.interval ??
           DEFAULT_TRACKED_QUOTES_INTERVAL,
+      },
+      walletDiscovery: {
+        interval:
+          incoming?.data?.walletDiscovery?.interval ??
+          DEFAULT_WALLET_DISCOVERY_INTERVAL,
       },
     },
     labeling: {

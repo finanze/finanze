@@ -22,6 +22,10 @@ class TransactionPort(metaclass=abc.ABCMeta):
         raise NotImplementedError
 
     @abc.abstractmethod
+    async def rename_investments(self, entity_account_id: UUID, names: dict[str, str]):
+        raise NotImplementedError
+
+    @abc.abstractmethod
     async def get_all(
         self,
         real: Optional[bool] = None,

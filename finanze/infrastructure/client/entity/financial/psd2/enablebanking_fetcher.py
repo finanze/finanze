@@ -1,6 +1,6 @@
 import base64
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 from uuid import uuid4
 
@@ -15,6 +15,7 @@ from domain.exception.exceptions import (
     ExternalEntityFailed,
     ExternalEntityLinkError,
     ExternalEntityLinkExpired,
+    ExternalEntityNoAccounts,
     ExternalEntityNotFound,
     ExternalIntegrationRequired,
     ProviderInstitutionNotFound,
@@ -51,6 +52,7 @@ from infrastructure.client.financial.enablebanking.enablebanking_client import (
 )
 
 MAX_CONSENT_VALIDITY_SECONDS = 90 * 24 * 60 * 60
+CONSENT_VALIDITY_MARGIN_SECONDS = 60 * 60
 MAX_TRANSACTION_PAGES = 50
 FALLBACK_HISTORY_DAYS = 89
 
@@ -156,7 +158,12 @@ class EnableBankingFetcher(ExternalEntityFetcher):
             ) from e
 
         session_id = session.get("session_id")
-        accounts = self._map_session_accounts(session.get("accounts", []))
+        accounts = self._map_session_accounts(session.get("accounts") or [])
+        if not self._has_shared_accounts(accounts):
+            self._log.warning("Enable Banking session has no accounts, discarding it")
+            await self._discard_session(session_id)
+            raise ExternalEntityNoAccounts()
+
         aspsp = session.get("aspsp") or (external_entity.payload or {}).get("aspsp")
         valid_until = (session.get("access") or {}).get("valid_until")
         psu_type = (
@@ -177,6 +184,18 @@ class EnableBankingFetcher(ExternalEntityFetcher):
             provider_instance_id=session_id,
             payload=payload,
         )
+
+    @staticmethod
+    def _has_shared_accounts(accounts: list[dict]) -> bool:
+        return any(account.get("uid") for account in accounts)
+
+    async def _discard_session(self, session_id: Optional[str]):
+        if not session_id:
+            return
+        try:
+            await self._client.delete_session(session_id)
+        except Exception as e:
+            self._log.warning("Could not delete Enable Banking session: %s", e)
 
     async def unlink(self, provider_instance_id: str):
         try:
@@ -224,11 +243,12 @@ class EnableBankingFetcher(ExternalEntityFetcher):
 
         accounts: list[Account] = []
 
-        if not raw_accounts:
+        if not self._has_shared_accounts(raw_accounts):
             self._log.warning(
-                "Enable Banking returned no accounts for institution %s",
+                "Enable Banking shares no accounts for institution %s",
                 institution_name,
             )
+            raise ExternalEntityNoAccounts()
 
         for account_index, raw_account in enumerate(raw_accounts, start=1):
             uid = raw_account.get("uid")
@@ -320,8 +340,12 @@ class EnableBankingFetcher(ExternalEntityFetcher):
 
     async def transactions(self, request: ExternalEntityTxFetchRequest) -> Transactions:
         payload = request.external_entity.payload or {}
+        raw_accounts = payload.get("accounts", [])
+        if not self._has_shared_accounts(raw_accounts):
+            raise ExternalEntityNoAccounts()
+
         account_txs = []
-        for raw_account in payload.get("accounts", []):
+        for raw_account in raw_accounts:
             uid = raw_account.get("uid")
             if not uid:
                 continue
@@ -402,7 +426,10 @@ class EnableBankingFetcher(ExternalEntityFetcher):
             seconds = min(maximum, MAX_CONSENT_VALIDITY_SECONDS)
         else:
             seconds = MAX_CONSENT_VALIDITY_SECONDS
-        valid_until = datetime.now(tzlocal()) + timedelta(seconds=seconds)
+        # The provider rejects anything past its own "now" + maximum, so leave room
+        # for a fast local clock. UTC avoids an extra hour when the clocks change.
+        seconds -= min(CONSENT_VALIDITY_MARGIN_SECONDS, seconds // 10)
+        valid_until = datetime.now(timezone.utc) + timedelta(seconds=seconds)
         return valid_until.isoformat()
 
     @staticmethod

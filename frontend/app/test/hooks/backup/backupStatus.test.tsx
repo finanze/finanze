@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest"
 import { screen, waitFor, act, cleanup } from "@testing-library/react"
 import { BackupFileType, BackupMode, SyncStatus } from "@/types"
+import en from "@/i18n/locales/en.json"
 import { ApiErrorException } from "@/utils/apiErrors"
 import { buildBackupsInfo, buildPiece, buildSyncResult } from "./builders"
 import {
@@ -239,20 +240,19 @@ describe("manual sync", () => {
   )
 })
 
-function backupTransferError() {
-  const err: any = new Error("Failed to download backup piece DATA")
-  err.code = "BACKUP_TRANSFER_FAILED"
-  return err
-}
+describe.each([
+  {
+    code: "BACKUP_TRANSFER_FAILED",
+    message: en.settings.backup.transferFailed,
+  },
+  { code: "CLOUD_ACCESS_BLOCKED", message: en.errors.CLOUD_ACCESS_BLOCKED },
+])("$code error handling", ({ code, message }) => {
+  const backupError = () => Object.assign(new Error(code), { code })
 
-const TRANSFER_FAILED_MSG =
-  "Could not connect to the backup server. Please try again later."
-
-describe("transfer failed error handling", () => {
-  it("shows transfer failed message on upload failure (Use Local)", async () => {
+  it("shows its message on upload failure (Use Local)", async () => {
     const info = buildBackupsInfo(SyncStatus.CONFLICT)
     mockGetBackupsInfo.mockResolvedValue(info)
-    mockUploadBackup.mockRejectedValue(backupTransferError())
+    mockUploadBackup.mockRejectedValue(backupError())
 
     renderBackupUI()
 
@@ -265,14 +265,14 @@ describe("transfer failed error handling", () => {
     })
 
     await waitFor(() => {
-      expect(screen.getByText(TRANSFER_FAILED_MSG)).toBeInTheDocument()
+      expect(screen.getByText(message)).toBeInTheDocument()
     })
   })
 
-  it("shows transfer failed message on import failure (Use Remote)", async () => {
+  it("shows its message on import failure (Use Remote)", async () => {
     const info = buildBackupsInfo(SyncStatus.CONFLICT)
     mockGetBackupsInfo.mockResolvedValue(info)
-    mockImportBackup.mockRejectedValue(backupTransferError())
+    mockImportBackup.mockRejectedValue(backupError())
 
     renderBackupUI()
 
@@ -285,15 +285,15 @@ describe("transfer failed error handling", () => {
     })
 
     await waitFor(() => {
-      expect(screen.getByText(TRANSFER_FAILED_MSG)).toBeInTheDocument()
+      expect(screen.getByText(message)).toBeInTheDocument()
     })
   })
 
-  it("shows transfer failed message on manual sync upload failure", async () => {
+  it("shows its message on manual sync upload failure", async () => {
     setBackupMode(BackupMode.MANUAL)
     const info = buildBackupsInfo(SyncStatus.PENDING)
     mockGetBackupsInfo.mockResolvedValue(info)
-    mockUploadBackup.mockRejectedValue(backupTransferError())
+    mockUploadBackup.mockRejectedValue(backupError())
 
     renderBackupUI()
 
@@ -306,15 +306,15 @@ describe("transfer failed error handling", () => {
     })
 
     await waitFor(() => {
-      expect(screen.getByText(TRANSFER_FAILED_MSG)).toBeInTheDocument()
+      expect(screen.getByText(message)).toBeInTheDocument()
     })
   })
 
-  it("shows transfer failed message on manual sync import failure", async () => {
+  it("shows its message on manual sync import failure", async () => {
     setBackupMode(BackupMode.MANUAL)
     const info = buildBackupsInfo(SyncStatus.OUTDATED)
     mockGetBackupsInfo.mockResolvedValue(info)
-    mockImportBackup.mockRejectedValue(backupTransferError())
+    mockImportBackup.mockRejectedValue(backupError())
 
     renderBackupUI()
 
@@ -327,8 +327,22 @@ describe("transfer failed error handling", () => {
     })
 
     await waitFor(() => {
-      expect(screen.getByText(TRANSFER_FAILED_MSG)).toBeInTheDocument()
+      expect(screen.getByText(message)).toBeInTheDocument()
     })
+  })
+})
+
+describe("blocked connection when loading the status", () => {
+  it("says that the connection cannot reach the cloud", async () => {
+    mockGetBackupsInfo.mockRejectedValue(
+      Object.assign(new Error("blocked"), { code: "CLOUD_ACCESS_BLOCKED" }),
+    )
+
+    renderBackupUI()
+
+    expect(
+      await screen.findByText(en.errors.CLOUD_ACCESS_BLOCKED),
+    ).toBeInTheDocument()
   })
 })
 

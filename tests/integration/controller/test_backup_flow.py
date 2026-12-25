@@ -29,6 +29,7 @@ from domain.cloud_auth import (
 from domain.data_init import MigrationAheadOfTime
 from domain.exception.exceptions import (
     BackupTransferFailed,
+    CloudAccessBlocked,
     UnsupportedBackupProtocol,
     UnsupportedBackupVersion,
 )
@@ -900,6 +901,23 @@ class TestUploadMultipleTypes:
         assert body["pieces"]["DATA"]["status"] == SyncStatus.SYNC.value
         upload_params = backup_repository.upload.call_args[0][0]
         assert [p.type for p in upload_params.pieces.pieces] == [BackupFileType.DATA]
+
+
+class TestCloudAccessBlocked:
+    @pytest.mark.asyncio
+    async def test_blocked_connection_is_told_apart_from_an_unexpected_error(
+        self, client, cloud_register, backup_local_registry, backup_repository
+    ):
+        cloud_register.get_auth = AsyncMock(return_value=_auth())
+        backup_local_registry.get_info = AsyncMock(return_value=BackupsInfo(pieces={}))
+        error = CloudAccessBlocked("blocked")
+        backup_repository.get_info = AsyncMock(side_effect=error)
+
+        response = await client.get(GET_BACKUPS_URL)
+
+        assert response.status_code == 403
+        assert (await response.get_json())["code"] == "CLOUD_ACCESS_BLOCKED"
+        assert not is_reportable(error)
 
 
 class TestBackupTransferFailed:

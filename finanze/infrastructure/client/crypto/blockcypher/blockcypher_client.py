@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import httpx
@@ -16,12 +17,17 @@ from domain.exception.exceptions import TooManyRequests
 from infrastructure.client.http.backoff import http_get_with_backoff
 
 
+def _next_hour(now: datetime) -> datetime:
+    return now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+
+
 class BlockcypherClient:
     TTL = 60
 
     URL = "https://api.blockcypher.com/v1/"
     COOLDOWN = 0.5
-    MAX_RETRIES = 5
+    # Enough for the limit per second; the hourly one only clears on the hour (UTC).
+    MAX_RETRIES = 1
     BACKOFF_EXPONENT_BASE = 2.5
     BACKOFF_FACTOR = 0.6
 
@@ -32,6 +38,7 @@ class BlockcypherClient:
         self.symbol = symbol
         self.scale = scale
         self.base_url = f"{self.URL}{self.chain}"
+        self._limited_until: datetime | None = None
         self._log = logging.getLogger(__name__)
 
     async def fetch(self, request: CryptoFetchRequest) -> CryptoFetchResults:
@@ -96,6 +103,10 @@ class BlockcypherClient:
         return results
 
     async def _fetch(self, url: str, fetched_results) -> dict | list | None:
+        now = datetime.now(timezone.utc)
+        if self._limited_until and now < self._limited_until:
+            raise TooManyRequests(CryptoFetchResults(fetched_results))
+
         try:
             response = await http_get_with_backoff(
                 url,
@@ -113,6 +124,7 @@ class BlockcypherClient:
             return await response.json()
 
         if response.status == 429:
+            self._limited_until = _next_hour(datetime.now(timezone.utc))
             raise TooManyRequests(CryptoFetchResults(fetched_results))
 
         body = await response.text()
