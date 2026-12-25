@@ -161,7 +161,7 @@ async def _timeline(
 @pytest.fixture
 def both_ways(monkeypatch):
     """The timeline and the days it repeated, once checked against the one that
-    works out every day."""
+    works out every day and adds everything up again in each."""
 
     async def ask(**scenario):
         repeated = []
@@ -178,10 +178,14 @@ def both_ways(monkeypatch):
             timeline = await _timeline(**scenario)
         with monkeypatch.context() as patch:
             patch.setattr(gains_module._StillDay, "is_same_on", lambda *_: False)
+            patch.setattr(
+                gains_module._Ledger, "by_type", GetGainsTimelineImpl._sum_by_type
+            )
             assert await _timeline(**scenario) == timeline
         assert [point.date for point in timeline.points] == sorted(
             {point.date for point in timeline.points}
         )
+        ask.timeline = timeline
         return {point.date: point.metrics for point in timeline.points}, repeated
 
     return ask
@@ -268,6 +272,27 @@ class TestStillDays:
 
         assert _day(5) in repeated and _day(12) not in repeated
         assert metrics[_day(12)].value == D(1700)
+
+    @pytest.mark.asyncio
+    async def test_a_fund_whose_currency_has_no_rate_is_in_the_breakdown(
+        self, both_ways
+    ):
+        fund = {"product_type": ProductType.FUND, "asset_key": FUND, "currency": "CHF"}
+        stock = {"quantity": D(10), "market_value": D(1040), "cost_basis": D(1000)}
+        held = {"quantity": D(5), "market_value": D(510), "cost_basis": D(500)}
+        await both_ways(
+            snapshots=[_snapshot(4, stock, {**held, **fund, "equity_type": None})],
+            flows=[
+                _flow(0, TxType.BUY, 1000, 10),
+                _flow(1, TxType.SUBSCRIPTION, 500, 5, **fund),
+            ],
+            prices=_weekday_prices(),
+        )
+
+        breakdown = {point.date: point.breakdown for point in both_ways.timeline.points}
+        assert set(breakdown[_day(3)]) == {"STOCK_ETF"}
+        assert set(breakdown[_day(4)]) == {"STOCK_ETF", "FUND"}
+        assert breakdown[_day(4)]["FUND"].value == D(0)
 
     @pytest.mark.asyncio
     async def test_a_split_is_followed_on_its_day(self, both_ways):

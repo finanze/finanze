@@ -170,8 +170,13 @@ class _Ledger(defaultdict[_AssetIdentity, Dezimal]):
     """Amounts by holding, added up by type again only after one changes."""
 
     def __init__(self):
-        super().__init__(lambda: Dezimal(0))
+        super().__init__()
         self._by_type: Optional[dict[ProductType, Dezimal]] = None
+
+    def __missing__(self, identity: _AssetIdentity) -> Dezimal:
+        # defaultdict would add it without going through __setitem__
+        self[identity] = amount = Dezimal(0)
+        return amount
 
     def __setitem__(self, identity: _AssetIdentity, amount: Dezimal) -> None:
         self._by_type = None
@@ -4502,7 +4507,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
 
     def _prices_of_shares(
         self, key: _InstrumentKey, points: list[InstrumentPricePoint]
-    ) -> dict[date, Dezimal]:
+    ) -> _DailyPrices:
         """The price each day of the shares that are held now, without what the
         provider divided it by when no shares were given for it."""
         factor = split_factor_from(self._price_splits_by_key.get(key, {}))
