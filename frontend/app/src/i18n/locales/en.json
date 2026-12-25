@@ -845,6 +845,17 @@
         },
         "warning": "With intervals this short, data providers may limit requests."
       },
+      "walletDiscovery": {
+        "title": "New wallet addresses",
+        "description": "How often to look for new addresses in your xpub wallets. The balance of known addresses is updated every time.",
+        "options": {
+          "EVERY_UPDATE": "Always",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 day"
+        },
+        "warning": "Searching on every update makes many requests, and data providers may limit them."
+      },
       "autoRefresh": {
         "title": "Auto-refresh",
         "description": "Automatically refresh data from your connected entities",

@@ -843,6 +843,17 @@
         },
         "warning": "Con intervalos tan cortos, los proveedores de datos pueden limitar las consultas."
       },
+      "walletDiscovery": {
+        "title": "Direcciones nuevas de monederos",
+        "description": "Cada cuánto se buscan direcciones nuevas en tus monederos xpub. El saldo de las ya conocidas se actualiza siempre.",
+        "options": {
+          "EVERY_UPDATE": "Siempre",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 día"
+        },
+        "warning": "Buscar en cada actualización hace muchas consultas y los proveedores de datos pueden limitarlas."
+      },
       "autoRefresh": {
         "title": "Auto-actualización",
         "description": "Actualiza automáticamente los datos de tus entidades conectadas",

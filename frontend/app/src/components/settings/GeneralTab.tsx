@@ -33,6 +33,7 @@ import {
   LogOut,
   KeyRound,
   Scale,
+  ScanSearch,
   ExternalLink,
   Zap,
 } from "lucide-react"
@@ -43,8 +44,11 @@ import {
   AutoRefreshMaxOutdatedTime,
   AutoRefreshMode,
   DEFAULT_TRACKED_QUOTES_INTERVAL,
+  DEFAULT_WALLET_DISCOVERY_INTERVAL,
   EditMode,
   TrackedQuotesInterval,
+  WalletDiscoveryInterval,
+  type DataConfig,
 } from "@/types"
 import { EntitySelector } from "@/components/EntitySelector"
 import {
@@ -169,6 +173,24 @@ export function GeneralTab() {
         value: interval,
         label: t.settings.dataSettings.trackedQuotes.options[interval],
         warning: RATE_LIMIT_RISK_INTERVALS.has(interval),
+      })),
+    [t],
+  )
+
+  const hasXpubWallet = entities.some(entity =>
+    entity.connected?.some(wallet => wallet.hd_wallet),
+  )
+  const walletDiscoveryInterval =
+    settings.data?.walletDiscovery?.interval ??
+    DEFAULT_WALLET_DISCOVERY_INTERVAL
+  const walletDiscoveryOptions = useMemo<
+    StepSliderOption<WalletDiscoveryInterval>[]
+  >(
+    () =>
+      Object.values(WalletDiscoveryInterval).map(interval => ({
+        value: interval,
+        label: t.settings.dataSettings.walletDiscovery.options[interval],
+        warning: interval === WalletDiscoveryInterval.EVERY_UPDATE,
       })),
     [t],
   )
@@ -355,8 +377,8 @@ export function GeneralTab() {
     }))
   }, [])
 
-  const handleTrackedQuotesIntervalChange = useCallback(
-    (interval: TrackedQuotesInterval) => {
+  const updateDataIntervals = useCallback(
+    (intervals: Omit<Partial<DataConfig>, "autoRefresh">) => {
       setSettings(prev => ({
         ...prev,
         data: {
@@ -369,7 +391,7 @@ export function GeneralTab() {
               AutoRefreshMaxOutdatedTime.TWELVE_HOURS,
             entities: prev.data?.autoRefresh?.entities ?? [],
           },
-          trackedQuotes: { interval },
+          ...intervals,
         },
       }))
     },
@@ -785,7 +807,9 @@ export function GeneralTab() {
               <StepSlider
                 options={trackedQuotesOptions}
                 value={trackedQuotesInterval}
-                onValueChange={handleTrackedQuotesIntervalChange}
+                onValueChange={interval =>
+                  updateDataIntervals({ trackedQuotes: { interval } })
+                }
                 aria-labelledby="tracked-quotes-interval-label"
                 data-testid="tracked-quotes-interval-option"
               />
@@ -801,6 +825,51 @@ export function GeneralTab() {
                 )}
               </div>
             </div>
+            {hasXpubWallet && (
+              <div
+                data-testid="wallet-discovery-interval"
+                className="space-y-3"
+              >
+                <div className="flex items-start gap-3">
+                  <ScanSearch
+                    aria-hidden="true"
+                    className="mt-0.5 h-5 w-5 shrink-0 text-primary"
+                  />
+                  <div>
+                    <p
+                      id="wallet-discovery-interval-label"
+                      className="font-medium"
+                    >
+                      {t.settings.dataSettings.walletDiscovery.title}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t.settings.dataSettings.walletDiscovery.description}
+                    </p>
+                  </div>
+                </div>
+                <StepSlider
+                  options={walletDiscoveryOptions}
+                  value={walletDiscoveryInterval}
+                  onValueChange={interval =>
+                    updateDataIntervals({ walletDiscovery: { interval } })
+                  }
+                  aria-labelledby="wallet-discovery-interval-label"
+                  data-testid="wallet-discovery-interval-option"
+                />
+                <div aria-live="polite">
+                  {walletDiscoveryInterval ===
+                    WalletDiscoveryInterval.EVERY_UPDATE && (
+                    <div
+                      data-testid="wallet-discovery-interval-warning"
+                      className="flex items-start gap-2 rounded-md bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-400"
+                    >
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+                      <p>{t.settings.dataSettings.walletDiscovery.warning}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
             {__CONNECTIONS__ && (
               <div className="space-y-3">
                 <div

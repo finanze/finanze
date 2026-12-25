@@ -404,6 +404,8 @@ async def app(tmp_path):
         external_integration_port,
         transaction_handler_port,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     )
     manual_position_snapshot_writer = ManualPositionSnapshotWriter(
         position_port=position_port,

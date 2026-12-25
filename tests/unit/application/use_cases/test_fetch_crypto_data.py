@@ -1,12 +1,15 @@
+from datetime import datetime, timedelta, timezone
 from typing import List
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import pytest
 
+from application.ports.config_port import ConfigPort
 from application.ports.crypto_entity_fetcher import CryptoEntityFetcher
 from application.ports.crypto_wallet_port import CryptoWalletPort
 from application.ports.public_key_derivation import PublicKeyDerivation
+from application.ports.tracked_updates_port import TrackedUpdatesPort
 from application.use_cases.fetch_crypto_data import (
     FetchCryptoDataImpl,
     UNUSED_GAP,
@@ -27,14 +30,24 @@ from domain.crypto import (
 )
 from domain.dezimal import Dezimal
 from domain.entity import Feature
-from domain.global_position import CryptoCurrencyPosition, CryptoCurrencyWallet
-from domain.fetch_result import FetchRequest, FetchResultCode
+from domain.global_position import (
+    CryptoCurrencyPosition,
+    CryptoCurrencyWallet,
+    ProductType,
+)
+from domain.fetch_result import FetchOptions, FetchRequest, FetchResultCode
 from domain.public_key import (
     AddressDerivationRequest,
     CoinType,
     DerivedAddress,
     DerivedAddressesResult,
     ScriptType,
+)
+from domain.settings import (
+    DataConfig,
+    PartialSettings,
+    WalletDiscoveryConfig,
+    WalletDiscoveryInterval,
 )
 
 BITCOIN_ENTITY = native_entities.BITCOIN
@@ -244,6 +257,20 @@ def public_key_derivation():
     return MockPublicKeyDerivation()
 
 
+@pytest.fixture
+def tracked_updates_port():
+    port = AsyncMock(spec=TrackedUpdatesPort)
+    port.get_last_executed.return_value = None
+    return port
+
+
+@pytest.fixture
+def config_port():
+    port = AsyncMock(spec=ConfigPort)
+    port.load_sections.return_value = PartialSettings(data=DataConfig())
+    return port
+
+
 class TestFetchCryptoDataManualWallets:
     @pytest.mark.asyncio
     async def test_manual_wallet_fetch(
@@ -255,6 +282,8 @@ class TestFetchCryptoDataManualWallets:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_manual_wallet()
         wallet_port = MockCryptoWalletPort([wallet])
@@ -270,6 +299,8 @@ class TestFetchCryptoDataManualWallets:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         result = await use_case.execute(
@@ -290,6 +321,8 @@ class TestFetchCryptoDataManualWallets:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_manual_wallet(addresses=["a1", "a2"])
         wallet_port = MockCryptoWalletPort([wallet])
@@ -305,6 +338,8 @@ class TestFetchCryptoDataManualWallets:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -325,6 +360,8 @@ class TestFetchCryptoDataDerivedWallets:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_derived_wallet()
         wallet_port = MockCryptoWalletPort([wallet])
@@ -358,6 +395,8 @@ class TestFetchCryptoDataDerivedWallets:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -379,6 +418,8 @@ class TestFetchCryptoDataDerivedWallets:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_derived_wallet()
         wallet_port = MockCryptoWalletPort([wallet])
@@ -424,6 +465,8 @@ class TestFetchCryptoDataDerivedWallets:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -450,6 +493,8 @@ class TestFetchCryptoDataDerivedWallets:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_derived_wallet()
         wallet_port = MockCryptoWalletPort([wallet])
@@ -484,6 +529,8 @@ class TestFetchCryptoDataDerivedWallets:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -505,6 +552,8 @@ class TestFetchCryptoDataDerivedWallets:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         existing_hd = [
             HDAddress(
@@ -556,6 +605,8 @@ class TestFetchCryptoDataDerivedWallets:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -577,6 +628,8 @@ class TestFetchCryptoDataDerivedWallets:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         existing_hd = [
             HDAddress(
@@ -632,6 +685,8 @@ class TestFetchCryptoDataDerivedWallets:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -654,6 +709,8 @@ class TestFetchCryptoDataDerivedWallets:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         existing_hd = [
             HDAddress(
@@ -711,6 +768,8 @@ class TestFetchCryptoDataDerivedWallets:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -731,6 +790,8 @@ class TestFetchCryptoDataDerivedWallets:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_derived_wallet()
         wallet_port = MockCryptoWalletPort([wallet])
@@ -766,6 +827,8 @@ class TestFetchCryptoDataDerivedWallets:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -789,6 +852,8 @@ class TestFetchCryptoDataMixed:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         manual_wallet = _make_manual_wallet(addresses=["manual_addr"])
         derived_wallet = _make_derived_wallet()
@@ -825,6 +890,8 @@ class TestFetchCryptoDataMixed:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -851,6 +918,8 @@ class TestFetchCryptoDataMixed:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         existing_hd = [
             HDAddress(
@@ -902,6 +971,8 @@ class TestFetchCryptoDataMixed:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -925,6 +996,8 @@ class TestDiscoverWalletAddresses:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_derived_wallet()
 
@@ -958,6 +1031,8 @@ class TestDiscoverWalletAddresses:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         used, results = await use_case._discover_wallet_addresses(
@@ -981,6 +1056,8 @@ class TestDiscoverWalletAddresses:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_derived_wallet()
         used_recv = {0, 5, 10, 15, 19}
@@ -1021,6 +1098,8 @@ class TestDiscoverWalletAddresses:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         used, results = await use_case._discover_wallet_addresses(
@@ -1046,6 +1125,8 @@ class TestDiscoverWalletAddresses:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_derived_wallet()
 
@@ -1079,6 +1160,8 @@ class TestDiscoverWalletAddresses:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case._discover_wallet_addresses(
@@ -1103,6 +1186,8 @@ class TestDiscoverWalletAddresses:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_derived_wallet()
 
@@ -1137,6 +1222,8 @@ class TestDiscoverWalletAddresses:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         used, results = await use_case._discover_wallet_addresses(
@@ -1443,6 +1530,8 @@ class TestFetcherSuppliedValueAndDedup:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_manual_wallet(addresses=["addr_1"])
         wallet_port = MockCryptoWalletPort([wallet])
@@ -1499,6 +1588,8 @@ class TestFetcherSuppliedValueAndDedup:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -1536,6 +1627,8 @@ class TestFetcherSuppliedValueAndDedup:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet = _make_manual_wallet(addresses=["addr_1"])
         wallet_port = MockCryptoWalletPort([wallet])
@@ -1587,6 +1680,8 @@ class TestFetcherSuppliedValueAndDedup:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -1614,6 +1709,8 @@ class TestIncludeWalletTokensGrouping:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet_true = _make_manual_wallet(
             addresses=["addr_true"], include_wallet_tokens=True
@@ -1634,6 +1731,8 @@ class TestIncludeWalletTokensGrouping:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -1664,6 +1763,8 @@ class TestIncludeWalletTokensGrouping:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet_a = _make_manual_wallet(addresses=["addr_a"], include_wallet_tokens=True)
         wallet_b = _make_manual_wallet(addresses=["addr_b"], include_wallet_tokens=True)
@@ -1680,6 +1781,8 @@ class TestIncludeWalletTokensGrouping:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
         )
 
         await use_case.execute(
@@ -1703,6 +1806,8 @@ class TestFetchCryptoDataErrorReporting:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         ethereum = native_entities.ETHEREUM
         wallet_port = MockCryptoWalletPort(
@@ -1730,6 +1835,8 @@ class TestFetchCryptoDataErrorReporting:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
             reporter,
         )
 
@@ -1752,6 +1859,8 @@ class TestFetchCryptoDataErrorReporting:
         ext_int_port,
         tx_handler,
         public_key_derivation,
+        tracked_updates_port,
+        config_port,
     ):
         wallet_port = MockCryptoWalletPort([_make_manual_wallet()])
         failing_fetcher = MockCryptoEntityFetcher(
@@ -1769,6 +1878,8 @@ class TestFetchCryptoDataErrorReporting:
             ext_int_port,
             tx_handler,
             public_key_derivation,
+            tracked_updates_port,
+            config_port,
             reporter,
         )
 
@@ -1778,3 +1889,187 @@ class TestFetchCryptoDataErrorReporting:
             )
 
         reporter.capture_exception.assert_not_called()
+
+
+def _hd_address(index, change=0, balance="0"):
+    kind = "change" if change else "recv"
+    return HDAddress(
+        address=f"{kind}_{index}",
+        index=index,
+        change=change,
+        path=f"m/84'/0'/{change}/{index}",
+        pubkey=f"pub_{kind}_{index}",
+        balance=Dezimal(balance),
+    )
+
+
+class TestWalletDiscoveryInterval:
+    KNOWN = {"recv_0": "1.5", "change_0": "0"}
+
+    @pytest.fixture
+    def wallet(self):
+        return _make_derived_wallet(
+            hd_addresses=[_hd_address(0, balance="1.5"), _hd_address(0, change=1)]
+        )
+
+    @pytest.fixture
+    def run(
+        self,
+        wallet,
+        position_port,
+        crypto_asset_registry,
+        crypto_asset_info,
+        last_fetches_port,
+        ext_int_port,
+        tx_handler,
+        public_key_derivation,
+        tracked_updates_port,
+        config_port,
+    ):
+        async def _run(
+            interval=None, hours_since_search=None, balances=None, deep=False
+        ):
+            if interval:
+                config_port.load_sections.return_value = PartialSettings(
+                    data=DataConfig(walletDiscovery=WalletDiscoveryConfig(interval))
+                )
+            if hours_since_search is not None:
+                tracked_updates_port.get_last_executed.return_value = datetime.now(
+                    timezone.utc
+                ) - timedelta(hours=hours_since_search)
+            used = balances or self.KNOWN
+
+            def fetcher_fn(request: CryptoFetchRequest):
+                return CryptoFetchResults(
+                    results={
+                        addr: CryptoFetchResult(
+                            address=addr,
+                            has_txs=addr in used,
+                            assets=[
+                                CryptoFetchedPosition(
+                                    id=uuid4(),
+                                    symbol="BTC",
+                                    balance=Dezimal(used.get(addr, "0")),
+                                    type=CryptoCurrencyType.NATIVE,
+                                )
+                            ],
+                        )
+                        for addr in request.addresses
+                    }
+                )
+
+            fetcher = MockCryptoEntityFetcher(results_fn=fetcher_fn)
+            self.wallet_port = MockCryptoWalletPort([wallet])
+            use_case = FetchCryptoDataImpl(
+                position_port,
+                {BITCOIN_ENTITY: fetcher},
+                self.wallet_port,
+                crypto_asset_registry,
+                crypto_asset_info,
+                last_fetches_port,
+                ext_int_port,
+                tx_handler,
+                public_key_derivation,
+                tracked_updates_port,
+                config_port,
+            )
+            await use_case.execute(
+                FetchRequest(
+                    entity_id=BITCOIN_ID,
+                    features=[Feature.POSITION],
+                    fetch_options=FetchOptions(deep=deep),
+                )
+            )
+            return [call.addresses for call in fetcher.fetch_calls]
+
+        return _run
+
+    @staticmethod
+    def _saved_amount(position_port):
+        wallet = position_port.saved[0].products[ProductType.CRYPTO].entries[0]
+        return sum((asset.amount for asset in wallet.assets), Dezimal(0))
+
+    @pytest.mark.asyncio
+    async def test_searches_40_addresses_the_first_time(
+        self, run, wallet, tracked_updates_port
+    ):
+        known, searched = await run()
+
+        assert known == ["recv_0", "change_0"]
+        assert len(searched) == 40
+        key, _ = tracked_updates_port.update_last_executed.await_args.args
+        assert key == f"WALLET_DISCOVERY:{wallet.id}"
+
+    @pytest.mark.asyncio
+    async def test_only_checks_the_next_addresses_within_the_default_interval(
+        self, run, position_port, tracked_updates_port
+    ):
+        calls = await run(hours_since_search=11)
+
+        assert calls == [["recv_0", "change_0"], ["recv_1", "change_1"]]
+        assert self._saved_amount(position_port) == Dezimal("1.5")
+        assert self.wallet_port.inserted_hd_addresses == {}
+        tracked_updates_port.update_last_executed.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        "interval,hours_since_search,expected",
+        [
+            (None, 13, True),
+            (WalletDiscoveryInterval.EVERY_UPDATE, 0.1, True),
+            (WalletDiscoveryInterval.SIX_HOURS, 5, False),
+            (WalletDiscoveryInterval.SIX_HOURS, 7, True),
+            (WalletDiscoveryInterval.TWELVE_HOURS, 11, False),
+            (WalletDiscoveryInterval.DAY, 13, False),
+            (WalletDiscoveryInterval.DAY, 25, True),
+            (WalletDiscoveryInterval.DAY, -100, True),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_searches_again_after_the_interval(
+        self, run, interval, hours_since_search, expected
+    ):
+        calls = await run(interval, hours_since_search)
+
+        assert (len(calls[-1]) == 40) is expected
+
+    @pytest.mark.asyncio
+    async def test_searches_when_the_next_address_was_used(self, run, position_port):
+        calls = await run(
+            hours_since_search=1, balances={**self.KNOWN, "recv_1": "0.5"}
+        )
+
+        assert len(calls[-1]) == 40
+        assert self._saved_amount(position_port) == Dezimal("2")
+        [inserted] = self.wallet_port.inserted_hd_addresses.values()
+        assert [a.address for a in inserted] == ["recv_1"]
+
+    @pytest.mark.asyncio
+    async def test_finds_the_change_of_a_payment_at_once(self, run, position_port):
+        calls = await run(
+            hours_since_search=1,
+            balances={"recv_0": "0", "change_0": "0", "change_4": "1.2"},
+        )
+
+        assert len(calls[1]) == 40
+        assert self._saved_amount(position_port) == Dezimal("1.2")
+
+    @pytest.mark.asyncio
+    async def test_deep_fetch_always_searches(self, run):
+        calls = await run(hours_since_search=1, deep=True)
+
+        assert len(calls[-1]) == 40
+
+    @pytest.mark.asyncio
+    async def test_uses_the_default_interval_when_settings_fail(self, run, config_port):
+        config_port.load_sections.side_effect = RuntimeError("no settings")
+
+        assert len((await run(hours_since_search=11))[-1]) == 2
+        assert len((await run(hours_since_search=13))[-1]) == 40
+
+    @pytest.mark.asyncio
+    async def test_does_not_ask_twice_for_the_same_address(self):
+        fetcher = MockCryptoEntityFetcher()
+
+        await FetchCryptoDataImpl._fetch_addresses(["a", "b", "a"], fetcher, {})
+
+        assert fetcher.fetch_calls[0].addresses == ["a", "b"]

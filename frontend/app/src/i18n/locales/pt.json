@@ -845,6 +845,17 @@
         },
         "warning": "Com intervalos tão curtos, os fornecedores de dados podem limitar os pedidos."
       },
+      "walletDiscovery": {
+        "title": "Novos endereços das carteiras",
+        "description": "Com que frequência se procuram novos endereços nas suas carteiras xpub. O saldo dos já conhecidos é sempre atualizado.",
+        "options": {
+          "EVERY_UPDATE": "Sempre",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 dia"
+        },
+        "warning": "Procurar em cada atualização gera muitos pedidos, que os fornecedores de dados podem limitar."
+      },
       "autoRefresh": {
         "title": "Atualização automática",
         "description": "Atualizar automaticamente os dados das entidades ligadas",

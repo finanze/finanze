@@ -845,6 +845,17 @@
         },
         "warning": "Bei so kurzen Intervallen können Datenanbieter die Anfragen begrenzen."
       },
+      "walletDiscovery": {
+        "title": "Neue Wallet-Adressen",
+        "description": "Wie oft in deinen xpub-Wallets nach neuen Adressen gesucht wird. Der Saldo bekannter Adressen wird immer aktualisiert.",
+        "options": {
+          "EVERY_UPDATE": "Immer",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 Tag"
+        },
+        "warning": "Die Suche bei jeder Aktualisierung erzeugt viele Anfragen, die Datenanbieter begrenzen können."
+      },
       "autoRefresh": {
         "title": "Automatische Aktualisierung",
         "description": "Daten deiner verbundenen Institute automatisch aktualisieren",

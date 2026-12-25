@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -6,6 +7,7 @@ import pytest_asyncio
 from domain.crypto import CryptoFetchRequest
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import TooManyRequests
+from infrastructure.client.crypto.blockcypher import blockcypher_client
 from infrastructure.client.crypto.blockcypher.blockcypher_client import (
     BlockcypherClient,
 )
@@ -122,3 +124,25 @@ class TestFailures:
 
         completed = exc_info.value.completed.results
         assert set(completed) == {ADDRESS, OTHER_ADDRESS}
+
+    @pytest.mark.asyncio
+    async def test_is_not_asked_again_until_the_hour_ends(self, monkeypatch):
+        clock = MagicMock(wraps=datetime)
+        clock.now.return_value = datetime(2026, 1, 5, 23, 40, tzinfo=timezone.utc)
+        monkeypatch.setattr(blockcypher_client, "datetime", clock)
+        client = _client()
+        body = {"address": ADDRESS, "final_balance": 100000000, "final_n_tx": 1}
+
+        with _patch_http(_response(429), _response(body=body)) as http_get:
+            for _ in range(3):
+                with pytest.raises(TooManyRequests) as exc_info:
+                    await client.fetch(_request(ADDRESS))
+                assert exc_info.value.completed.results == {}
+            assert http_get.await_count == 1
+            assert http_get.await_args.kwargs["max_retries"] == 1
+
+            clock.now.return_value = datetime(2026, 1, 6, 0, 0, tzinfo=timezone.utc)
+            results = await client.fetch(_request(ADDRESS))
+
+        assert http_get.await_count == 2
+        assert results.results[ADDRESS].assets[0].balance == Dezimal(1)

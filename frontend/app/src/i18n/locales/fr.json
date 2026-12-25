@@ -845,6 +845,17 @@
         },
         "warning": "Avec des intervalles aussi courts, les fournisseurs de données peuvent limiter les requêtes."
       },
+      "walletDiscovery": {
+        "title": "Nouvelles adresses des portefeuilles",
+        "description": "Fréquence de recherche de nouvelles adresses dans vos portefeuilles xpub. Le solde des adresses déjà connues est toujours actualisé.",
+        "options": {
+          "EVERY_UPDATE": "Toujours",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 jour"
+        },
+        "warning": "Chercher à chaque actualisation génère beaucoup de requêtes, que les fournisseurs de données peuvent limiter."
+      },
       "autoRefresh": {
         "title": "Actualisation automatique",
         "description": "Actualiser automatiquement les données de vos entités connectées",

@@ -844,6 +844,17 @@
         },
         "warning": "Con intervalli così brevi, i fornitori di dati possono limitare le richieste."
       },
+      "walletDiscovery": {
+        "title": "Nuovi indirizzi dei portafogli",
+        "description": "Ogni quanto cercare nuovi indirizzi nei tuoi portafogli xpub. Il saldo di quelli già noti si aggiorna sempre.",
+        "options": {
+          "EVERY_UPDATE": "Sempre",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 giorno"
+        },
+        "warning": "Cercare a ogni aggiornamento genera molte richieste, che i fornitori di dati possono limitare."
+      },
       "autoRefresh": {
         "title": "Auto-aggiornamento",
         "description": "Aggiorna automaticamente i dati dalle tue entità connesse",
