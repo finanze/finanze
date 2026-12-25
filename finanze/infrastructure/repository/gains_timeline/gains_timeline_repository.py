@@ -1,3 +1,4 @@
+import json
 from collections import defaultdict
 from dataclasses import replace
 from datetime import date, datetime
@@ -5,7 +6,6 @@ from typing import Optional
 from uuid import UUID
 
 from application.ports.gains_timeline_port import GainsTimelinePort
-from dateutil.tz import tzlocal
 from domain.commodity import CommodityType, WeightUnit, to_troy_ounces
 from domain.dezimal import Dezimal
 from domain.fetch_record import DataSource
@@ -33,9 +33,63 @@ _AGGREGATED_MARKET_TYPES = {
 _LISTED_TYPES = {ProductType.STOCK_ETF, ProductType.FUND}
 # every other column is NULL for them, and on mobile each one costs time per row
 _LISTED_COLUMNS = (
-    "global_position_id, product_type, asset_key, portfolio_name, equity_type,"
-    " currency, market_value, quantity, cost_basis"
+    "product_type",
+    "asset_key",
+    "portfolio_name",
+    "equity_type",
+    "currency",
+    "market_value",
+    "quantity",
+    "cost_basis",
 )
+_VALUATION_COLUMNS = (
+    *_LISTED_COLUMNS,
+    "quantity_unit",
+    "commodity_type",
+    "weight",
+    "weight_unit",
+    "interest_rate",
+    "start_date",
+    "maturity",
+    "extended_maturity",
+    "extended_interest_rate",
+    "late_interest_rate",
+    "wallet_id",
+    "purchase_date",
+    "piece_row_id",
+    "piece_key",
+    "cost_currency",
+)
+_FLOW_COLUMNS = (
+    "entity_id",
+    "ea_key",
+    "source",
+    "product_type",
+    "type",
+    "date",
+    "asset_name",
+    "amount",
+    "price",
+    "currency",
+    "quantity",
+    "split_ratio",
+    "net_amount",
+    "fees",
+    "retentions",
+    "asset_key",
+    "portfolio_name",
+    "equity_type",
+)
+
+
+def _packed(columns: tuple[str, ...]) -> str:
+    """The columns of a row as a single one: on mobile each of them crosses the
+    native bridge on its own."""
+    return f"json_array({', '.join(columns)}) AS packed"
+
+
+def _unpacked(columns: tuple[str, ...], row) -> dict:
+    return dict(zip(columns, json.loads(row["packed"])))
 
 
 def _parse_date(value: Optional[str]) -> Optional[date]:
@@ -45,10 +99,9 @@ def _parse_date(value: Optional[str]) -> Optional[date]:
 
 
 def _parse_datetime(value: str) -> datetime:
-    moment = datetime.fromisoformat(value)
-    if moment.tzinfo is None:
-        return moment.replace(tzinfo=tzlocal())
-    return moment.astimezone(tzlocal())
+    # keeps the offset of that day: tzlocal looks it up in every comparison, which
+    # on mobile leaves WebAssembly each time
+    return datetime.fromisoformat(value).astimezone()
 
 
 def _holder(entity_id: str, entity_account_id: str, source: str) -> str:
@@ -117,8 +170,11 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         )
         params = [*product_types, *entity_ids]
         async with self._db_client.read() as cursor:
-            await cursor.execute(sql, tuple(params))
-            rows = await cursor.fetchall()
+            await cursor.execute(
+                f"SELECT {_packed(_FLOW_COLUMNS)} FROM ({sql}) ORDER BY date ASC",
+                tuple(params),
+            )
+            rows = [_unpacked(_FLOW_COLUMNS, row) for row in await cursor.fetchall()]
         deposit_terms = await self._load_virtual_flow_deposit_terms(rows)
         flows = [
             GainsFlow(
@@ -353,9 +409,13 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         selected_crypto_wallet_ids = self._selected_crypto_wallet_ids(assets)
         position_placeholders = ", ".join("?" for _ in position_ids)
         product_placeholders = ", ".join("?" for _ in product_types)
-        only_listed = all(asset.product_type in _LISTED_TYPES for asset in assets)
+        columns = (
+            _LISTED_COLUMNS
+            if all(asset.product_type in _LISTED_TYPES for asset in assets)
+            else _VALUATION_COLUMNS
+        )
         sql = (
-            f"SELECT {_LISTED_COLUMNS if only_listed else '*'} FROM ("
+            f"SELECT global_position_id, {_packed(columns)} FROM ("
             + GainsTimelineQueries.GET_ASSET_VALUATIONS_BASE.value
             + f") WHERE global_position_id IN ({position_placeholders})"
             + f" AND product_type IN ({product_placeholders})"
@@ -365,12 +425,14 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         async with self._db_client.read() as cursor:
             await cursor.execute(sql, tuple(params))
             rows = await cursor.fetchall()
-        for row in rows:
+        for packed_row in rows:
+            position_id = packed_row["global_position_id"]
+            row = _unpacked(columns, packed_row)
             if row["market_value"] is None or not row["asset_key"]:
                 continue
             product_type = ProductType(row["product_type"])
             if product_type in _LISTED_TYPES:
-                valuations[row["global_position_id"]].append(
+                valuations[position_id].append(
                     self._listed_valuation(product_type, row)
                 )
                 continue
@@ -387,7 +449,7 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 and wallet_id not in selected_crypto_wallet_ids
             ):
                 continue
-            valuations[row["global_position_id"]].append(
+            valuations[position_id].append(
                 AssetValuation(
                     product_type=product_type,
                     asset_key=row["asset_key"],

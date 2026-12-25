@@ -1,5 +1,6 @@
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from random import Random
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -1326,6 +1327,90 @@ class TestGainsTimelineRepositoryIntegration:
         by_currency = {flow.currency: flow for flow in flows}
         assert by_currency["EUR"].portfolio_name == "goifolio"
         assert by_currency["GBP"].portfolio_name is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("seed", range(6))
+    async def test_flows_take_what_they_miss_from_the_nearest_snapshot(
+        self, setup, seed
+    ):
+        """The first one from the day of the movement on, and otherwise the last
+        before it, however many times the holding changed portfolio or type."""
+        repository, conn = setup
+        random = Random(seed)
+        entity_id = uuid4()
+        start = date(2025, 1, 1)
+        seen: dict[str, dict[str, str | None]] = {"FUND": {}, "STOCK_ETF": {}}
+        for offset in sorted(random.sample(range(5, 55), 25)):
+            day = (start + timedelta(days=offset)).isoformat()
+            position_id = _insert_position(conn, entity_id, day)
+            portfolio = random.choice(["Long-term", "Long-term", "Short-term", None])
+            portfolio_id = str(uuid4()) if portfolio else None
+            if portfolio:
+                conn.execute(
+                    "INSERT INTO fund_portfolios (id, global_position_id, name) "
+                    "VALUES (?, ?, ?)",
+                    (portfolio_id, position_id, portfolio),
+                )
+            conn.execute(
+                "INSERT INTO fund_positions (id, global_position_id, name, isin, "
+                "currency, market_value, shares, initial_investment, portfolio_id) "
+                "VALUES (?, ?, 'Fund', 'IE00FUND0001', 'EUR', '10', '1', '10', ?)",
+                (str(uuid4()), position_id, portfolio_id),
+            )
+            equity_type = random.choice(["STOCK", "STOCK", "ETF", None])
+            conn.execute(
+                "INSERT INTO stock_positions (id, global_position_id, name, isin, "
+                "currency, market_value, shares, initial_investment, type) "
+                "VALUES (?, ?, 'Stock', 'IE00STOCK001', 'EUR', '10', '1', '10', ?)",
+                (str(uuid4()), position_id, equity_type),
+            )
+            seen["FUND"][day] = portfolio
+            seen["STOCK_ETF"][day] = equity_type
+        for offset in range(60):
+            for product_type, isin in (
+                ("FUND", "IE00FUND0001"),
+                ("STOCK_ETF", "IE00STOCK001"),
+            ):
+                _investment_tx(
+                    conn,
+                    entity_id,
+                    "BUY",
+                    f"{start + timedelta(days=offset)}T12:00:00",
+                    "10",
+                    shares="1",
+                    product_type=product_type,
+                    source="REAL",
+                    isin=isin,
+                )
+        conn.commit()
+
+        def nearest(by_day, day):
+            later = [other for other in by_day if other >= day]
+            earlier = [other for other in by_day if other < day]
+            found = by_day[min(later)] if later else None
+            return found or (by_day[max(earlier)] if earlier else None)
+
+        def nearest_type(by_day, day):
+            later = [other for other in by_day if other >= day]
+            return (by_day[min(later)] if later else None) or by_day[max(by_day)]
+
+        flows = await repository.get_flows(
+            [
+                GainsAssetFilter(product_type=ProductType.FUND),
+                GainsAssetFilter(product_type=ProductType.STOCK_ETF),
+            ],
+            [str(entity_id)],
+        )
+
+        assert len(flows) == 120
+        assert [flow.moment for flow in flows] == sorted(flow.moment for flow in flows)
+        for flow in flows:
+            day = flow.moment.date().isoformat()
+            if flow.product_type == ProductType.FUND:
+                assert flow.portfolio_name == nearest(seen["FUND"], day)
+            else:
+                kind = nearest_type(seen["STOCK_ETF"], day)
+                assert flow.equity_type == (EquityType(kind) if kind else None)
 
     @pytest.mark.asyncio
     async def test_fund_flow_portfolio_is_left_unset_when_the_asset_is_ambiguous(

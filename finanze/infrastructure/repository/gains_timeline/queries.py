@@ -233,8 +233,9 @@ class GainsTimelineQueries(str, Enum):
     """
 
     # what a movement does not say about its asset is taken from the snapshots that
-    # hold it. They are read once: looking them up again for every movement blocks
-    # a phone for seconds. MIN(f.rowid) makes SQLite take the type of the first row
+    # hold it. They are read once, and the snapshots in a row that say the same are
+    # a single stretch: looking them up again for every movement blocks a phone for
+    # seconds. MIN(f.rowid) makes SQLite take the type of the first row
     GET_FLOWS = f"""
         WITH single_accounts AS MATERIALIZED (
             SELECT entity_id, MIN(id) AS id
@@ -289,6 +290,23 @@ class GainsTimelineQueries(str, Enum):
             GROUP BY 1, 2, 3, 4, 5, 6
             HAVING COUNT(DISTINCT COALESCE(p.name, '')) = 1
         ),
+        funds_held AS MATERIALIZED (
+            SELECT entity_id, ea_key, source, currency, asset_key, portfolio_name,
+                   MIN(date) AS since, MAX(date) AS until
+            FROM (
+                SELECT *,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY entity_id, ea_key, source, currency, asset_key
+                           ORDER BY date
+                       ) - ROW_NUMBER() OVER (
+                           PARTITION BY entity_id, ea_key, source, currency, asset_key,
+                                        portfolio_name
+                           ORDER BY date
+                       ) AS run
+                FROM funds_seen
+            )
+            GROUP BY 1, 2, 3, 4, 5, 6, run
+        ),
         stocks_seen AS MATERIALIZED (
             SELECT s.entity_id, s.ea_key, s.source,
                    {_stock_key("f")} AS asset_key,
@@ -301,6 +319,23 @@ class GainsTimelineQueries(str, Enum):
                 SELECT own_key FROM flows WHERE missing = 'EQUITY_TYPE'
             )
             GROUP BY 1, 2, 3, 4, 5
+        ),
+        stocks_held AS MATERIALIZED (
+            SELECT entity_id, ea_key, source, asset_key, equity_type,
+                   MIN(date) AS since, MAX(date) AS until
+            FROM (
+                SELECT *,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY entity_id, ea_key, source, asset_key
+                           ORDER BY date
+                       ) - ROW_NUMBER() OVER (
+                           PARTITION BY entity_id, ea_key, source, asset_key,
+                                        equity_type
+                           ORDER BY date
+                       ) AS run
+                FROM stocks_seen
+            )
+            GROUP BY 1, 2, 3, 4, 5, run
         ),
         deposits_seen AS MATERIALIZED (
             SELECT s.entity_id, s.ea_key, s.date, d.currency, d.maturity,
@@ -353,26 +388,26 @@ class GainsTimelineQueries(str, Enum):
                        NULLIF(fl.portfolio_name, ''),
                        (
                            SELECT s.portfolio_name
-                           FROM funds_seen s
+                           FROM funds_held s
                            WHERE s.entity_id = fl.entity_id
                              AND s.ea_key = fl.ea_key
                              AND s.source = fl.source
                              AND s.currency = fl.currency
                              AND s.asset_key = fl.own_key
-                             AND s.date >= fl.date
-                           ORDER BY s.date ASC
+                             AND s.until >= fl.date
+                           ORDER BY s.until ASC
                            LIMIT 1
                        ),
                        (
                            SELECT s.portfolio_name
-                           FROM funds_seen s
+                           FROM funds_held s
                            WHERE s.entity_id = fl.entity_id
                              AND s.ea_key = fl.ea_key
                              AND s.source = fl.source
                              AND s.currency = fl.currency
                              AND s.asset_key = fl.own_key
-                             AND s.date < fl.date
-                           ORDER BY s.date DESC
+                             AND s.since < fl.date
+                           ORDER BY s.since DESC
                            LIMIT 1
                        )
                    )
@@ -384,29 +419,28 @@ class GainsTimelineQueries(str, Enum):
                        END,
                        (
                            SELECT s.equity_type
-                           FROM stocks_seen s
+                           FROM stocks_held s
                            WHERE s.entity_id = fl.entity_id
                              AND s.ea_key = fl.ea_key
                              AND s.source = fl.source
                              AND s.asset_key = fl.own_key
-                             AND s.date >= fl.date
-                           ORDER BY s.date ASC
+                             AND s.until >= fl.date
+                           ORDER BY s.until ASC
                            LIMIT 1
                        ),
                        (
                            SELECT s.equity_type
-                           FROM stocks_seen s
+                           FROM stocks_held s
                            WHERE s.entity_id = fl.entity_id
                              AND s.ea_key = fl.ea_key
                              AND s.source = fl.source
                              AND s.asset_key = fl.own_key
-                           ORDER BY s.date DESC
+                           ORDER BY s.until DESC
                            LIMIT 1
                        )
                    )
                END AS equity_type
         FROM flows fl
-        ORDER BY fl.date ASC
     """
 
     GET_DEPOSIT_TERMS_BASE = f"""

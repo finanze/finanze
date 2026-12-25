@@ -1,7 +1,10 @@
 from collections import defaultdict
 from datetime import date
 
-from application.ports.instrument_price_history_port import InstrumentPriceHistoryPort
+from application.ports.instrument_price_history_port import (
+    InstrumentPriceHistoryPort,
+    KnownPrices,
+)
 from domain.instrument_history import InstrumentPricePoint, InstrumentSplit
 
 
@@ -18,6 +21,19 @@ class MemoryPriceHistory(InstrumentPriceHistoryPort):
         self.split_checked: dict[str, tuple[date, date]] = {}
         self.gaps: dict[str, set[date]] = defaultdict(set)
         self.no_result: set[str] = set()
+
+    async def get_known(self, instrument_keys):
+        return {
+            key: KnownPrices(
+                points=await self.get_history(key, date.min, date.max),
+                symbol=await self.get_resolved_symbol(key),
+                empty_days=await self.get_empty_gap_days(key, date.min, date.max),
+                no_result=await self.is_no_result(key),
+                splits=await self.get_splits(key),
+                splits_checked=self.split_checked.get(key),
+            )
+            for key in instrument_keys
+        }
 
     async def get_history(self, instrument_key, from_date, to_date):
         stored = self.points.get(instrument_key, {})

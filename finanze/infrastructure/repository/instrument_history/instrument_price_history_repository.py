@@ -1,17 +1,91 @@
+import json
 from datetime import date
 from uuid import uuid4
 
-from application.ports.instrument_price_history_port import InstrumentPriceHistoryPort
+from application.ports.instrument_price_history_port import (
+    InstrumentPriceHistoryPort,
+    KnownPrices,
+)
 from domain.dezimal import Dezimal
-from domain.instrument_history import InstrumentPricePoint
+from domain.instrument_history import InstrumentPricePoint, InstrumentSplit
 from infrastructure.repository.db.client import DBClient, DBCursor
 
 _ROWS_PER_INSERT = 100
+_KEYS_PER_QUERY = 500
 
 
 class InstrumentPriceHistorySQLRepository(InstrumentPriceHistoryPort):
     def __init__(self, client: DBClient):
         self._db_client = client
+
+    async def get_known(self, instrument_keys: list[str]) -> dict[str, KnownPrices]:
+        known = {key: KnownPrices() for key in instrument_keys}
+        for start in range(0, len(instrument_keys), _KEYS_PER_QUERY):
+            await self._read_known(
+                known, instrument_keys[start : start + _KEYS_PER_QUERY]
+            )
+        return known
+
+    async def _read_known(
+        self, known: dict[str, KnownPrices], instrument_keys: list[str]
+    ) -> None:
+        keys = f"instrument_key IN ({', '.join('?' for _ in instrument_keys)})"
+
+        async def rows_of(sql: str) -> list:
+            async with self._db_client.read() as cursor:
+                await cursor.execute(sql, tuple(instrument_keys))
+                return await cursor.fetchall()
+
+        for row in await rows_of(
+            "SELECT instrument_key, currency, source, "
+            "json_group_array(json_array(date, price)) AS points "
+            f"FROM instrument_price_history WHERE {keys} "
+            "GROUP BY instrument_key, currency, source"
+        ):
+            known[row["instrument_key"]].points.extend(
+                InstrumentPricePoint(
+                    date=date.fromisoformat(day),
+                    price=Dezimal(price),
+                    currency=row["currency"],
+                    source=row["source"],
+                )
+                for day, price in json.loads(row["points"])
+            )
+        for key in instrument_keys:
+            known[key].points.sort(key=lambda point: point.date)
+        for row in await rows_of(
+            f"SELECT instrument_key, symbol, source FROM instrument_symbol_map WHERE {keys}"
+        ):
+            known[row["instrument_key"]].symbol = (row["symbol"], row["source"])
+        for row in await rows_of(
+            "SELECT instrument_key, json_group_array(gap_date) AS days "
+            f"FROM instrument_price_gap WHERE {keys} GROUP BY instrument_key"
+        ):
+            known[row["instrument_key"]].empty_days = {
+                date.fromisoformat(day) for day in json.loads(row["days"])
+            }
+        for row in await rows_of(
+            f"SELECT instrument_key FROM instrument_no_result WHERE {keys}"
+        ):
+            known[row["instrument_key"]].no_result = True
+        for row in await rows_of(
+            "SELECT instrument_key, date, ratio FROM instrument_split_cache "
+            f"WHERE {keys} ORDER BY date ASC"
+        ):
+            known[row["instrument_key"]].splits.append(
+                InstrumentSplit(
+                    date=date.fromisoformat(row["date"]), ratio=Dezimal(row["ratio"])
+                )
+            )
+        for row in await rows_of(
+            "SELECT instrument_key, checked_from, checked_to "
+            "FROM instrument_split_checked "
+            f"WHERE {keys} AND checked_at >= datetime('now', '-7 days')"
+        ):
+            known[row["instrument_key"]].splits_checked = tuple(
+                date.fromisoformat(day) if day else None
+                for day in (row["checked_from"], row["checked_to"])
+            )
 
     async def get_history(
         self, instrument_key: str, from_date: date, to_date: date
