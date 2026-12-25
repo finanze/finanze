@@ -95,6 +95,9 @@ def _unpacked(columns: tuple[str, ...], row) -> dict:
 def _parse_date(value: Optional[str]) -> Optional[date]:
     if not value:
         return None
+    if len(value) == len("YYYY-MM-DD"):
+        # Windows cannot give the local time of a day before 1970
+        return date.fromisoformat(value)
     return _parse_datetime(value).date()
 
 
