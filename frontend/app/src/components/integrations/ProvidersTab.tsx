@@ -1113,122 +1113,122 @@ export function ProvidersTab() {
 
     const renderFields = (options: IntegrationFieldOptions = {}) => (
       <>
-        {schemaEntries.length > 0
-          ? schemaEntries.map(([field, label], index) => {
-              const value = payload[field] ?? ""
-              const hasError = !!errors[field]
-              const isSecure = /secret|password|token|key/i.test(field)
-              const showHintInline = Boolean(hintContent) && index === 0
-              const placeholder = options.placeholders?.[field] ?? String(label)
-              const labelSuffix = optionalFields.has(field)
-                ? (options.labelSuffix ?? t.common.optional)
-                : null
+        {schemaEntries.length > 0 ? (
+          schemaEntries.map(([field, label], index) => {
+            const value = payload[field] ?? ""
+            const hasError = !!errors[field]
+            const isSecure = /secret|password|token|key/i.test(field)
+            const showHintInline = Boolean(hintContent) && index === 0
+            const placeholder = options.placeholders?.[field] ?? String(label)
+            const labelSuffix = optionalFields.has(field)
+              ? (options.labelSuffix ?? t.common.optional)
+              : null
 
-              return (
-                <div key={field} className="space-y-2">
-                  <div className="flex items-start justify-between gap-2 flex-wrap">
-                    <Label
-                      htmlFor={`${integration.id}-${field}`}
-                      className="leading-tight"
-                    >
-                      {label}
-                      {labelSuffix && (
-                        <span className="ml-1 text-xs font-normal text-muted-foreground">
-                          ({labelSuffix})
-                        </span>
-                      )}
-                    </Label>
-                    {showHintInline && (
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size={hasHintLabel ? "sm" : "icon"}
-                            type="button"
-                            aria-label={
-                              hasHintLabel ? hintButtonLabel : t.common.help
-                            }
-                            className={cn(
-                              "text-xs text-muted-foreground",
-                              hasHintLabel
-                                ? "gap-1 h-auto px-2 py-1"
-                                : "h-8 w-8 p-0",
-                            )}
-                          >
-                            <Info className="h-4 w-4" />
-                            {hasHintLabel ? (
-                              <span>{hintButtonLabel}</span>
-                            ) : undefined}
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent
-                          align="start"
-                          collisionPadding={12}
-                          className="w-80 p-3 space-y-2 overflow-y-auto max-h-[min(70vh,var(--radix-popover-content-available-height))]"
-                        >
-                          <h4 className="text-sm font-medium">
-                            {hint?.title ?? title}
-                          </h4>
-                          <div className="text-sm leading-relaxed">
-                            {hintContent}
-                          </div>
-                        </PopoverContent>
-                      </Popover>
+            return (
+              <div key={field} className="space-y-2">
+                <div className="flex items-start justify-between gap-2 flex-wrap">
+                  <Label
+                    htmlFor={`${integration.id}-${field}`}
+                    className="leading-tight"
+                  >
+                    {label}
+                    {labelSuffix && (
+                      <span className="ml-1 text-xs font-normal text-muted-foreground">
+                        ({labelSuffix})
+                      </span>
                     )}
-                  </div>
-                  {field === "private_key" ? (
-                    <PrivateKeyField
-                      id={`${integration.id}-${field}`}
-                      label={String(label)}
-                      value={value}
-                      hasError={hasError}
-                      disabled={isUnavailable}
-                      onChange={newValue =>
-                        handleIntegrationFieldChange(
-                          integration.id,
-                          field,
-                          newValue,
-                        )
-                      }
-                    />
-                  ) : isSecure ? (
-                    <SecretInput
-                      id={`${integration.id}-${field}`}
-                      value={value}
-                      onChange={event =>
-                        handleIntegrationFieldChange(
-                          integration.id,
-                          field,
-                          event.target.value,
-                        )
-                      }
-                      placeholder={placeholder}
-                      disabled={isUnavailable}
-                      className={cn(hasError ? "border-red-500" : undefined)}
-                    />
-                  ) : (
-                    <Input
-                      id={`${integration.id}-${field}`}
-                      type="text"
-                      value={value}
-                      onChange={event =>
-                        handleIntegrationFieldChange(
-                          integration.id,
-                          field,
-                          event.target.value,
-                        )
-                      }
-                      placeholder={placeholder}
-                      disabled={isUnavailable}
-                      className={cn(hasError ? "border-red-500" : undefined)}
-                    />
+                  </Label>
+                  {showHintInline && (
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size={hasHintLabel ? "sm" : "icon"}
+                          type="button"
+                          aria-label={
+                            hasHintLabel ? hintButtonLabel : t.common.help
+                          }
+                          className={cn(
+                            "text-xs text-muted-foreground",
+                            hasHintLabel
+                              ? "gap-1 h-auto px-2 py-1"
+                              : "h-8 w-8 p-0",
+                          )}
+                        >
+                          <Info className="h-4 w-4" />
+                          {hasHintLabel ? (
+                            <span>{hintButtonLabel}</span>
+                          ) : undefined}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="start"
+                        collisionPadding={12}
+                        className="w-80 p-3 space-y-2 overflow-y-auto max-h-[min(70vh,var(--radix-popover-content-available-height))]"
+                      >
+                        <h4 className="text-sm font-medium">
+                          {hint?.title ?? title}
+                        </h4>
+                        <div className="text-sm leading-relaxed">
+                          {hintContent}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                   )}
                 </div>
-              )
-            })
-          : hintContent && (
-              <div className="text-xs text-muted-foreground">{hintContent}</div>
-            )}
+                {field === "private_key" ? (
+                  <PrivateKeyField
+                    id={`${integration.id}-${field}`}
+                    label={String(label)}
+                    value={value}
+                    hasError={hasError}
+                    disabled={isUnavailable}
+                    onChange={newValue =>
+                      handleIntegrationFieldChange(
+                        integration.id,
+                        field,
+                        newValue,
+                      )
+                    }
+                  />
+                ) : isSecure ? (
+                  <SecretInput
+                    id={`${integration.id}-${field}`}
+                    value={value}
+                    onChange={event =>
+                      handleIntegrationFieldChange(
+                        integration.id,
+                        field,
+                        event.target.value,
+                      )
+                    }
+                    placeholder={placeholder}
+                    disabled={isUnavailable}
+                    className={cn(hasError ? "border-red-500" : undefined)}
+                  />
+                ) : (
+                  <Input
+                    id={`${integration.id}-${field}`}
+                    type="text"
+                    value={value}
+                    onChange={event =>
+                      handleIntegrationFieldChange(
+                        integration.id,
+                        field,
+                        event.target.value,
+                      )
+                    }
+                    placeholder={placeholder}
+                    disabled={isUnavailable}
+                    className={cn(hasError ? "border-red-500" : undefined)}
+                  />
+                )}
+              </div>
+            )
+          })
+        ) : hintContent ? (
+          <div className="text-xs text-muted-foreground">{hintContent}</div>
+        ) : null}
         {showInsecureWarning && (
           <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-900/10 dark:text-amber-300">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
