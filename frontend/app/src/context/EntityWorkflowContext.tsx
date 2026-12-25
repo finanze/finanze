@@ -351,11 +351,11 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
     setChallengeRequired(false)
     setChallengeProcessId(null)
     setChallengeType(null)
+    setProcessId(null)
 
     if (!preserveSelectedFeatures) {
       setSelectedFeatures([])
       setFetchOptions({ ...DEFAULT_FETCH_OPTIONS })
-      setProcessId(null)
     }
 
     setCurrentAction(null)

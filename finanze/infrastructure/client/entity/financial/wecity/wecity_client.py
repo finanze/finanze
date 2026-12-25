@@ -79,6 +79,10 @@ class WecityAPIClient:
             )
 
             if not response.ok:
+                await self._log_login_failure(response)
+                if response.status == 422:
+                    return EntityLoginResult(LoginResultCode.INVALID_CODE)
+
                 return EntityLoginResult(
                     LoginResultCode.UNEXPECTED_ERROR,
                     message="Unexpected response status code",
@@ -133,6 +137,7 @@ class WecityAPIClient:
                     return EntityLoginResult(LoginResultCode.INVALID_CREDENTIALS)
 
                 if not response.ok:
+                    await self._log_login_failure(response)
                     return EntityLoginResult(
                         LoginResultCode.UNEXPECTED_ERROR,
                         message="Unexpected response status code",
@@ -162,6 +167,16 @@ class WecityAPIClient:
 
         else:
             raise ValueError("Invalid params")
+
+    async def _log_login_failure(self, response):
+        # Only the reason is logged, the body could echo the credentials
+        try:
+            reason = (await response.json())["msg"]
+        except (ValueError, KeyError, TypeError):
+            reason = None
+        self._log.warning(
+            "Login failed with status %s, reason: %s", response.status, reason
+        )
 
     async def _resumable_session(self) -> bool:
         try:
