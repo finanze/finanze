@@ -16,6 +16,7 @@ from domain.dezimal import Dezimal
 from domain.benchmark import BenchmarkHistory, BenchmarkId, BenchmarkPoint
 from domain.exception.exceptions import (
     BenchmarkHistoryUnavailable,
+    CloudAccessBlocked,
     CryptoAssetsUnavailable,
     InvalidLabelingRule,
 )
@@ -396,3 +397,18 @@ async def test_unavailable_crypto_list_returns_503_on_mobile(mobile_transport):
 
     assert response["status"] == 503
     assert json.loads(response["json"])["code"] == "CRYPTO_ASSETS_UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_blocked_cloud_access_returns_its_code_on_mobile(mobile_transport):
+    async def route(request):
+        raise CloudAccessBlocked("rejected")
+
+    mobile_transport.router.add("GET", "/api/v1/cloud/backup", route)
+
+    response = await mobile_transport.router.handle(
+        "GET", "/api/v1/cloud/backup", None, {}
+    )
+
+    assert response["status"] == 403
+    assert json.loads(response["json"])["code"] == "CLOUD_ACCESS_BLOCKED"
