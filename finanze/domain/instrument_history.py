@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import dataclass as plain_dataclass, replace
 from datetime import date
 from fractions import Fraction
 from statistics import median
@@ -17,7 +17,8 @@ _REPEATED_DIVIDEND_TOLERANCE = Dezimal("0.02")
 _USUAL_DIVIDEND_GAP_DAYS = 20
 
 
-@dataclass
+# plain because there is one for each day: checking its types takes seconds on a phone
+@plain_dataclass
 class InstrumentPricePoint:
     date: date
     price: Dezimal

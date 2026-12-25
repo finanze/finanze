@@ -5,7 +5,7 @@ from typing import Optional
 
 import yfinance as yf
 from aiocache import cached
-from yfinance.exceptions import YFPricesMissingError
+from yfinance.exceptions import YFPricesMissingError, YFTickerMissingError
 
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import InstrumentProviderUnavailable
@@ -417,7 +417,17 @@ class YFinanceClient:
         from domain.instrument_history import InstrumentPricePoint
 
         ticker = yf.Ticker(symbol)
-        history = ticker.history(start=from_date, end=to_date, auto_adjust=False)
+        hidden = yf.config.debug.hide_exceptions
+        # or not being able to ask for its timezone looks like a missing ticker
+        yf.config.debug.hide_exceptions = False
+        try:
+            history = ticker.history(
+                start=from_date, end=to_date, auto_adjust=False, raise_errors=True
+            )
+        except YFTickerMissingError:
+            return []
+        finally:
+            yf.config.debug.hide_exceptions = hidden
         if history is None or history.empty:
             return []
 

@@ -11,6 +11,9 @@ from infrastructure.repository.db.versions.v0.v10.v0100_3_instrument_price_histo
 from infrastructure.repository.db.versions.v0.v11.v0110_9_split_cache_coverage import (
     V01109SplitCacheCoverage,
 )
+from infrastructure.repository.db.versions.v0.v13.v0130_5_clear_unanswered_price_gaps import (
+    V01305ClearUnansweredPriceGaps,
+)
 
 
 @pytest_asyncio.fixture
@@ -193,3 +196,35 @@ async def test_split_coverage_migration_scopes_unambiguous_price_caches(setup):
         ).fetchone()[0]
         == "STOCK_ETF:STOCK"
     )
+
+
+@pytest.mark.asyncio
+async def test_clears_only_the_prices_taken_as_missing(setup):
+    client, connection = setup
+    context = DatasourceInitContext(config=None)
+    async with client.tx() as cursor:
+        await V01003InstrumentPriceHistory().upgrade(cursor, context)
+        await cursor.execute(
+            "INSERT INTO instrument_price_history "
+            "(id, instrument_key, date, price, currency, source, created_at) "
+            "VALUES ('kept', 'STOCK', '2025-01-01', '100', 'EUR', 'test', CURRENT_TIMESTAMP)"
+        )
+        await cursor.execute(
+            "INSERT INTO instrument_price_gap (id, instrument_key, gap_date) "
+            "VALUES ('gap', 'STOCK', '2025-01-02')"
+        )
+        await cursor.execute(
+            "INSERT INTO instrument_no_result (id, instrument_key, marked_at) "
+            "VALUES ('negative', 'OTHER', CURRENT_TIMESTAMP)"
+        )
+        await V01305ClearUnansweredPriceGaps().upgrade(cursor, context)
+
+    counts = [
+        connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        for table in (
+            "instrument_price_history",
+            "instrument_price_gap",
+            "instrument_no_result",
+        )
+    ]
+    assert counts == [1, 0, 0]

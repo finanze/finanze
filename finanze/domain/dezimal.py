@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 from typing import Any, Self, Union
 
@@ -9,6 +10,9 @@ class Dezimal:
     val: Decimal
 
     def __init__(self, value: ValidDezimal):
+        if type(value) is Decimal:
+            self.val = value
+            return
         try:
             if isinstance(value, float):
                 self.val = Decimal(str(value))
@@ -37,20 +41,16 @@ class Dezimal:
         return hash(self.val)
 
     def __gt__(self, other: ValidDezimalOperand) -> bool:
-        other_decimal = _parse(other)
-        return self.val.compare_signal(other_decimal) == Decimal(1)
+        return self.val > _parse(other)
 
     def __lt__(self, other: ValidDezimalOperand) -> bool:
-        other_decimal = _parse(other)
-        return self.val.compare_signal(other_decimal) == Decimal(-1)
+        return self.val < _parse(other)
 
     def __le__(self, other: ValidDezimalOperand) -> bool:
-        other_decimal = _parse(other)
-        return self.val.compare_signal(other_decimal) in (Decimal(-1), Decimal(0))
+        return self.val <= _parse(other)
 
     def __ge__(self, other: ValidDezimalOperand) -> bool:
-        other_decimal = _parse(other)
-        return self.val.compare_signal(other_decimal) in (Decimal(1), Decimal(0))
+        return self.val >= _parse(other)
 
     def __eq__(self, other: object) -> bool:
         other_decimal: ValidDezimalOperand
@@ -61,7 +61,7 @@ class Dezimal:
         else:
             return False
 
-        return self.val.compare_signal(other_decimal) == Decimal(0)
+        return self.val == other_decimal
 
     def __add__(self, other: ValidDezimalOperand) -> Self:
         other_decimal = _parse(other)
@@ -142,10 +142,15 @@ class Dezimal:
         )
 
 
-def _parse(other: ValidDezimalOperand) -> Decimal:
+def sum_of(values: Iterable[Dezimal]) -> Dezimal:
+    """Adds them up in order, much faster than sum() over many."""
+    return Dezimal(sum((value.val for value in values), Decimal(0)))
+
+
+def _parse(other: ValidDezimalOperand) -> Union[Decimal, int]:
     if isinstance(other, Dezimal):
         return other.val
     elif isinstance(other, int):
-        return Decimal(other)
+        return other
     else:
         raise ValueError(f"Invalid type {type(other)}")
