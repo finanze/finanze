@@ -553,6 +553,7 @@
     "CURRENTLY_UNAVAILABLE": "{entity} est actuellement indisponible en raison d'une maintenance planifiée. Veuillez réessayer plus tard.",
     "BLOCKED": "{entity} a bloqué l'accès depuis votre connexion pour des raisons de sécurité. Attendez quelques heures ou essayez un autre réseau (par exemple, les données mobiles ou sans VPN).",
     "REMOTE_FAILED": "L'entité n'a pas répondu correctement. Veuillez réessayer plus tard.",
+    "CLOUD_ACCESS_BLOCKED": "Cloud n'est pas accessible depuis cette connexion. Si vous utilisez un VPN, désactivez-le ou changez de pays, puis réessayez.",
     "NO_SHARED_ACCOUNTS": "Enable Banking ne partage aucun compte de {entity}. Ajoutez-les dans son tableau de bord et associez à nouveau la banque.",
     "LINK_EXPIRED": "Le lien de connexion a expiré. Associez à nouveau l'entité pour continuer.",
     "INCOMPLETE_DATA": "{entity} n'a pas pu tout lire ({affected}), vos données précédentes ont donc été conservées. Dernière récupération complète : {date}.",

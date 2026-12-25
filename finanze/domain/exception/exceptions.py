@@ -409,6 +409,12 @@ class PermissionDenied(Exception):
     pass
 
 
+class CloudAccessBlocked(Exception):
+    """Raised when the network edge rejects the connection before our cloud API"""
+
+    pass
+
+
 class InstrumentProviderUnavailable(Exception):
     """Raised when a price provider failed, so a missing quote proves nothing"""
 
