@@ -62,7 +62,7 @@ from domain.native_entities import (
     URBANITAE,
 )
 from domain.public_keychain import PublicKeychain
-from domain.transactions import AccountTx, Transactions, TxType
+from domain.transactions import AccountTx, RealEstateCFTx, Transactions, TxType
 from infrastructure.config.base_config import BASE_CONFIG
 
 
@@ -187,6 +187,73 @@ async def test_old_transaction_continuation_filters_results_in_use_case():
     )
     assert result.data.transactions.account == []
     uc._transaction_port.delete_by_entity_account_id.assert_not_called()
+
+
+class TestStoredInvestmentTxs:
+    @staticmethod
+    def _movement(ref, account_id, name="Old"):
+        return RealEstateCFTx(
+            id=uuid4(),
+            ref=ref,
+            name=name,
+            amount=Dezimal(100),
+            currency="EUR",
+            type=TxType.INVESTMENT,
+            date=datetime.now(tzlocal()),
+            entity=URBANITAE,
+            source=DataSource.REAL,
+            product_type=ProductType.REAL_ESTATE_CF,
+            fees=Dezimal(0),
+            retentions=Dezimal(0),
+            entity_account_id=account_id,
+        )
+
+    async def _run(self, *, uses_stored, deep=False, renamed=None):
+        uc, *_ = _build_use_case()
+        account_id = uuid4()
+        own = self._movement("own", account_id)
+        port = uc._transaction_port
+        port.get_refs_by_entity_account.return_value = {"own"}
+        port.get_by_entity.return_value = Transactions(
+            investment=[own, self._movement("other", uuid4())]
+        )
+        uc._transaction_label_port.get_classifications_by_entity_account.return_value = {}
+        fetcher = MagicMock(uses_stored_investment_txs=uses_stored)
+        fetcher.transactions = AsyncMock(
+            return_value=Transactions(investment=[], renamed_investments=renamed or {})
+        )
+        await uc._fetch_and_store_transactions(
+            URBANITAE, fetcher, FetchOptions(deep=deep), account_id
+        )
+        return port, fetcher.transactions.await_args.args[1], account_id, own
+
+    @pytest.mark.asyncio
+    async def test_gives_the_movements_of_that_account_when_asked(self):
+        _, options, _, own = await self._run(uses_stored=True)
+
+        assert options.stored_investment_txs == [own]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("uses_stored", "deep"), [(False, False), (True, True)])
+    async def test_does_not_load_them_otherwise(self, uses_stored, deep):
+        port, options, *_ = await self._run(uses_stored=uses_stored, deep=deep)
+
+        assert options.stored_investment_txs == []
+        port.get_by_entity.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_applies_renames(self):
+        port, _, account_id, _ = await self._run(
+            uses_stored=True, renamed={"own": "New"}
+        )
+
+        port.rename_investments.assert_awaited_once_with(account_id, {"own": "New"})
+
+    @pytest.mark.asyncio
+    async def test_skips_renames_when_nothing_changed(self):
+        port, *_ = await self._run(uses_stored=True)
+
+        port.rename_investments.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------

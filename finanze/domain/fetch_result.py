@@ -14,7 +14,7 @@ from domain.entity_login import (
 )
 from domain.global_position import GlobalPosition
 from domain.historic import Historic
-from domain.transactions import Transactions
+from domain.transactions import BaseInvestmentTx, Transactions
 from pydantic.dataclasses import dataclass
 
 
@@ -60,6 +60,7 @@ class FetchOptions:
     pointer_context: Optional[FetchPointerContext] = None
     two_factor_old_txs: bool = False
     stage: FetchStage = FetchStage.MAIN
+    stored_investment_txs: list[BaseInvestmentTx] = field(default_factory=list)
 
 
 @dataclass

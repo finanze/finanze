@@ -276,6 +276,14 @@ class TransactionSQLRepository(TransactionPort):
         if data.account:
             await self._save_account(data.account)
 
+    async def rename_investments(self, entity_account_id: UUID, names: dict[str, str]):
+        async with self._db_client.tx() as cursor:
+            for ref, name in names.items():
+                await cursor.execute(
+                    TransactionQueries.RENAME_INVESTMENT,
+                    (name, str(entity_account_id), ref),
+                )
+
     async def _save_investment(self, txs: List[BaseInvestmentTx]):
         async with self._db_client.tx() as cursor:
             for tx in txs:
