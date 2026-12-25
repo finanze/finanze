@@ -111,9 +111,11 @@ import {
   getInstrumentDetails,
   getInstruments,
   getCryptoAssets,
+  preloadCryptoAssets,
   getCryptoAssetDetails,
 } from "@/services/api"
 import { convertCurrency, tryConvertCurrency } from "@/utils/financialDataUtils"
+import type { ApiErrorException } from "@/utils/apiErrors"
 import { cryptoAssetIdentity, cryptoUnitPrice } from "@/utils/cryptoAssets"
 import { Switch } from "@/components/ui/Switch"
 import { cn, getCurrencySymbol } from "@/lib/utils"
@@ -2399,6 +2401,8 @@ function StockInstrumentSearchField({
   )
 }
 
+const SLOW_CRYPTO_SEARCH_MS = 2000
+
 interface CryptoSearchFieldProps {
   field: "symbol" | "name"
   label: string
@@ -2416,6 +2420,7 @@ function CryptoSearchField({
   const [results, setResults] = useState<AvailableCryptoAsset[]>([])
   const [hasSearched, setHasSearched] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
+  const [isSlowSearch, setIsSlowSearch] = useState(false)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
   const [detailsLoadingId, setDetailsLoadingId] = useState<string | null>(null)
@@ -2492,6 +2497,15 @@ function CryptoSearchField({
     setSearchTotal(0)
   }, [inputValue])
 
+  useEffect(() => {
+    if (!isSearching) return
+    const timer = setTimeout(() => setIsSlowSearch(true), SLOW_CRYPTO_SEARCH_MS)
+    return () => {
+      clearTimeout(timer)
+      setIsSlowSearch(false)
+    }
+  }, [isSearching])
+
   const fetchPage = useCallback(
     async (page: number, mode: "replace" | "append") => {
       const trimmed = inputValue.trim()
@@ -2519,7 +2533,13 @@ function CryptoSearchField({
       } catch (err) {
         if (requestId !== activeRequestId.current) return
         console.error("Crypto asset search failed", err)
-        setSearchError(t("common.somethingWentWrong"))
+        setSearchError(
+          t(
+            (err as ApiErrorException)?.code === "CRYPTO_ASSETS_UNAVAILABLE"
+              ? "management.manualPositions.crypto.helpers.listUnavailable"
+              : "common.somethingWentWrong",
+          ),
+        )
         setResults([])
         setHasSearched(true)
         setSearchTotal(0)
@@ -2697,6 +2717,11 @@ function CryptoSearchField({
           document.body,
         )}
       </div>
+      {isSlowSearch && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t("management.manualPositions.crypto.helpers.slowSearch")}
+        </p>
+      )}
       {errors[field] && (
         <p className="text-xs text-red-600 dark:text-red-400 mt-1">
           {errors[field]}
@@ -2729,6 +2754,10 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
   const selectedPlatform = form._selected_platform as CryptoAssetPlatform | null
   const isLocked = Boolean(form._selected_asset)
   const isEditing = mode === "edit"
+
+  useEffect(() => {
+    if (!isLocked) void preloadCryptoAssets()
+  }, [isLocked])
 
   const platformEntitySignatureRef = useRef<string | null>(null)
   const entitySignature = useMemo(() => {

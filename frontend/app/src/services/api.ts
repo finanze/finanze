@@ -1221,6 +1221,16 @@ export async function getCryptoAssets(
   return (await getApiClient()).get(`/assets/crypto${queryString}`)
 }
 
+// The backend loads the list of cryptos in the first search, so any search
+// done in advance saves that wait
+export async function preloadCryptoAssets(): Promise<void> {
+  try {
+    await getCryptoAssets({ symbol: "BTC", limit: 1 })
+  } catch {
+    // The user's own search will say it
+  }
+}
+
 // External entity endpoints
 export async function getExternalEntityCandidates(
   country: string,

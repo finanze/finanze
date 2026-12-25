@@ -4021,6 +4021,8 @@
           "platformHint": "Sélectionnez une plateforme pour renseigner automatiquement l'entité.",
           "searchResults": "Résultats de recherche",
           "noResults": "Aucun résultat trouvé",
+          "slowSearch": "Le chargement de la liste prend parfois un peu plus de temps",
+          "listUnavailable": "Impossible de charger la liste. Vérifiez votre connexion et réessayez.",
           "clearSelection": "Effacer la sélection",
           "existing": "Existant"
         },

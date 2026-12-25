@@ -16,6 +16,7 @@ from domain.crypto import (
 )
 from domain.dezimal import Dezimal
 from domain.entity import Entity
+from domain.exception.exceptions import CryptoAssetsUnavailable
 from domain.external_integration import ExternalIntegrationId
 from infrastructure.client.rates.crypto.coingecko_client import CoinGeckoClient
 from infrastructure.client.rates.crypto.coinmarketcap_dataset_client import (
@@ -227,12 +228,14 @@ class CryptoAssetInfoClient(CryptoAssetInfoProvider):
     async def asset_lookup(
         self, symbol: str | None = None, name: str | None = None
     ) -> list[AvailableCryptoAsset]:
+        searched = False
         try:
             results = await self._coingecko_client.asset_lookup(
                 symbol=symbol, name=name
             )
             if results:
                 return results
+            searched = True
         except Exception as e:
             self._log.warning(f"CoinGecko asset lookup failed: {e}")
 
@@ -240,7 +243,10 @@ class CryptoAssetInfoClient(CryptoAssetInfoProvider):
             return await self._cmc_client.asset_lookup(symbol=symbol, name=name)
         except Exception as e:
             self._log.warning(f"CoinMarketCap asset lookup failed: {e}")
-            return []
+
+        if not searched:
+            raise CryptoAssetsUnavailable()
+        return []
 
     async def get_asset_platforms(self) -> dict[str, CryptoPlatform]:
         try:

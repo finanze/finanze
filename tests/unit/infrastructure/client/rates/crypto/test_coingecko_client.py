@@ -1,9 +1,10 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
 import pytest
 
 from domain.dezimal import Dezimal
+from domain.exception.exceptions import CryptoAssetsUnavailable
 from infrastructure.client.rates.crypto.coingecko_client import CoinGeckoClient
 from infrastructure.client.rates.crypto.crypto_dataset_client import (
     CryptoDataset,
@@ -16,7 +17,7 @@ class _StubDatasetClient:
     def __init__(self, dataset):
         self._dataset = dataset
 
-    async def load_coingecko(self):
+    async def load_coingecko(self, searching=False):
         return self._dataset
 
 
@@ -75,6 +76,47 @@ class TestLazyCloudCache:
         assert len(results) == 1
         assert results[0].symbol == "ETH"
         client._fetch.assert_not_called()
+
+
+class TestAssetLookupWithOutdatedList:
+    @staticmethod
+    def _client(new_coin: str | None = None) -> CoinGeckoClient:
+        old, new = _dataset(), _dataset()
+        old.updated_at -= timedelta(days=10)
+        if new_coin:
+            new.coins[0].symbol = new_coin
+        client = _build_client()
+        client._dataset_client = AsyncMock()
+        client._dataset_client.load_coingecko.side_effect = lambda searching=False: (
+            old if searching else new
+        )
+        return client
+
+    @pytest.mark.asyncio
+    async def test_answers_without_waiting_for_the_new_one(self):
+        client = self._client()
+
+        results = await client.asset_lookup(symbol="eth")
+
+        assert [r.symbol for r in results] == ["ETH"]
+        for call in client._dataset_client.load_coingecko.await_args_list:
+            assert call.kwargs == {"searching": True}
+
+    @pytest.mark.asyncio
+    async def test_waits_for_the_new_one_when_nothing_matches(self):
+        client = self._client(new_coin="new")
+
+        results = await client.asset_lookup(symbol="new")
+
+        assert [r.symbol for r in results] == ["NEW"]
+
+    @pytest.mark.asyncio
+    async def test_says_when_there_is_no_list_at_all(self):
+        client = _build_client()
+        client._dataset_client = _StubDatasetClient(None)
+
+        with pytest.raises(CryptoAssetsUnavailable):
+            await client.asset_lookup(name="ether")
 
 
 class TestGetPrices:

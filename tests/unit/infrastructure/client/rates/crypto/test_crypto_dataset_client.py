@@ -1,5 +1,6 @@
 from unittest.mock import AsyncMock, MagicMock
 
+import asyncio
 import copy
 import json
 from datetime import datetime, timedelta, timezone
@@ -307,6 +308,88 @@ class TestFreshness:
         await client.load_coingecko(max_age=CryptoDatasetClient.PRICE_MAX_AGE)
         session.get.assert_awaited_once()
         store.save.assert_awaited_once()
+
+
+class TestSearching:
+    @staticmethod
+    def _client(stored_age: timedelta | None):
+        store = AsyncMock()
+        store.load.return_value = (
+            json.dumps(_raw_with_age(CG_RAW, stored_age)) if stored_age else None
+        )
+        return CryptoDatasetClient(store=store), store
+
+    @pytest.mark.asyncio
+    async def test_outdated_copy_answers_while_the_new_one_downloads(self):
+        client, store = self._client(timedelta(days=10))
+        session = _stub_session(client, None)
+        response = session.get.return_value
+        published = asyncio.Event()
+
+        async def download(*args, **kwargs):
+            await published.wait()
+            return response
+
+        response.json.return_value = _raw_with_age(CG_RAW, timedelta(minutes=5))
+        session.get.side_effect = download
+
+        old = await client.load_coingecko(searching=True)
+        assert not client._is_fresh(old, CryptoDatasetClient.LIST_MAX_AGE)
+        assert await client.load_coingecko(searching=True) is old
+
+        published.set()
+        await client._refresh_tasks[CryptoDatasetClient.COINGECKO]
+
+        new = await client.load_coingecko(searching=True)
+        assert client._is_fresh(new, CryptoDatasetClient.LIST_MAX_AGE)
+        session.get.assert_awaited_once()
+        store.save.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_other_loads_still_wait_for_the_new_one(self):
+        client, _ = self._client(timedelta(days=10))
+        _stub_session(client, _raw_with_age(CG_RAW, timedelta(minutes=5)))
+
+        await client.load_coingecko(searching=True)
+        dataset = await client.load_coingecko()
+
+        assert client._is_fresh(dataset, CryptoDatasetClient.LIST_MAX_AGE)
+
+    @pytest.mark.asyncio
+    async def test_outdated_copy_is_not_downloaded_again_during_the_cooldown(self):
+        client, _ = self._client(timedelta(days=10))
+        session = _stub_session(client, None, ok=False)
+
+        for _ in range(3):
+            assert await client.load_coingecko(searching=True) is not None
+            await client._refresh_tasks[CryptoDatasetClient.COINGECKO]
+
+        session.get.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_without_any_copy_a_failed_download_is_tried_again(self):
+        client, _ = self._client(None)
+        session = _stub_session(client, None, ok=False)
+
+        assert await client.load_coingecko(searching=True) is None
+        assert await client.load_coingecko() is None
+        session.get.assert_awaited_once()
+
+        session = _stub_session(client, _raw_with_age(CG_RAW, timedelta(minutes=5)))
+        assert await client.load_coingecko(searching=True) is not None
+        session.get.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_saved_copy_is_read_once_by_simultaneous_loads(self):
+        client, store = self._client(timedelta(days=1))
+        _stub_session(client, None, ok=False)
+
+        first, second = await asyncio.gather(
+            client.load_coingecko(searching=True), client.load_coingecko()
+        )
+
+        assert first is second is not None
+        store.load.assert_awaited_once()
 
 
 def _raw_without_updated_at(raw: dict, value=None) -> dict:

@@ -4024,6 +4024,8 @@
           "platformHint": "Selecione uma plataforma para preencher automaticamente a entidade.",
           "searchResults": "Resultados da pesquisa",
           "noResults": "Não foram encontrados resultados",
+          "slowSearch": "Por vezes, a lista demora um pouco mais a carregar",
+          "listUnavailable": "Não foi possível carregar a lista. Verifique a sua ligação e tente novamente.",
           "clearSelection": "Limpar seleção",
           "existing": "Existente"
         },

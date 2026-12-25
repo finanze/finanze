@@ -24,6 +24,7 @@ from domain.exception.exceptions import (
     GoalAlreadyExists,
     InvalidGoal,
     BenchmarkHistoryUnavailable,
+    CryptoAssetsUnavailable,
     AIProviderError,
     InvalidProvidedCredentials,
     InvalidUserCredentials,
@@ -202,6 +203,9 @@ async def handle_request(router, method, path, body, headers):
         elif isinstance(e, BenchmarkHistoryUnavailable):
             status = 503
             data = {"code": "BENCHMARK_UNAVAILABLE", "message": str(e)}
+        elif isinstance(e, CryptoAssetsUnavailable):
+            status = 503
+            data = {"code": "CRYPTO_ASSETS_UNAVAILABLE", "message": str(e)}
         elif isinstance(e, AIProviderError):
             status = 502
             data = {

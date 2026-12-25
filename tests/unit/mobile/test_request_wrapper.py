@@ -14,7 +14,11 @@ from domain.budget import BudgetComparison, BudgetLabelComparison
 from domain.cashflow import CashflowGranularity
 from domain.dezimal import Dezimal
 from domain.benchmark import BenchmarkHistory, BenchmarkId, BenchmarkPoint
-from domain.exception.exceptions import BenchmarkHistoryUnavailable, InvalidLabelingRule
+from domain.exception.exceptions import (
+    BenchmarkHistoryUnavailable,
+    CryptoAssetsUnavailable,
+    InvalidLabelingRule,
+)
 from domain.earnings_expenses import FlowType
 from domain.entity import Feature
 from domain.fetch_result import FetchResult, FetchResultCode
@@ -377,3 +381,18 @@ async def test_unavailable_benchmark_returns_503_on_mobile(mobile_transport):
 
     assert response["status"] == 503
     assert json.loads(response["json"])["code"] == "BENCHMARK_UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_unavailable_crypto_list_returns_503_on_mobile(mobile_transport):
+    async def route(request):
+        raise CryptoAssetsUnavailable()
+
+    mobile_transport.router.add("GET", "/api/v1/assets/crypto", route)
+
+    response = await mobile_transport.router.handle(
+        "GET", "/api/v1/assets/crypto?symbol=BTC", None, {}
+    )
+
+    assert response["status"] == 503
+    assert json.loads(response["json"])["code"] == "CRYPTO_ASSETS_UNAVAILABLE"

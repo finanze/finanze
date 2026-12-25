@@ -6,6 +6,7 @@ from domain.data_init import DataEncryptedError
 from domain.exception.exceptions import (
     AddressNotFound,
     CalculationInputError,
+    CryptoAssetsUnavailable,
     EntityNameAlreadyExists,
     EntityNotFound,
     ExecutionConflict,
@@ -119,6 +120,8 @@ def map_error(
         return ToolError(_with_detail("Permission denied", error))
     if isinstance(error, InstrumentProviderUnavailable):
         return ToolError("The instrument data provider is unavailable. Retry later.")
+    if isinstance(error, CryptoAssetsUnavailable):
+        return ToolError(f"{error}. Retry later.")
     if isinstance(error, _INVALID_INPUT):
         return ToolError(_with_detail("Invalid input", error))
 
