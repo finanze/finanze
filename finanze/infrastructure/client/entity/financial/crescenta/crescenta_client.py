@@ -9,7 +9,7 @@ from infrastructure.client.http.http_session import get_http_session
 class CrescentaClient:
     BASE_URL = "https://gateway.crescenta.com"
     CLIENT_ID = "app"
-    CLIENT_SECRET = "bneo-secret"
+    CLIENT_SECRET = "p9x1Z6OWc0MHF9i"
 
     def __init__(self):
         self._headers = {"X-Tenant-Id": "minerva"}
@@ -58,6 +58,7 @@ class CrescentaClient:
         )
         body_text = await response.text()
         if response.status == 401:
+            self._log.error(f"Login rejected with 401: {body_text}")
             return EntityLoginResult(LoginResultCode.INVALID_CREDENTIALS)
         if not response.ok:
             self._log.error(f"Unexpected login response {response.status}: {body_text}")
