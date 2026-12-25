@@ -145,7 +145,7 @@ class YFinanceClient:
             return [], None
         points = [
             InstrumentPricePoint(
-                date=item["date"],
+                date=date.fromisoformat(item["date"]),
                 price=Dezimal(str(item["price"])),
                 currency=currency,
             )

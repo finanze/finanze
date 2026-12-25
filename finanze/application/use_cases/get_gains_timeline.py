@@ -32,7 +32,7 @@ from domain.commodity import (
     WeightUnit,
     to_troy_ounces,
 )
-from domain.dezimal import Dezimal
+from domain.dezimal import Dezimal, sum_of
 from domain.exchange_rate import (
     FX_HISTORY_BASE,
     METAL_PRICE_CURRENCIES,
@@ -149,10 +149,87 @@ _CUSTODY_TRANSFER_TYPES = {
 }
 _AssetIdentity = tuple[str, ProductType, str, str, str, str, str]
 _InstrumentKey = tuple[ProductType, str]
-_PriceHistory = dict[_InstrumentKey, dict[date, Dezimal]]
+
+
+class _DailyPrices(dict[date, Dezimal]):
+    """Prices by day. A day without one takes the last before it."""
+
+    def __init__(self, prices):
+        super().__init__(prices)
+        self._days = sorted(self)
+
+    def at(self, day: date) -> Optional[Dezimal]:
+        price = self.get(day)
+        if price is not None:
+            return price
+        index = bisect_left(self._days, day)
+        return self[self._days[index - 1]] if index else None
+
+
+class _Ledger(defaultdict[_AssetIdentity, Dezimal]):
+    """Amounts by holding, added up by type again only after one changes."""
+
+    def __init__(self):
+        super().__init__(lambda: Dezimal(0))
+        self._by_type: Optional[dict[ProductType, Dezimal]] = None
+
+    def __setitem__(self, identity: _AssetIdentity, amount: Dezimal) -> None:
+        self._by_type = None
+        super().__setitem__(identity, amount)
+
+    def by_type(self) -> dict[ProductType, Dezimal]:
+        if self._by_type is None:
+            self._by_type = GetGainsTimelineImpl._sum_by_type(self)
+        return self._by_type
+
+
+_PriceHistory = dict[_InstrumentKey, _DailyPrices]
 _HistoricRates = dict[CommodityType, Optional[HistoricMetalRates]]
 # after the metal in a metal group's asset key, which no name can hold
 _METAL_GROUP_SEPARATOR = "\u001f"
+
+
+@dataclass
+class _StillDay:
+    """The last day worked out. The ones after it are the same for as long as
+    nothing happens and no price or exchange rate of what is held changes."""
+
+    point: GainsTimelinePoint
+    prices: list[_DailyPrices]
+    currencies: list[str]
+    historic: Optional[HistoricExchangeRates]
+    quotes: tuple = ()
+    repeated: bool = False
+
+    def moved_to(self, point: GainsTimelinePoint) -> "_StillDay":
+        return replace(
+            self, point=point, quotes=self._quotes_at(point.date), repeated=False
+        )
+
+    def is_same_on(self, day: date) -> bool:
+        return self._quotes_at(day) == self.quotes
+
+    def repeat_on(self, day: date) -> GainsTimelinePoint:
+        if not self.repeated:
+            self.point = replace(
+                self.point,
+                metrics=self._without_return(self.point.metrics),
+                breakdown={
+                    product_type: self._without_return(metrics)
+                    for product_type, metrics in self.point.breakdown.items()
+                },
+            )
+            self.repeated = True
+        return replace(self.point, date=day)
+
+    @staticmethod
+    def _without_return(metrics: GainsMetrics) -> GainsMetrics:
+        return replace(metrics, period_return=Dezimal(0))
+
+    def _quotes_at(self, day: date) -> tuple:
+        return tuple(prices.at(day) for prices in self.prices) + tuple(
+            self.historic.units_per_eur(currency, day) for currency in self.currencies
+        )
 
 
 @dataclass(frozen=True)
@@ -471,6 +548,10 @@ class _ReplayPosition:
     # proceeds already redeemed but not yet subscribed on the other side, as
     # (settlement day, book value, redeemed value)
     in_flight: list[tuple[date, Dezimal, Dezimal]] = field(default_factory=list)
+    # what it was last valued with and the valuation it gave
+    valued: tuple = (None, None, None, None, None)
+    # whether units held had no price that day
+    unpriced: bool = False
 
     def in_flight_at(self, day: date) -> tuple[Dezimal, Dezimal]:
         book, value = Dezimal(0), Dezimal(0)
@@ -1122,6 +1203,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         replay_identity_by_key: dict[
             tuple[str, ProductType, str, str, str], _AssetIdentity
         ] = {self._identity_key(identity): identity for identity in replay_windows}
+        replay_keys = {
+            identity: key for key, identity in replay_identity_by_key.items()
+        }
         flow_index = 0
         settlement_index = 0
         opening_values: dict[_AssetIdentity, Dezimal] = {}
@@ -1253,7 +1337,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
 
         previous_assets: dict[_AssetIdentity, AssetValuation] = {}
         previous_asset_values: dict[_AssetIdentity, Dezimal] = dict(opening_values)
-        contributions: dict[_AssetIdentity, Dezimal] = defaultdict(lambda: Dezimal(0))
+        contributions = _Ledger()
         native_contributions: _NativeContributions = defaultdict(
             lambda: defaultdict(lambda: Dezimal(0))
         )
@@ -1298,7 +1382,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         )
         # what the return counts as money in or out, which is not always the cost
         # the contributions record
-        return_flows: dict[_AssetIdentity, Dezimal] = defaultdict(lambda: Dezimal(0))
+        return_flows = _Ledger()
         recognized_fixed_income_interest_days: dict[_AssetIdentity, set[date]] = (
             defaultdict(set)
         )
@@ -1308,8 +1392,35 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         suppressed_transfer_sources: set[_AssetIdentity] = set()
         internal_transfer_targets: set[tuple[str, ProductType, str, str, str]] = set()
         points: list[GainsTimelinePoint] = []
+        # nothing that changes from one day to the next by itself
+        can_repeat = not (
+            historic
+            or commodity_carry
+            or fixed_income_backfill
+            or query.accrue_fixed_income != FixedIncomeAccrual.NONE
+        )
+        eventful_days = set(snapshots_by_day)
+        eventful_days.update(flow.moment.date() for flow in flows)
+        eventful_days.update(settlement.moment.date() for settlement in settlements)
+        eventful_days.update(
+            split_day for splits in self._splits_by_key.values() for split_day in splits
+        )
+        eventful_days.update(
+            tail_end + timedelta(days=1)
+            for _, _, tail_end in replay_windows.values()
+            if tail_end < date.max
+        )
+        still: Optional[_StillDay] = None
 
         for day in output_days:
+            if day in eventful_days or any(
+                day >= holder_deleted_at and current.get(holder)
+                for holder, holder_deleted_at in deleted_at.items()
+            ):
+                still = None
+            if still is not None and still.is_same_on(day):
+                points.append(still.repeat_on(day))
+                continue
             changed_holders: set[str] = set()
             replay_handover: set[_AssetIdentity] = set()
             replay_touched_today = False
@@ -1557,23 +1668,27 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         settled_replay.add(identity)
             for identity in settled_replay:
                 replay_positions.pop(identity, None)
-            current_keys = {self._identity_key(identity) for identity in current_assets}
+            identities_by_key = defaultdict(list)
+            for identity in current_assets:
+                identities_by_key[self._identity_key(identity)].append(identity)
             day_estimated = False
             for identity, position in replay_positions.items():
                 if identity in replay_ended:
                     continue
                 window = replay_windows.get(identity)
-                _, in_flight_value = position.in_flight_at(day)
                 if (
                     position.book_value <= 0
-                    and in_flight_value <= 0
                     and (window is None or day > window[2])
+                    and position.in_flight_at(day)[1] <= 0
                 ):
                     continue
-                snapshot_identity = self._snapshot_identity_for_replay(
-                    identity, current_assets
-                )
-                if snapshot_identity is not None:
+                same_key = identities_by_key.get(replay_keys[identity])
+                if same_key:
+                    snapshot_identity = self._snapshot_identity_for_replay(
+                        identity, same_key
+                    )
+                    if snapshot_identity is None:
+                        continue
                     overlaid = self._overlay_replay_on_snapshot(
                         current_assets[snapshot_identity],
                         position,
@@ -1588,21 +1703,11 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     if overlaid is not None:
                         current_assets[snapshot_identity] = overlaid
                     continue
-                if self._identity_key(identity) in current_keys:
-                    continue
-                if (
-                    position.book_value > 0
-                    # holding no units means there is no price to be missing:
-                    # the book amount is already the exact figure
-                    and (position.quantity is None or position.quantity > 0)
-                    and not self._has_replay_price(
-                        identity[1], identity[2], position, day, history_by_key
-                    )
-                ):
-                    day_estimated = True
                 current_assets[identity] = self._replay_valuation(
                     identity, position, day, history_by_key, rates, query.base_currency
                 )
+                if position.unpriced:
+                    day_estimated = True
             pending_transfer_targets = {
                 transition.target
                 for transition in transfer_transitions
@@ -1619,11 +1724,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 # observed and must not hold the series back
                 pending_market_flows.pop(identity, None)
                 pending_market_anchors.pop(identity, None)
-            current_assets = {
-                identity: valuation
-                for identity, valuation in current_assets.items()
-                if identity not in suppressed_transfer_sources
-            }
+            for identity in suppressed_transfer_sources:
+                current_assets.pop(identity, None)
             observed_fixed_income_assets.update(
                 identity
                 for identity, valuation in current_assets.items()
@@ -1648,11 +1750,17 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     recognized_fixed_income_interest_days[
                         self._flow_identity(flow)
                     ].add(flow.moment.date())
-            current_values = {
-                identity: value
-                for identity, valuation in current_assets.items()
+            current_values: dict[_AssetIdentity, Dezimal] = {}
+            current_costs: dict[_AssetIdentity, Dezimal] = {}
+            for identity, valuation in current_assets.items():
+                value, cost = valuation.market_value, valuation.cost_basis
                 if (
-                    value := self._valuation_value(
+                    query.accrue_fixed_income != FixedIncomeAccrual.NONE
+                    or valuation.currency != query.base_currency
+                    or valuation.cost_currency is not None
+                    or valuation.commodity_type is not None
+                ):
+                    value = self._valuation_value(
                         identity,
                         valuation,
                         day,
@@ -1663,20 +1771,13 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         recognized_fixed_income_interest_days,
                         historic,
                     )
-                )
-                is not None
-            }
-            current_costs = {
-                identity: value
-                for identity, valuation in current_assets.items()
-                if valuation.cost_basis is not None
-                and (
-                    value := self._converted_cost(
+                    cost = self._converted_cost(
                         valuation, query.base_currency, rates, day
                     )
-                )
-                is not None
-            }
+                if value is not None:
+                    current_values[identity] = value
+                if cost is not None:
+                    current_costs[identity] = cost
 
             changed_identities = set(settlement_identities)
             for holder in changed_holders:
@@ -2068,14 +2169,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 window[0] <= day <= window[2] and identity not in replay_ended
                 for identity, window in replay_windows.items()
             )
-            has_unobserved_inflow = self._has_unobserved_inflow(
-                unreconciled_flows, pending_fixed_income_flows
-            )
-            has_inflight_inflow = self._has_unobserved_inflow(
-                unreconciled_flows,
-                pending_fixed_income_flows,
-                day - timedelta(days=_INFLOW_SETTLE_DAYS),
-            )
             should_emit = not has_only_unobserved_market_snapshot_changes and (
                 bool(current_values)
                 or bool(settlement_identities)
@@ -2083,15 +2176,25 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 or replay_window_open
                 # hold the series flat while nothing is invested, unless money is
                 # in flight to a position we haven't seen in a snapshot yet
-                or (bool(points) and not has_inflight_inflow)
+                or (
+                    bool(points)
+                    and not self._has_unobserved_inflow(
+                        unreconciled_flows,
+                        pending_fixed_income_flows,
+                        day - timedelta(days=_INFLOW_SETTLE_DAYS),
+                    )
+                )
                 or (
                     bool(previous_asset_values)
                     and bool(changed_identities)
-                    and not has_unobserved_inflow
+                    and not self._has_unobserved_inflow(
+                        unreconciled_flows, pending_fixed_income_flows
+                    )
                 )
             )
             last_snapshot_days.update(observed_snapshot_days_today)
             if not should_emit:
+                still = None
                 previous_assets = current_assets
                 previous_asset_values = current_values
                 continue
@@ -2099,8 +2202,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             bucket_values = self._sum_by_type(current_values)
             bucket_costs = self._sum_by_type(current_costs)
             bucket_flows = self._sum_by_type(pending_period_flows)
-            bucket_contributions = self._sum_by_type(contributions)
-            bucket_return_flows = self._sum_by_type(return_flows)
+            bucket_contributions = contributions.by_type()
+            bucket_return_flows = return_flows.by_type()
             product_types = (
                 set(bucket_values)
                 | set(bucket_costs)
@@ -2135,10 +2238,10 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 )
                 previous_values[product_type] = value
 
-            total_value = sum(bucket_values.values(), Dezimal(0))
-            total_cost = sum(bucket_costs.values(), Dezimal(0))
-            total_flow = sum(bucket_flows.values(), Dezimal(0))
-            total_contributions = sum(bucket_contributions.values(), Dezimal(0))
+            total_value = sum_of(bucket_values.values())
+            total_cost = sum_of(bucket_costs.values())
+            total_flow = sum_of(bucket_flows.values())
+            total_contributions = sum_of(bucket_contributions.values())
             total_return = self._period_return(total_value, total_flow, previous_total)
             total_index = total_index * (1 + total_return)
             total_gain = (
@@ -2156,7 +2259,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         gain=total_gain,
                         period_return=total_return,
                         index=total_index,
-                        net_return_flows=sum(bucket_return_flows.values(), Dezimal(0)),
+                        net_return_flows=sum_of(bucket_return_flows.values()),
                     ),
                     breakdown=breakdown,
                     estimated=day_estimated,
@@ -2166,6 +2269,48 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             previous_assets = current_assets
             previous_asset_values = current_values
             pending_period_flows.clear()
+            if still is not None:
+                still = still.moved_to(points[-1])
+            elif (
+                can_repeat
+                and not pending_fixed_income_flows
+                and not (pending_market_flows and transfer_reconciliation_identities)
+                and not any(
+                    day < settles_on
+                    for position in replay_positions.values()
+                    for settles_on, _, _ in position.in_flight
+                )
+                and (
+                    current_values
+                    or not self._has_unobserved_inflow(
+                        unreconciled_flows,
+                        pending_fixed_income_flows,
+                        day - timedelta(days=_INFLOW_SETTLE_DAYS),
+                    )
+                )
+            ):
+                currencies = {query.base_currency.upper()} | {
+                    currency.upper()
+                    for valuation in current_assets.values()
+                    for currency in (valuation.currency, valuation.cost_currency)
+                    if currency
+                }
+                still = _StillDay(
+                    point=points[-1],
+                    prices=[
+                        history_by_key[identity[1:3]]
+                        for identity, position in replay_positions.items()
+                        if identity not in replay_ended
+                        # without units of its own it can still be added to a
+                        # snapshot that has them
+                        and (position.quantity != 0 or position.book_value > 0)
+                        and identity[1:3] in history_by_key
+                    ],
+                    currencies=sorted(currencies)
+                    if rates.historic is not None and len(currencies) > 1
+                    else [],
+                    historic=rates.historic,
+                ).moved_to(points[-1])
 
         stale_before = upper - timedelta(
             days=min(_INFLOW_SETTLE_DAYS, (upper - date.min).days)
@@ -2438,8 +2583,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     bucket_covered_costs.get(product_type),
                 )
 
-            total_value = sum(bucket_values.values(), Dezimal(0))
-            total_cost = sum(bucket_costs.values(), Dezimal(0))
+            total_value = sum_of(bucket_values.values())
+            total_cost = sum_of(bucket_costs.values())
             points.append(
                 GainsTimelinePoint(
                     date=day,
@@ -2911,10 +3056,11 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             windows[window_identity] = (first, end, tail_end)
             if collect_days:
                 days.update(day for day in eligible if first <= day <= end)
-                day = first
-                while day <= tail_end:
-                    days.add(day)
-                    day += timedelta(days=1)
+        if collect_days:
+            until = date.min
+            for first, _, tail_end in sorted(windows.values()):
+                days.update(days_between(max(first, until), tail_end))
+                until = max(until, tail_end)
         return windows, days
 
     def _seed_pending_flows(
@@ -3634,7 +3780,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         held_identities = {
             identity
             for identity in (*previous_assets, *current_assets)
-            if self._is_metal_group(identity) and identity[2].endswith(_HELD_METAL)
+            if identity[2].endswith(_HELD_METAL) and self._is_metal_group(identity)
         }
         for identity in held_identities:
             before = previous_assets.get(identity)
@@ -3840,7 +3986,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 and flow.product_type in {ProductType.STOCK_ETF, ProductType.FUND}
             ):
                 prices = history_by_key.get((flow.product_type, flow.asset_key))
-                price = self._price_at(prices, flow.moment.date()) if prices else None
+                price = prices.at(flow.moment.date()) if prices else None
             if price is None:
                 if flow.transaction_type == TxType.TRANSFER_OUT:
                     unvalued_out.add(id(flow))
@@ -4040,6 +4186,19 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         potential_replay, _ = self._replay_windows(
             flows, snapshots, query, yesterday, collect_days=False
         )
+        history = await self._history.knowing(
+            {
+                (flow.product_type, flow.asset_key)
+                for flow in flows
+                if flow.product_type in (ProductType.STOCK_ETF, ProductType.FUND)
+            }
+            | {
+                (valuation.product_type, valuation.asset_key)
+                for snapshot in snapshots
+                for valuation in snapshot.valuations
+                if valuation.product_type == ProductType.STOCK_ETF
+            }
+        )
         transaction_events: dict[
             tuple[str, ProductType, str, str, str], list[tuple[date, Optional[Dezimal]]]
         ] = defaultdict(list)
@@ -4154,7 +4313,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 )
         if snapshot_requests:
             snapshot_splits = await self._load_splits(
-                snapshot_requests, snapshot_windows
+                snapshot_requests, snapshot_windows, history
             )
             for asset_key, splits in snapshot_splits.items():
                 self._follow_splits(asset_key, splits, snapshots, flows)
@@ -4240,7 +4399,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         for instrument_key, request in requests.items():
             product_type, asset_key = instrument_key
             window_start, window_end = windows_by_key[instrument_key]
-            points = await self._history.history(
+            points = await history.history(
                 InstrumentHistoryLoader.price_key(product_type, asset_key),
                 request,
                 window_start,
@@ -4261,7 +4420,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 if key[0] == ProductType.STOCK_ETF and key[1] in remaining_requests
             }
             provider_splits = await self._load_splits(
-                remaining_requests, remaining_windows
+                remaining_requests, remaining_windows, history
             )
             for asset_key, splits in provider_splits.items():
                 self._follow_splits(asset_key, splits, snapshots, flows)
@@ -4347,12 +4506,14 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         """The price each day of the shares that are held now, without what the
         provider divided it by when no shares were given for it."""
         factor = split_factor_from(self._price_splits_by_key.get(key, {}))
-        return {
-            point.date: point.price * factor(point.date)
-            if (point.source or "").lower() in SPLIT_ADJUSTED_SOURCES
-            else point.price
-            for point in points
-        }
+        return _DailyPrices(
+            {
+                point.date: point.price * factor(point.date)
+                if (point.source or "").lower() in SPLIT_ADJUSTED_SOURCES
+                else point.price
+                for point in points
+            }
+        )
 
     def _net_quantity_is_zero(self, flows) -> bool:
         quantity = Dezimal(0)
@@ -4382,9 +4543,10 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         self,
         requests: dict[str, InstrumentDataRequest],
         windows_by_key: dict[str, tuple[date, date]],
+        history: Optional[InstrumentHistoryLoader] = None,
     ) -> dict[str, dict[date, Dezimal]]:
         today = datetime.now(tzlocal()).date()
-        return await self._history.splits(requests, windows_by_key, today)
+        return await (history or self._history).splits(requests, windows_by_key, today)
 
     @staticmethod
     def _route_to_holdings(
@@ -4496,20 +4658,11 @@ class GetGainsTimelineImpl(GetGainsTimeline):
 
     @staticmethod
     def _snapshot_identity_for_replay(
-        identity: _AssetIdentity,
-        current_assets: dict[_AssetIdentity, AssetValuation],
+        identity: _AssetIdentity, same_key: list[_AssetIdentity]
     ) -> Optional[_AssetIdentity]:
-        if identity in current_assets:
+        if identity in same_key:
             return identity
-        key = GetGainsTimelineImpl._identity_key(identity)
-        matches = [
-            existing
-            for existing in current_assets
-            if GetGainsTimelineImpl._identity_key(existing) == key
-        ]
-        if len(matches) == 1:
-            return matches[0]
-        return None
+        return same_key[0] if len(same_key) == 1 else None
 
     def _overlay_replay_on_snapshot(
         self,
@@ -4568,7 +4721,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         ):
             prices = history_by_key.get((snapshot.product_type, snapshot.asset_key))
             if prices:
-                price = self._price_at(prices, day)
+                price = prices.at(day)
                 if price is not None:
                     market_value = (price_quantity or quantity) * price
         return replace(
@@ -4579,25 +4732,6 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             market_value=market_value,
         )
 
-    @classmethod
-    def _has_replay_price(
-        cls,
-        product_type: ProductType,
-        asset_key: str,
-        position: _ReplayPosition,
-        day: date,
-        history_by_key: Optional[_PriceHistory],
-    ) -> bool:
-        if (
-            product_type not in {ProductType.STOCK_ETF, ProductType.FUND}
-            or not history_by_key
-            or position.quantity is None
-            or position.quantity <= 0
-        ):
-            return False
-        prices = history_by_key.get((product_type, asset_key))
-        return bool(prices) and cls._price_at(prices, day) is not None
-
     def _replay_valuation(
         self,
         identity: _AssetIdentity,
@@ -4607,6 +4741,27 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         rates=None,
         target_currency: Optional[str] = None,
     ) -> AssetValuation:
+        quantity, book_value, prices, last_price, valuation = position.valued
+        if quantity is not position.quantity or book_value is not position.book_value:
+            valuation = None
+            prices = (
+                history_by_key.get(identity[1:3])
+                if history_by_key
+                and identity[1] in {ProductType.STOCK_ETF, ProductType.FUND}
+                and position.quantity is not None
+                and position.quantity > 0
+                else None
+            )
+        price = prices.at(day) if prices and day is not None else None
+        if valuation is not None and last_price is price and not position.in_flight:
+            return valuation
+        # holding no units means there is no price to be missing: the book
+        # amount is already the exact figure
+        position.unpriced = (
+            price is None
+            and position.book_value > 0
+            and (position.quantity is None or position.quantity > 0)
+        )
         (
             _,
             product_type,
@@ -4616,25 +4771,15 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             equity_type,
             wallet_id,
         ) = identity
-        market_value = position.book_value
-        if (
-            day is not None
-            and history_by_key
-            and product_type in {ProductType.STOCK_ETF, ProductType.FUND}
-            and position.quantity is not None
-            and position.quantity > 0
-        ):
-            prices = history_by_key.get((product_type, asset_key))
-            if prices:
-                price = self._price_at(prices, day)
-                if price is not None:
-                    market_value = position.quantity * price
+        market_value = (
+            position.quantity * price if price is not None else position.book_value
+        )
         cost_basis = position.book_value
-        if day is not None:
+        if day is not None and position.in_flight:
             in_flight_book, in_flight_value = position.in_flight_at(day)
             market_value += in_flight_value
             cost_basis += in_flight_book
-        return AssetValuation(
+        valuation = AssetValuation(
             product_type=product_type,
             asset_key=asset_key,
             currency=currency,
@@ -4645,16 +4790,14 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             equity_type=EquityType(equity_type) if equity_type else None,
             wallet_id=UUID(wallet_id) if wallet_id else None,
         )
-
-    @staticmethod
-    def _price_at(prices: dict[date, Dezimal], day: date) -> Optional[Dezimal]:
-        price = prices.get(day)
-        if price is not None:
-            return price
-        earlier = [d for d in prices if d < day]
-        if not earlier:
-            return None
-        return prices[max(earlier)]
+        position.valued = (
+            position.quantity,
+            position.book_value,
+            prices,
+            price,
+            valuation,
+        )
+        return valuation
 
     @staticmethod
     def _retain_fixed_income_terms(
@@ -5761,18 +5904,13 @@ class GetGainsTimelineImpl(GetGainsTimeline):
     def _sum_by_type(
         values: dict[_AssetIdentity, Dezimal],
     ) -> dict[ProductType, Dezimal]:
-        holder_values: dict[str, dict[ProductType, Dezimal]] = defaultdict(
-            lambda: defaultdict(lambda: Dezimal(0))
-        )
+        by_holder: dict[tuple[str, ProductType], list[Dezimal]] = defaultdict(list)
         for identity, value in values.items():
-            holder, product_type = identity[:2]
-            holder_values[holder][product_type] += value
-
-        result: dict[ProductType, Dezimal] = defaultdict(lambda: Dezimal(0))
-        for values_by_type in holder_values.values():
-            for product_type, value in values_by_type.items():
-                result[product_type] += value
-        return result
+            by_holder[identity[:2]].append(value)
+        by_type: dict[ProductType, list[Dezimal]] = defaultdict(list)
+        for (_, product_type), held in by_holder.items():
+            by_type[product_type].append(sum_of(held))
+        return {product_type: sum_of(held) for product_type, held in by_type.items()}
 
     @staticmethod
     def _transaction_cash(
@@ -6065,23 +6203,31 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             product_type: metrics.index
             for product_type, metrics in points[0].breakdown.items()
         }
-        return GainsTimeline(
-            currency=timeline.currency,
-            points=[
+        rebased: list[GainsTimelinePoint] = []
+        previous: Optional[GainsTimelinePoint] = None
+        for point in points:
+            if previous is not None and point.metrics is previous.metrics:
+                metrics, breakdown = rebased[-1].metrics, rebased[-1].breakdown
+            else:
+                metrics = self._copy_metrics(point.metrics, total_base)
+                breakdown = {
+                    product_type: self._copy_metrics(
+                        bucket, bucket_bases.setdefault(product_type, bucket.index)
+                    )
+                    for product_type, bucket in point.breakdown.items()
+                }
+            rebased.append(
                 GainsTimelinePoint(
                     date=point.date,
-                    metrics=self._copy_metrics(point.metrics, total_base),
-                    breakdown={
-                        product_type: self._copy_metrics(
-                            metrics,
-                            bucket_bases.setdefault(product_type, metrics.index),
-                        )
-                        for product_type, metrics in point.breakdown.items()
-                    },
+                    metrics=metrics,
+                    breakdown=breakdown,
                     estimated=point.estimated,
                 )
-                for point in points
-            ],
+            )
+            previous = point
+        return GainsTimeline(
+            currency=timeline.currency,
+            points=rebased,
             method=timeline.method,
             basis=timeline.basis,
             quality=timeline.quality,

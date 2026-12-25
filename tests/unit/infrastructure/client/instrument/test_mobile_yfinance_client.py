@@ -100,6 +100,8 @@ class TestHistory:
         points, symbol, source = await client.get_history(_request(), SINCE, UNTIL)
 
         assert [point.price for point in points] == [D(175), D(176)]
+        # the bridge writes them as text, and they are compared with dates
+        assert [point.date for point in points] == [DAY, DAY + timedelta(days=1)]
         assert (symbol, source) == ("GOOGL", "yfinance")
 
     @pytest.mark.asyncio
