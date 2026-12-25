@@ -1570,11 +1570,14 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
           if (silent && entity) {
             recordAutoRefreshFailure(entity.id, response)
           }
-        } else if (response.code === FetchResultCode.LINK_EXPIRED) {
+        } else if (
+          response.code === FetchResultCode.LINK_EXPIRED ||
+          response.code === FetchResultCode.NO_SHARED_ACCOUNTS
+        ) {
           const entityName = entity?.name || t.common.crypto
           notify(
             formatEntityError(
-              t.errors.LINK_EXPIRED || t.errors.LOGIN_REQUIRED,
+              t.errors[response.code] || t.errors.LOGIN_REQUIRED,
               entityName,
               t.errors.LOGIN_REQUIRED,
             ),

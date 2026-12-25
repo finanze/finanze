@@ -14,19 +14,23 @@ import {
 import en from "@/i18n/locales/en.json"
 import es from "@/i18n/locales/es.json"
 import {
+  EntityOrigin,
   EntityType,
   ExternalEntitySetupResponseCode,
   ExternalIntegrationStatus,
   ExternalIntegrationType,
 } from "@/types"
 import {
+  completeExternalEntityConnection,
   connectExternalEntity,
   getExternalEntityCandidates,
 } from "@/services/api"
+import { openExternalAuthLink, openExternalAuthPage } from "@/lib/externalAuth"
 
 const { state, app, workflow } = vi.hoisted(() => ({
   state: {
     integrations: [] as unknown[],
+    entities: [] as unknown[],
     locale: "en-US" as "en-US" | "es-ES",
     taxResidenceCountry: null as string | null,
     detectedCountry: null as { code: string; isFallback: boolean } | null,
@@ -48,6 +52,7 @@ vi.mock("@/i18n", () => ({
 vi.mock("@/context/AppContext", () => ({
   useAppContext: () => ({
     ...app,
+    entities: state.entities,
     externalIntegrations: state.integrations,
     settings: { general: { taxResidenceCountry: state.taxResidenceCountry } },
   }),
@@ -70,6 +75,7 @@ vi.mock("@/lib/externalAuth", () => ({
   INTEGRATION_OAUTH_PARAM: "integration_oauth",
   closeExternalAuthBrowser: vi.fn(),
   openExternalAuthLink: vi.fn(),
+  openExternalAuthPage: vi.fn(),
 }))
 vi.mock("@/hooks/useDetectedCountry", () => ({
   useDetectedCountry: () => state.detectedCountry,
@@ -374,5 +380,126 @@ describe("ExternalEntityConnection country", () => {
 
     expect(screen.queryByText("Spanish Bank")).not.toBeInTheDocument()
     expect(screen.getByText("French Bank")).toBeInTheDocument()
+  })
+})
+
+describe("ExternalEntityConnection without shared accounts", () => {
+  const copy = en.entities.sharedAccounts
+  const RETURN_URL = "finanze://external/complete?code=auth-code&state=ext-1"
+  const noAccounts = Object.assign(new Error("Conflict"), {
+    status: 409,
+    code: "EXTERNAL_ENTITY_NO_ACCOUNTS",
+  })
+  let returnFromBank: (payload: { url: string }) => Promise<void>
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    state.locale = "en-US"
+    state.integrations = [enableBanking]
+    state.entities = [
+      { id: "other", name: "Other Bank", external_entity_id: null },
+      {
+        id: "bank-1",
+        name: "Any Bank",
+        origin: EntityOrigin.EXTERNALLY_PROVIDED,
+        external_entity_id: "ext-1",
+        provider: "ENABLE_BANKING",
+        icon_url: "https://example.com/logo.png",
+      },
+    ]
+    vi.stubGlobal("ipcAPI", {
+      onExternalCompleteUrl: (callback: typeof returnFromBank) => {
+        returnFromBank = callback
+        return () => {}
+      },
+    })
+    vi.mocked(connectExternalEntity).mockResolvedValue({
+      code: ExternalEntitySetupResponseCode.CONTINUE_WITH_LINK,
+      link: "https://bank.test/authorize",
+      id: "ext-1",
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    state.entities = []
+  })
+
+  const comeBack = async (error: unknown) => {
+    vi.mocked(completeExternalEntityConnection).mockRejectedValueOnce(error)
+    render(<Harness />)
+    await act(() => returnFromBank({ url: RETURN_URL }))
+  }
+
+  it("explains how to add the accounts instead of showing an error", async () => {
+    await comeBack(noAccounts)
+
+    expect(screen.getByText(copy.title)).toBeInTheDocument()
+    expect(screen.getByText("Add your Any Bank accounts")).toBeInTheDocument()
+    expect(app.showToast).not.toHaveBeenCalled()
+    expect(workflow.setView).not.toHaveBeenCalled()
+    expect(app.fetchEntities).toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole("button", { name: copy.openPanel }))
+
+    expect(openExternalAuthPage).toHaveBeenCalledExactlyOnceWith(
+      "https://enablebanking.com/cp/applications",
+    )
+    expect(screen.getByText(copy.title)).toBeInTheDocument()
+  })
+
+  it("connects the same bank again from the guide", async () => {
+    await comeBack(noAccounts)
+
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: copy.retry })),
+    )
+
+    expect(connectExternalEntity).toHaveBeenCalledExactlyOnceWith({
+      external_entity_id: "ext-1",
+      completion_url: undefined,
+    })
+    expect(openExternalAuthLink).toHaveBeenCalledExactlyOnceWith(
+      "https://bank.test/authorize",
+    )
+    expect(screen.queryByText(copy.title)).not.toBeInTheDocument()
+    expect(
+      screen.getByText(en.entities.providerLinkInstructions),
+    ).toBeInTheDocument()
+
+    vi.mocked(completeExternalEntityConnection).mockResolvedValueOnce()
+    await act(() => returnFromBank({ url: RETURN_URL }))
+
+    expect(app.showToast).toHaveBeenCalledExactlyOnceWith(
+      en.entities.externalLinkSuccess,
+      "success",
+    )
+  })
+
+  it("keeps the guide open when connecting again fails", async () => {
+    await comeBack(noAccounts)
+    vi.mocked(connectExternalEntity).mockRejectedValueOnce(new Error("boom"))
+
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: copy.retry })),
+    )
+
+    expect(app.showToast).toHaveBeenCalledExactlyOnceWith(
+      en.entities.externalLinkError,
+      "error",
+    )
+    expect(screen.getByText(copy.title)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: copy.retry })).toBeEnabled()
+  })
+
+  it("shows the general error for any other failure", async () => {
+    await comeBack(Object.assign(new Error("Error"), { status: 500 }))
+
+    expect(app.showToast).toHaveBeenCalledExactlyOnceWith(
+      en.entities.externalLinkError,
+      "error",
+    )
+    expect(screen.queryByText(copy.title)).not.toBeInTheDocument()
   })
 })
