@@ -12,6 +12,7 @@ import {
   callBackgroundPythonFunction,
 } from "@/lib/pyodide"
 import { appConsole } from "@/lib/capacitor/appConsole"
+import { clearPublicUploads } from "./bridges/filesystemBridge"
 import {
   blockSharedConnectionAttach,
   unblockSharedConnectionAttach,
@@ -178,6 +179,8 @@ async function ensureLazyInitialized() {
     isLazyInitialized = true
     lazyReadyResolve?.()
     logInfo("Lazy initialization complete (all lazy routes ready)")
+
+    void clearPublicUploads()
   })().catch(e => {
     lazyInitPromise = null
     appConsole.error("[PyodideInit] Lazy initialization failed:", e)
