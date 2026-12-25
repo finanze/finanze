@@ -413,6 +413,8 @@ export function CloudRestore({
         setError(t.login.cloudRestore.invalidEncryptionKey)
       } else if (maybeCode === "TOO_MANY_REQUESTS") {
         setError(t.login.cloudRestore.tooManyRequests)
+      } else if (maybeCode === "CLOUD_ACCESS_BLOCKED") {
+        setError(t.errors.CLOUD_ACCESS_BLOCKED)
       } else {
         setError(t.login.cloudRestore.restoreFailed)
       }

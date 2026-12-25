@@ -82,6 +82,7 @@ export function requiresUserAction(
     entityState.lastCode === FetchResultCode.LOGIN_REQUIRED ||
     entityState.lastCode === FetchResultCode.NOT_LOGGED ||
     entityState.lastCode === FetchResultCode.LINK_EXPIRED ||
+    entityState.lastCode === FetchResultCode.NO_SHARED_ACCOUNTS ||
     entityState.lastCode === FetchResultCode.MANUAL_LOGIN
   )
 }

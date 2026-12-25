@@ -15,6 +15,9 @@ from domain.transactions import Transactions
 
 
 class FinancialEntityFetcher(metaclass=abc.ABCMeta):
+    # Asks for FetchOptions.stored_investment_txs when fetching transactions
+    uses_stored_investment_txs: bool = False
+
     async def login(self, login_params: EntityLoginParams) -> EntityLoginResult:
         raise NotImplementedError
 

@@ -12,6 +12,10 @@ import { Card } from "@/components/ui/Card"
 import { AdaptiveLogo } from "@/components/ui/AdaptiveLogo"
 import { Badge } from "@/components/ui/Badge"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
+import {
+  ENABLE_BANKING_PANEL_URL,
+  SharedAccountsGuide,
+} from "@/components/SharedAccountsGuide"
 import { CountryFlag } from "@/components/CountryFlag"
 import {
   Search,
@@ -23,6 +27,7 @@ import {
   Briefcase,
 } from "lucide-react"
 import {
+  Entity,
   ExternalEntityConnectionResult,
   ExternalEntityPsuType,
   ExternalEntitySetupResponseCode,
@@ -50,6 +55,8 @@ import { getIntegrationName } from "@/lib/integrations"
 
 export const ENABLE_BANKING_PROVIDER = "ENABLE_BANKING"
 
+const NO_ACCOUNTS_CODE = "EXTERNAL_ENTITY_NO_ACCOUNTS"
+
 function buildWebCompletionUrl(): string | undefined {
   if (!isWeb()) return undefined
   return `${window.location.origin}${window.location.pathname}#/entities`
@@ -73,6 +80,7 @@ function listSupportedPsuTypes(
 
 export function useExternalEntityConnection() {
   const {
+    entities,
     fetchEntities,
     showToast,
     externalIntegrations,
@@ -107,6 +115,8 @@ export function useExternalEntityConnection() {
     string | null
   >(null)
   const [completingConnection, setCompletingConnection] = useState(false)
+  const [missingSharedAccounts, setMissingSharedAccounts] = useState(false)
+  const [retryingLink, setRetryingLink] = useState(false)
   const [alreadyLinked, setAlreadyLinked] = useState(false)
   const [candidateIcons, setCandidateIcons] = useState<Record<string, string>>(
     {},
@@ -219,6 +229,41 @@ export function useExternalEntityConnection() {
     setInstitutionSearch("")
   }
 
+  const openCompletion = async (
+    id: string,
+    link: string,
+    provider: string | null,
+  ) => {
+    setExternalEntityId(id)
+    setExternalCompleteProvider(provider)
+    setExternalLink(link)
+    setMissingSharedAccounts(false)
+    setShowCompleteExternalModal(true)
+    await openExternalAuthLink(link)
+  }
+
+  const linkExistingEntity = async (
+    id: string,
+    provider: string | null,
+    relink = false,
+  ) => {
+    const result: ExternalEntityConnectionResult = await connectExternalEntity({
+      external_entity_id: id,
+      ...(relink ? { relink } : {}),
+      completion_url: buildWebCompletionUrl(),
+    })
+    if (result.code === ExternalEntitySetupResponseCode.ALREADY_LINKED) {
+      setShowCompleteExternalModal(false)
+      await fetchEntities()
+    } else if (
+      result.code === ExternalEntitySetupResponseCode.CONTINUE_WITH_LINK &&
+      result.link &&
+      result.id
+    ) {
+      await openCompletion(result.id, result.link, provider)
+    }
+  }
+
   const handleConnectExternalEntity = async (
     institutionId: string,
     psuType?: ExternalEntityPsuType | null,
@@ -241,12 +286,8 @@ export function useExternalEntityConnection() {
         result.link &&
         result.id
       ) {
-        setExternalEntityId(result.id)
-        setExternalCompleteProvider(selectedProvider)
-        setExternalLink(result.link)
         setShowAddExternalEntity(false)
-        setShowCompleteExternalModal(true)
-        await openExternalAuthLink(result.link)
+        await openCompletion(result.id, result.link, selectedProvider)
       }
     } catch {
       // ignore errors
@@ -291,28 +332,14 @@ export function useExternalEntityConnection() {
   }
 
   // Continue link for externally provided entities that require login
-  const handleContinueExternalEntityLink = async (entity: any) => {
+  const handleContinueExternalEntityLink = async (entity: Entity) => {
     if (!entity.external_entity_id) return
     setLinkingExternalEntityId(entity.id)
     try {
-      const result: ExternalEntityConnectionResult =
-        await connectExternalEntity({
-          external_entity_id: entity.external_entity_id,
-          completion_url: buildWebCompletionUrl(),
-        })
-      if (result.code === ExternalEntitySetupResponseCode.ALREADY_LINKED) {
-        await fetchEntities()
-      } else if (
-        result.code === ExternalEntitySetupResponseCode.CONTINUE_WITH_LINK &&
-        result.link &&
-        result.id
-      ) {
-        setExternalEntityId(result.id)
-        setExternalCompleteProvider(entity.provider ?? null)
-        setExternalLink(result.link)
-        setShowCompleteExternalModal(true)
-        await openExternalAuthLink(result.link)
-      }
+      await linkExistingEntity(
+        entity.external_entity_id,
+        entity.provider ?? null,
+      )
     } catch {
       // ignore
     } finally {
@@ -320,7 +347,7 @@ export function useExternalEntityConnection() {
     }
   }
 
-  const handleDisconnectExternalProvided = async (entity: any) => {
+  const handleDisconnectExternalProvided = async (entity: Entity) => {
     if (!entity.external_entity_id) return
     try {
       await disconnectExternalEntity(entity.external_entity_id)
@@ -330,35 +357,55 @@ export function useExternalEntityConnection() {
     }
   }
 
-  const handleRelinkExternalProvided = async (entity: any) => {
+  const handleRelinkExternalProvided = async (entity: Entity) => {
     if (!entity.external_entity_id) return
     setLinkingExternalEntityId(entity.id)
     try {
-      const result: ExternalEntityConnectionResult =
-        await connectExternalEntity({
-          external_entity_id: entity.external_entity_id,
-          relink: true,
-          completion_url: buildWebCompletionUrl(),
-        })
-      if (result.code === ExternalEntitySetupResponseCode.ALREADY_LINKED) {
-        await fetchEntities()
-      } else if (
-        result.code === ExternalEntitySetupResponseCode.CONTINUE_WITH_LINK &&
-        result.link &&
-        result.id
-      ) {
-        setExternalEntityId(result.id)
-        setExternalCompleteProvider(entity.provider ?? null)
-        setExternalLink(result.link)
-        setShowCompleteExternalModal(true)
-        await openExternalAuthLink(result.link)
-      }
+      await linkExistingEntity(
+        entity.external_entity_id,
+        entity.provider ?? null,
+        true,
+      )
     } catch {
       // ignore
     } finally {
       setLinkingExternalEntityId(null)
     }
   }
+
+  const linkedBank = entities.find(
+    entity =>
+      !!externalEntityId && entity.external_entity_id === externalEntityId,
+  )
+
+  const handleRetryExternalLink = async () => {
+    if (!externalEntityId) return
+    setRetryingLink(true)
+    try {
+      await linkExistingEntity(
+        externalEntityId,
+        linkedBank?.provider ?? ENABLE_BANKING_PROVIDER,
+      )
+    } catch {
+      showToast(t.entities.externalLinkError, "error")
+    } finally {
+      setRetryingLink(false)
+    }
+  }
+
+  const showCompletionError = useCallback(
+    async (error: any, entityId: string) => {
+      if (error?.code !== NO_ACCOUNTS_CODE) {
+        showToast(t.entities.externalLinkError, "error")
+        return
+      }
+      setExternalEntityId(entityId)
+      setMissingSharedAccounts(true)
+      setShowCompleteExternalModal(true)
+      await fetchEntities()
+    },
+    [fetchEntities, showToast, t],
+  )
 
   const handleCompleteExternalConnection = async () => {
     if (!externalEntityId) return
@@ -368,8 +415,8 @@ export function useExternalEntityConnection() {
       await fetchEntities()
       setView("entities")
       setShowCompleteExternalModal(false)
-    } catch {
-      showToast(t.entities.externalLinkError, "error")
+    } catch (error) {
+      await showCompletionError(error, externalEntityId)
     } finally {
       setCompletingConnection(false)
     }
@@ -407,13 +454,20 @@ export function useExternalEntityConnection() {
         setShowCompleteExternalModal(false)
         setView("entities")
         showToast(t.entities.externalLinkSuccess, "success")
-      } catch {
-        showToast(t.entities.externalLinkError, "error")
+      } catch (error) {
+        await showCompletionError(error, entityId)
       } finally {
         setCompletingConnection(false)
       }
     },
-    [externalEntityId, fetchEntities, setView, showToast, t],
+    [
+      externalEntityId,
+      fetchEntities,
+      setView,
+      showCompletionError,
+      showToast,
+      t,
+    ],
   )
 
   // Listen for the external entity completion deep link (desktop)
@@ -547,6 +601,9 @@ export function useExternalEntityConnection() {
     externalLink,
     externalCompleteProvider,
     completingConnection,
+    missingSharedAccounts,
+    linkedBank,
+    retryingLink,
     // Linking existing externally provided entity
     linkingExternalEntityId,
     // Handlers
@@ -562,6 +619,7 @@ export function useExternalEntityConnection() {
     handleDisconnectExternalProvided,
     handleRelinkExternalProvided,
     handleCompleteExternalConnection,
+    handleRetryExternalLink,
     dismissCompleteModal,
   }
 }
@@ -611,6 +669,9 @@ export function ExternalEntityConnectionModals({
     externalLink,
     externalCompleteProvider,
     completingConnection,
+    missingSharedAccounts,
+    linkedBank,
+    retryingLink,
     closeAddExternalEntity,
     handleSelectProvider,
     fetchCandidates,
@@ -619,8 +680,10 @@ export function ExternalEntityConnectionModals({
     handleSelectInstitution,
     handlePsuTypeSelected,
     handleCompleteExternalConnection,
+    handleRetryExternalLink,
     dismissCompleteModal,
   } = conn
+  const showAccountsGuide = missingSharedAccounts && !completingConnection
 
   const ebCandidate = externalCandidates.find(
     c => c.id === ebConfirmInstitutionId,
@@ -777,7 +840,7 @@ export function ExternalEntityConnectionModals({
                         <div className="text-sm text-amber-600 dark:text-amber-400">
                           {t.entities.enableBankingNoLinkedAccountsBefore}{" "}
                           <a
-                            href="https://enablebanking.com/cp/applications"
+                            href={ENABLE_BANKING_PANEL_URL}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="underline text-primary"
@@ -1029,7 +1092,7 @@ export function ExternalEntityConnectionModals({
           <span>
             {t.entities.enableBankingPrelinkMessageBefore}{" "}
             <a
-              href="https://enablebanking.com/cp/applications"
+              href={ENABLE_BANKING_PANEL_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="underline text-primary"
@@ -1065,10 +1128,17 @@ export function ExternalEntityConnectionModals({
               exit={{ scale: 0.95, opacity: 0 }}
               className="relative bg-white dark:bg-black rounded-lg shadow-2xl border border-gray-200 dark:border-gray-700 w-full max-w-md overflow-hidden"
             >
-              <div className="flex items-center justify-between gap-4 p-6 pb-0">
-                <h3 className="text-lg font-semibold">
-                  {t.entities.confirmConnection}
-                </h3>
+              <div
+                className={cn(
+                  "flex items-center justify-between gap-4 p-6 pb-0",
+                  showAccountsGuide && "absolute right-0 top-0 p-4",
+                )}
+              >
+                {!showAccountsGuide && (
+                  <h3 className="text-lg font-semibold">
+                    {t.entities.confirmConnection}
+                  </h3>
+                )}
                 {!completingConnection && (
                   <button
                     onClick={dismissCompleteModal}
@@ -1079,7 +1149,13 @@ export function ExternalEntityConnectionModals({
                   </button>
                 )}
               </div>
-              {completingConnection ? (
+              {showAccountsGuide ? (
+                <SharedAccountsGuide
+                  bank={linkedBank}
+                  retrying={retryingLink}
+                  onRetry={handleRetryExternalLink}
+                />
+              ) : completingConnection ? (
                 <div className="p-6 pt-4 flex flex-col items-center gap-3 py-8">
                   <LoadingSpinner size="lg" />
                   <p className="text-sm text-gray-600 dark:text-gray-400 text-center">

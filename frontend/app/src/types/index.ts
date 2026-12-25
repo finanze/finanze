@@ -491,6 +491,7 @@ export enum FetchResultCode {
 
   // External entities
   LINK_EXPIRED = "LINK_EXPIRED",
+  NO_SHARED_ACCOUNTS = "NO_SHARED_ACCOUNTS",
   REMOTE_FAILED = "REMOTE_FAILED",
   INCOMPLETE_DATA = "INCOMPLETE_DATA",
 
@@ -1648,9 +1649,24 @@ export interface TrackedQuotesConfig {
   interval: TrackedQuotesInterval
 }
 
+export enum WalletDiscoveryInterval {
+  EVERY_UPDATE = "EVERY_UPDATE",
+  SIX_HOURS = "SIX_HOURS",
+  TWELVE_HOURS = "TWELVE_HOURS",
+  DAY = "DAY",
+}
+
+export const DEFAULT_WALLET_DISCOVERY_INTERVAL =
+  WalletDiscoveryInterval.TWELVE_HOURS
+
+export interface WalletDiscoveryConfig {
+  interval: WalletDiscoveryInterval
+}
+
 export interface DataConfig {
   autoRefresh: AutoRefresh
   trackedQuotes?: TrackedQuotesConfig
+  walletDiscovery?: WalletDiscoveryConfig
 }
 
 // Savings Calculations

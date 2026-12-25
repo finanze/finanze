@@ -60,16 +60,19 @@ function renderTab(interval?: string) {
       ...(interval ? { trackedQuotes: { interval } } : {}),
     },
   }
-  return render(
+  render(
     <MemoryRouter>
       <I18nProvider>
         <GeneralTab />
       </I18nProvider>
     </MemoryRouter>,
   )
+  fireEvent.click(section())
 }
 
-const slider = () => screen.getByRole("slider", { name: copy.title })
+const section = () =>
+  screen.getByRole("button", { name: new RegExp(copy.title) })
+const slider = () => screen.getByRole("slider", { name: copy.intervalLabel })
 const option = (value: string) =>
   screen.getByTestId(`tracked-quotes-interval-option-${value}`)
 const warning = () => screen.queryByTestId("tracked-quotes-interval-warning")
@@ -88,7 +91,8 @@ describe("Manual asset prices interval", () => {
   it("shows the stored interval without a warning, defaulting to 8 h", () => {
     renderTab()
 
-    expect(screen.getByText(copy.description)).toBeInTheDocument()
+    expect(section()).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText(copy.intervalDescription)).toBeInTheDocument()
     expect(slider()).toHaveAttribute("aria-valuetext", "8 h")
     expect(warning()).not.toBeInTheDocument()
   })

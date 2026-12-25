@@ -457,6 +457,8 @@ export function useBackupStatus(options: UseBackupStatusOptions = {}) {
         const errorCode = getErrorCode(error)
         if (errorCode === "TOO_MANY_REQUESTS") {
           setStatusMessage(t.settings.backup.tooManyRequests)
+        } else if (errorCode === "CLOUD_ACCESS_BLOCKED") {
+          setStatusMessage(t.errors.CLOUD_ACCESS_BLOCKED)
         }
       } finally {
         if (!onlyLocal) {
@@ -470,6 +472,7 @@ export function useBackupStatus(options: UseBackupStatusOptions = {}) {
       canAttemptNetworkNow,
       registerNetworkFailure,
       registerNetworkSuccess,
+      t.errors.CLOUD_ACCESS_BLOCKED,
       t.settings.backup.tooManyRequests,
     ],
   )
@@ -674,6 +677,8 @@ export function useBackupStatus(options: UseBackupStatusOptions = {}) {
           setHasCredentialsMismatch(true)
         } else if (errorCode === "BACKUP_TRANSFER_FAILED") {
           setStatusMessage(t.settings.backup.transferFailed)
+        } else if (errorCode === "CLOUD_ACCESS_BLOCKED") {
+          setStatusMessage(t.errors.CLOUD_ACCESS_BLOCKED)
         } else {
           setStatusMessage(t.common.unexpectedError)
         }
@@ -761,6 +766,8 @@ export function useBackupStatus(options: UseBackupStatusOptions = {}) {
           setHasCredentialsMismatch(true)
         } else if (errorCode === "BACKUP_TRANSFER_FAILED") {
           setStatusMessage(t.settings.backup.transferFailed)
+        } else if (errorCode === "CLOUD_ACCESS_BLOCKED") {
+          setStatusMessage(t.errors.CLOUD_ACCESS_BLOCKED)
         } else {
           setStatusMessage(t.common.unexpectedError)
         }
@@ -861,6 +868,8 @@ export function useBackupStatus(options: UseBackupStatusOptions = {}) {
           setHasCredentialsMismatch(true)
         } else if (errorCode === "BACKUP_TRANSFER_FAILED") {
           setStatusMessage(t.settings.backup.transferFailed)
+        } else if (errorCode === "CLOUD_ACCESS_BLOCKED") {
+          setStatusMessage(t.errors.CLOUD_ACCESS_BLOCKED)
         }
       }
     } finally {
@@ -882,6 +891,7 @@ export function useBackupStatus(options: UseBackupStatusOptions = {}) {
     registerNetworkSuccess,
     role,
     showToast,
+    t.errors.CLOUD_ACCESS_BLOCKED,
     t.settings.backup.conflictRetry,
     t.settings.backup.tooManyRequests,
     t.settings.backup.plusRequiredForMoreBackups,
@@ -1011,6 +1021,8 @@ export function useBackupStatus(options: UseBackupStatusOptions = {}) {
           setHasCredentialsMismatch(true)
         } else if (errorCode === "BACKUP_TRANSFER_FAILED") {
           setStatusMessage(t.settings.backup.transferFailed)
+        } else if (errorCode === "CLOUD_ACCESS_BLOCKED") {
+          setStatusMessage(t.errors.CLOUD_ACCESS_BLOCKED)
         }
       }
       window.dispatchEvent(
@@ -1036,6 +1048,7 @@ export function useBackupStatus(options: UseBackupStatusOptions = {}) {
     refreshFlows,
     registerNetworkFailure,
     registerNetworkSuccess,
+    t.errors.CLOUD_ACCESS_BLOCKED,
     t.settings.backup.conflictRetry,
     t.settings.backup.transferFailed,
   ])

@@ -1,6 +1,7 @@
 import html
 import logging
 import re
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 from uuid import uuid4
@@ -23,7 +24,12 @@ from domain.global_position import (
     RealEstateCFInvestments,
 )
 from domain.native_entities import URBANITAE
-from domain.transactions import RealEstateCFTx, Transactions, TxType
+from domain.transactions import (
+    BaseInvestmentTx,
+    RealEstateCFTx,
+    Transactions,
+    TxType,
+)
 from infrastructure.client.entity.financial.urbanitae.urbanitae_client import (
     UrbanitaeAPIClient,
 )
@@ -48,7 +54,29 @@ TERM_PATTERN = re.compile(
 )
 
 
+# Withholdings above this share of the interest mean the figures do not add up
+MAX_WITHHOLDING_RATE = Dezimal("0.35")
+AMOUNT_TOLERANCE = Dezimal("0.05")
+
+
+@dataclass
+class PayoutSplit:
+    repaid: Dezimal
+    gross_interest: Dezimal
+    net_interest: Dezimal
+
+
+def _repayment_ref(ref: str) -> str:
+    return f"{ref}-REPAYMENT"
+
+
+def _interest_ref(ref: str) -> str:
+    return f"{ref}-INTEREST"
+
+
 class UrbanitaeFetcher(FinancialEntityFetcher):
+    uses_stored_investment_txs = True
+
     DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%f%z"
 
     def __init__(self):
@@ -193,9 +221,12 @@ class UrbanitaeFetcher(FinancialEntityFetcher):
                 break
             page += 1
 
-        investments_by_name = await self._investments_by_name()
+        projects = self._projects_by_name(await self._client.get_investments(), raw_txs)
+        stored = {tx.ref: tx for tx in options.stored_investment_txs}
+        payout_splits = self._split_payouts(raw_txs, projects, stored)
 
         txs = []
+        names = {}
         for tx in raw_txs:
             ref = tx["id"]
 
@@ -220,35 +251,35 @@ class UrbanitaeFetcher(FinancialEntityFetcher):
                 continue
 
             currency = tx["externalProviderData"]["currency"]
-            name = tx["externalProviderData"]["argumentValue"]
+            name = self._project_name(tx, projects)
             fee = round(Dezimal(tx["fee"]), 2)
             tx_date = datetime.strptime(tx["timestamp"], self.DATETIME_FORMAT)
             net_amount = round(Dezimal(tx["amount"]), 2)
 
-            if tx_type_raw == "RENTS":
-                payout_split = self._split_return_payout(
-                    net_amount, investments_by_name.get(name)
-                )
+            for stored_ref in (ref, _repayment_ref(ref), _interest_ref(ref)):
+                names[stored_ref] = name
 
-                if payout_split is None:
+            if tx_type_raw == "RENTS":
+                repayment_ref = _repayment_ref(ref)
+                interest_ref = _interest_ref(ref)
+                if repayment_ref in registered_txs or interest_ref in registered_txs:
+                    continue
+
+                split = payout_splits.get(ref)
+                if split is None:
                     self._log.warning(
-                        f"Could not match RENTS tx {ref} to investment '{name}', "
+                        f"Could not split RENTS tx {ref} of investment '{name}', "
                         f"skipping it"
                     )
                     continue
 
-                repaid_amount, gross_interest, net_interest = payout_split
-
-                repayment_ref = f"{ref}-REPAYMENT"
-                interest_ref = f"{ref}-INTEREST"
-
-                if repayment_ref not in registered_txs:
+                if split.repaid > 0:
                     txs.append(
                         RealEstateCFTx(
                             id=uuid4(),
                             ref=repayment_ref,
                             name=name,
-                            amount=repaid_amount,
+                            amount=split.repaid,
                             currency=currency,
                             type=TxType.REPAYMENT,
                             date=tx_date,
@@ -256,26 +287,26 @@ class UrbanitaeFetcher(FinancialEntityFetcher):
                             product_type=ProductType.REAL_ESTATE_CF,
                             fees=Dezimal(0),
                             retentions=Dezimal(0),
-                            net_amount=repaid_amount,
+                            net_amount=split.repaid,
                             source=DataSource.REAL,
                         )
                     )
 
-                if interest_ref not in registered_txs:
+                if split.gross_interest > 0:
                     txs.append(
                         RealEstateCFTx(
                             id=uuid4(),
                             ref=interest_ref,
                             name=name,
-                            amount=gross_interest,
+                            amount=split.gross_interest,
                             currency=currency,
                             type=TxType.INTEREST,
                             date=tx_date,
                             entity=URBANITAE,
                             product_type=ProductType.REAL_ESTATE_CF,
                             fees=fee,
-                            retentions=gross_interest - net_interest,
-                            net_amount=net_interest,
+                            retentions=split.gross_interest - split.net_interest,
+                            net_amount=split.net_interest,
                             source=DataSource.REAL,
                         )
                     )
@@ -310,52 +341,126 @@ class UrbanitaeFetcher(FinancialEntityFetcher):
                 )
             )
 
-        return Transactions(investment=txs)
+        renamed = {
+            tx.ref: names[tx.ref]
+            for tx in stored.values()
+            if tx.ref in names and tx.name != names[tx.ref]
+        }
+        return Transactions(investment=txs, renamed_investments=renamed)
 
-    async def _investments_by_name(self) -> dict:
-        investments = await self._client.get_investments()
-        by_name = {}
-        for inv in investments:
-            name = inv.get("projectName")
-            if name is None:
+    @staticmethod
+    def _projects_by_name(investments: list[dict], raw_txs: list[dict]) -> dict:
+        """Investments by every name their movements may carry. Only the investment
+        movement has the project id, payouts just repeat the project name, which
+        Urbanitae may change later."""
+        by_id = {inv["projectId"]: inv for inv in investments}
+        by_name = {inv["projectName"]: inv for inv in investments}
+        for tx in raw_txs:
+            inv = by_id.get(tx.get("projectId"))
+            if not inv:
                 continue
-            by_name[name] = inv
+            data = tx["externalProviderData"]
+            for alias in (data.get("argumentValue"), data.get("extraData")):
+                if alias:
+                    by_name.setdefault(alias, inv)
         return by_name
 
-    def _split_return_payout(
-        self, net_amount: Dezimal, inv: Optional[dict]
-    ) -> Optional[tuple]:
-        if not inv:
-            return None
-
-        invested_raw = inv.get("investedQuantity")
-        returned_raw = inv.get("returnQuantity")
-        if invested_raw is None or returned_raw is None:
-            return None
-
-        invested = round(Dezimal(invested_raw), 2)
-        returned = round(Dezimal(returned_raw), 2)
-
-        gross_interest_total = round(returned - invested, 2)
-        if gross_interest_total <= 0:
-            return None
-
-        net_interest_total = round(
-            gross_interest_total * (1 - CAPITAL_GAINS_BASE_TAX), 2
+    @staticmethod
+    def _find_project(tx: dict, projects: dict) -> Optional[dict]:
+        data = tx["externalProviderData"]
+        return projects.get(data.get("argumentValue")) or projects.get(
+            data.get("extraData")
         )
-        total_net_expected = invested + net_interest_total
-        if total_net_expected <= 0:
-            return None
 
-        share = net_amount / total_net_expected
-        if share <= 0 or share > Dezimal("1.02"):
-            return None
+    def _project_name(self, tx: dict, projects: dict) -> str:
+        project = self._find_project(tx, projects)
+        if project:
+            return project["projectName"]
+        return tx["externalProviderData"]["argumentValue"]
 
-        repaid = round(invested * share, 2)
-        gross_interest = round(gross_interest_total * share, 2)
-        net_interest = round(net_amount - repaid, 2)
+    def _split_payouts(
+        self,
+        raw_txs: list[dict],
+        projects: dict,
+        stored: dict[str, BaseInvestmentTx],
+    ) -> dict[str, PayoutSplit]:
+        """Splits the payouts into capital and interest. Urbanitae only gives the
+        totals of each project, so what is already stored is discounted from them
+        and the rest is shared out among the new payouts."""
+        payouts_by_project: dict[str, list[dict]] = {}
+        for tx in raw_txs:
+            if tx.get("type") != "RENTS" or tx.get("status") != "COMPLETED":
+                continue
+            project = self._find_project(tx, projects)
+            if project:
+                payouts_by_project.setdefault(project["projectId"], []).append(tx)
 
-        return repaid, gross_interest, net_interest
+        projects_by_id = {inv["projectId"]: inv for inv in projects.values()}
+        splits = {}
+        for project_id, payouts in payouts_by_project.items():
+            payouts.sort(key=lambda tx: tx["timestamp"])
+            splits |= self._split_project_payouts(
+                projects_by_id[project_id], payouts, stored
+            )
+        return splits
+
+    @staticmethod
+    def _split_project_payouts(
+        inv: dict, payouts: list[dict], stored: dict[str, BaseInvestmentTx]
+    ) -> dict[str, PayoutSplit]:
+        figures = [
+            inv.get(field)
+            for field in (
+                "investedQuantity",
+                "investedQuantityActive",
+                "returnQuantity",
+            )
+        ]
+        if any(figure is None for figure in figures):
+            return {}
+        invested, active, returned = (round(Dezimal(figure), 2) for figure in figures)
+
+        # returnQuantity is gross, payouts arrive with the withholding deducted
+        repaid = min(max(invested - active, Dezimal(0)), returned)
+        interest = returned - repaid
+        paid = sum((round(Dezimal(tx["amount"]), 2) for tx in payouts), Dezimal(0))
+        withheld = returned - paid
+        if (
+            withheld < -AMOUNT_TOLERANCE
+            or withheld > interest * MAX_WITHHOLDING_RATE + AMOUNT_TOLERANCE
+        ):
+            return {}
+
+        pending = {}
+        for tx in payouts:
+            repayment = stored.get(_repayment_ref(tx["id"]))
+            interest_tx = stored.get(_interest_ref(tx["id"]))
+            if repayment:
+                repaid -= repayment.amount
+            if interest_tx:
+                withheld -= interest_tx.retentions
+            if not repayment and not interest_tx:
+                pending[tx["id"]] = round(Dezimal(tx["amount"]), 2)
+
+        amount_left = sum(pending.values(), Dezimal(0))
+        repaid_left = min(max(repaid, Dezimal(0)), amount_left)
+        withheld_left = max(withheld, Dezimal(0))
+
+        splits = {}
+        for ref, amount in pending.items():
+            share = amount / amount_left if amount_left > 0 else Dezimal(0)
+            tx_repaid = min(round(repaid_left * share, 2), amount)
+            tx_withheld = round(withheld_left * share, 2)
+            net_interest = amount - tx_repaid
+            splits[ref] = PayoutSplit(
+                repaid=tx_repaid,
+                gross_interest=net_interest + tx_withheld,
+                net_interest=net_interest,
+            )
+            amount_left -= amount
+            repaid_left -= tx_repaid
+            withheld_left -= tx_withheld
+        return splits
 
     async def historical_position(self) -> HistoricalPosition:
         investments_data = await self._client.get_investments()

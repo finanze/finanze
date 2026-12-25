@@ -118,3 +118,33 @@ describe("HttpApiClient session token", () => {
     expect(window.sessionStorage.getItem(SESSION_KEY)).toBeNull()
   })
 })
+
+describe("HttpApiClient text responses", () => {
+  const completeLink = async (status: number, body: string) => {
+    fetchMock.mockImplementation(async () => fakeResponse(status, body))
+    const client = await loadClient()
+    return client.get("/entities/external/complete", { responseType: "text" })
+  }
+
+  it("keeps the error code of a JSON failure", async () => {
+    await expect(
+      completeLink(409, '{"code": "EXTERNAL_ENTITY_NO_ACCOUNTS"}'),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "EXTERNAL_ENTITY_NO_ACCOUNTS",
+    })
+  })
+
+  it("only reports the status when the failure is an HTML page", async () => {
+    await expect(completeLink(500, "<html></html>")).rejects.toMatchObject({
+      status: 500,
+      code: undefined,
+    })
+  })
+
+  it("returns the text of a successful response", async () => {
+    await expect(completeLink(200, "<html></html>")).resolves.toBe(
+      "<html></html>",
+    )
+  })
+})

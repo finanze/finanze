@@ -18,10 +18,16 @@ from domain.backup import (
     BackupInfoParams,
 )
 from domain.cloud_auth import CloudAuthData
-from domain.exception.exceptions import BackupTransferFailed, TooManyRequests
+from domain.exception.exceptions import (
+    BackupTransferFailed,
+    CloudAccessBlocked,
+    PermissionDenied,
+    TooManyRequests,
+)
 from infrastructure.client.cloud.backup.file_transfer_strategy import (
     FileTransferStrategy,
 )
+from infrastructure.client.http.http_response import HttpResponse
 from infrastructure.client.http.http_session import get_http_session
 
 
@@ -40,6 +46,30 @@ class BackupClient(BackupRepository):
             "Authorization": f"{auth.token.token_type} {auth.token.access_token}",
             "Content-Type": "application/json",
         }
+
+    async def _raise_for_status(self, response: HttpResponse) -> None:
+        if response.status == 429:
+            raise TooManyRequests()
+
+        if response.status == 403:
+            if await self._is_api_error(response):
+                raise PermissionDenied("The cloud API denied the request")
+            # The block page shows the user's IP, so only its identifier is logged.
+            self._log.error(
+                "Connection rejected before reaching the cloud API, cf-ray: %s",
+                response.headers.get("cf-ray"),
+            )
+            raise CloudAccessBlocked("Connection rejected before the cloud API")
+
+        response.raise_for_status()
+
+    @staticmethod
+    async def _is_api_error(response: HttpResponse) -> bool:
+        try:
+            body = await response.json()
+        except ValueError:
+            return False
+        return isinstance(body, dict) and "error" in body
 
     async def upload(self, request: BackupUploadParams) -> BackupPieces:
         """Upload backup pieces to the cloud storage."""
@@ -73,10 +103,7 @@ class BackupClient(BackupRepository):
                 timeout=self.TIMEOUT,
             )
 
-            if response.status == 429:
-                raise TooManyRequests()
-
-            response.raise_for_status()
+            await self._raise_for_status(response)
             upload_response = await response.json()
 
             # Step 2: Upload each piece to the presigned URL
@@ -139,10 +166,7 @@ class BackupClient(BackupRepository):
                 timeout=self.TIMEOUT,
             )
 
-            if response.status == 429:
-                raise TooManyRequests()
-
-            response.raise_for_status()
+            await self._raise_for_status(response)
             download_response = await response.json()
 
             # Step 2: Download each piece from the presigned URL
@@ -207,10 +231,7 @@ class BackupClient(BackupRepository):
                 timeout=self.TIMEOUT,
             )
 
-            if response.status == 429:
-                raise TooManyRequests()
-
-            response.raise_for_status()
+            await self._raise_for_status(response)
             info_response = await response.json()
 
             backup_infos = {}

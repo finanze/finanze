@@ -56,11 +56,12 @@ describe("AddWalletForm", () => {
     renderForm("BTB_FINANCE", ExternalIntegrationStatus.OFF)
 
     expect(
-      screen.getByText(/Your public wallet addresses are sent to BTB Finance/),
+      screen.getByText(/Your wallet addresses are sent to BTB Finance/),
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole("link", { name: "privacy policy" }),
-    ).toHaveAttribute("href", PRIVACY_URL)
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute(
+      "href",
+      PRIVACY_URL,
+    )
   })
 
   it("does not repeat it once BTB Finance is enabled", () => {
