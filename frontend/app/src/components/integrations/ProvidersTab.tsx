@@ -1070,7 +1070,7 @@ export function ProvidersTab() {
 
       if (hint.steps) {
         return (
-          <ol className="text-sm leading-relaxed list-decimal pl-5 space-y-1.5">
+          <ol className="list-decimal pl-5 space-y-1.5">
             {hint.steps.map((step, sIdx) => (
               <li key={`${integration.id}-hint-step-${sIdx}`}>
                 {renderParts(step, `${integration.id}-hint-step-${sIdx}`)}
@@ -1081,15 +1081,11 @@ export function ProvidersTab() {
       }
 
       if (hint.parts) {
-        return (
-          <p className="text-sm leading-relaxed">
-            {renderParts(hint.parts, `${integration.id}-hint`)}
-          </p>
-        )
+        return <p>{renderParts(hint.parts, `${integration.id}-hint`)}</p>
       }
 
       if (hint.text) {
-        return <p className="text-sm leading-relaxed">{hint.text}</p>
+        return <p>{hint.text}</p>
       }
 
       return null
@@ -1173,7 +1169,9 @@ export function ProvidersTab() {
                         <h4 className="text-sm font-medium">
                           {hint?.title ?? title}
                         </h4>
-                        {hintContent}
+                        <div className="text-sm leading-relaxed">
+                          {hintContent}
+                        </div>
                       </PopoverContent>
                     </Popover>
                   )}
@@ -1228,11 +1226,9 @@ export function ProvidersTab() {
               </div>
             )
           })
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {t.common.notAvailable}
-          </p>
-        )}
+        ) : hintContent ? (
+          <div className="text-xs text-muted-foreground">{hintContent}</div>
+        ) : null}
         {showInsecureWarning && (
           <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-900/10 dark:text-amber-300">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

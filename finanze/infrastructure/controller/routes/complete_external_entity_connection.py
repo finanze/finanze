@@ -1,12 +1,16 @@
 import logging
 import traceback
 
-from domain.exception.exceptions import ExternalEntityLinkError, ExternalEntityNotFound
+from domain.exception.exceptions import (
+    ExternalEntityLinkError,
+    ExternalEntityNoAccounts,
+    ExternalEntityNotFound,
+)
 from domain.external_entity import CompleteExternalEntityLinkRequest
 from domain.use_cases.complete_external_entity_connection import (
     CompleteExternalEntityConnection,
 )
-from quart import request
+from quart import jsonify, request
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +28,8 @@ async def complete_external_entity_connection(
         await complete_external_entity_connection_uc.execute(completion_request)
     except ExternalEntityNotFound:
         return error_connecting_external_entity(404)
+    except ExternalEntityNoAccounts:
+        return jsonify({"code": "EXTERNAL_ENTITY_NO_ACCOUNTS"}), 409
     except ExternalEntityLinkError as e:
         return error_connecting_external_entity(500, e.details)
     except ValueError:

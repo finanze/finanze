@@ -314,6 +314,9 @@ class LazyComponents:
         from application.use_cases.update_goal import UpdateGoalImpl
         from application.use_cases.delete_goal import DeleteGoalImpl
         from infrastructure.repository.goals.goal_repository import GoalRepository
+        from infrastructure.repository.tracked_updates.tracked_updates_repository import (
+            TrackedUpdatesRepository,
+        )
         from application.use_cases.get_benchmark_history import (
             GetBenchmarkHistoryImpl,
         )
@@ -595,6 +598,8 @@ class LazyComponents:
                 d.ext_int_repo,
                 d.tx_handler,
                 public_key_derivation,
+                TrackedUpdatesRepository(client=db_client),
+                d.settings_repository,
                 self._core.error_reporter,
             )
             self.conn_crypto = ConnectCryptoWalletImpl(

@@ -912,6 +912,8 @@ class FinanzeServer:
             external_integration_repository,
             transaction_handler,
             public_key_derivation,
+            tracked_updates_repository,
+            settings_repository,
             self._error_reporter,
         )
         fetch_external_financial_data = FetchExternalFinancialDataImpl(

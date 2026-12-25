@@ -33,6 +33,7 @@ _NEXT_STEPS = {
     FetchResultCode.BLOCKED: "The entity blocked access from the user's connection. Do not retry now: the user should wait a few hours or try another network.",
     FetchResultCode.REMOTE_FAILED: "The entity failed, retry later.",
     FetchResultCode.LINK_EXPIRED: "The bank link expired, the user must renew it in the Finanze app.",
+    FetchResultCode.NO_SHARED_ACCOUNTS: "Enable Banking shares no accounts of this bank. The user must add them in the Enable Banking control panel and link the bank again in the Finanze app.",
     FetchResultCode.UNEXPECTED_LOGIN_ERROR: "Unexpected login error, the user should retry from the Finanze app.",
 }
 

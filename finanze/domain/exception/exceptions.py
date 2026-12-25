@@ -264,6 +264,10 @@ class ExternalEntityLinkError(Exception):
         self.details = details
 
 
+class ExternalEntityNoAccounts(Exception):
+    """The provider authorized the link but does not share any account."""
+
+
 class ExternalEntityNotFound(Exception):
     pass
 
@@ -402,6 +406,12 @@ class InvalidToken(Exception):
 
 
 class PermissionDenied(Exception):
+    pass
+
+
+class CloudAccessBlocked(Exception):
+    """Raised when the network edge rejects the connection before our cloud API"""
+
     pass
 
 

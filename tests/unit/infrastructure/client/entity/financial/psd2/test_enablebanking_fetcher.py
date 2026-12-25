@@ -1,5 +1,7 @@
 import base64
-from datetime import date
+import os
+import time
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -7,6 +9,7 @@ import pytest
 from domain.entity import Entity, EntityOrigin, EntityType
 from domain.exception.exceptions import (
     ExternalEntityLinkError,
+    ExternalEntityNoAccounts,
     ExternalIntegrationRequired,
     ProviderPsuTypeNotSupported,
 )
@@ -215,6 +218,88 @@ class TestCompleteLink:
         with pytest.raises(ExternalEntityLinkError):
             await fetcher.complete_link(_external_entity(), {})
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("accounts", [[], None, [{"currency": "EUR"}]])
+    async def test_rejects_session_without_shared_accounts(self, accounts):
+        fetcher, client = _make_fetcher()
+        client.create_session = AsyncMock(
+            return_value={"session_id": "sess-1", "accounts": accounts}
+        )
+        client.delete_session = AsyncMock()
+
+        with pytest.raises(ExternalEntityNoAccounts):
+            await fetcher.complete_link(_external_entity(), {"code": "code-1"})
+
+        client.delete_session.assert_awaited_once_with("sess-1")
+
+    @pytest.mark.asyncio
+    async def test_reports_missing_accounts_when_the_session_cannot_be_deleted(self):
+        fetcher, client = _make_fetcher()
+        client.create_session = AsyncMock(
+            return_value={"session_id": "sess-1", "accounts": []}
+        )
+        client.delete_session = AsyncMock(side_effect=RuntimeError("down"))
+
+        with pytest.raises(ExternalEntityNoAccounts):
+            await fetcher.complete_link(_external_entity(), {"code": "code-1"})
+
+
+class TestConsentValidity:
+    MAXIMUM = 90 * 24 * 60 * 60
+
+    async def _requested_until(self, maximum):
+        fetcher, client = _make_fetcher()
+        aspsp = {"name": "Bank", "country": "ES", "maximum_consent_validity": maximum}
+        client.get_aspsps = AsyncMock(return_value=[aspsp])
+        client.start_auth = AsyncMock(
+            return_value={"url": "https://auth", "authorization_id": "auth-1"}
+        )
+        await fetcher.create_or_link(
+            ExternalEntityLoginRequest(
+                external_entity=_external_entity(), institution_id="ES:Bank"
+            )
+        )
+        return datetime.fromisoformat(
+            client.start_auth.await_args.kwargs["valid_until"]
+        )
+
+    @pytest.mark.asyncio
+    async def test_leaves_room_for_a_fast_local_clock(self):
+        valid_until = await self._requested_until(self.MAXIMUM)
+
+        remaining = valid_until - datetime.now(timezone.utc)
+        assert valid_until.utcoffset() == timedelta(0)
+        assert timedelta(days=89) < remaining
+        assert remaining <= timedelta(seconds=self.MAXIMUM) - timedelta(minutes=59)
+
+    @pytest.mark.asyncio
+    async def test_keeps_most_of_a_short_consent(self):
+        valid_until = await self._requested_until(3600)
+
+        remaining = (valid_until - datetime.now(timezone.utc)).total_seconds()
+        assert 3200 < remaining <= 3240
+
+    @pytest.mark.asyncio
+    async def test_does_not_exceed_the_maximum_across_a_clock_change(self, monkeypatch):
+        module = "infrastructure.client.entity.financial.psd2.enablebanking_fetcher"
+        now = datetime(2026, 9, 1, 10, 0, tzinfo=timezone.utc)
+
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now.astimezone(tz)
+
+        monkeypatch.setitem(os.environ, "TZ", "Europe/Madrid")
+        time.tzset()
+        try:
+            monkeypatch.setattr(f"{module}.datetime", FrozenDatetime)
+            valid_until = await self._requested_until(self.MAXIMUM)
+        finally:
+            monkeypatch.undo()
+            time.tzset()
+
+        assert (valid_until - now).total_seconds() <= self.MAXIMUM
+
 
 class TestPsuType:
     @staticmethod
@@ -332,7 +417,7 @@ class TestPsuType:
         client.create_session = AsyncMock(
             return_value={
                 "session_id": "sess-1",
-                "accounts": [],
+                "accounts": [{"uid": "acc-1"}],
                 "aspsp": {"name": "Bank", "country": "ES"},
                 "access": {"valid_until": "2024-01-01T00:00:00+00:00"},
                 "psu_type": "business",
@@ -351,7 +436,7 @@ class TestPsuType:
         client.create_session = AsyncMock(
             return_value={
                 "session_id": "sess-1",
-                "accounts": [],
+                "accounts": [{"uid": "acc-1"}],
                 "aspsp": {"name": "Bank", "country": "ES"},
                 "access": {"valid_until": "2024-01-01T00:00:00+00:00"},
             }

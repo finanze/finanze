@@ -278,10 +278,39 @@ class TrackedQuotesConfig:
     interval: TrackedQuotesInterval = DEFAULT_TRACKED_QUOTES_INTERVAL
 
 
+class WalletDiscoveryInterval(str, Enum):
+    EVERY_UPDATE = "EVERY_UPDATE"
+    SIX_HOURS = "SIX_HOURS"
+    TWELVE_HOURS = "TWELVE_HOURS"
+    DAY = "DAY"
+
+    @property
+    def duration(self) -> timedelta:
+        return _WALLET_DISCOVERY_INTERVAL_DURATIONS[self]
+
+
+_WALLET_DISCOVERY_INTERVAL_DURATIONS = {
+    WalletDiscoveryInterval.EVERY_UPDATE: timedelta(0),
+    WalletDiscoveryInterval.SIX_HOURS: timedelta(hours=6),
+    WalletDiscoveryInterval.TWELVE_HOURS: timedelta(hours=12),
+    WalletDiscoveryInterval.DAY: timedelta(days=1),
+}
+
+DEFAULT_WALLET_DISCOVERY_INTERVAL = WalletDiscoveryInterval.TWELVE_HOURS
+
+
+@dataclass
+class WalletDiscoveryConfig:
+    interval: WalletDiscoveryInterval = DEFAULT_WALLET_DISCOVERY_INTERVAL
+
+
 @dataclass
 class DataConfig:
     autoRefresh: AutoRefresh = field(default_factory=AutoRefresh)
     trackedQuotes: TrackedQuotesConfig = field(default_factory=TrackedQuotesConfig)
+    walletDiscovery: WalletDiscoveryConfig = field(
+        default_factory=WalletDiscoveryConfig
+    )
 
 
 @dataclass
