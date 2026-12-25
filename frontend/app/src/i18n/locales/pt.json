@@ -839,7 +839,18 @@
         "confirmEdit": "Guardar alterações",
         "cancelEdit": "Cancelar edição",
         "hideUnknownTokensLabel": "Ocultar tokens desconhecidos",
-        "hideUnknownTokensDescription": "Excluir tokens sem dados de referência das vistas e dos cálculos"
+        "hideUnknownTokensDescription": "Excluir tokens sem dados de referência das vistas e dos cálculos",
+        "walletDiscovery": {
+          "title": "Novos endereços das carteiras",
+          "description": "Com que frequência se procuram novos endereços nas suas carteiras xpub. O saldo dos já conhecidos é sempre atualizado.",
+          "options": {
+            "EVERY_UPDATE": "Sempre",
+            "SIX_HOURS": "6 h",
+            "TWELVE_HOURS": "12 h",
+            "DAY": "1 dia"
+          },
+          "warning": "Procurar em cada atualização gera muitos pedidos, que os fornecedores de dados podem limitar."
+        }
       }
     },
     "dataSettings": {
@@ -847,7 +858,9 @@
       "description": "Configurar a atualização e sincronização de dados",
       "trackedQuotes": {
         "title": "Preços de ativos manuais",
-        "description": "Tempo mínimo entre atualizações dos preços de ações, fundos, cripto e metais adicionados manualmente. É verificado ao abrir a aplicação.",
+        "description": "Com que frequência se atualizam os preços do que adiciona manualmente",
+        "intervalLabel": "Tempo mínimo entre atualizações",
+        "intervalDescription": "Para ações, fundos, cripto e metais. É verificado ao abrir a aplicação.",
         "options": {
           "FIVE_MINUTES": "5 min",
           "THIRTY_MINUTES": "30 min",
@@ -858,17 +871,6 @@
         },
         "warning": "Com intervalos tão curtos, os fornecedores de dados podem limitar os pedidos."
       },
-      "walletDiscovery": {
-        "title": "Novos endereços das carteiras",
-        "description": "Com que frequência se procuram novos endereços nas suas carteiras xpub. O saldo dos já conhecidos é sempre atualizado.",
-        "options": {
-          "EVERY_UPDATE": "Sempre",
-          "SIX_HOURS": "6 h",
-          "TWELVE_HOURS": "12 h",
-          "DAY": "1 dia"
-        },
-        "warning": "Procurar em cada atualização gera muitos pedidos, que os fornecedores de dados podem limitar."
-      },
       "autoRefresh": {
         "title": "Atualização automática",
         "description": "Atualizar automaticamente os dados das entidades ligadas",
@@ -877,12 +879,12 @@
         "maxOutdatedLabel": "Tempo máximo sem atualização",
         "maxOutdatedDescription": "Atualizar entidades que não foram atualizadas durante este período",
         "maxOutdatedOptions": {
-          "THREE_HOURS": "3h",
-          "SIX_HOURS": "6h",
-          "TWELVE_HOURS": "12h",
-          "DAY": "1d",
-          "TWO_DAYS": "2d",
-          "WEEK": "1s"
+          "THREE_HOURS": "3 h",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 dia",
+          "TWO_DAYS": "2 dias",
+          "WEEK": "1 semana"
         },
         "entitiesLabel": "Selecionar entidades",
         "entitiesDescription": "Se nenhuma for selecionada, todas as entidades compatíveis serão atualizadas",

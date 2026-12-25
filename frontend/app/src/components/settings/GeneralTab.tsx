@@ -11,14 +11,12 @@ import {
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { Label } from "@/components/ui/Label"
-import { Collapse } from "@/components/ui/Collapse"
 import { Switch } from "@/components/ui/Switch"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
-import { StepSlider, type StepSliderOption } from "@/components/ui/StepSlider"
+import type { StepSliderOption } from "@/components/ui/StepSlider"
 import { motion } from "framer-motion"
 import {
   PlusCircle,
-  ChevronDown,
   Coins,
   Edit2,
   X,
@@ -33,7 +31,6 @@ import {
   LogOut,
   KeyRound,
   Scale,
-  ScanSearch,
   ExternalLink,
   Zap,
 } from "lucide-react"
@@ -59,6 +56,11 @@ import { copyToClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { PrivacyCard } from "@/components/settings/PrivacyCard"
 import { AccountExclusionsEditor } from "@/components/settings/AccountExclusionsEditor"
+import { IntervalField } from "@/components/settings/IntervalField"
+import {
+  SETTINGS_SECTIONS_CLASS,
+  SettingsSection,
+} from "@/components/settings/SettingsSection"
 import { TaxResidenceField } from "@/components/settings/TaxResidenceField"
 import type { AccountExclusion } from "@/types/accountExclusions"
 
@@ -133,6 +135,7 @@ export function GeneralTab() {
     Record<string, boolean>
   >({
     dataAutoRefresh: false,
+    dataTrackedQuotes: false,
     assetsAccounts: false,
     assetsCrypto: false,
   })
@@ -163,6 +166,22 @@ export function GeneralTab() {
   const autoRefreshEntityIds = (settings.data?.autoRefresh?.entities ?? []).map(
     entry => entry.id,
   )
+  const autoRefreshOptions = useMemo<
+    StepSliderOption<AutoRefreshMaxOutdatedTime>[]
+  >(
+    () =>
+      Object.values(AutoRefreshMaxOutdatedTime)
+        .filter(
+          option =>
+            import.meta.env.DEV ||
+            option !== AutoRefreshMaxOutdatedTime.THREE_HOURS,
+        )
+        .map(option => ({
+          value: option,
+          label: t.settings.dataSettings.autoRefresh.maxOutdatedOptions[option],
+        })),
+    [t],
+  )
   const trackedQuotesInterval =
     settings.data?.trackedQuotes?.interval ?? DEFAULT_TRACKED_QUOTES_INTERVAL
   const trackedQuotesOptions = useMemo<
@@ -189,7 +208,7 @@ export function GeneralTab() {
     () =>
       Object.values(WalletDiscoveryInterval).map(interval => ({
         value: interval,
-        label: t.settings.dataSettings.walletDiscovery.options[interval],
+        label: t.settings.assets.crypto.walletDiscovery.options[interval],
         warning: interval === WalletDiscoveryInterval.EVERY_UPDATE,
       })),
     [t],
@@ -788,249 +807,122 @@ export function GeneralTab() {
               {t.settings.dataSettings.description}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-5">
-            <div data-testid="tracked-quotes-interval" className="space-y-3">
-              <div className="flex items-start gap-3">
-                <ChartLine
-                  aria-hidden="true"
-                  className="mt-0.5 h-5 w-5 shrink-0 text-primary"
-                />
-                <div>
-                  <p id="tracked-quotes-interval-label" className="font-medium">
-                    {t.settings.dataSettings.trackedQuotes.title}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {t.settings.dataSettings.trackedQuotes.description}
-                  </p>
+          <CardContent className={SETTINGS_SECTIONS_CLASS}>
+            {__CONNECTIONS__ && (
+              <SettingsSection
+                icon={RefreshCw}
+                title={t.settings.dataSettings.autoRefresh.title}
+                description={t.settings.dataSettings.autoRefresh.description}
+                expanded={!!expandedSections.dataAutoRefresh}
+                onToggle={() => toggleSection("dataAutoRefresh")}
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">
+                      {t.settings.dataSettings.autoRefresh.enableLabel}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t.settings.dataSettings.autoRefresh.enableDescription}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={autoRefreshEnabled}
+                    onCheckedChange={handleAutoRefreshEnabledChange}
+                  />
                 </div>
-              </div>
-              <StepSlider
+                {autoRefreshEnabled && (
+                  <>
+                    <div className="border-t border-border/50 pt-4">
+                      <IntervalField
+                        label={
+                          t.settings.dataSettings.autoRefresh.maxOutdatedLabel
+                        }
+                        description={
+                          t.settings.dataSettings.autoRefresh
+                            .maxOutdatedDescription
+                        }
+                        options={autoRefreshOptions}
+                        value={autoRefreshMaxOutdated}
+                        onValueChange={handleAutoRefreshMaxOutdatedChange}
+                        data-testid="auto-refresh-max-outdated"
+                      />
+                    </div>
+                    <div className="border-t border-border/50 pt-4">
+                      <div className="space-y-3">
+                        <div className="space-y-1">
+                          <Label>
+                            {t.settings.dataSettings.autoRefresh.entitiesLabel}
+                          </Label>
+                          <p className="text-xs text-muted-foreground">
+                            {
+                              t.settings.dataSettings.autoRefresh
+                                .entitiesDescription
+                            }
+                          </p>
+                        </div>
+                        <EntitySelector
+                          entities={getAutoRefreshCompatibleEntities(entities)}
+                          selectedEntityIds={autoRefreshEntityIds}
+                          onSelectionChange={handleAutoRefreshEntitiesChange}
+                          description={
+                            t.settings.dataSettings.autoRefresh
+                              .entitiesDescription
+                          }
+                          emptyMessage={
+                            t.settings.dataSettings.autoRefresh
+                              .noEntitiesAvailable
+                          }
+                          placeholder={
+                            t.settings.dataSettings.autoRefresh
+                              .entitiesPlaceholder
+                          }
+                          emptySelectionBadge={
+                            t.settings.dataSettings.autoRefresh.allEntities
+                          }
+                          entityWarning={entityHasPin}
+                          warningBanner={
+                            getAutoRefreshCompatibleEntities(entities).some(
+                              entityHasPin,
+                            ) ? (
+                              <div className="flex items-start gap-2 rounded-md bg-amber-500/10 p-2 m-1.5 text-xs">
+                                <AlertTriangle className="mt-0.5 h-3 w-3 flex-shrink-0 text-amber-500" />
+                                <p className="text-muted-foreground">
+                                  {
+                                    t.settings.dataSettings.autoRefresh
+                                      .pinWarningTooltip
+                                  }
+                                </p>
+                              </div>
+                            ) : undefined
+                          }
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+              </SettingsSection>
+            )}
+            <SettingsSection
+              icon={ChartLine}
+              title={t.settings.dataSettings.trackedQuotes.title}
+              description={t.settings.dataSettings.trackedQuotes.description}
+              expanded={!!expandedSections.dataTrackedQuotes}
+              onToggle={() => toggleSection("dataTrackedQuotes")}
+            >
+              <IntervalField
+                label={t.settings.dataSettings.trackedQuotes.intervalLabel}
+                description={
+                  t.settings.dataSettings.trackedQuotes.intervalDescription
+                }
                 options={trackedQuotesOptions}
                 value={trackedQuotesInterval}
                 onValueChange={interval =>
                   updateDataIntervals({ trackedQuotes: { interval } })
                 }
-                aria-labelledby="tracked-quotes-interval-label"
-                data-testid="tracked-quotes-interval-option"
+                warning={t.settings.dataSettings.trackedQuotes.warning}
+                data-testid="tracked-quotes-interval"
               />
-              <div aria-live="polite">
-                {RATE_LIMIT_RISK_INTERVALS.has(trackedQuotesInterval) && (
-                  <div
-                    data-testid="tracked-quotes-interval-warning"
-                    className="flex items-start gap-2 rounded-md bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-400"
-                  >
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-                    <p>{t.settings.dataSettings.trackedQuotes.warning}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-            {hasXpubWallet && (
-              <div
-                data-testid="wallet-discovery-interval"
-                className="space-y-3"
-              >
-                <div className="flex items-start gap-3">
-                  <ScanSearch
-                    aria-hidden="true"
-                    className="mt-0.5 h-5 w-5 shrink-0 text-primary"
-                  />
-                  <div>
-                    <p
-                      id="wallet-discovery-interval-label"
-                      className="font-medium"
-                    >
-                      {t.settings.dataSettings.walletDiscovery.title}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {t.settings.dataSettings.walletDiscovery.description}
-                    </p>
-                  </div>
-                </div>
-                <StepSlider
-                  options={walletDiscoveryOptions}
-                  value={walletDiscoveryInterval}
-                  onValueChange={interval =>
-                    updateDataIntervals({ walletDiscovery: { interval } })
-                  }
-                  aria-labelledby="wallet-discovery-interval-label"
-                  data-testid="wallet-discovery-interval-option"
-                />
-                <div aria-live="polite">
-                  {walletDiscoveryInterval ===
-                    WalletDiscoveryInterval.EVERY_UPDATE && (
-                    <div
-                      data-testid="wallet-discovery-interval-warning"
-                      className="flex items-start gap-2 rounded-md bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-400"
-                    >
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-                      <p>{t.settings.dataSettings.walletDiscovery.warning}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-            {__CONNECTIONS__ && (
-              <div className="space-y-3">
-                <div
-                  className="flex cursor-pointer items-center justify-between rounded-md border border-border/50 bg-muted/20 px-3 py-2 transition-colors hover:bg-muted/30 dark:bg-muted/10 dark:hover:bg-muted/20"
-                  onClick={() => toggleSection("dataAutoRefresh")}
-                >
-                  <div className="flex items-start gap-3">
-                    <RefreshCw
-                      aria-hidden="true"
-                      className="mt-0.5 h-5 w-5 shrink-0 text-primary"
-                    />
-                    <div>
-                      <p className="font-medium">
-                        {t.settings.dataSettings.autoRefresh.title}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {t.settings.dataSettings.autoRefresh.description}
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 transition-transform duration-200",
-                      expandedSections.dataAutoRefresh && "rotate-180",
-                    )}
-                  />
-                </div>
-                <Collapse open={!!expandedSections.dataAutoRefresh}>
-                  <div className="space-y-4 rounded-md border border-dashed border-border/60 bg-background/60 p-4 dark:bg-muted/10">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="space-y-1">
-                        <p className="text-sm font-medium">
-                          {t.settings.dataSettings.autoRefresh.enableLabel}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {
-                            t.settings.dataSettings.autoRefresh
-                              .enableDescription
-                          }
-                        </p>
-                      </div>
-                      <Switch
-                        checked={autoRefreshEnabled}
-                        onCheckedChange={handleAutoRefreshEnabledChange}
-                      />
-                    </div>
-                    {autoRefreshEnabled && (
-                      <>
-                        <div className="border-t border-border/50 pt-4">
-                          <div className="space-y-3">
-                            <div className="space-y-1">
-                              <Label htmlFor="max-outdated">
-                                {
-                                  t.settings.dataSettings.autoRefresh
-                                    .maxOutdatedLabel
-                                }
-                              </Label>
-                              <p className="text-xs text-muted-foreground">
-                                {
-                                  t.settings.dataSettings.autoRefresh
-                                    .maxOutdatedDescription
-                                }
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              {Object.values(AutoRefreshMaxOutdatedTime)
-                                .filter(
-                                  option =>
-                                    import.meta.env.DEV ||
-                                    option !==
-                                      AutoRefreshMaxOutdatedTime.THREE_HOURS,
-                                )
-                                .map(option => (
-                                  <button
-                                    aria-pressed={
-                                      autoRefreshMaxOutdated === option
-                                    }
-                                    key={option}
-                                    type="button"
-                                    onClick={() =>
-                                      handleAutoRefreshMaxOutdatedChange(option)
-                                    }
-                                    className={`rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
-                                      autoRefreshMaxOutdated === option
-                                        ? "bg-primary text-primary-foreground"
-                                        : "bg-muted/50 text-muted-foreground hover:bg-muted"
-                                    }`}
-                                  >
-                                    {
-                                      t.settings.dataSettings.autoRefresh
-                                        .maxOutdatedOptions[option]
-                                    }
-                                  </button>
-                                ))}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="border-t border-border/50 pt-4">
-                          <div className="space-y-3">
-                            <div className="space-y-1">
-                              <Label>
-                                {
-                                  t.settings.dataSettings.autoRefresh
-                                    .entitiesLabel
-                                }
-                              </Label>
-                              <p className="text-xs text-muted-foreground">
-                                {
-                                  t.settings.dataSettings.autoRefresh
-                                    .entitiesDescription
-                                }
-                              </p>
-                            </div>
-                            <EntitySelector
-                              entities={getAutoRefreshCompatibleEntities(
-                                entities,
-                              )}
-                              selectedEntityIds={autoRefreshEntityIds}
-                              onSelectionChange={
-                                handleAutoRefreshEntitiesChange
-                              }
-                              description={
-                                t.settings.dataSettings.autoRefresh
-                                  .entitiesDescription
-                              }
-                              emptyMessage={
-                                t.settings.dataSettings.autoRefresh
-                                  .noEntitiesAvailable
-                              }
-                              placeholder={
-                                t.settings.dataSettings.autoRefresh
-                                  .entitiesPlaceholder
-                              }
-                              emptySelectionBadge={
-                                t.settings.dataSettings.autoRefresh.allEntities
-                              }
-                              entityWarning={entityHasPin}
-                              warningBanner={
-                                getAutoRefreshCompatibleEntities(entities).some(
-                                  entityHasPin,
-                                ) ? (
-                                  <div className="flex items-start gap-2 rounded-md bg-amber-500/10 p-2 m-1.5 text-xs">
-                                    <AlertTriangle className="mt-0.5 h-3 w-3 flex-shrink-0 text-amber-500" />
-                                    <p className="text-muted-foreground">
-                                      {
-                                        t.settings.dataSettings.autoRefresh
-                                          .pinWarningTooltip
-                                      }
-                                    </p>
-                                  </div>
-                                ) : undefined
-                              }
-                            />
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </Collapse>
-              </div>
-            )}
+            </SettingsSection>
           </CardContent>
         </Card>
       </motion.div>
@@ -1040,221 +932,215 @@ export function GeneralTab() {
         transition={{ duration: 0.3, delay: 0.1 }}
       >
         <Card className="-mx-6 md:mx-0 rounded-none md:rounded-lg border-x-0 md:border-x">
-          <CardHeader onClick={() => toggleSection("assets")}>
+          <CardHeader>
             <div className="flex items-center gap-2">
               <WalletCards className="h-5 w-5 text-primary" />
               <CardTitle>{t.settings.assets.title}</CardTitle>
             </div>
             <CardDescription>{t.settings.assets.description}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className={SETTINGS_SECTIONS_CLASS}>
             <AccountExclusionsEditor
               rules={settings.assets.accounts?.exclusions ?? []}
               expanded={!!expandedSections.assetsAccounts}
               onToggle={() => toggleSection("assetsAccounts")}
               onSave={saveAccountExclusions}
             />
-            <div className="space-y-3">
-              <div
-                className="flex cursor-pointer items-center justify-between rounded-md border border-border/50 bg-muted/20 px-3 py-2 transition-colors hover:bg-muted/30 dark:bg-muted/10 dark:hover:bg-muted/20"
-                onClick={() => toggleSection("assetsCrypto")}
-              >
-                <div className="flex items-start gap-3">
-                  <Coins className="mt-0.5 h-5 w-5 text-primary" />
-                  <div>
-                    <p className="font-medium">
-                      {t.settings.assets.crypto.title}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {t.settings.assets.crypto.description}
-                    </p>
-                  </div>
+            <SettingsSection
+              icon={Coins}
+              title={t.settings.assets.crypto.title}
+              description={t.settings.assets.crypto.description}
+              expanded={!!expandedSections.assetsCrypto}
+              onToggle={() => toggleSection("assetsCrypto")}
+            >
+              {hasXpubWallet && (
+                <div className="border-b border-border/50 pb-4">
+                  <IntervalField
+                    label={t.settings.assets.crypto.walletDiscovery.title}
+                    description={
+                      t.settings.assets.crypto.walletDiscovery.description
+                    }
+                    options={walletDiscoveryOptions}
+                    value={walletDiscoveryInterval}
+                    onValueChange={interval =>
+                      updateDataIntervals({ walletDiscovery: { interval } })
+                    }
+                    warning={t.settings.assets.crypto.walletDiscovery.warning}
+                    data-testid="wallet-discovery-interval"
+                  />
                 </div>
-                <ChevronDown
-                  className={cn(
-                    "h-4 w-4 transition-transform duration-200",
-                    expandedSections.assetsCrypto && "rotate-180",
-                  )}
-                />
+              )}
+              <div className="space-y-1">
+                <Label htmlFor="assets-stablecoins">
+                  {t.settings.assets.crypto.stablecoinsLabel}
+                </Label>
+                <p className="text-sm text-muted-foreground">
+                  {t.settings.assets.crypto.stablecoinsDescription}
+                </p>
               </div>
-              <Collapse open={!!expandedSections.assetsCrypto}>
-                <div className="space-y-4 rounded-md border border-dashed border-border/60 bg-background/60 p-4 dark:bg-muted/10">
-                  <div className="space-y-1">
-                    <Label htmlFor="assets-stablecoins">
-                      {t.settings.assets.crypto.stablecoinsLabel}
-                    </Label>
-                    <p className="text-sm text-muted-foreground">
-                      {t.settings.assets.crypto.stablecoinsDescription}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {stablecoins.map((coin, index) =>
-                      editingStablecoinIndex === index ? (
-                        <div
-                          key={`stablecoin-edit-${index}`}
-                          className="flex items-center gap-2 py-0.5"
-                        >
-                          <Input
-                            autoFocus
-                            value={stablecoinDraft}
-                            onChange={event =>
-                              setStablecoinDraft(
-                                normalizeStablecoinSymbol(event.target.value),
-                              )
-                            }
-                            onKeyDown={event => {
-                              if (event.key === "Enter") {
-                                event.preventDefault()
-                                handleConfirmEditStablecoin()
-                              } else if (event.key === "Escape") {
-                                event.preventDefault()
-                                handleCancelEditStablecoin()
-                              }
-                            }}
-                            className="h-7 w-24 rounded-full border border-border/40 bg-background/40 px-3 text-xs uppercase focus:border-border/60 focus-visible:outline-none focus-visible:ring-0"
-                          />
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            className="h-7 w-7 rounded-full p-0"
-                            onClick={handleConfirmEditStablecoin}
-                            aria-label={t.settings.assets.crypto.confirmEdit}
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 w-7 rounded-full p-0"
-                            onClick={handleCancelEditStablecoin}
-                            aria-label={t.settings.assets.crypto.cancelEdit}
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      ) : (
-                        <Badge
-                          key={`stablecoin-${coin}-${index}`}
-                          className="flex items-center gap-2 bg-primary/10 text-primary dark:bg-primary/20"
-                        >
-                          <span className="uppercase">{coin}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleStartEditStablecoin(index)}
-                            className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-primary/20 focus:outline-none focus:ring-2 focus:ring-primary/40"
-                          >
-                            <Edit2 className="h-3.5 w-3.5" />
-                            <span className="sr-only">
-                              {t.settings.assets.crypto.editStablecoin}
-                            </span>
-                          </button>
-                          <span
-                            aria-hidden="true"
-                            className="h-4 w-px bg-primary/30"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveStablecoin(index)}
-                            className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-primary/20 focus:outline-none focus:ring-2 focus:ring-primary/40"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                            <span className="sr-only">
-                              {t.settings.assets.crypto.removeStablecoin}
-                            </span>
-                          </button>
-                        </Badge>
-                      ),
-                    )}
-                    {isAddingStablecoin ? (
-                      <div className="flex items-center gap-2 py-0.5">
-                        <Input
-                          ref={newStablecoinInputRef}
-                          id="assets-stablecoins"
-                          value={newStablecoin}
-                          onChange={event =>
-                            setNewStablecoin(
-                              normalizeStablecoinSymbol(event.target.value),
-                            )
+              <div className="flex flex-wrap gap-2">
+                {stablecoins.map((coin, index) =>
+                  editingStablecoinIndex === index ? (
+                    <div
+                      key={`stablecoin-edit-${index}`}
+                      className="flex items-center gap-2 py-0.5"
+                    >
+                      <Input
+                        autoFocus
+                        value={stablecoinDraft}
+                        onChange={event =>
+                          setStablecoinDraft(
+                            normalizeStablecoinSymbol(event.target.value),
+                          )
+                        }
+                        onKeyDown={event => {
+                          if (event.key === "Enter") {
+                            event.preventDefault()
+                            handleConfirmEditStablecoin()
+                          } else if (event.key === "Escape") {
+                            event.preventDefault()
+                            handleCancelEditStablecoin()
                           }
-                          onKeyDown={event => {
-                            if (event.key === "Enter") {
-                              event.preventDefault()
-                              handleAddStablecoin()
-                            } else if (event.key === "Escape") {
-                              event.preventDefault()
-                              handleCancelAddStablecoin()
-                            }
-                          }}
-                          placeholder={
-                            t.settings.assets.crypto.addStablecoinPlaceholder
-                          }
-                          className="h-7 w-24 rounded-full border border-border/40 bg-background/40 px-3 text-xs uppercase focus:border-border/60 focus-visible:outline-none focus-visible:ring-0"
-                          autoCapitalize="characters"
-                          autoComplete="off"
-                        />
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          className="h-7 w-7 rounded-full p-0"
-                          onClick={handleAddStablecoin}
-                          disabled={!newStablecoin}
-                          aria-label={t.settings.assets.crypto.addStablecoin}
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 rounded-full p-0"
-                          onClick={handleCancelAddStablecoin}
-                          aria-label={t.common.cancel}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    ) : (
+                        }}
+                        className="h-7 w-24 rounded-full border border-border/40 bg-background/40 px-3 text-xs uppercase focus:border-border/60 focus-visible:outline-none focus-visible:ring-0"
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-7 w-7 rounded-full p-0"
+                        onClick={handleConfirmEditStablecoin}
+                        aria-label={t.settings.assets.crypto.confirmEdit}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 w-7 rounded-full p-0"
+                        onClick={handleCancelEditStablecoin}
+                        aria-label={t.settings.assets.crypto.cancelEdit}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <Badge
+                      key={`stablecoin-${coin}-${index}`}
+                      className="flex items-center gap-2 bg-primary/10 text-primary dark:bg-primary/20"
+                    >
+                      <span className="uppercase">{coin}</span>
                       <button
                         type="button"
-                        onClick={handleStartAddStablecoin}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-primary/50 px-2.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/10 focus:outline-none focus:ring-1 focus:ring-primary/30 focus:ring-offset-0"
-                        aria-label={t.settings.assets.crypto.addStablecoin}
+                        onClick={() => handleStartEditStablecoin(index)}
+                        className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-primary/20 focus:outline-none focus:ring-2 focus:ring-primary/40"
                       >
-                        <PlusCircle className="h-3 w-3" />
-                        <span>{t.settings.assets.crypto.addStablecoin}</span>
+                        <Edit2 className="h-3.5 w-3.5" />
+                        <span className="sr-only">
+                          {t.settings.assets.crypto.editStablecoin}
+                        </span>
                       </button>
-                    )}
-                  </div>
-                  {stablecoins.length === 0 && !isAddingStablecoin && (
-                    <p className="italic text-sm text-muted-foreground">
-                      {t.settings.assets.crypto.emptyState}
-                    </p>
-                  )}
-                  <div className="border-t border-border/50 pt-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="space-y-1">
-                        <p className="text-sm font-medium">
-                          {t.settings.assets.crypto.hideUnknownTokensLabel}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {
-                            t.settings.assets.crypto
-                              .hideUnknownTokensDescription
-                          }
-                        </p>
-                      </div>
-                      <Switch
-                        checked={hideUnknownTokens}
-                        onCheckedChange={handleHideUnknownTokensChange}
+                      <span
+                        aria-hidden="true"
+                        className="h-4 w-px bg-primary/30"
                       />
-                    </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveStablecoin(index)}
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-primary/20 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        <span className="sr-only">
+                          {t.settings.assets.crypto.removeStablecoin}
+                        </span>
+                      </button>
+                    </Badge>
+                  ),
+                )}
+                {isAddingStablecoin ? (
+                  <div className="flex items-center gap-2 py-0.5">
+                    <Input
+                      ref={newStablecoinInputRef}
+                      id="assets-stablecoins"
+                      value={newStablecoin}
+                      onChange={event =>
+                        setNewStablecoin(
+                          normalizeStablecoinSymbol(event.target.value),
+                        )
+                      }
+                      onKeyDown={event => {
+                        if (event.key === "Enter") {
+                          event.preventDefault()
+                          handleAddStablecoin()
+                        } else if (event.key === "Escape") {
+                          event.preventDefault()
+                          handleCancelAddStablecoin()
+                        }
+                      }}
+                      placeholder={
+                        t.settings.assets.crypto.addStablecoinPlaceholder
+                      }
+                      className="h-7 w-24 rounded-full border border-border/40 bg-background/40 px-3 text-xs uppercase focus:border-border/60 focus-visible:outline-none focus-visible:ring-0"
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="h-7 w-7 rounded-full p-0"
+                      onClick={handleAddStablecoin}
+                      disabled={!newStablecoin}
+                      aria-label={t.settings.assets.crypto.addStablecoin}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 rounded-full p-0"
+                      onClick={handleCancelAddStablecoin}
+                      aria-label={t.common.cancel}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleStartAddStablecoin}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-primary/50 px-2.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/10 focus:outline-none focus:ring-1 focus:ring-primary/30 focus:ring-offset-0"
+                    aria-label={t.settings.assets.crypto.addStablecoin}
+                  >
+                    <PlusCircle className="h-3 w-3" />
+                    <span>{t.settings.assets.crypto.addStablecoin}</span>
+                  </button>
+                )}
+              </div>
+              {stablecoins.length === 0 && !isAddingStablecoin && (
+                <p className="italic text-sm text-muted-foreground">
+                  {t.settings.assets.crypto.emptyState}
+                </p>
+              )}
+              <div className="border-t border-border/50 pt-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">
+                      {t.settings.assets.crypto.hideUnknownTokensLabel}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t.settings.assets.crypto.hideUnknownTokensDescription}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={hideUnknownTokens}
+                    onCheckedChange={handleHideUnknownTokensChange}
+                  />
                 </div>
-              </Collapse>
-            </div>
+              </div>
+            </SettingsSection>
           </CardContent>
         </Card>
       </motion.div>

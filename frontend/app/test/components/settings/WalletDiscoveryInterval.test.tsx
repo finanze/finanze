@@ -52,7 +52,7 @@ vi.mock("@/hooks/useModalBackHandler", () => ({
   useModalBackHandler: () => {},
 }))
 
-const copy = en.settings.dataSettings.walletDiscovery
+const copy = en.settings.assets.crypto.walletDiscovery
 
 function renderTab(
   interval?: string,
@@ -72,12 +72,17 @@ function renderTab(
       ...(interval ? { walletDiscovery: { interval } } : {}),
     },
   }
-  return render(
+  render(
     <MemoryRouter>
       <I18nProvider>
         <GeneralTab />
       </I18nProvider>
     </MemoryRouter>,
+  )
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: new RegExp(en.settings.assets.crypto.description),
+    }),
   )
 }
 
@@ -107,6 +112,9 @@ describe("New wallet addresses interval", () => {
       { id: "bank", features: [] },
     ])
 
+    expect(
+      screen.getByText(en.settings.assets.crypto.stablecoinsLabel),
+    ).toBeInTheDocument()
     expect(screen.queryByText(copy.title)).not.toBeInTheDocument()
   })
 

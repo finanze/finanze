@@ -838,7 +838,18 @@
         "confirmEdit": "Salva modifiche",
         "cancelEdit": "Annulla modifica",
         "hideUnknownTokensLabel": "Nascondi token sconosciuti",
-        "hideUnknownTokensDescription": "Escludi i token senza dati di riferimento dalle viste e dai calcoli"
+        "hideUnknownTokensDescription": "Escludi i token senza dati di riferimento dalle viste e dai calcoli",
+        "walletDiscovery": {
+          "title": "Nuovi indirizzi dei portafogli",
+          "description": "Ogni quanto cercare nuovi indirizzi nei tuoi portafogli xpub. Il saldo di quelli già noti si aggiorna sempre.",
+          "options": {
+            "EVERY_UPDATE": "Sempre",
+            "SIX_HOURS": "6 h",
+            "TWELVE_HOURS": "12 h",
+            "DAY": "1 giorno"
+          },
+          "warning": "Cercare a ogni aggiornamento genera molte richieste, che i fornitori di dati possono limitare."
+        }
       }
     },
     "dataSettings": {
@@ -846,7 +857,9 @@
       "description": "Configura le impostazioni di aggiornamento e sincronizzazione dei dati",
       "trackedQuotes": {
         "title": "Prezzi degli asset manuali",
-        "description": "Tempo minimo tra gli aggiornamenti dei prezzi di azioni, fondi, cripto e metalli aggiunti manualmente. Viene verificato all'apertura dell'app.",
+        "description": "Ogni quanto aggiornare i prezzi di ciò che aggiungi manualmente",
+        "intervalLabel": "Tempo minimo tra gli aggiornamenti",
+        "intervalDescription": "Per azioni, fondi, cripto e metalli. Viene verificato all'apertura dell'app.",
         "options": {
           "FIVE_MINUTES": "5 min",
           "THIRTY_MINUTES": "30 min",
@@ -857,17 +870,6 @@
         },
         "warning": "Con intervalli così brevi, i fornitori di dati possono limitare le richieste."
       },
-      "walletDiscovery": {
-        "title": "Nuovi indirizzi dei portafogli",
-        "description": "Ogni quanto cercare nuovi indirizzi nei tuoi portafogli xpub. Il saldo di quelli già noti si aggiorna sempre.",
-        "options": {
-          "EVERY_UPDATE": "Sempre",
-          "SIX_HOURS": "6 h",
-          "TWELVE_HOURS": "12 h",
-          "DAY": "1 giorno"
-        },
-        "warning": "Cercare a ogni aggiornamento genera molte richieste, che i fornitori di dati possono limitare."
-      },
       "autoRefresh": {
         "title": "Auto-aggiornamento",
         "description": "Aggiorna automaticamente i dati dalle tue entità connesse",
@@ -876,12 +878,12 @@
         "maxOutdatedLabel": "Tempo massimo senza aggiornamento",
         "maxOutdatedDescription": "Aggiorna le entità che non sono state aggiornate in questo periodo di tempo",
         "maxOutdatedOptions": {
-          "THREE_HOURS": "3h",
-          "SIX_HOURS": "6h",
-          "TWELVE_HOURS": "12h",
-          "DAY": "1g",
-          "TWO_DAYS": "2g",
-          "WEEK": "1s"
+          "THREE_HOURS": "3 h",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 giorno",
+          "TWO_DAYS": "2 giorni",
+          "WEEK": "1 sett."
         },
         "entitiesLabel": "Seleziona entità",
         "entitiesDescription": "Se nessuna viene selezionata, verranno aggiornate tutte le entità compatibili",

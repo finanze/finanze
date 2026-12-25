@@ -839,7 +839,18 @@
         "confirmEdit": "Enregistrer les modifications",
         "cancelEdit": "Annuler la modification",
         "hideUnknownTokensLabel": "Masquer les jetons inconnus",
-        "hideUnknownTokensDescription": "Exclure des vues et des calculs les jetons sans données de référence"
+        "hideUnknownTokensDescription": "Exclure des vues et des calculs les jetons sans données de référence",
+        "walletDiscovery": {
+          "title": "Nouvelles adresses des portefeuilles",
+          "description": "Fréquence de recherche de nouvelles adresses dans vos portefeuilles xpub. Le solde des adresses déjà connues est toujours actualisé.",
+          "options": {
+            "EVERY_UPDATE": "Toujours",
+            "SIX_HOURS": "6 h",
+            "TWELVE_HOURS": "12 h",
+            "DAY": "1 jour"
+          },
+          "warning": "Chercher à chaque actualisation génère beaucoup de requêtes, que les fournisseurs de données peuvent limiter."
+        }
       }
     },
     "dataSettings": {
@@ -847,7 +858,9 @@
       "description": "Configurer l'actualisation et la synchronisation des données",
       "trackedQuotes": {
         "title": "Prix des actifs manuels",
-        "description": "Délai minimum entre les mises à jour des prix des actions, fonds, cryptos et métaux ajoutés manuellement. Vérifié à l'ouverture de l'application.",
+        "description": "Fréquence de mise à jour des prix de ce que vous ajoutez manuellement",
+        "intervalLabel": "Délai minimum entre les mises à jour",
+        "intervalDescription": "Pour les actions, fonds, cryptos et métaux. Vérifié à l'ouverture de l'application.",
         "options": {
           "FIVE_MINUTES": "5 min",
           "THIRTY_MINUTES": "30 min",
@@ -858,17 +871,6 @@
         },
         "warning": "Avec des intervalles aussi courts, les fournisseurs de données peuvent limiter les requêtes."
       },
-      "walletDiscovery": {
-        "title": "Nouvelles adresses des portefeuilles",
-        "description": "Fréquence de recherche de nouvelles adresses dans vos portefeuilles xpub. Le solde des adresses déjà connues est toujours actualisé.",
-        "options": {
-          "EVERY_UPDATE": "Toujours",
-          "SIX_HOURS": "6 h",
-          "TWELVE_HOURS": "12 h",
-          "DAY": "1 jour"
-        },
-        "warning": "Chercher à chaque actualisation génère beaucoup de requêtes, que les fournisseurs de données peuvent limiter."
-      },
       "autoRefresh": {
         "title": "Actualisation automatique",
         "description": "Actualiser automatiquement les données de vos entités connectées",
@@ -877,12 +879,12 @@
         "maxOutdatedLabel": "Délai maximal sans actualisation",
         "maxOutdatedDescription": "Actualiser les entités qui n'ont pas été actualisées pendant ce délai",
         "maxOutdatedOptions": {
-          "THREE_HOURS": "3h",
-          "SIX_HOURS": "6h",
-          "TWELVE_HOURS": "12h",
-          "DAY": "1j",
-          "TWO_DAYS": "2j",
-          "WEEK": "1sem."
+          "THREE_HOURS": "3 h",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 jour",
+          "TWO_DAYS": "2 jours",
+          "WEEK": "1 sem."
         },
         "entitiesLabel": "Sélectionner les entités",
         "entitiesDescription": "Si aucune entité n'est sélectionnée, toutes les entités compatibles seront actualisées",

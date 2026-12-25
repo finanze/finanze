@@ -839,7 +839,18 @@
         "confirmEdit": "Save changes",
         "cancelEdit": "Cancel edit",
         "hideUnknownTokensLabel": "Hide unknown tokens",
-        "hideUnknownTokensDescription": "Exclude tokens without reference data from views and calculations"
+        "hideUnknownTokensDescription": "Exclude tokens without reference data from views and calculations",
+        "walletDiscovery": {
+          "title": "New wallet addresses",
+          "description": "How often to look for new addresses in your xpub wallets. The balance of known addresses is updated every time.",
+          "options": {
+            "EVERY_UPDATE": "Always",
+            "SIX_HOURS": "6 h",
+            "TWELVE_HOURS": "12 h",
+            "DAY": "1 day"
+          },
+          "warning": "Searching on every update makes many requests, and data providers may limit them."
+        }
       }
     },
     "dataSettings": {
@@ -847,7 +858,9 @@
       "description": "Configure data refresh and synchronization settings",
       "trackedQuotes": {
         "title": "Manual asset prices",
-        "description": "Minimum time between price updates for manually added stocks, funds, crypto and metals. Checked when the app opens.",
+        "description": "How often to update the prices of what you add by hand",
+        "intervalLabel": "Minimum time between updates",
+        "intervalDescription": "For stocks, funds, crypto and metals. Checked when the app opens.",
         "options": {
           "FIVE_MINUTES": "5 min",
           "THIRTY_MINUTES": "30 min",
@@ -858,17 +871,6 @@
         },
         "warning": "With intervals this short, data providers may limit requests."
       },
-      "walletDiscovery": {
-        "title": "New wallet addresses",
-        "description": "How often to look for new addresses in your xpub wallets. The balance of known addresses is updated every time.",
-        "options": {
-          "EVERY_UPDATE": "Always",
-          "SIX_HOURS": "6 h",
-          "TWELVE_HOURS": "12 h",
-          "DAY": "1 day"
-        },
-        "warning": "Searching on every update makes many requests, and data providers may limit them."
-      },
       "autoRefresh": {
         "title": "Auto-refresh",
         "description": "Automatically refresh data from your connected entities",
@@ -877,12 +879,12 @@
         "maxOutdatedLabel": "Max outdated time",
         "maxOutdatedDescription": "Refresh entities that haven't been updated in this time",
         "maxOutdatedOptions": {
-          "THREE_HOURS": "3h",
-          "SIX_HOURS": "6h",
-          "TWELVE_HOURS": "12h",
-          "DAY": "1d",
-          "TWO_DAYS": "2d",
-          "WEEK": "1w"
+          "THREE_HOURS": "3 h",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 day",
+          "TWO_DAYS": "2 days",
+          "WEEK": "1 week"
         },
         "entitiesLabel": "Select entities",
         "entitiesDescription": "If none selected, all compatible entities will be refreshed",

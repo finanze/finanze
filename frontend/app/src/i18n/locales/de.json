@@ -839,7 +839,18 @@
         "confirmEdit": "Änderungen speichern",
         "cancelEdit": "Bearbeitung abbrechen",
         "hideUnknownTokensLabel": "Unbekannte Token ausblenden",
-        "hideUnknownTokensDescription": "Token ohne Referenzdaten aus Ansichten und Berechnungen ausschließen"
+        "hideUnknownTokensDescription": "Token ohne Referenzdaten aus Ansichten und Berechnungen ausschließen",
+        "walletDiscovery": {
+          "title": "Neue Wallet-Adressen",
+          "description": "Wie oft in deinen xpub-Wallets nach neuen Adressen gesucht wird. Der Saldo bekannter Adressen wird immer aktualisiert.",
+          "options": {
+            "EVERY_UPDATE": "Immer",
+            "SIX_HOURS": "6 h",
+            "TWELVE_HOURS": "12 h",
+            "DAY": "1 Tag"
+          },
+          "warning": "Die Suche bei jeder Aktualisierung erzeugt viele Anfragen, die Datenanbieter begrenzen können."
+        }
       }
     },
     "dataSettings": {
@@ -847,7 +858,9 @@
       "description": "Einstellungen für Datenaktualisierung und Synchronisierung konfigurieren",
       "trackedQuotes": {
         "title": "Preise manueller Vermögenswerte",
-        "description": "Mindestzeit zwischen Preisaktualisierungen für manuell hinzugefügte Aktien, Fonds, Krypto und Edelmetalle. Wird beim Öffnen der App geprüft.",
+        "description": "Wie oft die Preise manuell hinzugefügter Werte aktualisiert werden",
+        "intervalLabel": "Mindestzeit zwischen Aktualisierungen",
+        "intervalDescription": "Für Aktien, Fonds, Krypto und Edelmetalle. Wird beim Öffnen der App geprüft.",
         "options": {
           "FIVE_MINUTES": "5 min",
           "THIRTY_MINUTES": "30 min",
@@ -858,17 +871,6 @@
         },
         "warning": "Bei so kurzen Intervallen können Datenanbieter die Anfragen begrenzen."
       },
-      "walletDiscovery": {
-        "title": "Neue Wallet-Adressen",
-        "description": "Wie oft in deinen xpub-Wallets nach neuen Adressen gesucht wird. Der Saldo bekannter Adressen wird immer aktualisiert.",
-        "options": {
-          "EVERY_UPDATE": "Immer",
-          "SIX_HOURS": "6 h",
-          "TWELVE_HOURS": "12 h",
-          "DAY": "1 Tag"
-        },
-        "warning": "Die Suche bei jeder Aktualisierung erzeugt viele Anfragen, die Datenanbieter begrenzen können."
-      },
       "autoRefresh": {
         "title": "Automatische Aktualisierung",
         "description": "Daten deiner verbundenen Institute automatisch aktualisieren",
@@ -877,12 +879,12 @@
         "maxOutdatedLabel": "Maximales Datenalter",
         "maxOutdatedDescription": "Institute aktualisieren, die seit dieser Zeit nicht mehr aktualisiert wurden",
         "maxOutdatedOptions": {
-          "THREE_HOURS": "3 Std.",
-          "SIX_HOURS": "6 Std.",
-          "TWELVE_HOURS": "12 Std.",
-          "DAY": "1 T.",
-          "TWO_DAYS": "2 T.",
-          "WEEK": "1 W."
+          "THREE_HOURS": "3 h",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 Tag",
+          "TWO_DAYS": "2 Tage",
+          "WEEK": "1 Woche"
         },
         "entitiesLabel": "Institute auswählen",
         "entitiesDescription": "Ist nichts ausgewählt, werden alle kompatiblen Institute aktualisiert",
