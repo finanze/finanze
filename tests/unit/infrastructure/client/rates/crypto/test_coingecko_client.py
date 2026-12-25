@@ -1,10 +1,12 @@
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import CryptoAssetsUnavailable
+from infrastructure.client.rates.crypto import coingecko_client
 from infrastructure.client.rates.crypto.coingecko_client import CoinGeckoClient
 from infrastructure.client.rates.crypto.crypto_dataset_client import (
     CryptoDataset,
@@ -117,6 +119,21 @@ class TestAssetLookupWithOutdatedList:
 
         with pytest.raises(CryptoAssetsUnavailable):
             await client.asset_lookup(name="ether")
+
+    @pytest.mark.asyncio
+    async def test_does_not_retry_the_live_api_while_someone_waits(self, monkeypatch):
+        http_get = AsyncMock(side_effect=httpx.ConnectError("offline"))
+        monkeypatch.setattr(coingecko_client, "http_get_with_backoff", http_get)
+        outdated = _dataset()
+        outdated.updated_at -= timedelta(days=30)
+
+        client = CoinGeckoClient(dataset_client=_StubDatasetClient(outdated))
+        assert await client.asset_lookup(symbol="new") == []
+        client = CoinGeckoClient(dataset_client=_StubDatasetClient(None))
+        with pytest.raises(CryptoAssetsUnavailable):
+            await client.asset_lookup(symbol="new")
+
+        assert {call.kwargs["max_retries"] for call in http_get.await_args_list} == {0}
 
 
 class TestGetPrices:

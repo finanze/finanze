@@ -142,7 +142,9 @@ class CoinGeckoClient:
         age = datetime.now(tzlocal()) - self._coin_list_last_updated
         return age < timedelta(days=self.CACHE_MAX_AGE_DAYS)
 
-    async def _get_coin_list(self, searching: bool = False) -> list[dict[str, Any]]:
+    async def _get_coin_list(
+        self, searching: bool = False, retry: bool = True
+    ) -> list[dict[str, Any]]:
         if self._is_coin_list_cache_valid():
             return self._coin_list_cache
 
@@ -152,7 +154,9 @@ class CoinGeckoClient:
 
         params = {"include_platform": "true"}
         try:
-            data = await self._fetch("/coins/list", params=params, timeout=self.TIMEOUT)
+            data = await self._fetch(
+                "/coins/list", params=params, timeout=self.TIMEOUT, retry=retry
+            )
         except Exception as e:
             self._log.error(f"Failed to fetch coin list from CoinGecko: {e}")
             if self._coin_list_cache:
@@ -193,10 +197,11 @@ class CoinGeckoClient:
     async def _lookup(
         self, query_lower: str, by_symbol: bool, searching: bool = False
     ) -> list[AvailableCryptoAsset]:
-        coin_list = await self._get_coin_list(searching)
+        # The retries add up to more than two minutes, too long for someone waiting
+        coin_list = await self._get_coin_list(searching, retry=False)
         if not coin_list:
             raise CryptoAssetsUnavailable()
-        platforms_index = await self.get_asset_platforms(searching)
+        platforms_index = await self.get_asset_platforms(searching, retry=False)
         matches: list[AvailableCryptoAsset] = []
 
         for coin in coin_list:
@@ -246,7 +251,7 @@ class CoinGeckoClient:
         )
 
     async def get_asset_platforms(
-        self, searching: bool = False
+        self, searching: bool = False, retry: bool = True
     ) -> dict[str, CryptoPlatform]:
         if self._is_platforms_cache_valid():
             return self._build_platforms_index(self._platforms_cache)
@@ -256,7 +261,9 @@ class CoinGeckoClient:
             return self._build_platforms_index(self._platforms_cache)
 
         try:
-            data = await self._fetch("/asset_platforms", timeout=self.TIMEOUT)
+            data = await self._fetch(
+                "/asset_platforms", timeout=self.TIMEOUT, retry=retry
+            )
         except Exception as e:
             self._log.error(f"Failed to fetch asset platforms from CoinGecko: {e}")
             if self._platforms_cache:
@@ -712,7 +719,11 @@ class CoinGeckoClient:
         return self.ENTITY_CHAIN_MAP.get(provider_id)
 
     async def _fetch(
-        self, path: str, params: dict[str, Any] | None = None, timeout: int = TIMEOUT
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+        timeout: int = TIMEOUT,
+        retry: bool = True,
     ) -> dict:
         url = f"{self.BASE_URL}{path}"
         try:
@@ -720,7 +731,7 @@ class CoinGeckoClient:
                 url,
                 params=params,
                 request_timeout=timeout,
-                max_retries=self.MAX_RETRIES,
+                max_retries=self.MAX_RETRIES if retry else 0,
                 backoff_exponent_base=self.BACKOFF_EXPONENT_BASE,
                 backoff_factor=self.BACKOFF_FACTOR,
                 cooldown=self.COOLDOWN,
