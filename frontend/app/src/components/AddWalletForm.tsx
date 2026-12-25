@@ -575,7 +575,7 @@ export function AddWalletForm({
                 return (
                   <div
                     key={integration.id}
-                    className="space-y-3 rounded-lg border border-gray-200 dark:border-gray-700 p-3"
+                    className="-mx-6 space-y-3 border-y border-gray-200 px-6 py-3 dark:border-gray-700 sm:mx-0 sm:rounded-lg sm:border sm:px-3"
                   >
                     <div>
                       <p className="text-sm font-medium">
@@ -946,7 +946,7 @@ export function AddWalletForm({
           )}
 
           {showIncludeWalletTokens && (
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+            <div className="-mx-6 flex items-center justify-between gap-4 border-y border-gray-200 px-6 py-3 dark:border-gray-700 sm:mx-0 sm:rounded-lg sm:border sm:px-3">
               <div className="space-y-0.5">
                 <Label
                   htmlFor="include-wallet-tokens"

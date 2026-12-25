@@ -1447,32 +1447,28 @@
         }
       },
       "BTB_FINANCE": {
-        "description": "Rufe DeFi- und Wallet-Positionen über viele EVM-Netzwerke hinweg ab, ohne API-Schlüssel. Kredite werden bei Aave V3, SparkLend, HyperLend und Venus gelesen; in anderen Kreditmärkten können die Schulden und manche Einlagen fehlen. NFT-Liquiditätspositionen (wie bei Uniswap) werden nur auf Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain und Elysium gelesen.",
+        "description": "Rufe deine DeFi- und Wallet-Positionen über viele EVM-Netzwerke hinweg ab, ohne API-Schlüssel. In manchen Kreditmärkten können die Schulden fehlen.",
         "help": "Abdeckung und Datenschutz",
         "hint": {
           "title": "Bevor du BTB Finance aktivierst",
           "parts": [
             {
               "type": "text",
-              "value": "Deine öffentlichen Wallet-Adressen werden an BTB Finance gesendet, dort über Blockchain-Datenanbieter abgefragt und 30 Tage nach der letzten Anfrage gelöscht. Siehe "
+              "value": "Deine Wallet-Adressen werden an BTB Finance gesendet. "
             },
             {
               "type": "link",
-              "label": "Datenschutzerklärung",
+              "label": "Datenschutz",
               "url": "https://mcp.btb.finance/privacy"
             },
             {
               "type": "text",
-              "value": " und "
+              "value": "\u00a0·\u00a0"
             },
             {
               "type": "link",
-              "label": "API-Dokumentation und Abdeckung",
+              "label": "Abdeckung",
               "url": "https://mcp.btb.finance/developers"
-            },
-            {
-              "type": "text",
-              "value": "."
             }
           ]
         }

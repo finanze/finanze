@@ -1447,32 +1447,28 @@
         }
       },
       "BTB_FINANCE": {
-        "description": "Fetch DeFi and wallet positions across many EVM networks, no API key needed. Loans are read on Aave V3, SparkLend, HyperLend and Venus; in other lending markets the debt, and some deposits, may be missing. Uniswap-style NFT liquidity positions are only read on Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain and Elysium.",
+        "description": "Fetch your DeFi and wallet positions across many EVM networks, no API key needed. Debt may be missing in some lending markets.",
         "help": "Coverage and privacy",
         "hint": {
           "title": "Before enabling BTB Finance",
           "parts": [
             {
               "type": "text",
-              "value": "Your public wallet addresses are sent to BTB Finance, which reads them through its blockchain data providers and deletes them 30 days after the last request. See its "
+              "value": "Your wallet addresses are sent to BTB Finance. "
             },
             {
               "type": "link",
-              "label": "privacy policy",
+              "label": "Privacy",
               "url": "https://mcp.btb.finance/privacy"
             },
             {
               "type": "text",
-              "value": " and the "
+              "value": "\u00a0·\u00a0"
             },
             {
               "type": "link",
-              "label": "API docs and coverage",
+              "label": "Coverage",
               "url": "https://mcp.btb.finance/developers"
-            },
-            {
-              "type": "text",
-              "value": "."
             }
           ]
         }

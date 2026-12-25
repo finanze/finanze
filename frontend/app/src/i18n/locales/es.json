@@ -1445,32 +1445,28 @@
         }
       },
       "BTB_FINANCE": {
-        "description": "Obtén posiciones DeFi y de wallet en múltiples redes EVM, sin clave API. Los préstamos se leen en Aave V3, SparkLend, HyperLend y Venus; en otros mercados de préstamos puede faltar la deuda y algún depósito. Las posiciones de liquidez NFT (tipo Uniswap) solo se leen en Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain y Elysium.",
+        "description": "Obtén tus posiciones DeFi y de wallet en múltiples redes EVM, sin clave API. En algunos mercados de préstamos puede faltar la deuda.",
         "help": "Cobertura y privacidad",
         "hint": {
           "title": "Antes de activar BTB Finance",
           "parts": [
             {
               "type": "text",
-              "value": "Las direcciones públicas de tus wallets se envían a BTB Finance, que las consulta a través de sus proveedores de datos blockchain y las elimina 30 días después de la última petición. Consulta su "
+              "value": "Las direcciones de tus wallets se envían a BTB Finance. "
             },
             {
               "type": "link",
-              "label": "política de privacidad",
+              "label": "Privacidad",
               "url": "https://mcp.btb.finance/privacy"
             },
             {
               "type": "text",
-              "value": " y la "
+              "value": "\u00a0·\u00a0"
             },
             {
               "type": "link",
-              "label": "documentación y cobertura de la API",
+              "label": "Cobertura",
               "url": "https://mcp.btb.finance/developers"
-            },
-            {
-              "type": "text",
-              "value": "."
             }
           ]
         }
