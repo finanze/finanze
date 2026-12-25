@@ -196,6 +196,120 @@ class TestGetGainsTimeline:
         assert point.metrics.gain == Dezimal(50)
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("product_type", "sold", "kept"),
+        [
+            (
+                ProductType.FUND,
+                {"portfolio_name": "Large"},
+                {"portfolio_name": "Small"},
+            ),
+            (ProductType.FUND, {"portfolio_name": "Large"}, {}),
+            (
+                ProductType.STOCK_ETF,
+                {"equity_type": EquityType.ETF},
+                {"equity_type": EquityType.STOCK},
+            ),
+        ],
+    )
+    @pytest.mark.parametrize("sold_first", [True, False])
+    async def test_an_unrecorded_sale_is_told_apart_from_the_same_asset_held_twice(
+        self, product_type, sold, kept, sold_first
+    ):
+        def snapshot(day, quantity):
+            valuations = [
+                AssetValuation(
+                    product_type=product_type,
+                    asset_key="IE00TWICE001",
+                    currency="EUR",
+                    market_value=Dezimal(10 * quantity),
+                    quantity=Dezimal(quantity),
+                    cost_basis=Dezimal(6 * quantity),
+                    **sold,
+                ),
+                AssetValuation(
+                    product_type=product_type,
+                    asset_key="IE00TWICE001",
+                    currency="EUR",
+                    market_value=Dezimal(10),
+                    quantity=Dezimal(1),
+                    cost_basis=Dezimal(8),
+                    **kept,
+                ),
+            ]
+            return AssetSnapshot(
+                holder="broker",
+                moment=datetime(2025, 1, day, 12),
+                valuations=valuations if sold_first else valuations[::-1],
+            )
+
+        use_case, _ = _build([snapshot(1, 10), snapshot(2, 5)])
+
+        result = await use_case.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=product_type)],
+                entities=[uuid4()],
+            )
+        )
+
+        assert [
+            (point.metrics.value, point.metrics.net_contributions, point.metrics.gain)
+            for point in result.points
+        ] == [
+            (Dezimal(110), Dezimal(68), Dezimal(42)),
+            (Dezimal(60), Dezimal(18), Dezimal(42)),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_work_grows_with_the_assets_that_changed_and_not_faster(
+        self, monkeypatch
+    ):
+        calls = 0
+        identity_key = GetGainsTimelineImpl._identity_key
+
+        def counted(identity):
+            nonlocal calls
+            calls += 1
+            return identity_key(identity)
+
+        monkeypatch.setattr(
+            GetGainsTimelineImpl, "_identity_key", staticmethod(counted)
+        )
+
+        async def work(assets):
+            nonlocal calls
+            calls = 0
+            use_case, _ = _build(
+                [
+                    AssetSnapshot(
+                        holder="broker",
+                        moment=datetime(2025, 1, day, 12),
+                        valuations=[
+                            AssetValuation(
+                                product_type=ProductType.FUND,
+                                asset_key=f"FUND{index}",
+                                currency="EUR",
+                                market_value=Dezimal(day * 100),
+                                quantity=Dezimal(day),
+                            )
+                            for index in range(assets)
+                        ],
+                    )
+                    for day in (1, 2, 3)
+                ]
+            )
+            result = await use_case.execute(
+                GainsTimelineQuery(
+                    assets=[GainsAssetFilter(product_type=ProductType.FUND)],
+                    entities=[uuid4()],
+                )
+            )
+            assert result.points[-1].metrics.value == Dezimal(300 * assets)
+            return calls
+
+        assert await work(40) < 3 * await work(20)
+
+    @pytest.mark.asyncio
     async def test_filters_values_and_flows_by_fund_portfolio_and_equity_type(self):
         moment = datetime(2025, 1, 1, 12)
         use_case, _ = _build(
@@ -1552,6 +1666,7 @@ class TestGetGainsTimeline:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = [
             InstrumentPricePoint(date=transfer_day, price=Dezimal(10), currency="EUR"),
             InstrumentPricePoint(date=stale_day, price=Dezimal(10), currency="EUR"),
@@ -1708,6 +1823,7 @@ class TestGetGainsTimeline:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_resolved_symbol.return_value = None
         history_storage.get_history.return_value = [
             InstrumentPricePoint(date=transfer_day, price=Dezimal(200), currency="EUR"),
@@ -1789,6 +1905,7 @@ class TestGetGainsTimeline:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_resolved_symbol.return_value = None
         history_storage.get_history.return_value = [
             InstrumentPricePoint(date=buy_day, price=Dezimal(100), currency="EUR"),
@@ -2670,6 +2787,7 @@ class TestGetGainsTimelineReplay:
 
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = [
             InstrumentPricePoint(date=buy_day, price=Dezimal(50), currency="EUR"),
             InstrumentPricePoint(date=later_day, price=Dezimal(60), currency="EUR"),
@@ -2732,6 +2850,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -2784,6 +2903,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -2860,6 +2980,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -2925,6 +3046,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -2997,6 +3119,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -3059,6 +3182,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = [
             InstrumentPricePoint(date=buy_day, price=Dezimal(50), currency="EUR")
         ]
@@ -3127,6 +3251,7 @@ class TestGetGainsTimelineReplay:
 
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = [
             InstrumentPricePoint(date=buy_day, price=Dezimal("22.02"), currency="EUR"),
             InstrumentPricePoint(
@@ -3331,6 +3456,7 @@ class TestGetGainsTimelineReplay:
 
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = [
             InstrumentPricePoint(date=buy_day, price=Dezimal(50), currency="EUR"),
             InstrumentPricePoint(date=split_day, price=Dezimal(50), currency="EUR"),
@@ -3402,6 +3528,7 @@ class TestGetGainsTimelineReplay:
 
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = [
             InstrumentPricePoint(
                 date=date(2025, 2, 13), price=Dezimal("22.02"), currency="EUR"
@@ -3497,6 +3624,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -3646,6 +3774,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = [
             InstrumentPricePoint(date=buy_day, price=price, currency="EUR"),
             InstrumentPricePoint(date=transfer_day, price=price, currency="EUR"),
@@ -3796,6 +3925,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -3876,6 +4006,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -4242,6 +4373,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -4293,6 +4425,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -4348,6 +4481,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -4395,6 +4529,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = True
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_provider = AsyncMock()
@@ -4441,6 +4576,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = [
             InstrumentPricePoint(date=buy_day, price=Dezimal(50), currency="EUR")
         ]
@@ -4507,6 +4643,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = []
         history_storage.get_covered_range.return_value = None
         history_storage.get_resolved_symbol.return_value = None
@@ -4577,6 +4714,7 @@ class TestGetGainsTimelineReplay:
         metal.get_price_history.return_value = None
         history_storage = AsyncMock()
         history_storage.is_no_result.return_value = False
+        history_storage.get_known.return_value = {}
         history_storage.get_history.return_value = [
             InstrumentPricePoint(date=stored_start, price=Dezimal(55), currency="EUR"),
             InstrumentPricePoint(date=sell_day, price=Dezimal(60), currency="EUR"),
@@ -5148,6 +5286,7 @@ class TestGetGainsTimelineSplitSafety:
     def _history(first_day, last_day, prices):
         storage = AsyncMock()
         storage.is_no_result.return_value = False
+        storage.get_known.return_value = {}
         storage.get_history.side_effect = lambda key, start, end: [
             point for point in prices if start <= point.date <= end
         ]
@@ -6074,6 +6213,7 @@ class TestGetGainsTimelineSplitSafety:
         split_day = date(2025, 1, 2)
         provider, storage = self._history(first_day, split_day, [])
         storage.is_no_result.return_value = True
+        storage.get_known.return_value = {}
         provider.get_splits.return_value = [
             InstrumentSplit(date=split_day, ratio=Dezimal(2))
         ]

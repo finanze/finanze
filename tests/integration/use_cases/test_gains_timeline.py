@@ -1,5 +1,6 @@
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from random import Random
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -16,6 +17,7 @@ from domain.exchange_rate import (
     HistoricMetalRates,
 )
 from domain.gains_timeline import (
+    AssetValuation,
     GainsAssetFilter,
     GainsBasis,
     GainsCalculationMode,
@@ -26,6 +28,7 @@ from domain.gains_timeline import (
 )
 from domain.global_position import EquityType, ProductType
 from domain.instrument_history import InstrumentPricePoint
+from domain.transactions import TxType
 from infrastructure.repository.db.client import DBClient
 from infrastructure.repository.gains_timeline.gains_timeline_repository import (
     GainsTimelineSQLRepository,
@@ -117,12 +120,18 @@ _SCHEMA = """
 """
 
 
-def _insert_position(conn, entity_id, day):
+def _insert_position(conn, entity_id, day, *, source="REAL", account_id=None):
     position_id = str(uuid4())
     conn.execute(
         "INSERT INTO global_positions (id, entity_id, date, source, entity_account_id) "
-        "VALUES (?, ?, ?, 'REAL', NULL)",
-        (position_id, str(entity_id), f"{day}T12:00:00"),
+        "VALUES (?, ?, ?, ?, ?)",
+        (
+            position_id,
+            str(entity_id),
+            f"{day}T12:00:00",
+            source,
+            str(account_id) if account_id else None,
+        ),
     )
     return position_id
 
@@ -243,6 +252,8 @@ def _investment_tx(
     fees="0",
     retentions="0",
     ref=None,
+    portfolio_name=None,
+    subtype=None,
 ):
     if "T" not in moment:
         moment = f"{moment}T12:00:00"
@@ -251,8 +262,8 @@ def _investment_tx(
         "INSERT INTO investment_transactions "
         "(id, ref, entity_id, entity_account_id, source, product_type, type, date, "
         "amount, currency, shares, price, net_amount, fees, retentions, isin, ticker, "
-        "asset_contract_address, name) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'EUR', ?, NULL, ?, ?, ?, ?, NULL, NULL, ?)",
+        "asset_contract_address, name, portfolio_name, product_subtype) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'EUR', ?, NULL, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)",
         (
             tx_id,
             ref or f"manual-{uuid4().hex}",
@@ -269,6 +280,8 @@ def _investment_tx(
             retentions,
             isin if product_type in ("STOCK_ETF", "FUND") else None,
             name,
+            portfolio_name,
+            subtype,
         ),
     )
     return tx_id
@@ -1314,6 +1327,90 @@ class TestGainsTimelineRepositoryIntegration:
         by_currency = {flow.currency: flow for flow in flows}
         assert by_currency["EUR"].portfolio_name == "goifolio"
         assert by_currency["GBP"].portfolio_name is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("seed", range(6))
+    async def test_flows_take_what_they_miss_from_the_nearest_snapshot(
+        self, setup, seed
+    ):
+        """The first one from the day of the movement on, and otherwise the last
+        before it, however many times the holding changed portfolio or type."""
+        repository, conn = setup
+        random = Random(seed)
+        entity_id = uuid4()
+        start = date(2025, 1, 1)
+        seen: dict[str, dict[str, str | None]] = {"FUND": {}, "STOCK_ETF": {}}
+        for offset in sorted(random.sample(range(5, 55), 25)):
+            day = (start + timedelta(days=offset)).isoformat()
+            position_id = _insert_position(conn, entity_id, day)
+            portfolio = random.choice(["Long-term", "Long-term", "Short-term", None])
+            portfolio_id = str(uuid4()) if portfolio else None
+            if portfolio:
+                conn.execute(
+                    "INSERT INTO fund_portfolios (id, global_position_id, name) "
+                    "VALUES (?, ?, ?)",
+                    (portfolio_id, position_id, portfolio),
+                )
+            conn.execute(
+                "INSERT INTO fund_positions (id, global_position_id, name, isin, "
+                "currency, market_value, shares, initial_investment, portfolio_id) "
+                "VALUES (?, ?, 'Fund', 'IE00FUND0001', 'EUR', '10', '1', '10', ?)",
+                (str(uuid4()), position_id, portfolio_id),
+            )
+            equity_type = random.choice(["STOCK", "STOCK", "ETF", None])
+            conn.execute(
+                "INSERT INTO stock_positions (id, global_position_id, name, isin, "
+                "currency, market_value, shares, initial_investment, type) "
+                "VALUES (?, ?, 'Stock', 'IE00STOCK001', 'EUR', '10', '1', '10', ?)",
+                (str(uuid4()), position_id, equity_type),
+            )
+            seen["FUND"][day] = portfolio
+            seen["STOCK_ETF"][day] = equity_type
+        for offset in range(60):
+            for product_type, isin in (
+                ("FUND", "IE00FUND0001"),
+                ("STOCK_ETF", "IE00STOCK001"),
+            ):
+                _investment_tx(
+                    conn,
+                    entity_id,
+                    "BUY",
+                    f"{start + timedelta(days=offset)}T12:00:00",
+                    "10",
+                    shares="1",
+                    product_type=product_type,
+                    source="REAL",
+                    isin=isin,
+                )
+        conn.commit()
+
+        def nearest(by_day, day):
+            later = [other for other in by_day if other >= day]
+            earlier = [other for other in by_day if other < day]
+            found = by_day[min(later)] if later else None
+            return found or (by_day[max(earlier)] if earlier else None)
+
+        def nearest_type(by_day, day):
+            later = [other for other in by_day if other >= day]
+            return (by_day[min(later)] if later else None) or by_day[max(by_day)]
+
+        flows = await repository.get_flows(
+            [
+                GainsAssetFilter(product_type=ProductType.FUND),
+                GainsAssetFilter(product_type=ProductType.STOCK_ETF),
+            ],
+            [str(entity_id)],
+        )
+
+        assert len(flows) == 120
+        assert [flow.moment for flow in flows] == sorted(flow.moment for flow in flows)
+        for flow in flows:
+            day = flow.moment.date().isoformat()
+            if flow.product_type == ProductType.FUND:
+                assert flow.portfolio_name == nearest(seen["FUND"], day)
+            else:
+                kind = nearest_type(seen["STOCK_ETF"], day)
+                assert flow.equity_type == (EquityType(kind) if kind else None)
 
     @pytest.mark.asyncio
     async def test_fund_flow_portfolio_is_left_unset_when_the_asset_is_ambiguous(
@@ -4057,3 +4154,382 @@ class TestCommodityPieceIdentity:
             (p.date, p.metrics) for p in named.points
         ]
         assert keyed.quality == named.quality
+
+
+def _account(conn, entity_id):
+    account_id = str(uuid4())
+    conn.execute(
+        "INSERT INTO entity_accounts (id, entity_id, deleted_at) VALUES (?, ?, NULL)",
+        (account_id, str(entity_id)),
+    )
+    return account_id
+
+
+class TestFlowDetailsTakenFromSnapshots:
+    """What a movement does not say about its asset comes from the snapshots."""
+
+    @staticmethod
+    def _fund(conn, position_id, *portfolio_names, isin=_MANUAL_ISIN):
+        for name in portfolio_names:
+            portfolio_id = None
+            if name is not None:
+                portfolio_id = str(uuid4())
+                conn.execute(
+                    "INSERT INTO fund_portfolios (id, global_position_id, name) "
+                    "VALUES (?, ?, ?)",
+                    (portfolio_id, position_id, name),
+                )
+            conn.execute(
+                "INSERT INTO fund_positions "
+                "(id, global_position_id, name, isin, currency, market_value, shares, "
+                "initial_investment, portfolio_id) "
+                "VALUES (?, ?, 'Fund', ?, 'EUR', '100', '1', '90', ?)",
+                (str(uuid4()), position_id, isin, portfolio_id),
+            )
+
+    @staticmethod
+    def _stock(conn, position_id, equity_type, isin=_MANUAL_ISIN):
+        conn.execute(
+            "INSERT INTO stock_positions "
+            "(id, global_position_id, name, ticker, isin, currency, market_value, "
+            "shares, initial_investment, type) "
+            "VALUES (?, ?, 'Stock', NULL, ?, 'EUR', '100', '1', '90', ?)",
+            (str(uuid4()), position_id, isin, equity_type),
+        )
+
+    @staticmethod
+    async def _flows(repository, product_type, *entity_ids):
+        return await repository.get_flows(
+            [GainsAssetFilter(product_type=product_type)],
+            [str(entity_id) for entity_id in entity_ids],
+        )
+
+    async def _portfolios(self, repository, *entity_ids):
+        flows = await self._flows(repository, ProductType.FUND, *entity_ids)
+        return [flow.portfolio_name for flow in flows]
+
+    async def _equity_types(self, repository, *entity_ids):
+        flows = await self._flows(repository, ProductType.STOCK_ETF, *entity_ids)
+        return [flow.equity_type for flow in flows]
+
+    @pytest.mark.asyncio
+    async def test_portfolio_comes_from_the_next_snapshot_or_else_the_previous(
+        self, setup
+    ):
+        repository, conn = setup
+        entity_id = uuid4()
+        for day, portfolio in (("2025-01-05", "First"), ("2025-01-15", "Second")):
+            self._fund(conn, _insert_position(conn, entity_id, day), portfolio)
+        for day in ("2025-01-01", "2025-01-05", "2025-01-10", "2025-01-20"):
+            _investment_tx(
+                conn, entity_id, "BUY", day, "1", product_type="FUND", source="REAL"
+            )
+
+        assert await self._portfolios(repository, entity_id) == [
+            "First",
+            "First",
+            "Second",
+            "Second",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_a_snapshot_with_the_fund_in_two_portfolios_is_skipped(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        for day, portfolios in (
+            ("2025-01-05", ("First",)),
+            ("2025-01-15", ("First", "Second")),
+            ("2025-01-25", ("Second", "Second")),
+            ("2025-02-05", (None, "First")),
+        ):
+            self._fund(conn, _insert_position(conn, entity_id, day), *portfolios)
+        for day in ("2025-01-10", "2025-01-30"):
+            _investment_tx(
+                conn, entity_id, "BUY", day, "1", product_type="FUND", source="REAL"
+            )
+
+        assert await self._portfolios(repository, entity_id) == ["Second", "Second"]
+
+    @pytest.mark.asyncio
+    async def test_the_portfolio_of_the_movement_wins(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        self._fund(conn, _insert_position(conn, entity_id, "2025-01-05"), "Snapshot")
+        for day, portfolio in (("2025-01-01", "Own"), ("2025-01-02", "")):
+            _investment_tx(
+                conn,
+                entity_id,
+                "BUY",
+                day,
+                "1",
+                product_type="FUND",
+                source="REAL",
+                portfolio_name=portfolio,
+            )
+
+        assert await self._portfolios(repository, entity_id) == ["Own", "Snapshot"]
+
+    @pytest.mark.asyncio
+    async def test_equity_type_comes_from_the_next_snapshot_or_else_the_last(
+        self, setup
+    ):
+        repository, conn = setup
+        entity_id = uuid4()
+        for day, equity_type in (
+            ("2025-01-05", "STOCK"),
+            ("2025-01-15", "CFD"),
+            ("2025-01-25", "ETF"),
+        ):
+            self._stock(conn, _insert_position(conn, entity_id, day), equity_type)
+        for day, subtype in (
+            ("2025-01-01", None),
+            ("2025-01-02", "ETF"),
+            ("2025-01-03", "OTHER"),
+            ("2025-01-10", None),
+            ("2025-01-30", None),
+        ):
+            _investment_tx(
+                conn, entity_id, "BUY", day, "1", source="REAL", subtype=subtype
+            )
+
+        assert await self._equity_types(repository, entity_id) == [
+            EquityType.STOCK,
+            EquityType.ETF,
+            EquityType.STOCK,
+            EquityType.ETF,
+            EquityType.ETF,
+        ]
+
+    @pytest.mark.asyncio
+    async def test_a_movement_of_an_asset_never_held_stays_without_details(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        position_id = _insert_position(conn, entity_id, "2025-01-05")
+        self._fund(conn, position_id, "Portfolio", isin="IE00OTHER001")
+        self._stock(conn, position_id, "ETF", isin="IE00OTHER001")
+        for product_type in ("FUND", "STOCK_ETF"):
+            _investment_tx(
+                conn,
+                entity_id,
+                "BUY",
+                "2025-01-01",
+                "1",
+                product_type=product_type,
+                source="REAL",
+            )
+
+        assert await self._portfolios(repository, entity_id) == [None]
+        assert await self._equity_types(repository, entity_id) == [None]
+
+    @pytest.mark.asyncio
+    async def test_details_never_come_from_another_account_source_or_entity(
+        self, setup
+    ):
+        repository, conn = setup
+        entity_id, other_entity_id = uuid4(), uuid4()
+        first, second = _account(conn, entity_id), _account(conn, entity_id)
+        for owner, account_id, source, portfolio, equity_type in (
+            (entity_id, first, "REAL", "First", "STOCK"),
+            (entity_id, second, "REAL", "Second", "ETF"),
+            (entity_id, first, "MANUAL", "Manual", "ETF"),
+            (other_entity_id, None, "REAL", "Other", "STOCK"),
+        ):
+            position_id = _insert_position(
+                conn, owner, "2025-01-05", source=source, account_id=account_id
+            )
+            self._fund(conn, position_id, portfolio)
+            self._stock(conn, position_id, equity_type)
+        for day, account_id, source in (
+            ("2025-01-01", first, "REAL"),
+            ("2025-01-02", second, "REAL"),
+            ("2025-01-03", first, "MANUAL"),
+            ("2025-01-04", second, "MANUAL"),
+            ("2025-01-05", None, "REAL"),
+        ):
+            for product_type in ("FUND", "STOCK_ETF"):
+                _investment_tx(
+                    conn,
+                    entity_id,
+                    "BUY",
+                    day,
+                    "1",
+                    product_type=product_type,
+                    source=source,
+                    account_id=account_id,
+                )
+
+        entities = (entity_id, other_entity_id)
+        assert await self._portfolios(repository, *entities) == [
+            "First",
+            "Second",
+            "Manual",
+            None,
+            None,
+        ]
+        assert await self._equity_types(repository, *entities) == [
+            EquityType.STOCK,
+            EquityType.ETF,
+            EquityType.ETF,
+            None,
+            None,
+        ]
+
+    @pytest.mark.asyncio
+    async def test_deposits_are_matched_by_account_and_date(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        first, second = _account(conn, entity_id), _account(conn, entity_id)
+        for day, account_id, amount in (
+            ("2025-01-02", first, "100"),
+            ("2025-01-03", first, "150"),
+            ("2025-01-02", second, "200"),
+        ):
+            _deposit_holding(
+                conn,
+                _insert_position(conn, entity_id, day, account_id=account_id),
+                amount,
+                "0.02",
+                "2025-01-01T09:00:00",
+                "2025-02-01",
+            )
+        for tx_type, moment, account_id in (
+            ("INVESTMENT", "2025-01-01T09:00:00", first),
+            ("INVESTMENT", "2025-01-01T10:00:00", second),
+            ("INVESTMENT", "2025-01-02T09:00:00", first),
+            ("REPAYMENT", "2025-02-01T09:00:00", first),
+            ("INTEREST", "2025-02-01T10:00:00", second),
+            ("INTEREST", "2025-02-02T09:00:00", second),
+        ):
+            _investment_tx(
+                conn,
+                entity_id,
+                tx_type,
+                moment,
+                "1",
+                product_type="DEPOSIT",
+                source="REAL",
+                account_id=account_id,
+            )
+
+        flows = await self._flows(repository, ProductType.DEPOSIT, entity_id)
+
+        of_first = "DEPOSIT:2025-01-01:2025-02-01:100:EUR"
+        of_second = "DEPOSIT:2025-01-01:2025-02-01:200:EUR"
+        assert [(flow.transaction_type, flow.asset_key) for flow in flows] == [
+            (TxType.INVESTMENT, of_first),
+            (TxType.INVESTMENT, of_second),
+            (TxType.REPAYMENT, of_first),
+            (TxType.INTEREST, of_second),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_the_snapshots_are_not_read_again_for_every_movement(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        isins = [f"IE00{index:08d}" for index in range(10)]
+        start = date(2025, 1, 1)
+        for offset in range(120):
+            position_id = _insert_position(
+                conn, entity_id, (start + timedelta(days=offset)).isoformat()
+            )
+            for isin in isins:
+                self._fund(conn, position_id, "Portfolio", isin=isin)
+                self._stock(conn, position_id, "ETF", isin=isin)
+
+        async def work(movements):
+            conn.execute("DELETE FROM investment_transactions")
+            for index in range(movements):
+                for product_type in ("FUND", "STOCK_ETF"):
+                    _investment_tx(
+                        conn,
+                        entity_id,
+                        "BUY",
+                        "2024-12-31",
+                        "1",
+                        product_type=product_type,
+                        source="REAL",
+                        isin=isins[index % len(isins)],
+                    )
+            steps = 0
+
+            def count():
+                nonlocal steps
+                steps += 1
+
+            conn.set_progress_handler(count, 1000)
+            assert await self._portfolios(repository, entity_id) == (
+                ["Portfolio"] * movements
+            )
+            assert await self._equity_types(repository, entity_id) == (
+                [EquityType.ETF] * movements
+            )
+            conn.set_progress_handler(None, 0)
+            return steps
+
+        assert await work(200) < 3 * await work(20)
+
+
+class TestSnapshotColumns:
+    @pytest.mark.asyncio
+    async def test_stocks_and_funds_read_the_same_alone_and_with_other_products(
+        self, setup
+    ):
+        repository, conn = setup
+        entity_id = uuid4()
+        position_id = _insert_position(conn, entity_id, "2025-01-01")
+        portfolio_id = str(uuid4())
+        conn.execute(
+            "INSERT INTO fund_portfolios (id, global_position_id, name) "
+            "VALUES (?, ?, 'Portfolio')",
+            (portfolio_id, position_id),
+        )
+        conn.execute(
+            "INSERT INTO fund_positions "
+            "(id, global_position_id, name, isin, currency, market_value, shares, "
+            "initial_investment, portfolio_id) "
+            "VALUES (?, ?, 'Fund', 'IE00FUND0001', 'USD', '100', NULL, NULL, ?)",
+            (str(uuid4()), position_id, portfolio_id),
+        )
+        _stock_holding(conn, position_id, "2", "200", "150")
+        _deposit_holding(
+            conn, position_id, "1000", "0.02", "2025-01-01T09:00:00", "2025-02-01"
+        )
+        conn.execute(
+            "INSERT INTO crypto_currency_positions "
+            "(id, global_position_id, name, symbol, amount, type, market_value, currency) "
+            "VALUES (?, ?, 'Bitcoin', 'BTC', '1', 'COIN', '300', 'EUR')",
+            (str(uuid4()), position_id),
+        )
+
+        async def valuations(*product_types):
+            (snapshot,) = await repository.get_asset_snapshots(
+                [GainsAssetFilter(product_type=item) for item in product_types],
+                [str(entity_id)],
+            )
+            return {item.product_type: item for item in snapshot.valuations}
+
+        listed = (ProductType.STOCK_ETF, ProductType.FUND)
+        others = (ProductType.DEPOSIT, ProductType.CRYPTO)
+        alone = await valuations(*listed)
+        together = await valuations(*listed, *others)
+
+        assert alone == {item: together[item] for item in listed}
+        assert alone[ProductType.FUND] == AssetValuation(
+            product_type=ProductType.FUND,
+            asset_key="IE00FUND0001",
+            currency="USD",
+            market_value=Dezimal(100),
+            portfolio_name="Portfolio",
+        )
+        assert alone[ProductType.STOCK_ETF] == AssetValuation(
+            product_type=ProductType.STOCK_ETF,
+            asset_key=_MANUAL_ISIN,
+            currency="EUR",
+            market_value=Dezimal(200),
+            equity_type=EquityType.ETF,
+            quantity=Dezimal(2),
+            cost_basis=Dezimal(150),
+        )
+        assert together[ProductType.DEPOSIT].interest_rate == Dezimal("0.02")
+        assert together[ProductType.DEPOSIT].maturity == date(2025, 2, 1)
+        assert together[ProductType.CRYPTO].quantity == Dezimal(1)

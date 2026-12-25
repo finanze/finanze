@@ -403,6 +403,7 @@ const LAZY_PATTERNS = [
   "finanze/infrastructure/repository/instrument_history/",
   // The price of an instrument on a day, from the same history cache
   "finanze/application/use_cases/instrument_history_common.py",
+  "finanze/application/use_cases/known_price_history.py",
   "finanze/domain/instrument_price.py",
   "finanze/domain/use_cases/get_instrument_price.py",
   "finanze/application/use_cases/get_instrument_price.py",
@@ -521,6 +522,7 @@ const BACKGROUND_PATTERNS = [
   "finanze/application/use_cases/get_networth_timeline.py",
   "finanze/application/use_cases/get_gains_timeline.py",
   "finanze/application/use_cases/instrument_history_common.py",
+  "finanze/application/use_cases/known_price_history.py",
   "finanze/application/use_cases/manual_position_snapshot.py",
   "finanze/application/use_cases/position_snapshot_ids.py",
   "finanze/infrastructure/repository/db/",

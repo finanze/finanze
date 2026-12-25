@@ -1,4 +1,4 @@
-from dataclasses import field
+from dataclasses import dataclass as plain_dataclass, field
 from datetime import date, datetime
 from enum import Enum
 from typing import Optional
@@ -126,7 +126,9 @@ class GainsTimelineQuery:
             raise ValueError("At least one gains asset filter is required")
 
 
-@dataclass
+# plain from here on: there are thousands of them, already with their types, and
+# checking them again takes seconds on a phone
+@plain_dataclass
 class CommodityLot:
     """One hand-entered piece of a commodity holding: its weight in troy
     ounces, what it is worth and cost as saved, and when it was bought."""
@@ -140,7 +142,7 @@ class CommodityLot:
     piece_key: Optional[str] = None
 
 
-@dataclass
+@plain_dataclass
 class AssetValuation:
     product_type: ProductType
     asset_key: str
@@ -170,7 +172,7 @@ class AssetValuation:
     priced_from_history: bool = False
 
 
-@dataclass
+@plain_dataclass
 class AssetSnapshot:
     holder: str
     moment: datetime
@@ -180,7 +182,7 @@ class AssetSnapshot:
     source: Optional[DataSource] = None
 
 
-@dataclass
+@plain_dataclass
 class GainsFlow:
     holder: str
     product_type: ProductType
@@ -204,7 +206,7 @@ class GainsFlow:
     source: Optional[DataSource] = None
 
 
-@dataclass
+@plain_dataclass
 class GainsSplit:
     product_type: ProductType
     asset_key: str
@@ -212,7 +214,7 @@ class GainsSplit:
     ratio: Dezimal
 
 
-@dataclass
+@plain_dataclass
 class GainsSettlement:
     holder: str
     product_type: ProductType
@@ -224,7 +226,7 @@ class GainsSettlement:
     source: Optional[DataSource] = None
 
 
-@dataclass
+@plain_dataclass
 class GainsMetrics:
     value: Dezimal = Dezimal(0)
     cost_basis: Dezimal = Dezimal(0)
@@ -238,7 +240,7 @@ class GainsMetrics:
     net_return_flows: Optional[Dezimal] = None
 
 
-@dataclass
+@plain_dataclass
 class GainsTimelinePoint:
     date: date
     metrics: GainsMetrics
@@ -246,7 +248,7 @@ class GainsTimelinePoint:
     estimated: bool = False
 
 
-@dataclass
+@plain_dataclass
 class GainsTimeline:
     currency: str
     points: list[GainsTimelinePoint] = field(default_factory=list)

@@ -423,6 +423,28 @@ class MobileBackgroundApp:
                 "net_return_flows": number(metrics.net_return_flows),
             }
 
+        points: list[dict] = []
+        last = None
+        figures: dict = {}
+        for point in result.points:
+            # a day like the one before shares its metrics
+            if last is None or point.metrics is not last.metrics:
+                figures = {
+                    **serialize_metrics(point.metrics),
+                    "breakdown": {
+                        product_type: serialize_metrics(metrics)
+                        for product_type, metrics in point.breakdown.items()
+                    },
+                }
+            last = point
+            points.append(
+                {
+                    "date": point.date.isoformat(),
+                    **figures,
+                    "estimated": point.estimated,
+                }
+            )
+
         return {
             "currency": result.currency,
             "method": result.method.value,
@@ -447,18 +469,7 @@ class MobileBackgroundApp:
             "not_applicable_reasons": [
                 reason.value for reason in result.not_applicable_reasons
             ],
-            "points": [
-                {
-                    "date": point.date.isoformat(),
-                    **serialize_metrics(point.metrics),
-                    "breakdown": {
-                        product_type: serialize_metrics(metrics)
-                        for product_type, metrics in point.breakdown.items()
-                    },
-                    "estimated": point.estimated,
-                }
-                for point in result.points
-            ],
+            "points": points,
         }
 
     @staticmethod

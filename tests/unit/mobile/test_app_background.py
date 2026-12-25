@@ -1,6 +1,10 @@
-from datetime import date
+import json
+import sys
+from dataclasses import replace
+from datetime import date, timedelta
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -136,3 +140,65 @@ async def test_get_gains_timeline_maps_query_and_serializes_response():
             }
         ],
     }
+
+
+def _load(path, name):
+    spec = spec_from_file_location(name, path)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.asyncio
+async def test_repeated_days_are_written_like_any_other(monkeypatch):
+    def metrics(value):
+        return GainsMetrics(value=Dezimal(value), period_return=Dezimal("0.1"))
+
+    def point(day, value):
+        return GainsTimelinePoint(
+            date=date(2025, 1, 1) + timedelta(days=day),
+            metrics=metrics(value),
+            breakdown={"FUND": metrics(value)},
+            estimated=value == 2,
+        )
+
+    friday, monday = point(0, 1), point(3, 2)
+    # the days in between share the metrics of the one they repeat
+    points = [
+        friday,
+        replace(friday, date=friday.date + timedelta(days=1)),
+        replace(friday, date=friday.date + timedelta(days=2)),
+        monday,
+    ]
+    app = MobileBackgroundApp()
+    app._connected = True
+    app.ex_storage = AsyncMock()
+    app.get_gains_timeline_uc = AsyncMock()
+
+    async def ask(points):
+        app.get_gains_timeline_uc.execute.return_value = GainsTimeline(
+            currency="EUR", points=points
+        )
+        monkeypatch.setitem(
+            sys.modules,
+            "finanze.app_background",
+            SimpleNamespace(MobileBackgroundApp=lambda: app),
+        )
+        entry = _load(_MODULE_PATH.parents[1] / "init_background.py", "init_background")
+        return await entry.get_gains_timeline({"assets": [{"product_type": "FUND"}]})
+
+    answer = await ask(points)
+
+    # it crosses to the page as text
+    assert isinstance(answer, str)
+    assert answer == await ask([point(0, 1), point(1, 1), point(2, 1), monday])
+    written = json.loads(answer)["points"]
+    assert [entry["date"] for entry in written] == [
+        "2025-01-01",
+        "2025-01-02",
+        "2025-01-03",
+        "2025-01-04",
+    ]
+    assert [entry["value"] for entry in written] == [1.0, 1.0, 1.0, 2.0]
+    assert [entry["estimated"] for entry in written] == [False, False, False, True]
+    assert written[1]["breakdown"]["FUND"]["value"] == 1.0

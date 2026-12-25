@@ -100,6 +100,7 @@ def _storage(checked=True, splits=None, history=None):
     storage.get_splits.return_value = [] if splits is None else splits
     storage.get_resolved_symbol.return_value = None
     storage.is_no_result.return_value = False
+    storage.get_known.return_value = {}
     storage.get_empty_gap_days.return_value = set()
     points = history or []
     storage.get_history.side_effect = lambda key, start, end: [

@@ -1,3 +1,5 @@
+import json
+
 from finanze.app_background import MobileBackgroundApp
 
 app = MobileBackgroundApp()
@@ -43,5 +45,6 @@ async def get_networth_timeline(
     )
 
 
-async def get_gains_timeline(query: dict | None = None) -> dict:
-    return await app.get_gains_timeline(query)
+async def get_gains_timeline(query: dict | None = None) -> str:
+    # as text: turning thousands of days into JS objects one by one is slower
+    return json.dumps(await app.get_gains_timeline(query), separators=(",", ":"))
