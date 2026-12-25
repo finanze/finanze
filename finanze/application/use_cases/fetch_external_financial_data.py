@@ -25,6 +25,7 @@ from domain.exception.exceptions import (
     ExecutionConflict,
     ExternalEntityFailed,
     ExternalEntityLinkExpired,
+    ExternalEntityNoAccounts,
     FeatureNotSupported,
 )
 from domain.external_entity import (
@@ -87,9 +88,12 @@ class FetchExternalFinancialDataImpl(FetchExternalFinancialData):
         self._config_port = config_port
         self._transaction_label_port = transaction_label_port
 
-        self._lock = Lock()
+        self._locks: dict[UUID, Lock] = {}
 
         self._log = logging.getLogger(__name__)
+
+    def _get_lock(self, external_entity_id: UUID) -> Lock:
+        return self._locks.setdefault(external_entity_id, Lock())
 
     async def execute(self, fetch_request: ExternalFetchRequest) -> FetchResult:
         external_entity_id = fetch_request.external_entity_id
@@ -117,10 +121,11 @@ class FetchExternalFinancialDataImpl(FetchExternalFinancialData):
         ):
             return FetchResult(FetchResultCode.FEATURE_NOT_SUPPORTED)
 
-        if self._lock.locked():
+        lock = self._get_lock(external_entity_id)
+        if lock.locked():
             raise ExecutionConflict()
 
-        async with self._lock:
+        async with lock:
             last_fetch = await self._last_fetches_port.get_by_entity_id(entity_id)
             if Feature.POSITION in features:
                 result = handle_cooldown(
@@ -173,10 +178,13 @@ class FetchExternalFinancialDataImpl(FetchExternalFinancialData):
                 except ExternalEntityFailed:
                     return FetchResult(FetchResultCode.REMOTE_FAILED)
                 except ExternalEntityLinkExpired:
-                    await self._external_entity_port.update_status(
-                        external_entity_id, ExternalEntityStatus.UNLINKED
+                    return await self._unlink(
+                        external_entity_id, FetchResultCode.LINK_EXPIRED
                     )
-                    return FetchResult(FetchResultCode.LINK_EXPIRED)
+                except ExternalEntityNoAccounts:
+                    return await self._unlink(
+                        external_entity_id, FetchResultCode.NO_SHARED_ACCOUNTS
+                    )
 
             failed = []
             transactions = None
@@ -190,6 +198,10 @@ class FetchExternalFinancialDataImpl(FetchExternalFinancialData):
                         fetch_request.deep,
                     )
                     completed.append(Feature.TRANSACTIONS)
+                except ExternalEntityNoAccounts:
+                    return await self._unlink(
+                        external_entity_id, FetchResultCode.NO_SHARED_ACCOUNTS
+                    )
                 except FeatureNotSupported:
                     if not completed:
                         return FetchResult(FetchResultCode.FEATURE_NOT_SUPPORTED)
@@ -211,6 +223,14 @@ class FetchExternalFinancialDataImpl(FetchExternalFinancialData):
                     details=details,
                 )
             return FetchResult(FetchResultCode.COMPLETED, data=data, details=details)
+
+    async def _unlink(
+        self, external_entity_id: UUID, code: FetchResultCode
+    ) -> FetchResult:
+        await self._external_entity_port.update_status(
+            external_entity_id, ExternalEntityStatus.UNLINKED
+        )
+        return FetchResult(code)
 
     def _transactions_due(self, last_fetch: Optional[list[FetchRecord]]) -> bool:
         record = next(

@@ -1,3 +1,4 @@
+import asyncio
 from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -20,7 +21,11 @@ from application.use_cases.fetch_external_financial_data import (
 )
 from domain.dezimal import Dezimal
 from domain.entity import Entity, EntityOrigin, EntityType, Feature
-from domain.exception.exceptions import ExternalEntityFailed
+from domain.exception.exceptions import (
+    ExecutionConflict,
+    ExternalEntityFailed,
+    ExternalEntityNoAccounts,
+)
 from domain.external_entity import (
     ExternalEntity,
     ExternalEntityStatus,
@@ -389,3 +394,98 @@ class TestFetchExternalTransactions:
         )
 
         assert fetcher.transactions.await_args[0][0].from_date == date(2026, 9, 15)
+
+
+class TestNoSharedAccounts:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deep", [False, True])
+    @pytest.mark.parametrize(
+        "features",
+        [None, [Feature.POSITION], [Feature.TRANSACTIONS]],
+    )
+    async def test_unlinks_and_keeps_the_stored_data(self, features, deep):
+        entity_id = uuid4()
+        external_entity = _make_external_entity(entity_id, ExternalEntityStatus.LINKED)
+        fetcher = AsyncMock(spec=ExternalEntityFetcher)
+        fetcher.global_position.side_effect = ExternalEntityNoAccounts()
+        fetcher.transactions.side_effect = ExternalEntityNoAccounts()
+        use_case, last_fetches_port = _build_use_case(
+            external_entity, _make_entity(entity_id), fetcher
+        )
+
+        result = await use_case.execute(
+            ExternalFetchRequest(
+                external_entity_id=external_entity.id, features=features, deep=deep
+            )
+        )
+
+        assert result.code == FetchResultCode.NO_SHARED_ACCOUNTS
+        use_case.mocks["external_entity_port"].update_status.assert_awaited_once_with(
+            external_entity.id, ExternalEntityStatus.UNLINKED
+        )
+        use_case.mocks["position_port"].save.assert_not_awaited()
+        use_case.mocks[
+            "transaction_port"
+        ].delete_by_entity_and_source.assert_not_awaited()
+        last_fetches_port.save.assert_not_awaited()
+
+
+class TestConcurrency:
+    @staticmethod
+    def _two_banks():
+        entities = [_make_entity(uuid4()) for _ in range(2)]
+        links = [
+            _make_external_entity(e.id, ExternalEntityStatus.LINKED) for e in entities
+        ]
+        running, release = [], asyncio.Event()
+
+        async def slow_position(request):
+            running.append(request.external_entity.id)
+            await release.wait()
+            return None
+
+        fetcher = AsyncMock(spec=ExternalEntityFetcher)
+        fetcher.global_position.side_effect = slow_position
+        use_case, _ = _build_use_case(links[0], entities[0], fetcher)
+        use_case._external_entity_port.get_by_id.side_effect = lambda id_: next(
+            link for link in links if link.id == id_
+        )
+        use_case._entity_port.get_by_id.side_effect = lambda id_: next(
+            entity for entity in entities if entity.id == id_
+        )
+        return use_case, links, running, release
+
+    @staticmethod
+    def _request(link):
+        return ExternalFetchRequest(
+            external_entity_id=link.id, features=[Feature.POSITION]
+        )
+
+    @pytest.mark.asyncio
+    async def test_different_banks_refresh_at_the_same_time(self):
+        use_case, links, running, release = self._two_banks()
+
+        tasks = [
+            asyncio.create_task(use_case.execute(self._request(link))) for link in links
+        ]
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert sorted(running) == sorted(link.id for link in links)
+
+        release.set()
+        results = await asyncio.gather(*tasks)
+        assert [r.code for r in results] == [FetchResultCode.COMPLETED] * 2
+
+    @pytest.mark.asyncio
+    async def test_the_same_bank_is_not_refreshed_twice(self):
+        use_case, links, running, release = self._two_banks()
+
+        first = asyncio.create_task(use_case.execute(self._request(links[0])))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        with pytest.raises(ExecutionConflict):
+            await use_case.execute(self._request(links[0]))
+
+        release.set()
+        assert (await first).code == FetchResultCode.COMPLETED
+        assert running == [links[0].id]

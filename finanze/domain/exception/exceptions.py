@@ -264,6 +264,10 @@ class ExternalEntityLinkError(Exception):
         self.details = details
 
 
+class ExternalEntityNoAccounts(Exception):
+    """The provider authorized the link but does not share any account."""
+
+
 class ExternalEntityNotFound(Exception):
     pass
 

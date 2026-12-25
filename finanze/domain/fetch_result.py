@@ -31,6 +31,7 @@ class FetchResultCode(str, Enum):
 
     # External entities
     LINK_EXPIRED = "LINK_EXPIRED"
+    NO_SHARED_ACCOUNTS = "NO_SHARED_ACCOUNTS"
     REMOTE_FAILED = "REMOTE_FAILED"
     INCOMPLETE_DATA = "INCOMPLETE_DATA"
 
