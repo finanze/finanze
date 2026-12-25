@@ -1,4 +1,5 @@
 import base64
+import codecs
 import logging
 
 from domain.entity_login import EntityLoginResult, LoginResultCode
@@ -9,7 +10,7 @@ from infrastructure.client.http.http_session import get_http_session
 class CrescentaClient:
     BASE_URL = "https://gateway.crescenta.com"
     CLIENT_ID = "app"
-    CLIENT_SECRET = "bneo-secret"
+    CLIENT_SECRET = "c9k1M6BJp0ZUS9v"
 
     def __init__(self):
         self._headers = {"X-Tenant-Id": "minerva"}
@@ -18,11 +19,8 @@ class CrescentaClient:
 
     @staticmethod
     def _basic_auth() -> str:
-        credentials = (
-            f"{CrescentaClient.CLIENT_ID}:{CrescentaClient.CLIENT_SECRET}".encode(
-                "utf-8"
-            )
-        )
+        secret = codecs.decode(CrescentaClient.CLIENT_SECRET, "rot_13")
+        credentials = f"{CrescentaClient.CLIENT_ID}:{secret}".encode("utf-8")
         return f"Basic {base64.b64encode(credentials).decode('utf-8')}"
 
     async def _execute_request(
@@ -58,6 +56,7 @@ class CrescentaClient:
         )
         body_text = await response.text()
         if response.status == 401:
+            self._log.error(f"Login rejected with 401: {body_text}")
             return EntityLoginResult(LoginResultCode.INVALID_CREDENTIALS)
         if not response.ok:
             self._log.error(f"Unexpected login response {response.status}: {body_text}")
