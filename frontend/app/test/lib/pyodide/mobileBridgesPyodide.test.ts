@@ -11,6 +11,12 @@ const PYODIDE_INDEX = path.resolve(APP_ROOT, "node_modules/pyodide")
 
 const HTTPX_STUB = `
 import json as _json
+from urllib.parse import urlsplit as _urlsplit
+
+class URL(str):
+    @property
+    def host(self):
+        return _urlsplit(self).hostname or ""
 
 class NetworkError(Exception):
     def __init__(self, message, request=None):
@@ -39,7 +45,7 @@ class Cookies:
 class Request:
     def __init__(self, method, url, headers=None, content=b"", extensions=None):
         self.method = method
-        self.url = url
+        self.url = URL(url)
         self.headers = Headers(headers or {})
         self.content = content if isinstance(content, bytes) else (content or "").encode("utf-8")
         self.stream = [self.content] if self.content else []
@@ -241,6 +247,60 @@ items = parsed["payload"]["data"]
       cookies_count: 2,
     })
   })
+
+  it.each([
+    ["https://static.finanze.me/crypto/v1/cg/list.json", null],
+    ["https://api.myinvestor.es/login/api/v1/auth/token", "identity"],
+    ["https://static.finanze.me.example.test/list.json", "identity"],
+  ])(
+    "lets the phone compress only our static datasets: %s",
+    async (url, expected) => {
+      let sent: Record<string, string> = {}
+      capHttpHandler = vi.fn(async (opts: any) => {
+        sent = opts.headers
+        return {
+          status: 200,
+          // iOS keeps both headers as they came, although the body is already plain
+          headers: {
+            "content-type": "application/json",
+            "content-encoding": "br",
+            "content-length": "12",
+            etag: 'W/"abc"',
+          },
+          data: { name: "Ñandú 😀" },
+        }
+      })
+      ;(globalThis as any).requestUrl = url
+
+      const result = await pyodide.runPythonAsync(`
+import js
+from infrastructure.client.http.http_session import new_http_session
+
+resp = await new_http_session().get(
+    js.requestUrl, headers={"accept-encoding": "gzip, deflate, br", "accept": "*/*"}
+)
+{
+    "body": await resp.json(),
+    "etag": resp.headers["etag"],
+    "has_content_encoding": "content-encoding" in resp.headers,
+}
+`)
+      const pyResult = result.toJs({ dict_converter: Object.fromEntries })
+      result.destroy()
+      delete (globalThis as any).requestUrl
+
+      const encodings = Object.entries(sent).filter(
+        ([name]) => name.toLowerCase() === "accept-encoding",
+      )
+      expect(encodings).toEqual(expected ? [["Accept-Encoding", expected]] : [])
+      expect(sent.accept).toBe("*/*")
+      expect(pyResult).toEqual({
+        body: { name: "Ñandú 😀" },
+        etag: 'W/"abc"',
+        has_content_encoding: false,
+      })
+    },
+  )
 
   it("guards NaN/missing status codes and binary/text responses in httpx_patch", async () => {
     capHttpHandler = vi.fn(async (opts: any) => {

@@ -4110,6 +4110,8 @@
           "platformHint": "Seleziona una piattaforma per compilare automaticamente l'entità.",
           "searchResults": "Risultati della ricerca",
           "noResults": "Nessun risultato trovato",
+          "slowSearch": "A volte l'elenco impiega un po' di più a caricarsi",
+          "listUnavailable": "Impossibile caricare l'elenco. Controlla la connessione e riprova.",
           "clearSelection": "Cancella selezione",
           "existing": "Esistente"
         },

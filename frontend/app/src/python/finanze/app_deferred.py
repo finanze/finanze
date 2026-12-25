@@ -19,6 +19,9 @@ async def _pyodide_job_scheduler(jobs, timeout: float):
         try:
             res = await job_factory()
             outcomes.append((kind, inner_meta, res, None))
+        except asyncio.CancelledError:
+            # The load took too long: keep the prices that did arrive
+            break
         except BaseException as e:
             outcomes.append((kind, inner_meta, None, e))
     return outcomes
@@ -125,6 +128,7 @@ class DeferredComponents:
         from infrastructure.client.http.httpx_patch import apply_httpx_patch
         from infrastructure.calculations.loan_calculator import LoanCalculator
         from finanze.build_config import INCLUDE_CONNECTIONS
+        from finanze.startup_exchange_rates import StartupExchangeRates
         from application.use_cases.get_available_entities import (
             GetAvailableEntitiesImpl,
         )
@@ -305,14 +309,16 @@ class DeferredComponents:
         self.get_pos = GetPositionImpl(self.position_repo, self.entity_repo)
         self.get_contrib = GetContributionsImpl(self.auto_repo, self.entity_repo)
         self.get_tx = GetTransactionsImpl(self.tx_repo, self.entity_repo)
-        self.get_ex_rates = GetExchangeRatesImpl(
-            self.ex_client,
-            self.crypto_info,
-            self.metal_client,
-            self.ex_storage,
-            self.position_repo,
-            port_call_runner=_pyodide_port_call_runner,
-            job_scheduler=_pyodide_job_scheduler,
+        self.get_ex_rates = StartupExchangeRates(
+            GetExchangeRatesImpl(
+                self.ex_client,
+                self.crypto_info,
+                self.metal_client,
+                self.ex_storage,
+                self.position_repo,
+                port_call_runner=_pyodide_port_call_runner,
+                job_scheduler=_pyodide_job_scheduler,
+            )
         )
         self.query_pending = QueryPendingFlowsImpl(self.pending_repo)
         self.get_events = GetMoneyEventsImpl(
@@ -346,8 +352,6 @@ class DeferredComponents:
         self.get_bkp_settings = GetBackupSettingsImpl(self.cloud_register)
 
         await self.ex_storage.initialize()
-        await self.crypto_info.initialize()
-        try:
-            await self.get_ex_rates.execute(initial_load=True)
-        except Exception:
-            core.log.exception("Failed initial exchange rates load")
+
+    def start_loading_remote_data(self):
+        self.get_ex_rates.start_loading()

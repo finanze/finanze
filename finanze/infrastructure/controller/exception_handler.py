@@ -13,6 +13,7 @@ from domain.exception.exceptions import (
     BenchmarkHistoryUnavailable,
     BackupTransferFailed,
     CloudAccessBlocked,
+    CryptoAssetsUnavailable,
     EntityNotFound,
     ExecutionConflict,
     ExternalIntegrationRequired,
@@ -129,6 +130,10 @@ def handle_invalid_goal(e: InvalidGoal):
 
 def handle_benchmark_history_unavailable(e: BenchmarkHistoryUnavailable):
     return jsonify({"code": "BENCHMARK_UNAVAILABLE", "message": str(e)}), 503
+
+
+def handle_crypto_assets_unavailable(e: CryptoAssetsUnavailable):
+    return jsonify({"code": "CRYPTO_ASSETS_UNAVAILABLE", "message": str(e)}), 503
 
 
 def handle_ai_provider_error(e: AIProviderError):
@@ -272,6 +277,9 @@ def register_exception_handlers(
     app.register_error_handler(InvalidGoal, handle_invalid_goal)
     app.register_error_handler(
         BenchmarkHistoryUnavailable, handle_benchmark_history_unavailable
+    )
+    app.register_error_handler(
+        CryptoAssetsUnavailable, handle_crypto_assets_unavailable
     )
     app.register_error_handler(InvalidProvidedCredentials, handle_invalid_credentials)
     app.register_error_handler(InvalidUserCredentials, handle_invalid_login_credentials)

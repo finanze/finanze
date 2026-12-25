@@ -1,4 +1,5 @@
 import ast
+import asyncio
 import importlib.util
 import sys
 from pathlib import Path
@@ -73,6 +74,11 @@ def _mock_components(monkeypatch):
     for name in ("PreferenceExchangeRateStorage", "CryptoAssetInfoClient"):
         constructors[name].return_value.initialize = AsyncMock()
     constructors["GetExchangeRatesImpl"].return_value.execute = AsyncMock()
+    monkeypatch.setitem(
+        sys.modules,
+        "finanze.startup_exchange_rates",
+        _load_mobile_module("startup_exchange_rates"),
+    )
     monkeypatch.setattr("domain.position_aggregation.add_extensions", lambda: None)
     return constructors
 
@@ -286,23 +292,8 @@ def test_feature_routes_bind_lazy_services(
     )
 
 
-@pytest.mark.asyncio
-async def test_deferred_initialize_tolerates_initial_exchange_rates_failure(components):
-    components.config.INCLUDE_CONNECTIONS = False
-    components.constructors["GetExchangeRatesImpl"].return_value.execute = AsyncMock(
-        side_effect=RuntimeError("offline")
-    )
-
-    deferred = components.deferred_module.DeferredComponents(components.core)
-    await deferred.initialize()
-
-    components.core.log.exception.assert_called_once()
-
-
-@pytest.mark.asyncio
-async def test_core_initialize_deferred_allows_retry_after_failure(
-    components, monkeypatch
-):
+@pytest.fixture
+def core(components, monkeypatch):
     components.config.INCLUDE_CONNECTIONS = True
     for mod_name in (
         "infrastructure.controller.router",
@@ -310,7 +301,7 @@ async def test_core_initialize_deferred_allows_retry_after_failure(
         "infrastructure.repository.db.capacitor_db_manager",
         "infrastructure.user_files.capacitor_data_manager",
         "infrastructure.config.capacitor_server_details_adapter",
-        "infrastructure.client.features.feature_flag_client",
+        "infrastructure.client.features.capacitor_feature_flag_client",
         "infrastructure.telemetry.bridge_error_reporter",
         "infrastructure.telemetry.capacitor_telemetry_consent",
     ):
@@ -322,8 +313,33 @@ async def test_core_initialize_deferred_allows_retry_after_failure(
     monkeypatch.setattr(components.routes_module, "_setup_routes", MagicMock())
 
     core = app_core_module.MobileAppCore()
-    core.ff_client = MagicMock(load=AsyncMock())
+    core.ff_client = MagicMock()
+    return core
 
+
+@pytest.mark.asyncio
+async def test_core_initialize_deferred_does_not_wait_for_the_network(components, core):
+    get_exchange_rates = components.constructors["GetExchangeRatesImpl"].return_value
+
+    async def never_answers(**_):
+        await asyncio.Event().wait()
+
+    get_exchange_rates.execute = AsyncMock(side_effect=never_answers)
+
+    async with asyncio.timeout(1):
+        await core.initialize_deferred()
+    await asyncio.sleep(0)
+
+    assert core.is_deferred_ready() is True
+    core.ff_client.start_loading.assert_called_once_with()
+    get_exchange_rates.execute.assert_called_once_with(initial_load=True)
+    components.constructors[
+        "CryptoAssetInfoClient"
+    ].return_value.initialize.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_core_initialize_deferred_allows_retry_after_failure(components, core):
     components.constructors[
         "PreferenceExchangeRateStorage"
     ].return_value.initialize = AsyncMock(

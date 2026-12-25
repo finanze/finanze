@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from domain.crypto import AvailableCryptoAsset, CryptoAsset, CryptoPlatform
 from domain.dezimal import Dezimal
+from domain.exception.exceptions import CryptoAssetsUnavailable
 from domain.external_integration import ExternalIntegrationId
 from infrastructure.client.rates.crypto.crypto_dataset_client import (
     CryptoDataset,
@@ -449,6 +450,23 @@ class TestAssetLookup:
         result = await client.asset_lookup(symbol="eth")
 
         assert result == [cmc_asset]
+
+    @pytest.mark.asyncio
+    async def test_no_match_in_the_only_list_available(self):
+        client = _build_client()
+        client._coingecko_client.asset_lookup.return_value = []
+        client._cmc_client.asset_lookup.side_effect = CryptoAssetsUnavailable()
+
+        assert await client.asset_lookup(symbol="nope") == []
+
+    @pytest.mark.asyncio
+    async def test_says_when_no_list_is_available(self):
+        client = _build_client()
+        client._coingecko_client.asset_lookup.side_effect = CryptoAssetsUnavailable()
+        client._cmc_client.asset_lookup.side_effect = CryptoAssetsUnavailable()
+
+        with pytest.raises(CryptoAssetsUnavailable):
+            await client.asset_lookup(symbol="eth")
 
 
 class TestGetAssetPlatforms:

@@ -32,8 +32,6 @@ const SYNC_MODE = (
 ).toLowerCase()
 const MINIMAL_MODE = SYNC_MODE !== "full"
 
-const ALWAYS_INCLUDE_PACKAGES = ["micropip"]
-
 const ESSENTIAL_RUNTIME_FILES = [
   "pyodide-lock.json",
   "pyodide.mjs",
@@ -270,9 +268,7 @@ async function main() {
     } else {
       const lock = loadPyodideLock(extractedPyodideDir)
       const mobilePackages = readPyodidePackagesFromRequirementsFile()
-      const rootPackages = [
-        ...new Set([...mobilePackages, ...ALWAYS_INCLUDE_PACKAGES]),
-      ]
+      const rootPackages = [...new Set(mobilePackages)]
 
       const closure = resolvePackageClosure(lock, rootPackages)
       const fileNamesToCopy = new Set(ESSENTIAL_RUNTIME_FILES)
@@ -316,7 +312,7 @@ async function main() {
     )
     if (MINIMAL_MODE) {
       console.log(
-        `[Pyodide] Minimal package set derived from requirements-pyodide-core.txt + requirements-pyodide-deferred.txt + requirements-pyodide-lazy.txt (plus ${ALWAYS_INCLUDE_PACKAGES.join(", ")}).`,
+        `[Pyodide] Minimal package set derived from requirements-pyodide-core.txt + requirements-pyodide-deferred.txt + requirements-pyodide-lazy.txt.`,
       )
       console.log(
         "[Pyodide] To force a full sync, set FINANZE_PYODIDE_SYNC_MODE=full.",

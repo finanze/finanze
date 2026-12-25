@@ -11,6 +11,7 @@ from domain.crypto import (
     CryptoPlatform,
 )
 from domain.dezimal import Dezimal
+from domain.exception.exceptions import CryptoAssetsUnavailable
 from domain.external_integration import ExternalIntegrationId
 from infrastructure.client.rates.crypto.crypto_dataset_client import (
     CryptoDataset,
@@ -27,10 +28,14 @@ class CoinMarketCapDatasetClient:
         self._log = logging.getLogger(__name__)
 
     async def _dataset(
-        self, max_age: timedelta = CryptoDatasetClient.LIST_MAX_AGE
+        self,
+        max_age: timedelta = CryptoDatasetClient.LIST_MAX_AGE,
+        searching: bool = False,
     ) -> Optional[CryptoDataset]:
         try:
-            return await self._dataset_client.load_coinmarketcap(max_age=max_age)
+            return await self._dataset_client.load_coinmarketcap(
+                max_age=max_age, searching=searching
+            )
         except Exception as e:
             self._log.warning(f"Failed to load CoinMarketCap dataset: {e}")
             return None
@@ -48,9 +53,9 @@ class CoinMarketCapDatasetClient:
     ) -> list[AvailableCryptoAsset]:
         if not symbol and not name:
             return []
-        dataset = await self._dataset()
+        dataset = await self._dataset(searching=True)
         if dataset is None:
-            return []
+            raise CryptoAssetsUnavailable()
         query = (symbol or name or "").strip().lower()
         if not query:
             return []

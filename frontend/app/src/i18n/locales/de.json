@@ -4117,6 +4117,8 @@
           "platformHint": "Wähle eine Plattform, um das Institut automatisch auszufüllen.",
           "searchResults": "Suchergebnisse",
           "noResults": "Keine Ergebnisse gefunden",
+          "slowSearch": "Manchmal dauert das Laden der Liste etwas länger",
+          "listUnavailable": "Die Liste konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
           "clearSelection": "Auswahl aufheben",
           "existing": "Vorhanden"
         },

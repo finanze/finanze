@@ -1,93 +1,13 @@
 import { loadPyodide, type PyodideInterface } from "pyodide"
+import { readModuleBundle, type BundledFile } from "./moduleBundle"
+// The *_shared bundles hold what both workers use (scripts/bundle-python.js)
+import stageBundles from "./stageBundles.json"
 
-const CACHE_NAME = "pyodide-cache-v314.0.8"
-
-function shouldInterceptUrl(url: string): boolean {
-  const lowerUrl = url.toLowerCase()
-  return (
-    lowerUrl.includes("pyodide") ||
-    lowerUrl.includes(".wasm") ||
-    lowerUrl.includes(".whl") ||
-    lowerUrl.includes("python_stdlib") ||
-    lowerUrl.includes("repodata.json")
-  )
-}
-
-function getMimeType(url: string): string | null {
-  if (url.includes(".wasm")) return "application/wasm"
-  if (url.includes(".mjs")) return "application/javascript"
-  if (url.includes(".js")) return "application/javascript"
-  if (url.includes(".json")) return "application/json"
-  if (url.includes(".zip")) return "application/zip"
-  if (url.includes(".whl")) return "application/zip"
-  return null
-}
-
-const originalFetch = self.fetch.bind(self)
-self.fetch = async (
-  input: RequestInfo | URL,
-  init?: RequestInit,
-): Promise<Response> => {
-  if (init?.method && init.method !== "GET") {
-    return originalFetch(input, init)
-  }
-
-  const url =
-    typeof input === "string"
-      ? input
-      : input instanceof URL
-        ? input.href
-        : input.url
-
-  if (!shouldInterceptUrl(url)) {
-    return originalFetch(input, init)
-  }
-
-  const fileName = url.split("/").pop() || url
-
-  try {
-    const cache = await caches.open(CACHE_NAME)
-    const cachedResponse = await cache.match(url)
-
-    if (cachedResponse) {
-      return cachedResponse
-    }
-
-    const response = await originalFetch(input, init)
-
-    if (!response.ok) {
-      console.warn(`[Pyodide] Fetch failed: ${fileName} (${response.status})`)
-      return response
-    }
-
-    const mimeType = getMimeType(url)
-
-    const arrayBuffer = await response.arrayBuffer()
-    const newHeaders = new Headers(response.headers)
-    if (mimeType) {
-      newHeaders.set("Content-Type", mimeType)
-    }
-
-    const correctedResponse = new Response(arrayBuffer, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: newHeaders,
-    })
-
-    const responseToCache = new Response(arrayBuffer, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: newHeaders,
-    })
-
-    cache.put(url, responseToCache).catch(e => {
-      console.warn(`[Pyodide] Failed to cache: ${fileName}`, e)
-    })
-
-    return correctedResponse
-  } catch (e) {
-    console.warn(`[Pyodide] Interceptor error for ${fileName}:`, e)
-    return originalFetch(input, init)
+// Earlier versions copied every Pyodide file here. They already ship inside the
+// app, and the copies outlived app updates.
+async function deleteOldAssetCaches(): Promise<void> {
+  for (const name of await caches.keys()) {
+    if (name.startsWith("pyodide-cache-")) await caches.delete(name)
   }
 }
 
@@ -284,210 +204,93 @@ function createMainProxy(methodPrefix: string): any {
   )
 }
 
-async function installMobileRequirements(): Promise<void> {
-  if (!pyodide) throw new Error("Pyodide not initialized")
+const PYTHON_ROOT = "/python"
 
-  const wheelsManifestResponse = await fetch("/python/wheels_manifest.py", {
-    cache: "no-store",
-  })
-  if (!wheelsManifestResponse.ok) {
-    const body = await wheelsManifestResponse.text().catch(() => "")
+async function fetchBundle(name: string): Promise<BundledFile[]> {
+  const url = `${PYTHON_ROOT}/bundle_${name}.bin`
+  const response = await fetch(url)
+  if (!response.ok) {
     throw new Error(
-      `Failed to load /python/wheels_manifest.py: ${wheelsManifestResponse.status} ${wheelsManifestResponse.statusText}${body ? `\n${body}` : ""}. ` +
+      `Failed to load ${url}: ${response.status} ${response.statusText}. ` +
         "Run: pnpm -C frontend/app build:python",
     )
   }
+  return readModuleBundle(await response.arrayBuffer())
+}
 
-  const wheelsManifestSource = await wheelsManifestResponse.text()
+async function loadModules(stage: keyof typeof stageBundles): Promise<void> {
+  if (!pyodide) throw new Error("Pyodide not initialized")
 
-  const response = await fetch("/python/mobile_requirements.py", {
-    cache: "no-store",
-  })
-  if (!response.ok) {
-    const body = await response.text().catch(() => "")
-    throw new Error(
-      `Failed to load /python/mobile_requirements.py: ${response.status} ${response.statusText}${body ? `\n${body}` : ""}`,
-    )
-  }
+  const bundles = await Promise.all(stageBundles[stage].map(fetchBundle))
 
-  const source = await response.text()
-
-  pyodide.FS.mkdirTree("/python")
-  pyodide.FS.writeFile("/python/wheels_manifest.py", wheelsManifestSource)
-  pyodide.FS.writeFile("/python/mobile_requirements.py", source)
-
-  await pyodide.runPythonAsync(
-    [
-      "import sys",
-      'if "/python" not in sys.path: sys.path.append("/python")',
-      "import wheels_manifest",
-    ].join("\n"),
-  )
-
-  const hasCorePackages = await pyodide.runPythonAsync(
-    [
-      "from mobile_requirements import has_core_packages",
-      "has_core_packages()",
-    ].join("\n"),
-  )
-
-  if (hasCorePackages) {
-    await pyodide.loadPackage("micropip")
+  const { FS } = pyodide
+  const createdDirs = new Set<string>()
+  for (const { path, data } of bundles.flat()) {
+    const target = `${PYTHON_ROOT}/${path}`
+    const dir = target.substring(0, target.lastIndexOf("/"))
+    if (!createdDirs.has(dir)) {
+      FS.mkdirTree(dir)
+      createdDirs.add(dir)
+    }
+    FS.writeFile(target, data, { canOwn: true })
   }
 
   await pyodide.runPythonAsync(
-    ["from mobile_requirements import install", "await install()"].join("\n"),
+    [
+      "import importlib, sys",
+      `for path in ("${PYTHON_ROOT}", "${PYTHON_ROOT}/finanze"):`,
+      "    if path not in sys.path: sys.path.insert(0, path)",
+      "importlib.invalidate_caches()",
+      "import dataclass_code",
+      `dataclass_code.load_saved(${JSON.stringify(stageBundles[stage])})`,
+    ].join("\n"),
   )
+}
+
+async function runRequirements(install: string): Promise<void> {
+  if (!pyodide) throw new Error("Pyodide not initialized")
+
+  await pyodide.runPythonAsync(
+    `import mobile_requirements\nawait mobile_requirements.${install}()`,
+  )
+}
+
+async function installMobileRequirements(): Promise<void> {
+  // The list of packages to install comes with the core modules
+  await loadModules("core")
+  await runRequirements("install")
 }
 
 async function installDeferredRequirements(): Promise<void> {
-  if (!pyodide) throw new Error("Pyodide not initialized")
-
-  await pyodide.loadPackage("micropip")
-
-  await pyodide.runPythonAsync(
-    [
-      "from mobile_requirements import install_deferred",
-      "await install_deferred()",
-    ].join("\n"),
-  )
-}
-
-async function loadModulesFromManifest(manifestPath: string): Promise<void> {
-  if (!pyodide) throw new Error("Pyodide not initialized")
-
-  const response = await fetch(manifestPath)
-  if (!response.ok) {
-    throw new Error(
-      `Failed to load manifest ${manifestPath}: ${response.statusText}`,
-    )
-  }
-
-  const manifest: { files: string[] } = await response.json()
-
-  await Promise.all(
-    manifest.files.map(async filePath => {
-      const fileRes = await fetch(`/python/${filePath}`)
-      if (!fileRes.ok) throw new Error(fileRes.statusText)
-
-      const content = await fileRes.arrayBuffer()
-      const data = new Uint8Array(content)
-
-      const targetPath = `/python/${filePath}`
-
-      const dir = targetPath.substring(0, targetPath.lastIndexOf("/"))
-      if (dir) {
-        pyodide!.FS.mkdirTree(dir)
-      }
-
-      pyodide!.FS.writeFile(targetPath, data)
-    }),
-  )
+  await runRequirements("install_deferred")
 }
 
 async function loadAppModules(): Promise<void> {
   if (!pyodide) throw new Error("Pyodide not initialized")
 
-  await loadModulesFromManifest("/python/manifest_core.json")
-
-  await pyodide.runPythonAsync(
-    [
-      "import sys",
-      'if "/python" not in sys.path: sys.path.insert(0, "/python")',
-      'if "/python/finanze" not in sys.path: sys.path.insert(0, "/python/finanze")',
-    ].join("\n"),
-  )
-
   await pyodide.runPythonAsync("import init")
 }
 
 async function loadDeferredModules(): Promise<void> {
-  if (!pyodide) throw new Error("Pyodide not initialized")
-
-  await loadModulesFromManifest("/python/manifest_deferred.json")
+  await loadModules("deferred")
 }
 
 async function installLazyRequirements(): Promise<void> {
-  if (!pyodide) throw new Error("Pyodide not initialized")
-
-  await pyodide.loadPackage("micropip")
-
-  await pyodide.runPythonAsync(
-    [
-      "from mobile_requirements import install_lazy",
-      "await install_lazy()",
-    ].join("\n"),
-  )
+  await runRequirements("install_lazy")
 }
 
 async function loadLazyModules(): Promise<void> {
-  if (!pyodide) throw new Error("Pyodide not initialized")
-
-  await loadModulesFromManifest("/python/manifest_lazy.json")
+  await loadModules("lazy")
 }
 
 async function installBackgroundRequirements(): Promise<void> {
-  if (!pyodide) throw new Error("Pyodide not initialized")
-
-  // The background worker skips the core install path that normally writes the
-  // requirement helper modules, so make sure they are present first.
-  const wheelsManifestResponse = await fetch("/python/wheels_manifest.py", {
-    cache: "no-store",
-  })
-  if (!wheelsManifestResponse.ok) {
-    const body = await wheelsManifestResponse.text().catch(() => "")
-    throw new Error(
-      `Failed to load /python/wheels_manifest.py: ${wheelsManifestResponse.status} ${wheelsManifestResponse.statusText}${body ? `\n${body}` : ""}. ` +
-        "Run: pnpm -C frontend/app build:python",
-    )
-  }
-  const wheelsManifestSource = await wheelsManifestResponse.text()
-
-  const response = await fetch("/python/mobile_requirements.py", {
-    cache: "no-store",
-  })
-  if (!response.ok) {
-    const body = await response.text().catch(() => "")
-    throw new Error(
-      `Failed to load /python/mobile_requirements.py: ${response.status} ${response.statusText}${body ? `\n${body}` : ""}`,
-    )
-  }
-  const source = await response.text()
-
-  pyodide.FS.mkdirTree("/python")
-  pyodide.FS.writeFile("/python/wheels_manifest.py", wheelsManifestSource)
-  pyodide.FS.writeFile("/python/mobile_requirements.py", source)
-
-  await pyodide.runPythonAsync(
-    [
-      "import sys",
-      'if "/python" not in sys.path: sys.path.append("/python")',
-      "import wheels_manifest",
-    ].join("\n"),
-  )
-
-  await pyodide.loadPackage("micropip")
-
-  await pyodide.runPythonAsync(
-    [
-      "from mobile_requirements import install_background",
-      "await install_background()",
-    ].join("\n"),
-  )
+  // This worker never loads the core modules, so it brings its own list
+  await loadModules("background")
+  await runRequirements("install_background")
 }
 
 async function loadBackgroundModules(): Promise<void> {
   if (!pyodide) throw new Error("Pyodide not initialized")
-
-  await loadModulesFromManifest("/python/manifest_background.json")
-
-  await pyodide.runPythonAsync(
-    [
-      "import sys",
-      'if "/python" not in sys.path: sys.path.insert(0, "/python")',
-      'if "/python/finanze" not in sys.path: sys.path.insert(0, "/python/finanze")',
-    ].join("\n"),
-  )
 
   await pyodide.runPythonAsync("import init_background")
 }
@@ -649,6 +452,9 @@ result
 
       if (payload?.installMobileRequirements) {
         await installMobileRequirements()
+        deleteOldAssetCaches().catch(e => {
+          console.warn("[Pyodide] Failed to delete the old asset caches", e)
+        })
       }
 
       postResponse(id, true, { ok: true })

@@ -421,6 +421,14 @@ class InstrumentProviderUnavailable(Exception):
     pass
 
 
+class CryptoAssetsUnavailable(Exception):
+    """Raised when there is no list of cryptos to search in, neither saved nor
+    remote, so finding nothing proves nothing"""
+
+    def __init__(self):
+        super().__init__("The list of cryptos could not be loaded")
+
+
 class GoalNotFound(Exception):
     pass
 

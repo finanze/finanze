@@ -4117,6 +4117,8 @@
           "platformHint": "Select a platform to auto-fill the entity.",
           "searchResults": "Search results",
           "noResults": "No results found",
+          "slowSearch": "The list can sometimes take a little longer to load",
+          "listUnavailable": "The list couldn't be loaded. Check your connection and try again.",
           "clearSelection": "Clear selection",
           "existing": "Existing"
         },

@@ -4,6 +4,7 @@ import pytest
 
 from domain.dezimal import Dezimal
 from domain.crypto import CryptoCurrencyType
+from domain.exception.exceptions import CryptoAssetsUnavailable
 from domain.external_integration import ExternalIntegrationId
 from infrastructure.client.rates.crypto.coinmarketcap_dataset_client import (
     CoinMarketCapDatasetClient,
@@ -148,6 +149,10 @@ class TestCoinMarketCapDatasetClient:
 
         assert await client.search("btc") == []
         assert await client.get_prices(["BTC"], ["EUR"]) == {}
-        assert await client.asset_lookup(symbol="btc") == []
         assert await client.get_asset_platforms() == {}
         assert await client.get_asset_details("1", ["EUR"]) is None
+
+    @pytest.mark.asyncio
+    async def test_asset_lookup_says_when_there_is_no_list(self):
+        with pytest.raises(CryptoAssetsUnavailable):
+            await _client(None).asset_lookup(symbol="btc")

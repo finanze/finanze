@@ -4129,6 +4129,8 @@
           "platformHint": "Selecciona una plataforma para completar la entidad.",
           "searchResults": "Resultados de búsqueda",
           "noResults": "No se encontraron resultados",
+          "slowSearch": "A veces el listado tarda un poco más en cargar",
+          "listUnavailable": "No se ha podido cargar el listado. Comprueba tu conexión e inténtalo de nuevo.",
           "clearSelection": "Limpiar selección",
           "existing": "Existente"
         },

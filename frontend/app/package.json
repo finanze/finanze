@@ -25,7 +25,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "dev:mobile": "pnpm run build:python && vite --host --mode mobile",
+    "dev:mobile": "export FINANZE_PYTHON_PRECOMPILE=0 && pnpm run build:python && vite --host --mode mobile",
     "build": "tsc && vite build",
     "build:python": "node scripts/bundle-python.js",
     "build:mobile": "MOBILE_BUILD=1 pnpm run build && pnpm run build:python",

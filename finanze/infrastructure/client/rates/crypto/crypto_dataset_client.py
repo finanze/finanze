@@ -152,6 +152,7 @@ class CryptoDatasetClient:
         self._datasets: dict[str, CryptoDataset] = {}
         self._last_attempt: dict[str, datetime] = {}
         self._locks: dict[str, asyncio.Lock] = {}
+        self._refresh_tasks: dict[str, asyncio.Task] = {}
 
     async def load_coingecko(
         self, max_age: timedelta = LIST_MAX_AGE, **kwargs
@@ -164,27 +165,55 @@ class CryptoDatasetClient:
         return await self._load(self.COINMARKETCAP, max_age, **kwargs)
 
     async def _load(
-        self, dataset_key: str, max_age: timedelta, **kwargs
+        self,
+        dataset_key: str,
+        max_age: timedelta,
+        searching: bool = False,
+        retry: bool = True,
+        **kwargs,
     ) -> Optional[CryptoDataset]:
+        """When `searching` someone is waiting for the list: an outdated copy is
+        served while the new one is downloaded, and without any copy the download
+        is tried again even if it has just failed, unless `retry` is off."""
         cached = self._datasets.get(dataset_key)
-        if cached is not None and self._is_fresh(cached, max_age):
-            return cached
-
         if cached is None:
-            stored = await self._load_from_store(dataset_key)
-            if stored is not None:
-                self._datasets[dataset_key] = stored
-                cached = stored
-                if self._is_fresh(stored, max_age):
-                    return stored
+            cached = await self._load_stored(dataset_key)
+        if cached is not None:
+            if self._is_fresh(cached, max_age):
+                return cached
+            if searching:
+                self._refresh_in_background(dataset_key, max_age, cached, **kwargs)
+                return cached
 
-        return await self._refresh(dataset_key, max_age, cached, **kwargs)
+        return await self._refresh(
+            dataset_key, max_age, cached, retry=searching and retry, **kwargs
+        )
+
+    async def _load_stored(self, dataset_key: str) -> Optional[CryptoDataset]:
+        async with self._locks.setdefault(dataset_key, asyncio.Lock()):
+            if dataset_key not in self._datasets:
+                stored = await self._load_from_store(dataset_key)
+                if stored is not None:
+                    self._datasets[dataset_key] = stored
+            return self._datasets.get(dataset_key)
+
+    def _refresh_in_background(
+        self, dataset_key: str, max_age: timedelta, current: CryptoDataset, **kwargs
+    ) -> None:
+        running = self._refresh_tasks.get(dataset_key)
+        if running is not None and not running.done():
+            return
+        if self._cooldown_elapsed(dataset_key):
+            self._refresh_tasks[dataset_key] = asyncio.create_task(
+                self._refresh(dataset_key, max_age, current, **kwargs)
+            )
 
     async def _refresh(
         self,
         dataset_key: str,
         max_age: timedelta,
         current: Optional["CryptoDataset"],
+        retry: bool = False,
         **kwargs,
     ) -> Optional["CryptoDataset"]:
         lock = self._locks.setdefault(dataset_key, asyncio.Lock())
@@ -195,7 +224,8 @@ class CryptoDatasetClient:
             if latest is not None and self._is_fresh(latest, max_age):
                 return latest
 
-            if not self._cooldown_elapsed(dataset_key):
+            skip_cooldown = retry and latest is None
+            if not skip_cooldown and not self._cooldown_elapsed(dataset_key):
                 return latest
 
             self._last_attempt[dataset_key] = datetime.now(timezone.utc)

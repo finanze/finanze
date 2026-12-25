@@ -16,6 +16,7 @@ from domain.crypto import (
 from domain.dezimal import Dezimal
 from domain.entity import Entity
 from domain.exception.exceptions import (
+    CryptoAssetsUnavailable,
     InvalidProvidedCredentials,
     MissingFieldsError,
     TooManyRequests,
@@ -101,18 +102,21 @@ class CoinGeckoClient:
                 continue
         return results
 
-    async def _load_coin_list_cache(self) -> None:
+    async def _load_coin_list_cache(self, searching: bool = False) -> None:
         try:
-            dataset = await self._dataset_client.load_coingecko()
+            dataset = await self._dataset_client.load_coingecko(searching=searching)
             if dataset is not None:
                 self._coin_list_cache = dataset.to_coingecko_coin_list()
                 self._coin_list_last_updated = dataset.updated_at
         except Exception as e:
             self._log.warning(f"Failed to load coin list from dataset: {e}")
 
-    async def _load_platforms_cache(self) -> None:
+    async def _load_platforms_cache(self, searching: bool = False) -> None:
         try:
-            dataset = await self._dataset_client.load_coingecko()
+            # A search has just asked for this same file to get the coin list
+            dataset = await self._dataset_client.load_coingecko(
+                searching=searching, retry=False
+            )
             if dataset is not None:
                 self._platforms_cache = dataset.to_coingecko_platforms()
                 self._platforms_last_updated = dataset.updated_at
@@ -141,17 +145,21 @@ class CoinGeckoClient:
         age = datetime.now(tzlocal()) - self._coin_list_last_updated
         return age < timedelta(days=self.CACHE_MAX_AGE_DAYS)
 
-    async def _get_coin_list(self) -> list[dict[str, Any]]:
+    async def _get_coin_list(
+        self, searching: bool = False, retry: bool = True
+    ) -> list[dict[str, Any]]:
         if self._is_coin_list_cache_valid():
             return self._coin_list_cache
 
-        await self._load_coin_list_cache()
-        if self._is_coin_list_cache_valid():
+        await self._load_coin_list_cache(searching)
+        if self._is_coin_list_cache_valid() or (searching and self._coin_list_cache):
             return self._coin_list_cache
 
         params = {"include_platform": "true"}
         try:
-            data = await self._fetch("/coins/list", params=params, timeout=self.TIMEOUT)
+            data = await self._fetch(
+                "/coins/list", params=params, timeout=self.TIMEOUT, retry=retry
+            )
         except Exception as e:
             self._log.error(f"Failed to fetch coin list from CoinGecko: {e}")
             if self._coin_list_cache:
@@ -183,17 +191,29 @@ class CoinGeckoClient:
         if not query_lower:
             return []
 
-        coin_list = await self._get_coin_list()
-        platforms_index = await self.get_asset_platforms()
+        matches = await self._lookup(query_lower, bool(symbol), searching=True)
+        if not matches and not self._is_coin_list_cache_valid():
+            # It may be newer than the outdated list that has just answered
+            matches = await self._lookup(query_lower, bool(symbol))
+        return matches
+
+    async def _lookup(
+        self, query_lower: str, by_symbol: bool, searching: bool = False
+    ) -> list[AvailableCryptoAsset]:
+        # The retries add up to more than two minutes, too long for someone waiting
+        coin_list = await self._get_coin_list(searching, retry=False)
+        if not coin_list:
+            raise CryptoAssetsUnavailable()
+        platforms_index = await self.get_asset_platforms(searching, retry=False)
         matches: list[AvailableCryptoAsset] = []
 
         for coin in coin_list:
-            if symbol:
+            if by_symbol:
                 coin_symbol = (coin.get("symbol") or "").lower()
                 if coin_symbol.startswith(query_lower):
                     asset = self._map_coin_to_available_asset(coin, platforms_index)
                     matches.append(asset)
-            elif name:
+            else:
                 coin_name = (coin.get("name") or "").lower()
                 if coin_name.startswith(query_lower):
                     asset = self._map_coin_to_available_asset(coin, platforms_index)
@@ -233,16 +253,20 @@ class CoinGeckoClient:
             provider_id=coin.get("id", ""),
         )
 
-    async def get_asset_platforms(self) -> dict[str, CryptoPlatform]:
+    async def get_asset_platforms(
+        self, searching: bool = False, retry: bool = True
+    ) -> dict[str, CryptoPlatform]:
         if self._is_platforms_cache_valid():
             return self._build_platforms_index(self._platforms_cache)
 
-        await self._load_platforms_cache()
-        if self._is_platforms_cache_valid():
+        await self._load_platforms_cache(searching)
+        if self._is_platforms_cache_valid() or (searching and self._platforms_cache):
             return self._build_platforms_index(self._platforms_cache)
 
         try:
-            data = await self._fetch("/asset_platforms", timeout=self.TIMEOUT)
+            data = await self._fetch(
+                "/asset_platforms", timeout=self.TIMEOUT, retry=retry
+            )
         except Exception as e:
             self._log.error(f"Failed to fetch asset platforms from CoinGecko: {e}")
             if self._platforms_cache:
@@ -698,7 +722,11 @@ class CoinGeckoClient:
         return self.ENTITY_CHAIN_MAP.get(provider_id)
 
     async def _fetch(
-        self, path: str, params: dict[str, Any] | None = None, timeout: int = TIMEOUT
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+        timeout: int = TIMEOUT,
+        retry: bool = True,
     ) -> dict:
         url = f"{self.BASE_URL}{path}"
         try:
@@ -706,7 +734,7 @@ class CoinGeckoClient:
                 url,
                 params=params,
                 request_timeout=timeout,
-                max_retries=self.MAX_RETRIES,
+                max_retries=self.MAX_RETRIES if retry else 0,
                 backoff_exponent_base=self.BACKOFF_EXPONENT_BASE,
                 backoff_factor=self.BACKOFF_FACTOR,
                 cooldown=self.COOLDOWN,

@@ -1,12 +1,16 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 from domain.dezimal import Dezimal
+from domain.exception.exceptions import CryptoAssetsUnavailable
+from infrastructure.client.rates.crypto import coingecko_client
 from infrastructure.client.rates.crypto.coingecko_client import CoinGeckoClient
 from infrastructure.client.rates.crypto.crypto_dataset_client import (
     CryptoDataset,
+    CryptoDatasetClient,
     CryptoDatasetCoin,
     CryptoDatasetPlatform,
 )
@@ -16,7 +20,7 @@ class _StubDatasetClient:
     def __init__(self, dataset):
         self._dataset = dataset
 
-    async def load_coingecko(self):
+    async def load_coingecko(self, searching=False, retry=True):
         return self._dataset
 
 
@@ -75,6 +79,81 @@ class TestLazyCloudCache:
         assert len(results) == 1
         assert results[0].symbol == "ETH"
         client._fetch.assert_not_called()
+
+
+class TestAssetLookupWithOutdatedList:
+    @staticmethod
+    def _client(new_coin: str | None = None) -> CoinGeckoClient:
+        old, new = _dataset(), _dataset()
+        old.updated_at -= timedelta(days=10)
+        if new_coin:
+            new.coins[0].symbol = new_coin
+        client = _build_client()
+        client._dataset_client = AsyncMock()
+        client._dataset_client.load_coingecko.side_effect = (
+            lambda searching=False, retry=True: old if searching else new
+        )
+        return client
+
+    @pytest.mark.asyncio
+    async def test_answers_without_waiting_for_the_new_one(self):
+        client = self._client()
+
+        results = await client.asset_lookup(symbol="eth")
+
+        assert [r.symbol for r in results] == ["ETH"]
+        for call in client._dataset_client.load_coingecko.await_args_list:
+            assert call.kwargs["searching"] is True
+
+    @pytest.mark.asyncio
+    async def test_waits_for_the_new_one_when_nothing_matches(self):
+        client = self._client(new_coin="new")
+
+        results = await client.asset_lookup(symbol="new")
+
+        assert [r.symbol for r in results] == ["NEW"]
+
+    @pytest.mark.asyncio
+    async def test_says_when_there_is_no_list_at_all(self):
+        client = _build_client()
+        client._dataset_client = _StubDatasetClient(None)
+
+        with pytest.raises(CryptoAssetsUnavailable):
+            await client.asset_lookup(name="ether")
+
+    @pytest.mark.asyncio
+    async def test_does_not_retry_the_live_api_while_someone_waits(self, monkeypatch):
+        http_get = AsyncMock(side_effect=httpx.ConnectError("offline"))
+        monkeypatch.setattr(coingecko_client, "http_get_with_backoff", http_get)
+        outdated = _dataset()
+        outdated.updated_at -= timedelta(days=30)
+
+        client = CoinGeckoClient(dataset_client=_StubDatasetClient(outdated))
+        assert await client.asset_lookup(symbol="new") == []
+        client = CoinGeckoClient(dataset_client=_StubDatasetClient(None))
+        with pytest.raises(CryptoAssetsUnavailable):
+            await client.asset_lookup(symbol="new")
+
+        assert {call.kwargs["max_retries"] for call in http_get.await_args_list} == {0}
+
+    @pytest.mark.asyncio
+    async def test_a_failed_list_is_asked_for_once_per_search(self):
+        dataset_client = CryptoDatasetClient()
+        dataset_client._session = AsyncMock()
+        dataset_client._session.get.side_effect = httpx.ConnectError("down")
+        client = CoinGeckoClient(dataset_client=dataset_client)
+        client._fetch = AsyncMock(
+            side_effect=lambda path, **_: (
+                [{"id": "ethereum", "symbol": "eth", "name": "Ethereum"}]
+                if path == "/coins/list"
+                else [{"id": "ethereum", "name": "Ethereum"}]
+            )
+        )
+
+        results = await client.asset_lookup(symbol="eth")
+
+        assert [r.symbol for r in results] == ["ETH"]
+        dataset_client._session.get.assert_awaited_once()
 
 
 class TestGetPrices:

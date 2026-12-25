@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 from application.ports.error_reporter_port import ErrorReporterPort
 from domain.data_init import DataEncryptedError
 from domain.exception.exceptions import (
+    CryptoAssetsUnavailable,
     FlowNotFound,
     MissingFieldsError,
     ProtectedLabel,
@@ -39,6 +40,14 @@ class TestMapError:
             str(map_error("tool", FlowNotFound("flow not found: abc")))
             == "flow not found: abc"
         )
+
+    def test_unavailable_crypto_list_is_not_unexpected(self):
+        reporter = MagicMock(spec=ErrorReporterPort)
+
+        error = map_error("tool", CryptoAssetsUnavailable(), reporter)
+
+        assert "could not be loaded" in str(error)
+        reporter.capture_exception.assert_not_called()
 
     def test_protected_label(self):
         assert "protected" in str(map_error("tool", ProtectedLabel()))

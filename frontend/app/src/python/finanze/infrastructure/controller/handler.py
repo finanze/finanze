@@ -24,6 +24,8 @@ from domain.exception.exceptions import (
     GoalAlreadyExists,
     InvalidGoal,
     BenchmarkHistoryUnavailable,
+    CloudAccessBlocked,
+    CryptoAssetsUnavailable,
     AIProviderError,
     InvalidProvidedCredentials,
     InvalidUserCredentials,
@@ -202,6 +204,9 @@ async def handle_request(router, method, path, body, headers):
         elif isinstance(e, BenchmarkHistoryUnavailable):
             status = 503
             data = {"code": "BENCHMARK_UNAVAILABLE", "message": str(e)}
+        elif isinstance(e, CryptoAssetsUnavailable):
+            status = 503
+            data = {"code": "CRYPTO_ASSETS_UNAVAILABLE", "message": str(e)}
         elif isinstance(e, AIProviderError):
             status = 502
             data = {
@@ -289,6 +294,9 @@ async def handle_request(router, method, path, body, headers):
         elif isinstance(e, PermissionDenied):
             status = 403
             data = {"code": "PERMISSION_DENIED", "message": str(e)}
+        elif isinstance(e, CloudAccessBlocked):
+            status = 403
+            data = {"code": "CLOUD_ACCESS_BLOCKED", "message": str(e)}
         elif isinstance(e, ExternalProviderAppNotLinked):
             status = 409
             data = {"code": "EXTERNAL_PROVIDER_APP_NOT_LINKED"}

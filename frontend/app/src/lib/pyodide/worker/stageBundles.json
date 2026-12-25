@@ -1,0 +1,6 @@
+{
+  "core": ["core", "core_shared"],
+  "deferred": ["deferred", "deferred_shared"],
+  "lazy": ["lazy", "lazy_shared"],
+  "background": ["background", "core_shared", "deferred_shared", "lazy_shared"]
+}

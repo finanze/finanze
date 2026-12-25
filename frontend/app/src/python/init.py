@@ -15,5 +15,13 @@ async def initialize_deferred():
     await app.initialize_deferred()
 
 
+async def wait_feature_flags():
+    await app.ff_client.wait_known()
+
+
+async def wait_fresh_feature_flags():
+    await app.ff_client.wait_loaded()
+
+
 async def initialize_lazy():
     await app.initialize_lazy()
