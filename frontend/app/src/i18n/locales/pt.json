@@ -553,7 +553,12 @@
     "CURRENTLY_UNAVAILABLE": "{entity} está indisponível devido a manutenção programada. Tente novamente mais tarde.",
     "BLOCKED": "{entity} bloqueou o acesso a partir da sua ligação por motivos de segurança. Aguarde algumas horas ou tente outra rede (por exemplo, dados móveis ou sem VPN).",
     "REMOTE_FAILED": "A entidade não respondeu corretamente. Tente novamente mais tarde.",
+    "CLOUD_ACCESS_BLOCKED": "Não é possível aceder à Cloud a partir desta ligação. Se usa uma VPN, desligue-a ou mude de país e tente novamente.",
+    "NO_SHARED_ACCOUNTS": "O Enable Banking não partilha nenhuma conta de {entity}. Adicione-as no painel e volte a associar o banco.",
     "LINK_EXPIRED": "A ligação de conexão expirou. Volte a associar a entidade para continuar.",
+    "INCOMPLETE_DATA": "{entity} não conseguiu ler tudo ({affected}), por isso os seus dados anteriores foram mantidos. Última obtenção completa: {date}.",
+    "INCOMPLETE_DATA_ALL": "todas as redes",
+    "INCOMPLETE_DATA_NEVER": "nunca",
     "PARTIALLY_COMPLETED": "Nem todas as origens de {entity} foram carregadas com sucesso.",
     "PARTIALLY_COMPLETED_FEATURES": "Não foi possível carregar algumas funcionalidades de {entity}: {features}.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} não permitiu obter movimentos com mais de 3 meses. Solicite-os primeiro na aplicação de {entity} no seu dispositivo principal, aprove aí a assinatura e volte a obter os dados.",
@@ -665,6 +670,17 @@
     "enableBankingNoLinkedAccountsBefore": "Pode ainda não ter associado este banco no",
     "enableBankingNoLinkedAccountsLinkLabel": "painel do Enable Banking",
     "enableBankingNoLinkedAccountsAfter": ". Associe-o primeiro e tente novamente.",
+    "sharedAccounts": {
+      "title": "As suas contas ainda não estão associadas",
+      "description": "O acesso foi concedido, mas o Enable Banking só partilha as contas que adicionar antes no seu painel.",
+      "addTitle": "Adicione as suas contas: {bank}",
+      "addText": "Abra a sua aplicação no painel do Enable Banking e associe as contas que quer ver aqui.",
+      "returnTitle": "Volte e ligue novamente",
+      "returnText": "O banco voltará a pedir autorização e, desta vez, as suas contas aparecerão.",
+      "openPanel": "Abrir Enable Banking",
+      "retry": "Já as adicionei, ligar",
+      "unknownBank": "o seu banco"
+    },
     "psuTypeTitle": "Tipo de conta",
     "psuTypePersonal": "Pessoal",
     "psuTypeBusiness": "Empresarial",
@@ -823,7 +839,18 @@
         "confirmEdit": "Guardar alterações",
         "cancelEdit": "Cancelar edição",
         "hideUnknownTokensLabel": "Ocultar tokens desconhecidos",
-        "hideUnknownTokensDescription": "Excluir tokens sem dados de referência das vistas e dos cálculos"
+        "hideUnknownTokensDescription": "Excluir tokens sem dados de referência das vistas e dos cálculos",
+        "walletDiscovery": {
+          "title": "Novos endereços das carteiras",
+          "description": "Com que frequência se procuram novos endereços nas suas carteiras xpub. O saldo dos já conhecidos é sempre atualizado.",
+          "options": {
+            "EVERY_UPDATE": "Sempre",
+            "SIX_HOURS": "6 h",
+            "TWELVE_HOURS": "12 h",
+            "DAY": "1 dia"
+          },
+          "warning": "Procurar em cada atualização gera muitos pedidos, que os fornecedores de dados podem limitar."
+        }
       }
     },
     "dataSettings": {
@@ -831,7 +858,9 @@
       "description": "Configurar a atualização e sincronização de dados",
       "trackedQuotes": {
         "title": "Preços de ativos manuais",
-        "description": "Tempo mínimo entre atualizações dos preços de ações, fundos, cripto e metais adicionados manualmente. É verificado ao abrir a aplicação.",
+        "description": "Com que frequência se atualizam os preços do que adiciona manualmente",
+        "intervalLabel": "Tempo mínimo entre atualizações",
+        "intervalDescription": "Para ações, fundos, cripto e metais. É verificado ao abrir a aplicação.",
         "options": {
           "FIVE_MINUTES": "5 min",
           "THIRTY_MINUTES": "30 min",
@@ -850,12 +879,12 @@
         "maxOutdatedLabel": "Tempo máximo sem atualização",
         "maxOutdatedDescription": "Atualizar entidades que não foram atualizadas durante este período",
         "maxOutdatedOptions": {
-          "THREE_HOURS": "3h",
-          "SIX_HOURS": "6h",
-          "TWELVE_HOURS": "12h",
-          "DAY": "1d",
-          "TWO_DAYS": "2d",
-          "WEEK": "1s"
+          "THREE_HOURS": "3 h",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 dia",
+          "TWO_DAYS": "2 dias",
+          "WEEK": "1 semana"
         },
         "entitiesLabel": "Selecionar entidades",
         "entitiesDescription": "Se nenhuma for selecionada, todas as entidades compatíveis serão atualizadas",
@@ -1400,6 +1429,33 @@
             {
               "type": "text",
               "value": " (existe um plano gratuito), crie uma chave de API e cole-a abaixo."
+            }
+          ]
+        }
+      },
+      "BTB_FINANCE": {
+        "description": "Obtenha as suas posições DeFi e de carteira em várias redes EVM, sem chave de API. Em alguns mercados de empréstimo pode faltar a dívida.",
+        "help": "Cobertura e privacidade",
+        "hint": {
+          "title": "Antes de ativar a BTB Finance",
+          "parts": [
+            {
+              "type": "text",
+              "value": "Os endereços das suas carteiras são enviados à BTB Finance. "
+            },
+            {
+              "type": "link",
+              "label": "Privacidade",
+              "url": "https://mcp.btb.finance/privacy"
+            },
+            {
+              "type": "text",
+              "value": "\u00a0·\u00a0"
+            },
+            {
+              "type": "link",
+              "label": "Cobertura",
+              "url": "https://mcp.btb.finance/developers"
             }
           ]
         }

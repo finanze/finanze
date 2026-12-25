@@ -3,12 +3,13 @@ import logging
 import os
 from asyncio import Lock
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 from uuid import UUID, uuid4
 
 from dateutil.tz import tzlocal
 
+from application.ports.config_port import ConfigPort
 from application.ports.crypto_asset_port import CryptoAssetRegistryPort
 from application.ports.crypto_entity_fetcher import CryptoEntityFetcher
 from application.ports.crypto_price_provider import CryptoAssetInfoProvider
@@ -18,6 +19,7 @@ from application.ports.external_integration_port import ExternalIntegrationPort
 from application.ports.last_fetches_port import LastFetchesPort
 from application.ports.position_port import PositionPort
 from application.ports.public_key_derivation import PublicKeyDerivation
+from application.ports.tracked_updates_port import TrackedUpdatesPort
 from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.use_cases.derive_crypto_addresses import get_coin_type_from_entity_id
 from application.use_cases.fetch_financial_data import handle_cooldown
@@ -37,6 +39,7 @@ from domain.entity import Entity, EntityType, Feature
 from domain.exception.exceptions import (
     EntityNotFound,
     ExecutionConflict,
+    IncompleteFetchData,
 )
 from domain.external_integration import (
     EnabledExternalIntegrations,
@@ -58,6 +61,7 @@ from domain.global_position import (
     ProductType,
 )
 from domain.public_key import AddressDerivationRequest, DerivedAddress
+from domain.settings import DEFAULT_WALLET_DISCOVERY_INTERVAL, SettingsSection
 from domain.use_cases.fetch_crypto_data import FetchCryptoData
 
 TARGET_FIAT = "EUR"
@@ -65,7 +69,11 @@ CRYPTO_POSITION_UPDATE_COOLDOWN = int(
     os.environ.get("CRYPTO_POSITION_UPDATE_COOLDOWN", 120)
 )
 UNUSED_GAP = 15
-DERIVATION_BATCH_SIZE = 25
+DERIVATION_BATCH_SIZE = 20
+
+
+def _discovery_key(wallet_id: UUID) -> str:
+    return f"WALLET_DISCOVERY:{wallet_id}"
 
 
 class FetchCryptoDataImpl(FetchCryptoData):
@@ -80,6 +88,8 @@ class FetchCryptoDataImpl(FetchCryptoData):
         external_integration_port: ExternalIntegrationPort,
         transaction_handler_port: TransactionHandlerPort,
         public_key_derivation: PublicKeyDerivation,
+        tracked_updates_port: TrackedUpdatesPort,
+        config_port: ConfigPort,
         error_reporter: Optional[ErrorReporterPort] = None,
     ):
         self._position_port = position_port
@@ -91,6 +101,8 @@ class FetchCryptoDataImpl(FetchCryptoData):
         self._external_integration_port = external_integration_port
         self._transaction_handler_port = transaction_handler_port
         self._public_key_derivation = public_key_derivation
+        self._tracked_updates_port = tracked_updates_port
+        self._config_port = config_port
         self._error_reporter = error_reporter
 
         self._locks: dict[UUID, Lock] = {}
@@ -136,6 +148,7 @@ class FetchCryptoDataImpl(FetchCryptoData):
         fetched_data = []
         exception = None
         failures: List[tuple[Entity, Exception]] = []
+        incomplete: list[dict] = []
         for entity in entities:
             lock = self._get_lock(entity.id)
 
@@ -154,14 +167,21 @@ class FetchCryptoDataImpl(FetchCryptoData):
                             enabled_integrations,
                         )
                     )
+                except IncompleteFetchData as e:
+                    self._log.warning("%s: %s", entity.name, e)
+                    incomplete.append(await self._describe_incomplete(entity, e))
                 except Exception as e:
                     self._log.exception(e)
                     exception = e
                     failures.append((entity, e))
 
+        details = {"incomplete": incomplete} if incomplete else None
+        if incomplete and len(entities) == 1:
+            return FetchResult(FetchResultCode.INCOMPLETE_DATA, details=details)
+
         code = (
             FetchResultCode.COMPLETED
-            if not exception
+            if not exception and not incomplete
             else FetchResultCode.PARTIALLY_COMPLETED
         )
         # Surfaced as an unexpected error response, which is reported there.
@@ -178,7 +198,20 @@ class FetchCryptoDataImpl(FetchCryptoData):
                     },
                 )
 
-        return FetchResult(code, data=fetched_data)
+        return FetchResult(code, data=fetched_data, details=details)
+
+    async def _describe_incomplete(
+        self, entity: Entity, error: IncompleteFetchData
+    ) -> dict:
+        records = await self._last_fetches_port.get_by_entity_id(entity.id)
+        last_complete = max(
+            (r.date for r in records if r.feature == Feature.POSITION), default=None
+        )
+        return {
+            "entity": entity.name,
+            "affected": error.affected,
+            "last_complete": last_complete.isoformat() if last_complete else None,
+        }
 
     async def get_data(
         self,
@@ -217,12 +250,18 @@ class FetchCryptoDataImpl(FetchCryptoData):
             data_by_address, derived_wallets
         )
 
-        derived_new_addresses, derived_results = await self._resolve_derived_addresses(
+        started_at = datetime.now(tzlocal())
+        (
+            derived_new_addresses,
+            derived_results,
+            searched_wallets,
+        ) = await self._resolve_derived_addresses(
             entity,
             derived_wallets,
             specific_fetcher,
             integrations,
             known_results_by_wallet,
+            options,
         )
         data_by_address.update(derived_results)
 
@@ -286,6 +325,11 @@ class FetchCryptoDataImpl(FetchCryptoData):
                     await self._crypto_wallet_port.update_hd_address_balances(
                         wallet.id, balances
                     )
+
+            for wallet_id in searched_wallets:
+                await self._tracked_updates_port.update_last_executed(
+                    _discovery_key(wallet_id), started_at
+                )
 
             await self._update_last_fetch(entity.id, [Feature.POSITION])
 
@@ -374,9 +418,16 @@ class FetchCryptoDataImpl(FetchCryptoData):
         fetcher: CryptoEntityFetcher,
         integrations: EnabledExternalIntegrations,
         known_results_by_wallet: dict[UUID, dict[str, CryptoFetchResult | None]],
-    ) -> tuple[dict[UUID, list[DerivedAddress]], dict[str, CryptoFetchResult | None]]:
+        options: FetchOptions,
+    ) -> tuple[
+        dict[UUID, list[DerivedAddress]],
+        dict[str, CryptoFetchResult | None],
+        list[UUID],
+    ]:
         new_derived_by_wallet: dict[UUID, list[DerivedAddress]] = {}
         all_results: dict[str, CryptoFetchResult | None] = {}
+        searched_wallets: list[UUID] = []
+        interval = await self._get_discovery_interval() if derived_wallets else None
 
         for wallet in derived_wallets:
             if not wallet.hd_wallet:
@@ -384,13 +435,90 @@ class FetchCryptoDataImpl(FetchCryptoData):
 
             coin_type = get_coin_type_from_entity_id(entity.id)
             pre_fetched = known_results_by_wallet.get(wallet.id, {})
+            if not options.deep and not await self._needs_discovery(
+                wallet, coin_type, fetcher, integrations, pre_fetched, interval
+            ):
+                continue
+
             new_derived, wallet_results = await self._discover_wallet_addresses(
                 wallet, coin_type, fetcher, integrations, pre_fetched
             )
             new_derived_by_wallet[wallet.id] = new_derived
             all_results.update(wallet_results)
+            searched_wallets.append(wallet.id)
 
-        return new_derived_by_wallet, all_results
+        return new_derived_by_wallet, all_results, searched_wallets
+
+    async def _get_discovery_interval(self) -> timedelta:
+        try:
+            settings = await self._config_port.load_sections({SettingsSection.DATA})
+            return settings.data.walletDiscovery.interval.duration
+        except Exception:
+            self._log.warning(
+                "Could not load the wallet discovery interval, using the default",
+                exc_info=True,
+            )
+            return DEFAULT_WALLET_DISCOVERY_INTERVAL.duration
+
+    async def _needs_discovery(
+        self,
+        wallet: CryptoWallet,
+        coin_type,
+        fetcher: CryptoEntityFetcher,
+        integrations: EnabledExternalIntegrations,
+        known_results: dict[str, CryptoFetchResult | None],
+        interval: timedelta,
+    ) -> bool:
+        last_search = await self._tracked_updates_port.get_last_executed(
+            _discovery_key(wallet.id)
+        )
+        if last_search is None:
+            return True
+        elapsed = datetime.now(tzlocal()) - last_search
+        if not timedelta(0) <= elapsed < interval:
+            return True
+
+        # Spending sends the change to an address that may still be unknown, and
+        # until it is found the wallet would look emptier than it is.
+        if any(
+            self._get_native_balance(known_results.get(a.address)) != a.balance
+            for a in wallet.hd_wallet.addresses
+        ):
+            return True
+
+        return await self._next_addresses_used(wallet, coin_type, fetcher, integrations)
+
+    async def _next_addresses_used(
+        self,
+        wallet: CryptoWallet,
+        coin_type,
+        fetcher: CryptoEntityFetcher,
+        integrations: EnabledExternalIntegrations,
+    ) -> bool:
+        next_receiving = self._next_index(wallet, change=0)
+        next_change = self._next_index(wallet, change=1)
+        derived = self._public_key_derivation.calculate(
+            AddressDerivationRequest(
+                xpub=wallet.hd_wallet.xpub,
+                coin=coin_type,
+                receiving_range=(next_receiving, next_receiving + 1),
+                change_range=(next_change, next_change + 1),
+                script_type=wallet.hd_wallet.script_type,
+            )
+        )
+        addresses = [da.address for da in [*derived.receiving, *derived.change]]
+        results = await self._fetch_addresses(addresses, fetcher, integrations)
+        return any(result and result.has_txs for result in results.values())
+
+    @staticmethod
+    def _next_index(wallet: CryptoWallet, change: int) -> int:
+        return (
+            max(
+                (a.index for a in wallet.hd_wallet.addresses if a.change == change),
+                default=-1,
+            )
+            + 1
+        )
 
     async def _discover_wallet_addresses(
         self,
@@ -400,20 +528,14 @@ class FetchCryptoDataImpl(FetchCryptoData):
         integrations: EnabledExternalIntegrations,
         known_results: dict[str, CryptoFetchResult | None] = None,
     ) -> tuple[list[DerivedAddress], dict[str, CryptoFetchResult | None]]:
-        known_receiving = [a for a in wallet.hd_wallet.addresses if a.change == 0]
-        known_change = [a for a in wallet.hd_wallet.addresses if a.change == 1]
-
         accumulated_results: dict[str, CryptoFetchResult | None] = dict(
             known_results or {}
         )
 
-        recv_start = max((a.index for a in known_receiving), default=-1) + 1
-        change_start = max((a.index for a in known_change), default=-1) + 1
-
         recv_gap = 0
         change_gap = 0
-        recv_idx = recv_start
-        change_idx = change_start
+        recv_idx = self._next_index(wallet, change=0)
+        change_idx = self._next_index(wallet, change=1)
         used_derived: list[DerivedAddress] = []
 
         while recv_gap < UNUSED_GAP or change_gap < UNUSED_GAP:
@@ -493,7 +615,7 @@ class FetchCryptoDataImpl(FetchCryptoData):
         include_wallet_tokens: bool = False,
     ) -> dict[str, CryptoFetchResult | None]:
         request = CryptoFetchRequest(
-            addresses=addresses,
+            addresses=list(dict.fromkeys(addresses)),
             integrations=integrations,
             txs=True,
             include_wallet_tokens=include_wallet_tokens,

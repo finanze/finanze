@@ -14,6 +14,7 @@ ManageableIntegration = Literal[
     "ETHERSCAN",
     "ETHPLORER",
     "ZERION",
+    "BTB_FINANCE",
     "COINGECKO",
     "COINMARKETCAP",
     "CRYPTOCOMPARE",

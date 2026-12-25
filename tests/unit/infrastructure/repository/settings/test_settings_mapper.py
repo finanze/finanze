@@ -16,6 +16,7 @@ from domain.settings import (
     PartialSettings,
     SettingsSection,
     TrackedQuotesInterval,
+    WalletDiscoveryInterval,
 )
 from domain.transactions import LabelOrigin
 from infrastructure.config.base_config import BASE_CONFIG
@@ -443,6 +444,33 @@ class TestTrackedQuotesSettings:
 
         assert sections["data"]["trackedQuotes"] == {"interval": "THIRTY_MINUTES"}
         json.loads(serialize_section(sections["data"]))
+
+
+class TestWalletDiscoverySettings:
+    TRACKED_QUOTES = {"interval": "ONE_HOUR"}
+
+    def _data(self, extra):
+        return sections_to_settings(
+            {"data": {"trackedQuotes": self.TRACKED_QUOTES, **extra}}, "x"
+        ).data
+
+    def test_missing_interval_uses_12_hours(self):
+        data = self._data({})
+
+        assert data.walletDiscovery.interval == WalletDiscoveryInterval.TWELVE_HOURS
+
+    @pytest.mark.parametrize("interval", list(WalletDiscoveryInterval))
+    def test_stored_interval_is_loaded(self, interval):
+        data = self._data({"walletDiscovery": {"interval": interval.value}})
+
+        assert data.walletDiscovery.interval == interval
+
+    @pytest.mark.parametrize("stored", [{"interval": "WEEK"}, "DAY", None])
+    def test_invalid_interval_falls_back_without_losing_the_rest(self, stored):
+        data = self._data({"walletDiscovery": stored})
+
+        assert data.walletDiscovery.interval == WalletDiscoveryInterval.TWELVE_HOURS
+        assert data.trackedQuotes.interval == TrackedQuotesInterval.ONE_HOUR
 
 
 class TestTaxResidenceCountrySettings:

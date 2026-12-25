@@ -209,6 +209,14 @@ Certains établissements financiers, comme Trade Republic, prennent également e
 
 Zerion est également pris en charge (avec une clé API gratuite) et permet de suivre plusieurs actifs crypto et DeFi.
 
+#### BTB Finance
+
+BTB Finance est une alternative facultative, en lecture seule et sans clé API. Elle est désactivée par défaut.
+
+- **Inclus** : prêts sur Aave V3, SparkLend, HyperLend et Venus (dépôts et dettes), vaults, staking, pools de liquidité de type Uniswap et, en option, les tokens du portefeuille, sur les principaux réseaux EVM.
+- **Non inclus** : Curve et les autres marchés de prêt.
+- **Confidentialité** : les adresses publiques de vos portefeuilles sont envoyées à BTB Finance ([politique](https://mcp.btb.finance/privacy)).
+
 #### Autres types d’entités
 
 L’application permet aussi de suivre des marchés de prédiction comme Polymarket, notamment les transactions, les profits et pertes (PnL) et les positions actuelles et historiques (pas les données saisies manuellement).

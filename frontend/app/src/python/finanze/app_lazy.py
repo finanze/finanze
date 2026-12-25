@@ -23,6 +23,7 @@ class LazyComponents:
             from infrastructure.client.crypto.ethplorer.ethplorer_client import (
                 EthplorerClient,
             )
+            from infrastructure.client.crypto.btb.btb_client import BtbClient
             from infrastructure.client.crypto.zerion.zerion_client import (
                 ZerionClient,
             )
@@ -39,6 +40,7 @@ class LazyComponents:
             from infrastructure.client.entity.crypto.tron.tron_fetcher import (
                 TronFetcher,
             )
+            from infrastructure.client.entity.crypto.btb.btb_fetcher import BtbFetcher
             from infrastructure.client.entity.crypto.zerion.zerion_fetcher import (
                 ZerionFetcher,
             )
@@ -312,6 +314,9 @@ class LazyComponents:
         from application.use_cases.update_goal import UpdateGoalImpl
         from application.use_cases.delete_goal import DeleteGoalImpl
         from infrastructure.repository.goals.goal_repository import GoalRepository
+        from infrastructure.repository.tracked_updates.tracked_updates_repository import (
+            TrackedUpdatesRepository,
+        )
         from application.use_cases.get_benchmark_history import (
             GetBenchmarkHistoryImpl,
         )
@@ -430,6 +435,7 @@ class LazyComponents:
             etherscan_client = EtherscanClient()
             ethplorer_client = EthplorerClient()
             zerion_client = ZerionClient()
+            btb_client = BtbClient()
 
             enablebanking_client = EnableBankingClient()
             polymarket_fetcher = PolymarketFetcher()
@@ -450,6 +456,7 @@ class LazyComponents:
                     etherscan_client, ethplorer_client
                 ),
                 domain.native_entities.ZERION: ZerionFetcher(zerion_client),
+                domain.native_entities.BTB_FINANCE: BtbFetcher(btb_client),
             }
             financial_entity_fetchers = {
                 domain.native_entities.MY_INVESTOR: MyInvestorScraper(),
@@ -500,6 +507,7 @@ class LazyComponents:
                 enablebanking_client
             )
             external_integrations[ExternalIntegrationId.ZERION] = zerion_client
+            external_integrations[ExternalIntegrationId.BTB_FINANCE] = btb_client
 
         csv_tsv_adapter = CSVFileTableAdapter()
         table_rw_adapter = TableRWDispatcher(
@@ -590,6 +598,8 @@ class LazyComponents:
                 d.ext_int_repo,
                 d.tx_handler,
                 public_key_derivation,
+                TrackedUpdatesRepository(client=db_client),
+                d.settings_repository,
                 self._core.error_reporter,
             )
             self.conn_crypto = ConnectCryptoWalletImpl(

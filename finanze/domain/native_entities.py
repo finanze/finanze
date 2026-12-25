@@ -380,6 +380,11 @@ BSC = _create_crypto_entity(
 ZERION = _create_crypto_entity(
     6, "Zerion", required_external_integrations=[ExternalIntegrationId.ZERION]
 )
+BTB_FINANCE = _create_crypto_entity(
+    7,
+    "BTB Finance",
+    required_external_integrations=[ExternalIntegrationId.BTB_FINANCE],
+)
 
 BINANCE = NativeCryptoExchangeEntity(
     id=UUID("ce000000-0000-0000-0000-000000000001"),
@@ -446,6 +451,7 @@ NATIVE_ENTITIES = [
     TRON,
     BSC,
     ZERION,
+    BTB_FINANCE,
     BINANCE,
     POLYMARKET,
     COMMODITIES,

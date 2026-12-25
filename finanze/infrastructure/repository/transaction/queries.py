@@ -271,6 +271,13 @@ class TransactionQueries(str, Enum):
     DELETE_BY_ID_INVESTMENT = "DELETE FROM investment_transactions WHERE id = ?"
     DELETE_BY_ID_ACCOUNT = "DELETE FROM account_transactions WHERE id = ?"
 
+    RENAME_INVESTMENT = """
+        UPDATE investment_transactions
+        SET name = ?
+        WHERE entity_account_id = ?
+          AND ref = ?
+    """
+
     DELETE_INVESTMENT_BY_ENTITY_ACCOUNT = (
         "DELETE FROM investment_transactions WHERE entity_account_id = ?"
     )

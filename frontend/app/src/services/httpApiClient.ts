@@ -274,12 +274,12 @@ export class HttpApiClient implements ApiClient {
 
     // Handle Blob/Text responses
     if (options?.responseType === "blob") {
-      if (!response.ok) this.handleError(response)
+      if (!response.ok) await this.handleError(response)
       return (await response.blob()) as unknown as T
     }
 
     if (options?.responseType === "text") {
-      if (!response.ok) this.handleError(response)
+      if (!response.ok) await this.handleError(response)
       return (await response.text()) as unknown as T
     }
 
@@ -316,9 +316,11 @@ export class HttpApiClient implements ApiClient {
     return data as T
   }
 
-  private handleError(response: Response) {
-    const error: any = new Error(response.statusText)
+  private async handleError(response: Response) {
+    const data = await response.json().catch(() => null)
+    const error: any = new Error(data?.message || response.statusText)
     error.status = response.status
+    error.code = data?.code
     throw error
   }
 }

@@ -246,6 +246,7 @@ from infrastructure.local_models.local_model_runtime import LocalModelRuntimeAda
 from infrastructure.local_models.local_models_ai_client import LocalModelsAIClient
 from infrastructure.client.crypto.etherscan.etherscan_client import EtherscanClient
 from infrastructure.client.crypto.ethplorer.ethplorer_client import EthplorerClient
+from infrastructure.client.crypto.btb.btb_client import BtbClient
 from infrastructure.client.crypto.zerion.zerion_client import ZerionClient
 from infrastructure.client.entity.crypto.bitcoin.bitcoin_fetcher import BitcoinFetcher
 from infrastructure.client.entity.crypto.bsc.bsc_fetcher import BSCFetcher
@@ -256,6 +257,7 @@ from infrastructure.client.entity.crypto.litecoin.litecoin_fetcher import (
     LitecoinFetcher,
 )
 from infrastructure.client.entity.crypto.tron.tron_fetcher import TronFetcher
+from infrastructure.client.entity.crypto.btb.btb_fetcher import BtbFetcher
 from infrastructure.client.entity.crypto.zerion.zerion_fetcher import ZerionFetcher
 from infrastructure.client.entity.exchange.binance.binance_fetcher import (
     BinanceFetcher,
@@ -582,6 +584,7 @@ class FinanzeServer:
         etherscan_client = EtherscanClient()
         ethplorer_client = EthplorerClient()
         zerion_client = ZerionClient()
+        btb_client = BtbClient()
         gocardless_client = GoCardlessClient(port=args.port)
         enablebanking_client = EnableBankingClient()
         polymarket_fetcher = PolymarketFetcher()
@@ -648,6 +651,7 @@ class FinanzeServer:
             domain.native_entities.TRON: TronFetcher(),
             domain.native_entities.BSC: BSCFetcher(etherscan_client, ethplorer_client),
             domain.native_entities.ZERION: ZerionFetcher(zerion_client),
+            domain.native_entities.BTB_FINANCE: BtbFetcher(btb_client),
         }
 
         if os.getenv("E2E_TEST_MODE", "").strip() == "1":
@@ -693,6 +697,7 @@ class FinanzeServer:
             ExternalIntegrationId.ENABLE_BANKING: enablebanking_client,
             ExternalIntegrationId.ETHPLORER: ethplorer_client,
             ExternalIntegrationId.ZERION: zerion_client,
+            ExternalIntegrationId.BTB_FINANCE: btb_client,
             **ai_clients,
         }
 
@@ -907,6 +912,8 @@ class FinanzeServer:
             external_integration_repository,
             transaction_handler,
             public_key_derivation,
+            tracked_updates_repository,
+            settings_repository,
             self._error_reporter,
         )
         fetch_external_financial_data = FetchExternalFinancialDataImpl(

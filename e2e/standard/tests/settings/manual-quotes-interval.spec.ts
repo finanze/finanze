@@ -7,7 +7,7 @@ const SETTINGS_PATH = '/api/v1/settings'
 
 const openSettings = async (page: Page) => {
     await page.locator('button[aria-label="Settings"]').first().click()
-    await expect(page.getByText(copy.title, { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: new RegExp(copy.title) }).click()
 }
 
 const leaveSettings = async (page: Page) => {
@@ -18,7 +18,7 @@ const leaveSettings = async (page: Page) => {
     await expect(page.getByRole('heading', { name: 'Integrations' }).first()).toBeVisible()
 }
 
-const slider = (page: Page) => page.getByRole('slider', { name: copy.title })
+const slider = (page: Page) => page.getByRole('slider', { name: copy.intervalLabel })
 const option = (page: Page, interval: string) =>
     page.getByTestId(`tracked-quotes-interval-option-${interval}`)
 const warning = (page: Page) => page.getByTestId('tracked-quotes-interval-warning')
@@ -39,7 +39,7 @@ test('chooses how often manual asset prices update and warns on short intervals'
     authenticatedPage: page,
 }) => {
     await openSettings(page)
-    await expect(page.getByText(copy.description, { exact: true })).toBeVisible()
+    await expect(page.getByText(copy.intervalDescription, { exact: true })).toBeVisible()
     await expect(slider(page)).toHaveAttribute('aria-valuetext', '8 h')
     await expect(warning(page)).toHaveCount(0)
 

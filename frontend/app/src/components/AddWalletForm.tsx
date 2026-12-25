@@ -21,7 +21,7 @@ import { useModalBackLock } from "@/hooks/useModalBackLock"
 import { ApiErrorException } from "@/utils/apiErrors"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/Tabs"
 import { deriveCryptoAddresses, setupIntegration } from "@/services/api"
-import { getIntegrationName } from "@/lib/integrations"
+import { getIntegrationHintParts, getIntegrationName } from "@/lib/integrations"
 
 export interface AddWalletSubmitData {
   name: string
@@ -42,6 +42,9 @@ interface AddWalletFormProps {
 }
 
 const MAX_ADDRESSES = 10
+
+// Integrations that can also read the plain tokens held in a wallet.
+const WALLET_TOKEN_INTEGRATIONS = new Set(["ZERION", "BTB_FINANCE"])
 
 const SCRIPT_TYPE_LABELS: Record<ScriptType, string> = {
   [ScriptType.P2PKH]: "P2PKH (Legacy)",
@@ -105,7 +108,9 @@ export function AddWalletForm({
 
   const isDerived = addressSource === AddressSource.DERIVED
   const showIncludeWalletTokens =
-    entity.required_external_integrations?.includes("ZERION") ?? false
+    entity.required_external_integrations?.some(id =>
+      WALLET_TOKEN_INTEGRATIONS.has(id),
+    ) ?? false
 
   const hasRequiredIntegrations =
     (entity.required_external_integrations?.length ?? 0) > 0
@@ -560,11 +565,17 @@ export function AddWalletForm({
                 )
                 const payload = integrationPayloads[integration.id] ?? {}
                 const fieldErrors = integrationFieldErrors[integration.id] ?? {}
+                // Without credentials to fill in, submitting this form enables
+                // the integration, so say here what the settings say.
+                const hintParts =
+                  schemaEntries.length === 0
+                    ? getIntegrationHintParts(t, integration.id)
+                    : undefined
 
                 return (
                   <div
                     key={integration.id}
-                    className="space-y-3 rounded-lg border border-gray-200 dark:border-gray-700 p-3"
+                    className="-mx-6 space-y-3 border-y border-gray-200 px-6 py-3 dark:border-gray-700 sm:mx-0 sm:rounded-lg sm:border sm:px-3"
                   >
                     <div>
                       <p className="text-sm font-medium">
@@ -576,6 +587,25 @@ export function AddWalletForm({
                       <p className="text-xs text-muted-foreground">
                         {t.walletForm.integrationSetup.helper}
                       </p>
+                      {hintParts && (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {hintParts.map((part, index) =>
+                            part.type === "text" ? (
+                              <span key={index}>{part.value}</span>
+                            ) : (
+                              <a
+                                key={index}
+                                href={part.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline text-primary"
+                              >
+                                {part.label}
+                              </a>
+                            ),
+                          )}
+                        </p>
+                      )}
                     </div>
                     {schemaEntries.map(([field, label]) => {
                       const value = payload[field] ?? ""
@@ -916,11 +946,11 @@ export function AddWalletForm({
           )}
 
           {showIncludeWalletTokens && (
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+            <div className="-mx-6 flex items-center justify-between gap-4 border-y border-gray-200 px-6 py-3 dark:border-gray-700 sm:mx-0 sm:rounded-lg sm:border sm:px-3">
               <div className="space-y-0.5">
                 <Label
                   htmlFor="include-wallet-tokens"
-                  className="text-sm font-medium"
+                  className="block text-sm font-medium leading-snug"
                 >
                   {t.walletForm.includeWalletTokens.label}
                 </Label>

@@ -46,6 +46,7 @@ import { useCloud } from "@/context/CloudContext"
 import { getExternalLoginAPI } from "@/lib/externalLogin"
 import { getChallengeWindowAPI } from "@/lib/challengeWindow"
 import { getConnectedAccountIds } from "@/utils/entityUtils"
+import { formatIncompleteFetchMessage } from "@/utils/incompleteFetch"
 import { startSmsOtpListening, stopSmsOtpListening } from "@/lib/mobile/smsOtp"
 
 export interface FetchOptions {
@@ -232,7 +233,7 @@ const entityHasSmsPin = (entity: Entity | null | undefined): boolean =>
 
 export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const navigate = useNavigate()
   const {
     showToast,
@@ -350,11 +351,11 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
     setChallengeRequired(false)
     setChallengeProcessId(null)
     setChallengeType(null)
+    setProcessId(null)
 
     if (!preserveSelectedFeatures) {
       setSelectedFeatures([])
       setFetchOptions({ ...DEFAULT_FETCH_OPTIONS })
-      setProcessId(null)
     }
 
     setCurrentAction(null)
@@ -1409,6 +1410,12 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
               ? { duration: BLOCKED_TOAST_DURATION_MS }
               : undefined,
           )
+          response.details?.incomplete?.forEach(incomplete =>
+            notify(
+              formatIncompleteFetchMessage(t, locale, incomplete),
+              "warning",
+            ),
+          )
           if (
             entity &&
             response.details?.oldTxsRequirement ===
@@ -1563,11 +1570,14 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
           if (silent && entity) {
             recordAutoRefreshFailure(entity.id, response)
           }
-        } else if (response.code === FetchResultCode.LINK_EXPIRED) {
+        } else if (
+          response.code === FetchResultCode.LINK_EXPIRED ||
+          response.code === FetchResultCode.NO_SHARED_ACCOUNTS
+        ) {
           const entityName = entity?.name || t.common.crypto
           notify(
             formatEntityError(
-              t.errors.LINK_EXPIRED || t.errors.LOGIN_REQUIRED,
+              t.errors[response.code] || t.errors.LOGIN_REQUIRED,
               entityName,
               t.errors.LOGIN_REQUIRED,
             ),
@@ -1578,6 +1588,19 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
             if (silent) {
               recordAutoRefreshFailure(entity.id, response)
             }
+          }
+          if (!silent) {
+            resetState({ preserveSelectedFeatures: true })
+          }
+        } else if (response.code === FetchResultCode.INCOMPLETE_DATA) {
+          response.details?.incomplete?.forEach(incomplete =>
+            notify(
+              formatIncompleteFetchMessage(t, locale, incomplete),
+              "warning",
+            ),
+          )
+          if (silent && entity) {
+            recordAutoRefreshFailure(entity.id, response)
           }
           if (!silent) {
             resetState({ preserveSelectedFeatures: true })
@@ -1634,6 +1657,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
     },
     [
       formatCooldownTime,
+      locale,
       navigate,
       openChallengeWindow,
       processId,

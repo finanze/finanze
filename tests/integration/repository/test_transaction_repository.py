@@ -17,6 +17,7 @@ from domain.transactions import (
     AccountTxSelection,
     DepositTx,
     FundTx,
+    RealEstateCFTx,
     StockTx,
     TransactionQueryRequest,
     Transactions,
@@ -696,3 +697,54 @@ async def test_get_all_filters_by_date_range_and_skips_unneeded_tables(setup):
     assert only_stock.account == []
     assert [tx.ref for tx in only_stock.investment] == ["stk-in"]
     assert not any("FROM account_transactions" in s for s in statements)
+
+
+@pytest.mark.asyncio
+async def test_rename_investments_only_touches_the_given_account(setup):
+    repository, connection = setup
+    entity = Entity(
+        id=uuid4(),
+        name="Crowdlending",
+        natural_id=None,
+        type=EntityType.FINANCIAL_INSTITUTION,
+        origin=EntityOrigin.NATIVE,
+        icon_url=None,
+    )
+    connection.execute(
+        "INSERT INTO entities (id, name, type, origin) VALUES (?, ?, ?, ?)",
+        (str(entity.id), entity.name, entity.type.value, entity.origin.value),
+    )
+    account_id, other_account_id = uuid4(), uuid4()
+    for id_ in (account_id, other_account_id):
+        connection.execute("INSERT INTO entity_accounts (id) VALUES (?)", (str(id_),))
+    connection.commit()
+
+    def movement(ref, owner):
+        return RealEstateCFTx(
+            id=uuid4(),
+            ref=ref,
+            name="Old name",
+            amount=Dezimal(100),
+            currency="EUR",
+            type=TxType.INVESTMENT,
+            date=datetime(2026, 1, 1, tzinfo=tzlocal()),
+            entity=entity,
+            source=DataSource.REAL,
+            product_type=ProductType.REAL_ESTATE_CF,
+            fees=Dezimal(0),
+            retentions=Dezimal(0),
+            net_amount=Dezimal(100),
+            entity_account_id=owner,
+        )
+
+    renamed = movement("a", account_id)
+    untouched = [movement("b", account_id), movement("a", other_account_id)]
+    await repository.save(Transactions(investment=[renamed, *untouched]))
+
+    await repository.rename_investments(account_id, {"a": "New name", "missing": "X"})
+
+    stored = (await repository.get_by_entity(entity.id)).investment
+    assert {tx.id: tx.name for tx in stored} == {
+        renamed.id: "New name",
+        **{tx.id: "Old name" for tx in untouched},
+    }

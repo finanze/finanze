@@ -1,3 +1,4 @@
+from dataclasses import field
 from datetime import date, datetime
 from enum import Enum
 from typing import Optional
@@ -223,11 +224,17 @@ class DepositTx(BaseInvestmentTx):
 class Transactions:
     investment: Optional[list[BaseInvestmentTx]] = None
     account: Optional[list[AccountTx]] = None
+    # ref -> new name, for stored investment movements renamed at the entity
+    renamed_investments: dict[str, str] = field(default_factory=dict)
 
     def __add__(self, other):
         investment = (self.investment or []) + (other.investment or [])
         account = (self.account or []) + (other.account or [])
-        return Transactions(investment=investment, account=account)
+        return Transactions(
+            investment=investment,
+            account=account,
+            renamed_investments=self.renamed_investments | other.renamed_investments,
+        )
 
 
 def compute_net_amount(tx: BaseTx) -> Dezimal:

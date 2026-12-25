@@ -4,13 +4,20 @@ from uuid import uuid4
 
 import pytest
 import pytest_asyncio
-from domain.exception.exceptions import ProviderPsuTypeNotSupported
+from domain.exception.exceptions import (
+    ExternalEntityLinkError,
+    ExternalEntityNoAccounts,
+    ProviderPsuTypeNotSupported,
+)
 from domain.external_entity import (
     ExternalEntityConnectionResult,
     ExternalEntitySetupResponseCode,
     PsuType,
 )
 from infrastructure.controller.config import quart
+from infrastructure.controller.routes.complete_external_entity_connection import (
+    complete_external_entity_connection,
+)
 from infrastructure.controller.routes.connect_external_entity import (
     connect_external_entity,
 )
@@ -34,6 +41,10 @@ async def ctx(tmp_path):
     @app.route("/api/v1/entities/external", methods=["POST"])
     async def connect_route():
         return await connect_external_entity(use_case)
+
+    @app.route("/api/v1/entities/external/complete", methods=["GET"])
+    async def complete_route():
+        return await complete_external_entity_connection(use_case)
 
     yield SimpleNamespace(http=app.test_client(), use_case=use_case)
 
@@ -76,3 +87,27 @@ async def test_maps_unsupported_psu_type_to_bad_request(ctx):
     )
 
     assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_completing_without_shared_accounts_has_its_own_code(ctx):
+    ctx.use_case.execute.side_effect = ExternalEntityNoAccounts()
+
+    response = await ctx.http.get(
+        "/api/v1/entities/external/complete?external_entity_id=x&code=y"
+    )
+
+    assert response.status_code == 409
+    assert await response.get_json() == {"code": "EXTERNAL_ENTITY_NO_ACCOUNTS"}
+
+
+@pytest.mark.asyncio
+async def test_other_completion_errors_keep_the_browser_page(ctx):
+    ctx.use_case.execute.side_effect = ExternalEntityLinkError(details="nope")
+
+    response = await ctx.http.get(
+        "/api/v1/entities/external/complete?external_entity_id=x&code=y"
+    )
+
+    assert response.status_code == 500
+    assert "nope" in await response.get_data(as_text=True)

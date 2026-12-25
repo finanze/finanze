@@ -553,7 +553,12 @@
     "CURRENTLY_UNAVAILABLE": "{entity} is currently unavailable due to scheduled maintenance. Please try again later.",
     "BLOCKED": "{entity} has blocked access from your connection for security reasons. Wait a few hours or try another network (for example, mobile data or without a VPN).",
     "REMOTE_FAILED": "The entity did not respond correctly, please try again later.",
+    "CLOUD_ACCESS_BLOCKED": "Cloud can't be reached from this connection. If you use a VPN, turn it off or switch country and try again.",
+    "NO_SHARED_ACCOUNTS": "Enable Banking isn't sharing any account of {entity}. Add them in its dashboard and link the bank again.",
     "LINK_EXPIRED": "The connection link expired. Relink the entity to continue.",
+    "INCOMPLETE_DATA": "{entity} could not read everything ({affected}), so your previous data was kept. Last complete fetch: {date}.",
+    "INCOMPLETE_DATA_ALL": "all networks",
+    "INCOMPLETE_DATA_NEVER": "never",
     "PARTIALLY_COMPLETED": "Not all sources were successfully loaded for {entity}.",
     "PARTIALLY_COMPLETED_FEATURES": "Some features could not be loaded for {entity}: {features}.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} did not allow fetching movements older than 3 months. Request them first in the {entity} app on your main device, approve the signature there and fetch again.",
@@ -665,6 +670,17 @@
     "enableBankingNoLinkedAccountsBefore": "You may not have linked this bank yet in the",
     "enableBankingNoLinkedAccountsLinkLabel": "Enable Banking dashboard",
     "enableBankingNoLinkedAccountsAfter": ". Link it there first, then try again.",
+    "sharedAccounts": {
+      "title": "Your accounts aren't linked yet",
+      "description": "Access was granted, but Enable Banking only shares the accounts you add in its dashboard first.",
+      "addTitle": "Add your {bank} accounts",
+      "addText": "Open your application in the Enable Banking dashboard and link the accounts you want to see here.",
+      "returnTitle": "Come back and connect again",
+      "returnText": "The bank will ask for permission once more, and this time your accounts will appear.",
+      "openPanel": "Open Enable Banking",
+      "retry": "I've added them, connect",
+      "unknownBank": "bank"
+    },
     "psuTypeTitle": "Account type",
     "psuTypePersonal": "Personal",
     "psuTypeBusiness": "Business",
@@ -823,7 +839,18 @@
         "confirmEdit": "Save changes",
         "cancelEdit": "Cancel edit",
         "hideUnknownTokensLabel": "Hide unknown tokens",
-        "hideUnknownTokensDescription": "Exclude tokens without reference data from views and calculations"
+        "hideUnknownTokensDescription": "Exclude tokens without reference data from views and calculations",
+        "walletDiscovery": {
+          "title": "New wallet addresses",
+          "description": "How often to look for new addresses in your xpub wallets. The balance of known addresses is updated every time.",
+          "options": {
+            "EVERY_UPDATE": "Always",
+            "SIX_HOURS": "6 h",
+            "TWELVE_HOURS": "12 h",
+            "DAY": "1 day"
+          },
+          "warning": "Searching on every update makes many requests, and data providers may limit them."
+        }
       }
     },
     "dataSettings": {
@@ -831,7 +858,9 @@
       "description": "Configure data refresh and synchronization settings",
       "trackedQuotes": {
         "title": "Manual asset prices",
-        "description": "Minimum time between price updates for manually added stocks, funds, crypto and metals. Checked when the app opens.",
+        "description": "How often to update the prices of what you add by hand",
+        "intervalLabel": "Minimum time between updates",
+        "intervalDescription": "For stocks, funds, crypto and metals. Checked when the app opens.",
         "options": {
           "FIVE_MINUTES": "5 min",
           "THIRTY_MINUTES": "30 min",
@@ -850,12 +879,12 @@
         "maxOutdatedLabel": "Max outdated time",
         "maxOutdatedDescription": "Refresh entities that haven't been updated in this time",
         "maxOutdatedOptions": {
-          "THREE_HOURS": "3h",
-          "SIX_HOURS": "6h",
-          "TWELVE_HOURS": "12h",
-          "DAY": "1d",
-          "TWO_DAYS": "2d",
-          "WEEK": "1w"
+          "THREE_HOURS": "3 h",
+          "SIX_HOURS": "6 h",
+          "TWELVE_HOURS": "12 h",
+          "DAY": "1 day",
+          "TWO_DAYS": "2 days",
+          "WEEK": "1 week"
         },
         "entitiesLabel": "Select entities",
         "entitiesDescription": "If none selected, all compatible entities will be refreshed",
@@ -1415,6 +1444,33 @@
             {
               "type": "text",
               "value": " (a free tier is available), create an API key and paste it below."
+            }
+          ]
+        }
+      },
+      "BTB_FINANCE": {
+        "description": "Fetch your DeFi and wallet positions across many EVM networks, no API key needed. Debt may be missing in some lending markets.",
+        "help": "Coverage and privacy",
+        "hint": {
+          "title": "Before enabling BTB Finance",
+          "parts": [
+            {
+              "type": "text",
+              "value": "Your wallet addresses are sent to BTB Finance. "
+            },
+            {
+              "type": "link",
+              "label": "Privacy",
+              "url": "https://mcp.btb.finance/privacy"
+            },
+            {
+              "type": "text",
+              "value": "\u00a0·\u00a0"
+            },
+            {
+              "type": "link",
+              "label": "Coverage",
+              "url": "https://mcp.btb.finance/developers"
             }
           ]
         }
