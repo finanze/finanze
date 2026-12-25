@@ -19,6 +19,9 @@ async def _pyodide_job_scheduler(jobs, timeout: float):
         try:
             res = await job_factory()
             outcomes.append((kind, inner_meta, res, None))
+        except asyncio.CancelledError:
+            # The load took too long: keep the prices that did arrive
+            break
         except BaseException as e:
             outcomes.append((kind, inner_meta, None, e))
     return outcomes

@@ -10,6 +10,7 @@ from infrastructure.client.rates.crypto import coingecko_client
 from infrastructure.client.rates.crypto.coingecko_client import CoinGeckoClient
 from infrastructure.client.rates.crypto.crypto_dataset_client import (
     CryptoDataset,
+    CryptoDatasetClient,
     CryptoDatasetCoin,
     CryptoDatasetPlatform,
 )
@@ -19,7 +20,7 @@ class _StubDatasetClient:
     def __init__(self, dataset):
         self._dataset = dataset
 
-    async def load_coingecko(self, searching=False):
+    async def load_coingecko(self, searching=False, retry=True):
         return self._dataset
 
 
@@ -89,8 +90,8 @@ class TestAssetLookupWithOutdatedList:
             new.coins[0].symbol = new_coin
         client = _build_client()
         client._dataset_client = AsyncMock()
-        client._dataset_client.load_coingecko.side_effect = lambda searching=False: (
-            old if searching else new
+        client._dataset_client.load_coingecko.side_effect = (
+            lambda searching=False, retry=True: old if searching else new
         )
         return client
 
@@ -102,7 +103,7 @@ class TestAssetLookupWithOutdatedList:
 
         assert [r.symbol for r in results] == ["ETH"]
         for call in client._dataset_client.load_coingecko.await_args_list:
-            assert call.kwargs == {"searching": True}
+            assert call.kwargs["searching"] is True
 
     @pytest.mark.asyncio
     async def test_waits_for_the_new_one_when_nothing_matches(self):
@@ -134,6 +135,25 @@ class TestAssetLookupWithOutdatedList:
             await client.asset_lookup(symbol="new")
 
         assert {call.kwargs["max_retries"] for call in http_get.await_args_list} == {0}
+
+    @pytest.mark.asyncio
+    async def test_a_failed_list_is_asked_for_once_per_search(self):
+        dataset_client = CryptoDatasetClient()
+        dataset_client._session = AsyncMock()
+        dataset_client._session.get.side_effect = httpx.ConnectError("down")
+        client = CoinGeckoClient(dataset_client=dataset_client)
+        client._fetch = AsyncMock(
+            side_effect=lambda path, **_: (
+                [{"id": "ethereum", "symbol": "eth", "name": "Ethereum"}]
+                if path == "/coins/list"
+                else [{"id": "ethereum", "name": "Ethereum"}]
+            )
+        )
+
+        results = await client.asset_lookup(symbol="eth")
+
+        assert [r.symbol for r in results] == ["ETH"]
+        dataset_client._session.get.assert_awaited_once()
 
 
 class TestGetPrices:

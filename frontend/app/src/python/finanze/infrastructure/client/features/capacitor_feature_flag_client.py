@@ -60,8 +60,9 @@ class CapacitorFeatureFlagClient(FeatureFlagClient):
         if not isinstance(data, dict) or not isinstance(data.get("features"), dict):
             self._log.warning("Unexpected feature flags response, keeping the current")
             return self._features
+        features = super()._evaluate_features(data)
         self._received = data
-        return super()._evaluate_features(data)
+        return features
 
     async def _save(self):
         if self._received is None:

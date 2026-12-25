@@ -165,11 +165,16 @@ class CryptoDatasetClient:
         return await self._load(self.COINMARKETCAP, max_age, **kwargs)
 
     async def _load(
-        self, dataset_key: str, max_age: timedelta, searching: bool = False, **kwargs
+        self,
+        dataset_key: str,
+        max_age: timedelta,
+        searching: bool = False,
+        retry: bool = True,
+        **kwargs,
     ) -> Optional[CryptoDataset]:
         """When `searching` someone is waiting for the list: an outdated copy is
         served while the new one is downloaded, and without any copy the download
-        is tried again even if it has just failed."""
+        is tried again even if it has just failed, unless `retry` is off."""
         cached = self._datasets.get(dataset_key)
         if cached is None:
             cached = await self._load_stored(dataset_key)
@@ -181,7 +186,7 @@ class CryptoDatasetClient:
                 return cached
 
         return await self._refresh(
-            dataset_key, max_age, cached, searching=searching, **kwargs
+            dataset_key, max_age, cached, retry=searching and retry, **kwargs
         )
 
     async def _load_stored(self, dataset_key: str) -> Optional[CryptoDataset]:
@@ -208,7 +213,7 @@ class CryptoDatasetClient:
         dataset_key: str,
         max_age: timedelta,
         current: Optional["CryptoDataset"],
-        searching: bool = False,
+        retry: bool = False,
         **kwargs,
     ) -> Optional["CryptoDataset"]:
         lock = self._locks.setdefault(dataset_key, asyncio.Lock())
@@ -219,8 +224,8 @@ class CryptoDatasetClient:
             if latest is not None and self._is_fresh(latest, max_age):
                 return latest
 
-            retry = searching and latest is None
-            if not retry and not self._cooldown_elapsed(dataset_key):
+            skip_cooldown = retry and latest is None
+            if not skip_cooldown and not self._cooldown_elapsed(dataset_key):
                 return latest
 
             self._last_attempt[dataset_key] = datetime.now(timezone.utc)

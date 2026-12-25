@@ -132,6 +132,7 @@ async def test_fresh_flags_replace_the_saved_ones(make_client):
         FakeSession(error=RuntimeError("offline")),
         FakeSession({"error": "login to the wifi"}),
         FakeSession(["unexpected"]),
+        FakeSession({"features": {"CLOUD": "OFF"}}),
         FakeSession(None),
     ],
 )

@@ -1,19 +1,28 @@
 import asyncio
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from application.use_cases.get_exchange_rates import GetExchangeRatesImpl
+from domain.commodity import CommodityType, WeightUnit
 from domain.dezimal import Dezimal
+from domain.exchange_rate import CommodityExchangeRate
 
-_MODULE_PATH = (
-    Path(__file__).resolve().parents[3]
-    / "frontend/app/src/python/finanze/startup_exchange_rates.py"
-)
-_SPEC = spec_from_file_location("mobile_startup_exchange_rates", _MODULE_PATH)
-assert _SPEC is not None and _SPEC.loader is not None
-_MODULE = module_from_spec(_SPEC)
-_SPEC.loader.exec_module(_MODULE)
+_MOBILE_PATH = Path(__file__).resolve().parents[3] / "frontend/app/src/python/finanze"
+
+
+def _load_mobile_module(name):
+    spec = spec_from_file_location(f"mobile_{name}", _MOBILE_PATH / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_MODULE = _load_mobile_module("startup_exchange_rates")
+_DEFERRED = _load_mobile_module("app_deferred")
 
 EMPTY = {"EUR": {}, "USD": {}}
 RATES = {"EUR": {"USD": Dezimal("1.1")}, "USD": {"EUR": Dezimal("0.9")}}
@@ -99,6 +108,39 @@ async def test_a_load_that_never_ends_is_cancelled(monkeypatch):
     assert result == EMPTY
     assert elapsed < 1
     assert source.load_cancelled is True
+
+
+@pytest.mark.asyncio
+async def test_a_load_cut_short_keeps_the_prices_that_arrived(monkeypatch):
+    monkeypatch.setattr(_MODULE.StartupExchangeRates, "LOAD_TIMEOUT", 0.05)
+
+    async def metal_price(commodity, timeout):
+        if commodity != CommodityType.GOLD:
+            await asyncio.sleep(60)
+        return CommodityExchangeRate(WeightUnit.TROY_OUNCE, "EUR", Dezimal(4000))
+
+    fiat = AsyncMock()
+    fiat.get_matrix.return_value = {"EUR": {"USD": Dezimal("1.1")}}
+    storage = AsyncMock()
+    storage.get.return_value = None
+    storage.get_last_saved.return_value = None
+    rates = _MODULE.StartupExchangeRates(
+        GetExchangeRatesImpl(
+            fiat,
+            MagicMock(),
+            MagicMock(get_price=metal_price),
+            storage,
+            AsyncMock(),
+            job_scheduler=_DEFERRED._pyodide_job_scheduler,
+        )
+    )
+    rates.start_loading()
+
+    result, elapsed = await _elapsed(rates.execute(cached=True))
+
+    assert elapsed < 1
+    assert set(result["EUR"]) == {"USD", "XAU"}
+    storage.save.assert_awaited_once()
 
 
 @pytest.mark.asyncio

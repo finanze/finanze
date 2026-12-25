@@ -113,7 +113,10 @@ class CoinGeckoClient:
 
     async def _load_platforms_cache(self, searching: bool = False) -> None:
         try:
-            dataset = await self._dataset_client.load_coingecko(searching=searching)
+            # A search has just asked for this same file to get the coin list
+            dataset = await self._dataset_client.load_coingecko(
+                searching=searching, retry=False
+            )
             if dataset is not None:
                 self._platforms_cache = dataset.to_coingecko_platforms()
                 self._platforms_last_updated = dataset.updated_at
