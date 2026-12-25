@@ -1,6 +1,14 @@
-import pytest
+import logging
+from datetime import date
+from unittest.mock import Mock
 
-from domain.instrument import InstrumentType
+import pytest
+import yfinance as yf
+from yfinance.data import YfData
+from yfinance.exceptions import YFPricesMissingError, YFTzMissingError
+
+from domain.exception.exceptions import InstrumentProviderUnavailable
+from domain.instrument import InstrumentDataRequest, InstrumentType
 from infrastructure.client.instrument.yfinance_client import YFinanceClient
 
 
@@ -97,3 +105,78 @@ async def test_name_search_still_returns_symbols_when_lookup_hits(monkeypatch):
     )
 
     assert set(candidates) == {"VWCE.DE", "VWRL.AS"}
+
+
+@pytest.mark.parametrize(
+    "error, answered",
+    [
+        (YFPricesMissingError("MSFT", ""), True),
+        (YFTzMissingError("MSFT"), True),
+        (ConnectionError("Offline"), False),
+    ],
+)
+@pytest.mark.asyncio
+async def test_not_answering_is_not_having_no_prices(monkeypatch, error, answered):
+    client = YFinanceClient.__new__(YFinanceClient)
+    client._log = logging.getLogger(__name__)
+
+    async def candidates(_query, _type):
+        return ["MSFT"]
+
+    class _Ticker:
+        def __init__(self, _symbol):
+            pass
+
+        def history(self, raise_errors=False, **_):
+            if raise_errors:
+                raise error
+
+    monkeypatch.setattr(client, "_resolve_symbol_candidates", candidates)
+    monkeypatch.setattr(
+        "infrastructure.client.instrument.yfinance_client.yf.Ticker", _Ticker
+    )
+    history = client.get_history(
+        InstrumentDataRequest(type=InstrumentType.STOCK, ticker="MSFT"),
+        date(2024, 1, 1),
+        date(2024, 2, 1),
+    )
+
+    if answered:
+        assert await history == ([], None, None)
+    else:
+        with pytest.raises(InstrumentProviderUnavailable):
+            await history
+
+
+@pytest.mark.asyncio
+async def test_not_reaching_yahoo_for_the_timezone_is_not_having_no_prices(monkeypatch):
+    client = YFinanceClient.__new__(YFinanceClient)
+    client._log = logging.getLogger(__name__)
+    request = InstrumentDataRequest(type=InstrumentType.STOCK, ticker="MSFT")
+    missing = {"code": "Not Found", "description": "No data found, delisted"}
+
+    async def candidates(_query, _type):
+        return ["MSFT"]
+
+    def offline(*_, **__):
+        raise ConnectionError("Offline")
+
+    def no_data(*_, **__):
+        return Mock(json=lambda: {"chart": {"result": None, "error": missing}})
+
+    tz_cache = Mock(lookup=lambda _symbol: None)
+    monkeypatch.setattr(client, "_resolve_symbol_candidates", candidates)
+    monkeypatch.setattr(yf.base.cache, "get_tz_cache", lambda: tz_cache)
+    # it looks elsewhere for the first two timezones it cannot find
+    monkeypatch.setattr(yf.base, "_tz_info_fetch_ctr", 2)
+
+    for name in ("get", "cache_get"):
+        monkeypatch.setattr(YfData, name, offline)
+    with pytest.raises(InstrumentProviderUnavailable):
+        await client.get_history(request, date(2024, 1, 1), date(2024, 2, 1))
+
+    for name in ("get", "cache_get"):
+        monkeypatch.setattr(YfData, name, no_data)
+    history = await client.get_history(request, date(2024, 1, 1), date(2024, 2, 1))
+    assert history == ([], None, None)
+    assert yf.config.debug.hide_exceptions is True

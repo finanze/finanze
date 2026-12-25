@@ -333,11 +333,12 @@ async function backgroundGetGainsTimeline(
   if (backgroundConnectedPromise) {
     await backgroundConnectedPromise
   }
-  return callBackgroundPythonFunction(
+  const timeline = await callBackgroundPythonFunction<string>(
     "init_background",
     "get_gains_timeline",
     query,
   )
+  return JSON.parse(timeline)
 }
 
 export {

@@ -3,6 +3,7 @@ from typing import Optional
 
 from application.ports.instrument_history_provider import InstrumentHistoryProvider
 from application.ports.instrument_price_history_port import InstrumentPriceHistoryPort
+from application.use_cases.known_price_history import KnownPriceHistory
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import InstrumentProviderUnavailable
 from domain.global_position import ProductType
@@ -48,6 +49,23 @@ class InstrumentHistoryLoader:
     ):
         self._provider = provider
         self._storage = storage
+
+    async def knowing(
+        self, instruments: set[tuple[ProductType, str]]
+    ) -> "InstrumentHistoryLoader":
+        """The same loader with all that is kept about these read already."""
+        if self._storage is None or not instruments:
+            return self
+        known = await self._storage.get_known(
+            # prices are kept by type and key, and splits only by key
+            sorted(
+                {self.price_key(*instrument) for instrument in instruments}
+                | {key for kind, key in instruments if kind == ProductType.STOCK_ETF}
+            )
+        )
+        return InstrumentHistoryLoader(
+            self._provider, KnownPriceHistory(self._storage, known)
+        )
 
     @staticmethod
     def price_key(product_type: ProductType, asset_key: str) -> str:
