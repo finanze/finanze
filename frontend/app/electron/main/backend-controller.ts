@@ -10,7 +10,7 @@ import {
   BackendErrorInfo,
   OS,
 } from "../types"
-import { findAndKillProcesses } from "./windows-process"
+import { findAndKillProcesses, killProcessTree } from "./windows-process"
 import { rawLog } from "./logging"
 
 interface BackendControllerOptions {
@@ -146,13 +146,13 @@ export class BackendController extends EventEmitter {
     })
 
     this.stoppingPromise = waitForExit
+    const child = this.process
     let forceKillTimeout: ReturnType<typeof setTimeout> | null = null
 
     try {
       if (this.options.appConfig.os === OS.WINDOWS) {
-        await this.terminateWindowsProcess()
+        await this.terminateWindowsProcess(child)
       } else {
-        const child = this.process
         child.kill()
         forceKillTimeout = setTimeout(() => {
           if (this.process === child) {
@@ -363,25 +363,16 @@ export class BackendController extends EventEmitter {
     })
   }
 
-  private async terminateWindowsProcess() {
-    if (!this.process) {
-      return
+  private async terminateWindowsProcess(child: ChildProcess) {
+    if (child.pid) {
+      await killProcessTree(child.pid)
     }
-
-    if (this.options.appConfig.isDev) {
-      const pid = this.process.pid
-      if (!pid) {
-        this.process.kill()
-        return
-      }
-
-      await new Promise<void>((resolve, reject) => {
-        const killer = spawn("taskkill", ["/pid", pid.toString(), "/f", "/t"])
-        killer.once("exit", () => resolve())
-        killer.once("error", reject)
-      })
-    } else {
+    if (!this.options.appConfig.isDev) {
       await findAndKillProcesses()
+    }
+    // The system tools may be missing or blocked on some computers
+    if (this.process === child) {
+      child.kill()
     }
   }
 
