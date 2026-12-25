@@ -950,7 +950,7 @@ export function AddWalletForm({
               <div className="space-y-0.5">
                 <Label
                   htmlFor="include-wallet-tokens"
-                  className="text-sm font-medium"
+                  className="block text-sm font-medium leading-snug"
                 >
                   {t.walletForm.includeWalletTokens.label}
                 </Label>
