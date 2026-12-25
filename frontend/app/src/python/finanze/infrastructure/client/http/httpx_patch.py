@@ -6,6 +6,11 @@ import httpx
 import js
 from pyodide.ffi import JsProxy, to_js
 
+# Android only decompresses by itself when the app does not set Accept-Encoding, so
+# these hosts get no header at all instead of "gzip". The rest stay uncompressed:
+# without the header, Android fails on an empty response marked as gzip.
+COMPRESSED_HOSTS = frozenset({"static.finanze.me"})
+
 
 def _is_js_nullish(value: Any) -> bool:
     return value is None or type(value).__name__ in ("JsNull", "JsUndefined")
@@ -158,7 +163,8 @@ async def _capacitor_handle_async_request(
     headers = dict(request.headers)
     headers.pop("accept-encoding", None)
     headers.pop("Accept-Encoding", None)
-    headers["Accept-Encoding"] = "identity"
+    if request.url.host not in COMPRESSED_HOSTS:
+        headers["Accept-Encoding"] = "identity"
 
     body_bytes = await _read_request_body(request)
     if body_bytes:
