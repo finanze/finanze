@@ -25,6 +25,7 @@ class ExternalIntegrationId(str, Enum):
     ETHERSCAN = "ETHERSCAN"
     ETHPLORER = "ETHPLORER"
     ZERION = "ZERION"
+    BTB_FINANCE = "BTB_FINANCE"
     GOCARDLESS = "GOCARDLESS"
     ENABLE_BANKING = "ENABLE_BANKING"
     COINGECKO = "COINGECKO"
@@ -202,6 +203,7 @@ EXTERNAL_INTEGRATION_PAYLOAD_SCHEMAS = {
     ExternalIntegrationId.ZERION: {
         "api_key": "API Key",
     },
+    ExternalIntegrationId.BTB_FINANCE: {},
     ExternalIntegrationId.GOCARDLESS: {
         "secret_id": "Secret ID",
         "secret_key": "Secret Key",

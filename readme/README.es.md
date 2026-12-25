@@ -209,6 +209,14 @@ Algunas entidades financieras, como Trade Republic, también admiten criptomoned
 
 Zerion también está disponible (con una clave de API gratuita) y permite realizar el seguimiento de varios activos cripto y DeFi.
 
+#### BTB Finance
+
+BTB Finance es una alternativa opcional y de solo lectura que no necesita clave de API. Está desactivada por defecto.
+
+- **Incluye**: préstamos en Aave V3, SparkLend, HyperLend y Venus (depósitos y deuda), vaults, staking, pools de liquidez tipo Uniswap y, opcionalmente, los tokens de la wallet, en las principales redes EVM.
+- **No incluye**: Curve ni otros mercados de préstamos.
+- **Privacidad**: las direcciones públicas de tus wallets se envían a BTB Finance ([política](https://mcp.btb.finance/privacy)).
+
 #### Otros tipos de entidades
 
 La aplicación también puede hacer seguimiento de mercados de predicción como Polymarket, incluidas transacciones, pérdidas y ganancias (PnL) y posiciones actuales e históricas (no datos introducidos manualmente).

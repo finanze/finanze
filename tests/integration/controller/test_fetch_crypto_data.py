@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -15,6 +16,9 @@ from domain.crypto import (
     HDWallet,
 )
 from domain.dezimal import Dezimal
+from domain.entity import Feature
+from domain.exception.exceptions import IncompleteFetchData
+from domain.fetch_record import FetchRecord
 from domain.native_entities import BITCOIN, ETHEREUM
 from domain.public_key import (
     CoinType,
@@ -552,3 +556,116 @@ class TestFetchCryptoAllEntities:
         eth_assets = crypto_entries[0]["assets"]
         eth = next(a for a in eth_assets if a["symbol"] == "ETH")
         assert eth["amount"] == 1.5
+
+
+class TestFetchCryptoIncompleteData:
+    @staticmethod
+    def _connect(crypto_wallet_port, *entity_ids):
+        crypto_wallet_port.get_connected_entities = AsyncMock(
+            return_value={uuid.UUID(entity_id) for entity_id in entity_ids}
+        )
+        crypto_wallet_port.get_by_entity_id = AsyncMock(
+            side_effect=lambda entity_id, **_: [
+                CryptoWallet(
+                    id=uuid.uuid4(),
+                    entity_id=entity_id,
+                    addresses=["0xabc123def456"],
+                    name="Wallet",
+                    address_source=AddressSource.MANUAL,
+                    hd_wallet=None,
+                )
+            ]
+        )
+
+    @staticmethod
+    def _fail(crypto_entity_fetchers, entity):
+        fetcher = _setup_crypto_fetcher(crypto_entity_fetchers, entity, None)
+        fetcher.fetch.side_effect = IncompleteFetchData(["Base", "Polygon"])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("fetched_before", [True, False])
+    async def test_keeps_previous_data_and_reports_affected_networks(
+        self,
+        client,
+        crypto_entity_fetchers,
+        crypto_wallet_port,
+        external_integration_port,
+        last_fetches_port,
+        position_port,
+        fetched_before,
+    ):
+        last_complete = datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)
+        self._connect(crypto_wallet_port, ETHEREUM_ID)
+        self._fail(crypto_entity_fetchers, ETHEREUM)
+        external_integration_port.get_payloads_by_type = AsyncMock(return_value={})
+        last_fetches_port.get_by_entity_id = AsyncMock(
+            return_value=[
+                FetchRecord(
+                    entity_id=uuid.UUID(ETHEREUM_ID),
+                    feature=Feature.POSITION,
+                    date=last_complete,
+                )
+            ]
+            if fetched_before
+            else []
+        )
+
+        response = await client.post(FETCH_CRYPTO_URL, json={"entity": ETHEREUM_ID})
+
+        assert response.status_code == 200
+        assert await response.get_json() == {
+            "code": "INCOMPLETE_DATA",
+            "details": {
+                "incomplete": [
+                    {
+                        "entity": "Ethereum",
+                        "affected": ["Base", "Polygon"],
+                        "last_complete": last_complete.isoformat()
+                        if fetched_before
+                        else None,
+                    }
+                ]
+            },
+        }
+        position_port.save.assert_not_awaited()
+        last_fetches_port.save.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_other_entities_are_still_saved(
+        self,
+        client,
+        crypto_entity_fetchers,
+        crypto_wallet_port,
+        external_integration_port,
+        last_fetches_port,
+        position_port,
+        crypto_asset_registry_port,
+        crypto_asset_info_provider,
+    ):
+        self._connect(crypto_wallet_port, ETHEREUM_ID, BITCOIN_ID)
+        self._fail(crypto_entity_fetchers, ETHEREUM)
+        _setup_crypto_fetcher(
+            crypto_entity_fetchers,
+            BITCOIN,
+            CryptoFetchResults(
+                results={
+                    "0xabc123def456": _make_fetch_result("0xabc123def456", "BTC", "1")
+                }
+            ),
+        )
+        external_integration_port.get_payloads_by_type = AsyncMock(return_value={})
+        last_fetches_port.get_by_entity_id = AsyncMock(return_value=[])
+        crypto_asset_registry_port.get_by_symbol = AsyncMock(return_value=None)
+        crypto_asset_info_provider.get_by_symbol = AsyncMock(return_value=[])
+        crypto_asset_info_provider.get_multiple_prices_by_symbol = AsyncMock(
+            return_value={"BTC": {"EUR": Dezimal("50000")}}
+        )
+        crypto_asset_info_provider.get_prices_by_addresses = AsyncMock(return_value={})
+
+        response = await client.post(FETCH_CRYPTO_URL, json={})
+
+        body = await response.get_json()
+        assert body["code"] == "PARTIALLY_COMPLETED"
+        assert [i["entity"] for i in body["details"]["incomplete"]] == ["Ethereum"]
+        position_port.save.assert_awaited_once()
+        assert position_port.save.await_args.args[0].entity.id == BITCOIN.id

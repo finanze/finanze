@@ -209,6 +209,14 @@ Alcune entità finanziarie, come Trade Republic, supportano anche le criptovalut
 
 È supportato anche Zerion (tramite una chiave API gratuita), che permette di monitorare più asset crypto e DeFi.
 
+#### BTB Finance
+
+BTB Finance è un'alternativa facoltativa e di sola lettura che non richiede una chiave API. È disattivata per impostazione predefinita.
+
+- **Include**: prestiti su Aave V3, SparkLend, HyperLend e Venus (depositi e debiti), vault, staking, pool di liquidità in stile Uniswap e, facoltativamente, i token del wallet, sulle principali reti EVM.
+- **Non include**: Curve e gli altri mercati di prestito.
+- **Privacy**: gli indirizzi pubblici dei tuoi wallet vengono inviati a BTB Finance ([informativa](https://mcp.btb.finance/privacy)).
+
 #### Altri tipi di entità
 
 L'app consente anche di monitorare mercati di previsione come Polymarket, incluse transazioni, profitti e perdite (PnL) e posizioni attuali e storiche (non dati inseriti manualmente).

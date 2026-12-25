@@ -19,7 +19,11 @@ from domain.crypto import (
     CryptoWalletConnectionFailureCode,
 )
 from domain.dezimal import Dezimal
-from domain.exception.exceptions import ExternalIntegrationRequired, TooManyRequests
+from domain.exception.exceptions import (
+    ExternalIntegrationRequired,
+    IncompleteFetchData,
+    TooManyRequests,
+)
 from domain.external_integration import ExternalIntegrationId
 
 ZERION_ENTITY = native_entities.ZERION
@@ -137,3 +141,14 @@ class TestConnectManualWallet:
         assert inserted.entity_id == ZERION_ENTITY.id
         assert inserted.addresses == [FAKE_ADDRESS]
         assert inserted.address_source == AddressSource.MANUAL
+
+    @pytest.mark.asyncio
+    async def test_incomplete_data_still_connects_the_wallet(
+        self, use_case, wallet_port, fetcher
+    ):
+        fetcher.fetch.side_effect = IncompleteFetchData(["Base"])
+
+        result = await use_case.execute(_request())
+
+        assert result.failed == {}
+        wallet_port.insert.assert_awaited_once()

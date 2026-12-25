@@ -554,6 +554,9 @@
     "BLOCKED": "{entity} a bloqué l'accès depuis votre connexion pour des raisons de sécurité. Attendez quelques heures ou essayez un autre réseau (par exemple, les données mobiles ou sans VPN).",
     "REMOTE_FAILED": "L'entité n'a pas répondu correctement. Veuillez réessayer plus tard.",
     "LINK_EXPIRED": "Le lien de connexion a expiré. Associez à nouveau l'entité pour continuer.",
+    "INCOMPLETE_DATA": "{entity} n'a pas pu tout lire ({affected}), vos données précédentes ont donc été conservées. Dernière récupération complète : {date}.",
+    "INCOMPLETE_DATA_ALL": "tous les réseaux",
+    "INCOMPLETE_DATA_NEVER": "jamais",
     "PARTIALLY_COMPLETED": "Toutes les sources de {entity} n'ont pas pu être chargées.",
     "PARTIALLY_COMPLETED_FEATURES": "Certaines fonctionnalités de {entity} n'ont pas pu être chargées : {features}.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} n'a pas autorisé la récupération des mouvements de plus de 3 mois. Demandez-les d'abord dans l'application {entity} sur votre appareil principal, approuvez-y la signature, puis relancez la récupération.",
@@ -1403,6 +1406,37 @@
             {
               "type": "text",
               "value": " (une formule gratuite est disponible), créez une clé API et collez-la ci-dessous."
+            }
+          ]
+        }
+      },
+      "BTB_FINANCE": {
+        "description": "Récupérez les positions DeFi et de portefeuilles sur plusieurs réseaux EVM, sans clé API. Les prêts sont lus sur Aave V3, SparkLend, HyperLend et Venus ; sur les autres marchés de prêt, la dette et certains dépôts peuvent manquer. Les positions de liquidité NFT (type Uniswap) ne sont lues que sur Ethereum, Base, BNB Chain, Robinhood Chain, Arc, Unichain et Elysium.",
+        "help": "Couverture et confidentialité",
+        "hint": {
+          "title": "Avant d'activer BTB Finance",
+          "parts": [
+            {
+              "type": "text",
+              "value": "Les adresses publiques de vos portefeuilles sont envoyées à BTB Finance, qui les consulte via ses fournisseurs de données blockchain et les supprime 30 jours après la dernière requête. Consultez sa "
+            },
+            {
+              "type": "link",
+              "label": "politique de confidentialité",
+              "url": "https://mcp.btb.finance/privacy"
+            },
+            {
+              "type": "text",
+              "value": " et la "
+            },
+            {
+              "type": "link",
+              "label": "documentation et la couverture de l'API",
+              "url": "https://mcp.btb.finance/developers"
+            },
+            {
+              "type": "text",
+              "value": "."
             }
           ]
         }

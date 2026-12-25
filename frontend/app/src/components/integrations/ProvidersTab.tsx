@@ -53,6 +53,8 @@ import {
   getIntegrationFamilyName,
   getIntegrationMethodName,
   getIntegrationName,
+  parseIntegrationHintParts,
+  type IntegrationHintPart,
 } from "@/lib/integrations"
 import {
   ExternalIntegrationStatus,
@@ -179,52 +181,6 @@ function IntegrationPlatformsBadge({
       </PopoverContent>
     </Popover>
   )
-}
-
-type IntegrationHintPart =
-  | { type: "text"; value: string }
-  | { type: "link"; label: string; url: string }
-  | { type: "copylink"; label: string; url: string }
-
-const parseIntegrationHintParts = (
-  rawParts: unknown,
-): IntegrationHintPart[] | undefined => {
-  if (!Array.isArray(rawParts)) {
-    return undefined
-  }
-
-  const parsed = rawParts
-    .map(part => {
-      if (typeof part === "string") {
-        return part.trim() ? ({ type: "text", value: part } as const) : null
-      }
-
-      if (!part || typeof part !== "object") {
-        return null
-      }
-
-      const data = part as Record<string, unknown>
-      const type = typeof data.type === "string" ? data.type : undefined
-
-      if (type === "copylink") {
-        const label = typeof data.label === "string" ? data.label.trim() : ""
-        const url = typeof data.url === "string" ? data.url.trim() : ""
-        return label && url ? ({ type: "copylink", label, url } as const) : null
-      }
-
-      if (type === "link") {
-        const label = typeof data.label === "string" ? data.label.trim() : ""
-        const url = typeof data.url === "string" ? data.url.trim() : ""
-        return label && url ? ({ type: "link", label, url } as const) : null
-      }
-
-      const value = typeof data.value === "string" ? data.value : undefined
-
-      return value && value.trim() ? ({ type: "text", value } as const) : null
-    })
-    .filter(Boolean) as IntegrationHintPart[]
-
-  return parsed.length > 0 ? parsed : undefined
 }
 
 const PRIVATE_KEY_PEM_REGEX =
