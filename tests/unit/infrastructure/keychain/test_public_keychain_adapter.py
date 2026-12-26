@@ -8,6 +8,7 @@ from dateutil.tz import tzlocal
 from application.ports.public_keychain_data_port import PublicKeychainDataPort
 from application.ports.public_keychain_fetcher_port import PublicKeychainFetcherPort
 from domain.public_keychain import PublicKeyEntry
+from infrastructure.keychain import public_keychain_adapter
 from infrastructure.keychain.public_keychain_adapter import PublicKeychainAdapter
 
 
@@ -153,3 +154,67 @@ class TestCacheAvoidsDuplicateRefresh:
         await adapter.load()
 
         assert fetcher.fetch_count == 1
+
+
+class TestRefreshSchedule:
+    @pytest.fixture
+    def clock(self, monkeypatch):
+        class Clock(datetime):
+            current = datetime.now(tzlocal())
+
+            @classmethod
+            def now(cls, tz=None):
+                return cls.current
+
+        monkeypatch.setattr(public_keychain_adapter, "datetime", Clock)
+        return Clock
+
+    @pytest.mark.asyncio
+    async def test_retries_shortly_after_a_failed_fetch(self, clock):
+        hashed = _hash("MYI_SKEY")
+        old = clock.current - timedelta(hours=7)
+        fetcher = MockFetcherPort([])
+        data = MockDataPort([_entry(hashed, "old_value", version=1, updated_at=old)])
+        adapter = PublicKeychainAdapter(data, fetcher)
+
+        assert (await adapter.load()).get("MYI_SKEY").value == "old_value"
+
+        fetcher.entries = [_entry(hashed, "new_value", version=2)]
+        clock.current += timedelta(minutes=4)
+        assert (await adapter.load()).get("MYI_SKEY").value == "old_value"
+        assert fetcher.fetch_count == 1
+
+        clock.current += timedelta(minutes=2)
+        assert (await adapter.load()).get("MYI_SKEY").value == "new_value"
+        assert fetcher.fetch_count == 2
+
+    @pytest.mark.asyncio
+    async def test_waits_the_full_interval_after_an_unchanged_fetch(self, clock):
+        hashed = _hash("MYI_SKEY")
+        old = clock.current - timedelta(hours=7)
+        fetcher = MockFetcherPort([_entry(hashed, "value", version=1)])
+        data = MockDataPort([_entry(hashed, "value", version=1, updated_at=old)])
+        adapter = PublicKeychainAdapter(data, fetcher)
+
+        await adapter.load()
+        clock.current += timedelta(hours=5)
+        await adapter.load()
+        assert fetcher.fetch_count == 1
+
+        clock.current += timedelta(hours=2)
+        await adapter.load()
+        assert fetcher.fetch_count == 2
+
+    @pytest.mark.asyncio
+    async def test_counts_the_age_of_the_stored_keys(self, clock):
+        hashed = _hash("MYI_SKEY")
+        stored_at = clock.current - timedelta(hours=5)
+        fetcher = MockFetcherPort([_entry(hashed, "new_value", version=2)])
+        data = MockDataPort([_entry(hashed, "value", updated_at=stored_at)])
+        adapter = PublicKeychainAdapter(data, fetcher)
+
+        await adapter.load()
+        assert fetcher.fetch_count == 0
+
+        clock.current += timedelta(hours=2)
+        assert (await adapter.load()).get("MYI_SKEY").value == "new_value"

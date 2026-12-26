@@ -9,7 +9,8 @@ from application.ports.public_keychain_data_port import PublicKeychainDataPort
 from application.ports.public_keychain_fetcher_port import PublicKeychainFetcherPort
 from domain.public_keychain import PublicKeyEntry, PublicKeychain
 
-REFRESH_INTERVAL_HOURS = 6
+REFRESH_INTERVAL = timedelta(hours=6)
+RETRY_INTERVAL = timedelta(minutes=5)
 
 
 class PublicKeychainAdapter(PublicKeychainLoader):
@@ -21,7 +22,7 @@ class PublicKeychainAdapter(PublicKeychainLoader):
         self._data_port = data_port
         self._fetcher_port = fetcher_port
         self._cache: dict[str, PublicKeyEntry] = {}
-        self._last_refresh: Optional[datetime] = None
+        self._next_refresh: Optional[datetime] = None
         self._log = logging.getLogger(__name__)
 
     async def load(self) -> PublicKeychain:
@@ -29,10 +30,9 @@ class PublicKeychainAdapter(PublicKeychainLoader):
         return PublicKeychain(self._cache)
 
     async def _refresh_if_needed(self) -> None:
-        if self._cache and self._last_refresh is not None:
-            elapsed = datetime.now(tzlocal()) - self._last_refresh
-            if elapsed < timedelta(hours=REFRESH_INTERVAL_HOURS):
-                return
+        now = datetime.now(tzlocal())
+        if self._cache and self._next_refresh is not None and now < self._next_refresh:
+            return
 
         stored = await self._data_port.retrieve()
         for entry in stored:
@@ -40,19 +40,17 @@ class PublicKeychainAdapter(PublicKeychainLoader):
 
         latest_updated_at = max((e.updated_at for e in stored), default=None)
 
-        needs_remote_fetch = (
-            not stored
-            or latest_updated_at is None
-            or (datetime.now(tzlocal()) - latest_updated_at)
-            >= timedelta(hours=REFRESH_INTERVAL_HOURS)
-        )
+        if latest_updated_at and now - latest_updated_at < REFRESH_INTERVAL:
+            self._next_refresh = latest_updated_at + REFRESH_INTERVAL
+            return
 
-        if needs_remote_fetch:
-            remote_entries = await self._fetcher_port.fetch()
-            if remote_entries:
-                await self._apply_remote_updates(remote_entries)
+        remote_entries = await self._fetcher_port.fetch()
+        if not remote_entries:
+            self._next_refresh = now + RETRY_INTERVAL
+            return
 
-        self._last_refresh = datetime.now(tzlocal())
+        await self._apply_remote_updates(remote_entries)
+        self._next_refresh = now + REFRESH_INTERVAL
 
     async def _apply_remote_updates(self, remote_entries: list[PublicKeyEntry]) -> None:
         entries_to_save: list[PublicKeyEntry] = []

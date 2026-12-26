@@ -1,8 +1,9 @@
 import base64
-import codecs
 import logging
+from typing import Optional
 
 from domain.entity_login import EntityLoginResult, LoginResultCode
+from domain.public_keychain import PublicKeychain
 from infrastructure.client.http.http_response import HttpResponse
 from infrastructure.client.http.http_session import get_http_session
 
@@ -10,17 +11,15 @@ from infrastructure.client.http.http_session import get_http_session
 class CrescentaClient:
     BASE_URL = "https://gateway.crescenta.com"
     CLIENT_ID = "app"
-    CLIENT_SECRET = "c9k1M6BJp0ZUS9v"
 
     def __init__(self):
         self._headers = {"X-Tenant-Id": "minerva"}
         self._log = logging.getLogger(__name__)
         self._session = get_http_session()
+        self._client_secret: Optional[str] = None
 
-    @staticmethod
-    def _basic_auth() -> str:
-        secret = codecs.decode(CrescentaClient.CLIENT_SECRET, "rot_13")
-        credentials = f"{CrescentaClient.CLIENT_ID}:{secret}".encode("utf-8")
+    def _basic_auth(self) -> str:
+        credentials = f"{self.CLIENT_ID}:{self._client_secret}".encode("utf-8")
         return f"Basic {base64.b64encode(credentials).decode('utf-8')}"
 
     async def _execute_request(
@@ -41,7 +40,21 @@ class CrescentaClient:
     async def _get_request(self, path: str) -> dict:
         return await self._execute_request(path, "GET", body=None)
 
-    async def login(self, username: str, password: str) -> EntityLoginResult:
+    async def login(
+        self, username: str, password: str, keychain: Optional[PublicKeychain] = None
+    ) -> EntityLoginResult:
+        if keychain:
+            entry = keychain.get("CRESCENTA_SECRET")
+            if entry:
+                self._client_secret = entry.decode()
+
+        if not self._client_secret:
+            self._log.error("Missing client secret in the keychain")
+            return EntityLoginResult(
+                LoginResultCode.UNEXPECTED_ERROR,
+                message="Missing client secret",
+            )
+
         self._headers.pop("Authorization", None)
         form_data = {
             "grant_type": "password",

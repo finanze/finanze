@@ -1,7 +1,6 @@
 import logging
 from datetime import datetime
 
-from aiocache import cached, Cache
 from dateutil.tz import tzlocal
 
 from application.ports.public_keychain_fetcher_port import PublicKeychainFetcherPort
@@ -9,7 +8,6 @@ from domain.public_keychain import PublicKeyEntry
 from infrastructure.client.http.http_session import get_http_session
 
 KEYCHAIN_URL = "https://features.api.finanze.me/keys"
-CACHE_TTL = 21600
 
 
 class PublicKeychainClient(PublicKeychainFetcherPort):
@@ -22,7 +20,6 @@ class PublicKeychainClient(PublicKeychainFetcherPort):
             self._session = get_http_session()
         return self._session
 
-    @cached(cache=Cache.MEMORY, ttl=CACHE_TTL)
     async def fetch(self) -> list[PublicKeyEntry]:
         try:
             response = await self._get_session().get(KEYCHAIN_URL, timeout=2)
