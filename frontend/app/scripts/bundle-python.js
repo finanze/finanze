@@ -458,6 +458,7 @@ const BACKGROUND_PATTERNS = [
   "finanze/domain/__init__.py",
   "finanze/domain/base.py",
   "finanze/domain/commodity.py",
+  "finanze/domain/constants.py",
   "finanze/domain/crypto.py",
   "finanze/domain/crypto_chain.py",
   "finanze/domain/data_init.py",

@@ -47,3 +47,6 @@ FIAT_CURRENCIES = {
 
 PUSD_SYMBOL = "PUSD"
 PUSD_CONTRACT_ADDRESS = "0xc011a7e12a19f7b1f670d46f03b03f3342e82dfb"
+
+# Coins kept at one dollar, in which exchanges quote most of their pairs
+USD_STABLECOINS = frozenset({"USDT", "USDC", "FDUSD", "BUSD", "TUSD", "DAI"})
