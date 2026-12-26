@@ -32,6 +32,7 @@ from domain.commodity import (
     WeightUnit,
     to_troy_ounces,
 )
+from domain.constants import USD_STABLECOINS
 from domain.dezimal import Dezimal, sum_of
 from domain.exchange_rate import (
     FX_HISTORY_BASE,
@@ -4566,9 +4567,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         moves to the entity's holding of its asset, preferring one of its own
         source, then the account it was booked to, then any other source.
 
-        A coin kept by hand can be valued in one currency and have been paid in
-        another. Returns, by the id of the leg, the currency of the holding for
-        the ones that have to be brought to it.
+        A coin can be valued in one currency and have been paid in another.
+        Returns, by the id of the leg, the currency of the holding for the ones
+        that have to be brought to it.
         """
         valued_in: dict[int, str] = {}
         virtual: dict[str, dict[DataSource, str]] = defaultdict(dict)
@@ -4578,29 +4579,34 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 DataSource.REAL,
             ):
                 virtual[snapshot.entity_id][snapshot.source] = snapshot.holder
-        if not virtual:
+        coin_holders = {
+            flow.holder for flow in flows if flow.product_type == ProductType.CRYPTO
+        }
+        if not virtual and not coin_holders:
             return valued_in
         held: dict[str, set[tuple[ProductType, str, str]]] = defaultdict(set)
         coins: dict[tuple[str, str], list[tuple[datetime, str]]] = defaultdict(list)
         for snapshot in snapshots:
-            if snapshot.entity_id not in virtual:
+            if (
+                snapshot.entity_id not in virtual
+                and snapshot.holder not in coin_holders
+            ):
                 continue
             for valuation in snapshot.valuations:
                 held[snapshot.holder].add(
                     (valuation.product_type, valuation.asset_key, valuation.currency)
                 )
-                if (
-                    valuation.product_type == ProductType.CRYPTO
-                    and snapshot.source in _RECONSTRUCTED_HOLDING_SOURCES
-                ):
+                if valuation.product_type == ProductType.CRYPTO and valuation.currency:
                     coins[(snapshot.holder, valuation.asset_key)].append(
                         (snapshot.moment, valuation.currency)
                     )
         for saves in coins.values():
             saves.sort()
+        unheld: dict[tuple[str, str], list[GainsFlow]] = defaultdict(list)
         for item in [*flows, *settlements]:
-            holders = virtual.get(item.entity_id) if item.entity_id else None
-            if not holders:
+            is_coin = item.product_type == ProductType.CRYPTO
+            holders = virtual.get(item.entity_id, {}) if item.entity_id else {}
+            if not holders and not is_coin:
                 continue
             own = holders.get(item.source)
             candidates = [own] if own is not None else []
@@ -4609,17 +4615,31 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 holder for _, holder in sorted(holders.items()) if holder != own
             )
             asset = (item.product_type, item.asset_key, item.currency)
+            if (
+                is_coin
+                and item.currency in USD_STABLECOINS
+                and not any(asset in held[holder] for holder in candidates)
+            ):
+                item.currency = "USD"
+                asset = (item.product_type, item.asset_key, item.currency)
             holder = next(
-                (holder for holder in candidates if asset in held[holder]), None
+                (
+                    holder
+                    for holder in candidates
+                    if asset in held[holder]
+                    or (is_coin and (holder, item.asset_key) in coins)
+                ),
+                None,
             )
-            if holder is not None:
-                item.holder = holder
+            if holder is None:
+                if is_coin:
+                    unheld[(item.holder, item.asset_key)].append(item)
                 continue
-            saves = coins.get((own, item.asset_key)) if own is not None else None
-            if not saves or item.product_type != ProductType.CRYPTO:
+            item.holder = holder
+            if asset in held[holder]:
                 continue
             # the save that shows the leg tells the currency it is valued in
-            item.holder = own
+            saves = coins[(holder, item.asset_key)]
             valued_in[id(item)] = next(
                 (
                     currency
@@ -4628,6 +4648,14 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 ),
                 saves[-1][1],
             )
+        for legs in unheld.values():
+            # bought and sold without being seen: its legs have to match
+            if len({leg.currency for leg in legs}) > 1:
+                valued_in.update(
+                    (id(leg), FX_HISTORY_BASE)
+                    for leg in legs
+                    if leg.currency != FX_HISTORY_BASE
+                )
         return valued_in
 
     def _restate_flows(

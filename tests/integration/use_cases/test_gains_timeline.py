@@ -1769,6 +1769,149 @@ def _settled_manual_factoring(conn, entity_id):
     _virtual_batch(conn, "2025-03-15", [entity_id])
 
 
+class TestCoinsPaidInAnotherCurrency:
+    """An exchange reports a coin in euros whatever it was bought with."""
+
+    _RATES = {"EUR": {"USD": Dezimal("1.25")}, "USD": {"EUR": Dezimal("0.8")}}
+
+    @staticmethod
+    def _coin_leg(conn, entity_id, tx_type, day, amount, currency, shares="1"):
+        conn.execute(
+            "INSERT INTO investment_transactions "
+            "(id, ref, entity_id, entity_account_id, source, product_type, type, date, "
+            "amount, currency, shares, net_amount, fees, retentions, isin, ticker, "
+            "asset_contract_address, name) "
+            "VALUES (?, ?, ?, NULL, 'REAL', 'CRYPTO', ?, ?, ?, ?, ?, ?, '0', '0', NULL, "
+            "'BTC', NULL, 'BTC')",
+            (
+                str(uuid4()),
+                uuid4().hex,
+                str(entity_id),
+                tx_type,
+                f"{day}T12:00:00",
+                amount,
+                currency,
+                shares,
+                amount,
+            ),
+        )
+
+    @staticmethod
+    def _held(conn, entity_id, day, amount, value):
+        conn.execute(
+            "INSERT INTO crypto_currency_positions "
+            "(id, global_position_id, name, symbol, amount, type, market_value, "
+            "currency, contract_address) "
+            "VALUES (?, ?, 'BTC', 'BTC', ?, 'NATIVE', ?, 'EUR', NULL)",
+            (str(uuid4()), _insert_position(conn, entity_id, day), amount, value),
+        )
+
+    async def _timeline(self, setup, entity_id, historic=True, from_date=None):
+        repository, conn = setup
+        conn.execute("INSERT INTO sys_config (key, value) VALUES ('last_update', '1')")
+        conn.commit()
+        use_case = _use_case(repository)
+        use_case._exchange_rate_storage.get.return_value = self._RATES
+        if historic:
+            fx = AsyncMock()
+            fx.get_historic_rates.return_value = HistoricExchangeRates(
+                series={
+                    "USD": HistoricExchangeRateSeries(
+                        days=(date(2024, 1, 10),),
+                        units_per_eur=(Dezimal(2),),
+                    )
+                }
+            )
+            use_case._historic_fx_provider = fx
+        return await use_case.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.CRYPTO)],
+                entities=[entity_id],
+                from_date=from_date,
+                to_date=date(2025, 1, 2),
+            )
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("currency", ["USD", "USDT", "USDC"])
+    @pytest.mark.parametrize("from_date", [None, date(2025, 1, 1)])
+    async def test_counts_once_at_the_rate_of_the_purchase(
+        self, setup, currency, from_date
+    ):
+        _, conn = setup
+        entity_id = uuid4()
+        self._coin_leg(conn, entity_id, "BUY", "2024-01-10", "8000", currency)
+        self._held(conn, entity_id, "2025-01-01", "1", "50000")
+        self._held(conn, entity_id, "2025-01-02", "1", "51000")
+
+        result = await self._timeline(setup, entity_id, from_date=from_date)
+
+        metrics = result.points[-1].metrics
+        assert metrics.value == Dezimal(51000)
+        if from_date is None:
+            assert result.points[0].date == date(2024, 1, 10)
+            assert metrics.net_contributions == Dezimal(4000)
+            assert metrics.gain == Dezimal(47000)
+            assert GainsWarning.FX_AT_CURRENT_RATES not in result.warnings
+
+    @pytest.mark.asyncio
+    async def test_uses_current_rates_without_history_and_says_so(self, setup):
+        _, conn = setup
+        entity_id = uuid4()
+        self._coin_leg(conn, entity_id, "BUY", "2024-01-10", "8000", "USDT")
+        self._held(conn, entity_id, "2025-01-02", "1", "50000")
+
+        result = await self._timeline(setup, entity_id, historic=False)
+
+        metrics = result.points[-1].metrics
+        assert metrics.value == Dezimal(50000)
+        assert metrics.net_contributions == Dezimal(6400)
+        assert GainsWarning.FX_AT_CURRENT_RATES in result.warnings
+
+    @pytest.mark.asyncio
+    async def test_warns_when_the_rate_is_unknown(self, setup):
+        _, conn = setup
+        entity_id = uuid4()
+        self._coin_leg(conn, entity_id, "BUY", "2024-01-10", "20", "ETH")
+        self._held(conn, entity_id, "2025-01-01", "1", "50000")
+        self._held(conn, entity_id, "2025-01-02", "1", "51000")
+
+        result = await self._timeline(setup, entity_id)
+
+        metrics = result.points[-1].metrics
+        assert metrics.value == Dezimal(51000)
+        assert result.quality == GainsQuality.DEGRADED
+        assert GainsWarning.UNRECONCILED_FLOWS in result.warnings
+
+    @pytest.mark.asyncio
+    async def test_buys_more_with_another_currency_between_snapshots(self, setup):
+        _, conn = setup
+        entity_id = uuid4()
+        self._held(conn, entity_id, "2025-01-01", "1", "50000")
+        self._coin_leg(conn, entity_id, "BUY", "2025-01-02", "62500", "USDT")
+        self._held(conn, entity_id, "2025-01-02", "2", "101000")
+
+        result = await self._timeline(setup, entity_id, historic=False)
+
+        metrics = result.points[-1].metrics
+        assert metrics.value == Dezimal(101000)
+        assert metrics.net_contributions == Dezimal(100000)
+        assert metrics.gain == Dezimal(1000)
+
+    @pytest.mark.asyncio
+    async def test_sold_for_another_currency_before_the_first_snapshot(self, setup):
+        _, conn = setup
+        entity_id = uuid4()
+        self._coin_leg(conn, entity_id, "BUY", "2024-01-10", "5000", "EUR")
+        self._coin_leg(conn, entity_id, "SELL", "2024-01-12", "16000", "USDT")
+
+        result = await self._timeline(setup, entity_id)
+
+        metrics = result.points[-1].metrics
+        assert metrics.value == Dezimal(0)
+        assert metrics.net_contributions == Dezimal(-3000)
+
+
 class TestManualPositionReconciliation:
     @pytest.mark.asyncio
     async def test_manual_buys_replay_until_the_first_manual_snapshot(self, setup):
