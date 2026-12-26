@@ -19,7 +19,12 @@ import {
   CardType,
 } from "@/types/position"
 import { TransactionsResult, TxType } from "@/types/transactions"
-import { formatCurrency, formatDate, formatGainLoss } from "@/lib/formatters"
+import {
+  formatCurrency,
+  formatDate,
+  formatGainLoss,
+  formatNumber,
+} from "@/lib/formatters"
 import {
   ExchangeRates,
   PendingFlow,
@@ -608,7 +613,9 @@ export const getReceivedUnits = (
 ): string | null => {
   const units = Number(tx.currency_amount)
   if (tx.type !== TxType.REWARD || tx.amount !== 0 || !(units > 0)) return null
-  const shown = units.toLocaleString(locale, { maximumFractionDigits: 8 })
+  const shown = formatNumber(units, locale, {
+    maximumFractionDigits: 8,
+  })
   return `+${shown} ${tx.symbol ?? ""}`.trim()
 }
 
