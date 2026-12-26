@@ -15,7 +15,7 @@ interface WithholdingDetailsProps {
   onChange: () => void
 }
 
-/** What each country withholds in an estimate, and how it is known. */
+/** What each country withholds in an estimate. */
 export function WithholdingDetails({
   id,
   estimate,
@@ -60,27 +60,24 @@ export function WithholdingDetails({
                       ? copy.notWithheldByEntity
                       : copy.notWithheld
                     ).replace("{entity}", entityName)}
-              </p>
-              {tax.note && <p>{copy.withholdingNotes[tax.note]}</p>}
-              <p className="text-muted-foreground">
-                {copy.withholdingEvidence[tax.evidence].replace(
-                  "{entity}",
-                  entityName,
-                )}
                 {tax.source && (
                   <>
-                    {" "}
+                    {" · "}
                     <a
                       href={tax.source}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="underline underline-offset-2 hover:text-foreground"
+                      className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
                     >
                       {copy.withholdingSource}
                     </a>
                   </>
                 )}
               </p>
+              {tax.note && <p>{copy.withholdingNotes[tax.note]}</p>}
+              {tax.evidence === "USUAL" && (
+                <p className="text-muted-foreground">{copy.withholdingUsual}</p>
+              )}
             </li>
           ),
         )}

@@ -594,14 +594,14 @@ describe("FindDividendsDialog", () => {
       const details = await screen.findByTestId(`${APRIL_RATE}-details`)
       const [origin, residence] = within(details).getAllByRole("listitem")
       expect(origin).toHaveTextContent(
-        "United States€3.7515% of the dividendWithout a signed W-8BEN form it is 30%.Stated by My broker. Source",
+        "United States€3.7515% of the dividend · SourceWithout a signed W-8BEN form it is 30%.",
       )
       expect(within(origin).getByRole("link")).toHaveAttribute(
         "href",
         "https://example.com/us",
       )
       expect(residence).toHaveTextContent(
-        "Spain€4.0419% of what is leftThis is the usual rate, but we have not confirmed it with My broker.",
+        "Spain€4.0419% of what is leftGeneral rate, it may vary by entity.",
       )
       expect(details).toHaveTextContent("Checked on Dec 26, 2025")
 

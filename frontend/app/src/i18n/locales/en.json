@@ -4425,13 +4425,7 @@
           "withheldFromRest": "{rate} of what is left",
           "notWithheld": "Nothing is withheld",
           "notWithheldByEntity": "{entity} does not withhold this tax",
-          "withholdingEvidence": {
-            "ENTITY": "Stated by {entity}.",
-            "ISSUER": "Stated by the company that pays it.",
-            "CLIENTS": "Seen in statements of {entity} clients.",
-            "PRESS": "Reported in the press.",
-            "USUAL": "This is the usual rate, but we have not confirmed it with {entity}."
-          },
+          "withholdingUsual": "General rate, it may vary by entity.",
           "withholdingNotes": {
             "W8BEN": "Without a signed W-8BEN form it is 30%.",
             "LOCAL_IBAN": "Only if your account has an IBAN from this country."

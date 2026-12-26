@@ -4352,13 +4352,7 @@
           "withheldFromRest": "{rate} do que resta",
           "notWithheld": "Não retém nada",
           "notWithheldByEntity": "{entity} não retém este imposto",
-          "withholdingEvidence": {
-            "ENTITY": "Indicado por {entity}.",
-            "ISSUER": "Indicado pela empresa que o paga.",
-            "CLIENTS": "Visto em extratos de clientes de {entity}.",
-            "PRESS": "Publicado na imprensa.",
-            "USUAL": "É a taxa habitual, mas não a confirmámos com {entity}."
-          },
+          "withholdingUsual": "Taxa geral, pode variar consoante a entidade.",
           "withholdingNotes": {
             "W8BEN": "Sem o formulário W-8BEN assinado é 30 %.",
             "LOCAL_IBAN": "Só se a sua conta tiver um IBAN deste país."

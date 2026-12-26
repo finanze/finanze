@@ -4418,13 +4418,7 @@
           "withheldFromRest": "{rate} di quanto resta",
           "notWithheld": "Nessuna ritenuta",
           "notWithheldByEntity": "{entity} non trattiene questa imposta",
-          "withholdingEvidence": {
-            "ENTITY": "Lo dice {entity}.",
-            "ISSUER": "Lo dice la società che lo paga.",
-            "CLIENTS": "Visto negli estratti conto di clienti di {entity}.",
-            "PRESS": "Pubblicato sulla stampa.",
-            "USUAL": "È l'aliquota abituale, ma non l'abbiamo confermata con {entity}."
-          },
+          "withholdingUsual": "Aliquota generale, può variare in base all'entità.",
           "withholdingNotes": {
             "W8BEN": "Senza il modulo W-8BEN firmato è il 30%.",
             "LOCAL_IBAN": "Solo se il tuo conto ha un IBAN di questo paese."
