@@ -1,8 +1,10 @@
 package me.finanze;
 
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.window.SplashScreenView;
 
 import ee.forgr.capacitor.social.login.GoogleProvider;
 import ee.forgr.capacitor.social.login.SocialLoginPlugin;
@@ -45,6 +47,10 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         registerPlugin(TlsHttpPlugin.class);
         super.onCreate(savedInstanceState);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Without this the system fades the logo out before showing the web one
+            getSplashScreen().setOnExitAnimationListener(SplashScreenView::remove);
+        }
     }
 
     @Override

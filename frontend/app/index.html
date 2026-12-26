@@ -26,6 +26,18 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
     />
     <title>Finanze</title>
+    <!-- Set the theme before the first paint -->
+    <script>
+      {
+        const theme = localStorage.getItem("theme")
+        document.documentElement.classList.toggle(
+          "dark",
+          theme === "dark" ||
+            (theme !== "light" &&
+              matchMedia("(prefers-color-scheme: dark)").matches),
+        )
+      }
+    </script>
     <!-- Load runtime environment variables -->
     <script src="/env-config.js"></script>
   </head>
