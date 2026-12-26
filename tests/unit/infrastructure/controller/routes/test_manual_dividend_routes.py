@@ -102,6 +102,8 @@ class TestFindRoute:
                                 WithholdingEvidence.ENTITY,
                                 "https://example.com/us",
                                 WithholdingNote.W8BEN,
+                                since=date(2016, 1, 1),
+                                until=date(2025, 6, 4),
                             ),
                             residence=residence,
                             checked_on=date(2025, 12, 1),
@@ -128,6 +130,8 @@ class TestFindRoute:
             "evidence": "ENTITY",
             "source": "https://example.com/us",
             "note": "W8BEN",
+            "since": "2016-01-01",
+            "until": "2025-06-04",
         }
         assert status == 200
         assert await response.get_json() == {
@@ -161,6 +165,8 @@ class TestFindRoute:
                                 "evidence": "USUAL",
                                 "source": None,
                                 "note": None,
+                                "since": None,
+                                "until": None,
                             },
                             "checked_on": "2025-12-01",
                         },

@@ -1898,9 +1898,8 @@ export function ManualTransactionDialog({
                 ? ""
                 : `${transaction.split_ratio}`,
             fees: `${transaction.fees ?? 0}`,
-            retentions: transaction.retentions
-              ? `${transaction.retentions}`
-              : "0",
+            retentions:
+              transaction.retentions == null ? "" : `${transaction.retentions}`,
             market: transaction.market ?? "",
             order_date: normalizeDateValue(transaction.order_date) ?? "",
           }
@@ -1916,9 +1915,8 @@ export function ManualTransactionDialog({
                 ? ""
                 : `${transaction.split_ratio}`,
             fees: `${transaction.fees ?? 0}`,
-            retentions: transaction.retentions
-              ? `${transaction.retentions}`
-              : "0",
+            retentions:
+              transaction.retentions == null ? "" : `${transaction.retentions}`,
             market: transaction.market ?? "",
             order_date: normalizeDateValue(transaction.order_date) ?? "",
           }
@@ -2670,7 +2668,7 @@ export function ManualTransactionDialog({
           price: parseNumberValue(formState.extra.price),
           split_ratio: parseOptionalNumber(formState.extra.split_ratio),
           fees: resolvedFees,
-          retentions: parseNumberValue(formState.extra.retentions, 0),
+          retentions: parseOptionalNumber(formState.extra.retentions) ?? null,
           market: formState.extra.market.trim() || undefined,
           order_date: formState.extra.order_date || undefined,
         }
@@ -2688,7 +2686,7 @@ export function ManualTransactionDialog({
           price: parseNumberValue(formState.extra.price),
           split_ratio: parseOptionalNumber(formState.extra.split_ratio),
           fees: resolvedFees,
-          retentions: parseNumberValue(formState.extra.retentions, 0),
+          retentions: parseOptionalNumber(formState.extra.retentions) ?? null,
           market: formState.extra.market.trim() || undefined,
           order_date: formState.extra.order_date || undefined,
         }

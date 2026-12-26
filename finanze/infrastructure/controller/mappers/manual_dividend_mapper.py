@@ -61,6 +61,8 @@ def _map_withheld(rule: Optional[WithholdingRule]) -> Optional[dict]:
         "evidence": rule.evidence.value,
         "source": rule.source,
         "note": rule.note.value if rule.note else None,
+        "since": _day(rule.since),
+        "until": _day(rule.until),
     }
 
 

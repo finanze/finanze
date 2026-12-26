@@ -104,6 +104,14 @@ export const withholdingWays = (
     ? suggestion.withholding
     : []
 
+/** Whether it still holds once the day of the dividend is corrected. */
+const holdsOn = (day: string, { origin, residence }: WithholdingEstimate) =>
+  [origin, residence].every(
+    tax =>
+      !tax ||
+      ((!tax.since || tax.since <= day) && (!tax.until || day <= tax.until)),
+  )
+
 /** What was typed, or else what was withheld the last time, or else what the
  * entity is expected to withhold. */
 export function withholdingOf(
@@ -119,7 +127,10 @@ export function withholdingOf(
   const estimate = isEstimated
     ? withholding[withholding.length > 1 ? (asset.way ?? -1) : 0]
     : undefined
-  return estimate ? { rate: estimate.rate, estimate } : { rate: asset.last }
+  if (!estimate) return { rate: asset.last }
+  return holdsOn(draft?.date ?? suggestion.date, estimate)
+    ? { rate: estimate.rate, estimate }
+    : { rate: null }
 }
 
 /** The one they all have, or null when they differ. */
@@ -166,7 +177,8 @@ export function withheldFrom(
 export interface DividendTotals {
   currency: string
   gross: number
-  withheld: number
+  // null when it is not known for all of them
+  withheld: number | null
 }
 
 /** What the included dividends add up to, in each currency they are paid in. */
@@ -181,18 +193,18 @@ export function dividendTotals(
     const draft = drafts[ex_date]
     if (!draft?.included) continue
     const total = totals.get(currency) ?? { currency, gross: 0, withheld: 0 }
+    const withheld = withheldFrom(
+      draft.amount,
+      withholdingOf(suggestion, draft, asset),
+      currency,
+    )
     totals.set(currency, {
       currency,
       gross: roundMoney(total.gross + (draft.amount ?? 0), currency),
-      withheld: roundMoney(
-        total.withheld +
-          (withheldFrom(
-            draft.amount,
-            withholdingOf(suggestion, draft, asset),
-            currency,
-          ) ?? 0),
-        currency,
-      ),
+      withheld:
+        total.withheld == null || withheld == null
+          ? null
+          : roundMoney(total.withheld + withheld, currency),
     })
   }
   return [...totals.values()]

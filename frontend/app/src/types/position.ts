@@ -764,6 +764,9 @@ export interface WithheldTax {
   evidence: WithholdingEvidence
   source: string | null
   note: WithholdingNote | null
+  // the days it is withheld on, both included
+  since: string | null
+  until: string | null
 }
 
 /** What is expected to be withheld from a dividend: the country of the issuer

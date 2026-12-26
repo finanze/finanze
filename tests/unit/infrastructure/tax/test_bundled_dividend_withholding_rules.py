@@ -112,6 +112,62 @@ class TestSpain:
         assert _same(_rates(rules, "ES", NOBODY), ["19"])
 
 
+class TestIssuerCountries:
+    @pytest.mark.parametrize(
+        "country, rates",
+        [
+            ("AT", {2016: "27.5", 2026: "27.5"}),
+            ("BE", {2016: "27", 2017: "30", 2026: "30"}),
+            ("BR", {2016: "0", 2025: "0", 2026: "10"}),
+            ("CA", {2016: "25", 2026: "25"}),
+            ("CH", {2016: "35", 2026: "35"}),
+            ("CN", {2016: "10", 2026: "10"}),
+            ("DE", {2016: "26.375", 2026: "26.375"}),
+            ("DK", {2016: "27", 2026: "27"}),
+            ("ES", {2016: "19", 2026: "19"}),
+            ("FI", {2021: None, 2022: "35", 2026: "35"}),
+            (
+                "FR",
+                {2016: "30", 2019: "30", 2020: "28", 2021: "26.5", 2022: "25"},
+            ),
+            ("GB", {2016: "0", 2026: "0"}),
+            ("HK", {2016: "0", 2026: "0"}),
+            ("IE", {2016: "20", 2019: "20", 2020: "25", 2026: "25"}),
+            ("IL", {2016: "25", 2026: "25"}),
+            ("IT", {2016: "26", 2026: "26"}),
+            ("JP", {2016: "15.315", 2026: "15.315"}),
+            ("KR", {2016: "22", 2026: "22"}),
+            ("LU", {2016: "15", 2026: "15"}),
+            ("NL", {2016: "15", 2026: "15"}),
+            ("NO", {2016: "25", 2026: "25"}),
+            ("SE", {2016: "30", 2026: "30"}),
+            ("TW", {2017: None, 2018: "21", 2026: "21"}),
+            ("US", {2015: None, 2016: "15", 2026: "15"}),
+            ("ZA", {2019: None, 2020: "20", 2026: "20"}),
+        ],
+    )
+    def test_what_each_one_withheld_each_year(self, rules, country, rates):
+        isin = f"{country}0000000001"
+        for year, rate in rates.items():
+            for day in (date(year, 1, 1), date(year, 12, 31)):
+                # of the ways it may be, the one in which only the issuer does
+                origin = _rates(rules, isin, NOBODY, day=day)[:1]
+                assert _same(origin, [rate] if rate else []), day
+
+    @pytest.mark.parametrize(
+        "entity, expected",
+        [
+            (DEGIRO, {"PT": "35", "BE": "30", "IE": "25", "CA": "25", "FI": "35"}),
+            (IBKR, {"CA": "15", "JP": "15.315", "NL": "15", "IE": "25"}),
+            (TRADING212, {"PT": "35", "CA": "15", "CN": "10", "KR": "22"}),
+        ],
+    )
+    def test_what_only_happens_at_an_entity(self, rules, entity, expected):
+        for country, rate in expected.items():
+            rates = _rates(rules, f"{country}0000000001", entity.id)
+            assert _same(rates, [rate]), country
+
+
 class TestOtherResidences:
     @pytest.mark.parametrize(
         "entity, residences",

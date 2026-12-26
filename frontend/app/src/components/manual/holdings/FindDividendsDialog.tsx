@@ -786,15 +786,15 @@ function FindDividendsForm({
                   className="text-right text-xs tabular-nums text-muted-foreground sm:text-sm"
                   data-testid={`${id}-totals`}
                 >
-                  {(withheld > 0 ? copy.totals : copy.totalsGross)
+                  {(withheld ? copy.totals : copy.totalsGross)
                     .replace("{gross}", formatCurrency(gross, locale, currency))
                     .replace(
                       "{withheld}",
-                      formatCurrency(withheld, locale, currency),
+                      formatCurrency(withheld ?? 0, locale, currency),
                     )
                     .replace(
                       "{net}",
-                      formatCurrency(gross - withheld, locale, currency),
+                      formatCurrency(gross - (withheld ?? 0), locale, currency),
                     )}
                 </p>
               </Sensitive>

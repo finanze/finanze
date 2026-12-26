@@ -103,10 +103,13 @@ def _last_first(dividends: list[HoldingTx]) -> list[HoldingTx]:
     return sorted(known, key=lambda tx: tx.date, reverse=True)
 
 
-def _same_kind(tx: HoldingTx, entry: HoldingEntry) -> bool:
-    """A share and an ETF of a country are not taxed alike."""
-    kind = _kind(tx)
-    return kind is None or _PAYER_KINDS.get(kind) == _PAYER_KINDS.get(_kind(entry))
+def _with_kind(tx: HoldingTx, entry: HoldingEntry) -> HoldingTx:
+    """The transaction form does not ask whether it is a share or an ETF."""
+    if _kind(tx) is not None:
+        return tx
+    if isinstance(tx, StockTx):
+        return replace(tx, equity_type=entry.type)
+    return replace(tx, fund_type=entry.type)
 
 
 def _kind(asset: HoldingTx | HoldingEntry) -> EquityType | FundType | None:
@@ -208,7 +211,8 @@ class FindManualDividendsImpl(FindManualDividends):
             request.entity_id, request.product_type, request.entry_id
         )
         stored = await self._transactions(holding)
-        last = self._last_withheld(holding, stored)
+        rules = await self._withholding_rules.get()
+        last = self._last_withheld(holding, stored, rules)
         result = ManualDividends(
             status=DividendSearchStatus.DONE,
             retention_rate=_known_rate(last) if last else None,
@@ -283,7 +287,7 @@ class FindManualDividendsImpl(FindManualDividends):
             ),
         )
         expected = _ExpectedWithholding(
-            await self._withholding_rules.get(),
+            rules,
             await self._residence(request),
             holding.entity.id,
             _last_first(stored.dividends + stored.other_dividends),
@@ -368,7 +372,7 @@ class FindManualDividendsImpl(FindManualDividends):
             if same_key or (
                 same_ticker and same_name if another else same_ticker or same_name
             ):
-                result.dividends.append(tx)
+                result.dividends.append(_with_kind(tx, entry))
             elif by_hand:
                 result.other_dividends.append(tx)
         result.of_holding.sort(key=lambda tx: tx.date)
@@ -381,18 +385,25 @@ class FindManualDividendsImpl(FindManualDividends):
 
     @staticmethod
     def _last_withheld(
-        holding: ManualHolding, stored: _EntityTransactions
+        holding: ManualHolding,
+        stored: _EntityTransactions,
+        rules: DividendWithholdingRules,
     ) -> Optional[HoldingTx]:
         """The last of its dividends that says what was withheld, or the last
-        one of an asset of the same country and kind at the same entity."""
-        country = (holding.entry.isin or "").strip().upper()[:2]
-        neighbours = [
-            tx
-            for tx in stored.other_dividends
-            if country
-            and (tx.isin or "").strip().upper()[:2] == country
-            and _same_kind(tx, holding.entry)
-        ]
+        one of an asset of the same country and kind at the same entity, unless
+        either is not taxed as the rest of its country."""
+        payer = _payer(holding.entry)
+        neighbours = []
+        if payer and rules.taxed_as_its_country(payer):
+            for other in stored.other_dividends:
+                tx = _with_kind(other, holding.entry)
+                paid_by = _payer(tx)
+                if (
+                    paid_by
+                    and rules.taxed_as_its_country(paid_by)
+                    and (paid_by.country, paid_by.kind) == (payer.country, payer.kind)
+                ):
+                    neighbours.append(tx)
         for transactions in (stored.dividends, neighbours):
             if known := _last_first(transactions):
                 return known[0]

@@ -134,6 +134,12 @@ class DividendWithholdingRules:
     # entity are for those that have none, and tell all they may do
     residence: list[WithholdingRule]
 
+    def taxed_as_its_country(self, payer: DividendPayer) -> bool:
+        """Whether what was withheld from it tells about others of its country."""
+        return not payer.taxed_apart and all(
+            rule.isin != payer.isin for rule in self.issuers
+        )
+
     def estimates(
         self, residence: str, entity_id: UUID, payer: DividendPayer, day: dt.date
     ) -> list[WithholdingEstimate]:

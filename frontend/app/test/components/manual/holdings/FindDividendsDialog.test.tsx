@@ -48,6 +48,23 @@ vi.mock("@/context/AppContext", () => ({
   useAppContext: () => ({ showToast, saveSettings, settings: { general } }),
 }))
 vi.mock("@/lib/deviceCountry", () => ({ detectCountry }))
+vi.mock("@/components/ui/DatePicker", () => ({
+  DatePicker: ({
+    id,
+    value,
+    onChange,
+  }: {
+    id: string
+    value: string
+    onChange: (value: string) => void
+  }) => (
+    <input
+      data-testid={id}
+      value={value}
+      onChange={event => onChange(event.target.value)}
+    />
+  ),
+}))
 vi.mock("@/components/ui/Sensitive", () => ({
   Sensitive: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
@@ -118,6 +135,8 @@ const tax = (
   evidence: "ENTITY",
   source: null,
   note: null,
+  since: null,
+  until: null,
   ...overrides,
 })
 
@@ -646,6 +665,49 @@ describe("FindDividendsDialog", () => {
         expect(await screen.findByTestId(APRIL_RATE)).toHaveTextContent(text)
       },
     )
+
+    it("no longer holds on a day with other rules", async () => {
+      const until = { until: "2025-06-04" }
+      api.findManualDividends.mockResolvedValue({
+        ...estimated(estimate(15, US, tax("ES", 0, until))),
+        retention_rate: 15,
+        retention_as_estimated: true,
+      })
+      renderDialog()
+      await screen.findByTestId(APRIL_RATE)
+      fireEvent.click(screen.getByTestId("dividends-0-2025-04-10-details"))
+      const pickDate = (value: string) =>
+        fireEvent.change(screen.getByTestId("dividends-0-2025-04-10-date"), {
+          target: { value },
+        })
+
+      pickDate("2025-06-04")
+      expect(screen.getByTestId(APRIL_RATE)).toHaveTextContent(/^15% est.$/)
+
+      pickDate("2025-06-05")
+      expect(screen.getByTestId(APRIL_RATE)).toHaveTextContent(
+        copy.withholdingUnknown,
+      )
+      fireEvent.click(confirmButton())
+      await waitFor(() => expect(recorded()).toEqual([[null]]))
+    })
+
+    it("adds up what is withheld only when all of it is known", async () => {
+      api.findManualDividends.mockResolvedValue(
+        result({
+          suggestions: [suggestion({ withholding: [US_AND_ES] }), OCTOBER],
+        }),
+      )
+      renderDialog()
+
+      const totals = await screen.findByTestId("dividends-0-totals")
+      expect(totals).toHaveTextContent(/^€55.00 gross$/)
+
+      typeRate("dividends-0-2025-10-09-rate", "10")
+      expect(totals).toHaveTextContent(
+        "€55.00 gross · €10.79 withheld · €44.21 net",
+      )
+    })
 
     it("leaves it unsaid when the general one is emptied", async () => {
       api.findManualDividends.mockResolvedValue(estimated(US_AND_ES))
