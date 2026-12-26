@@ -389,6 +389,7 @@ class TestNetworthTimelineRepositoryIntegration:
                         flow_subtype=RealEstateFlowSubtype.LOAN,
                         linked_loan_hash="hashLINK",
                         payload=SimpleNamespace(principal_outstanding=Dezimal("80000")),
+                        periodic_flow=SimpleNamespace(currency="EUR"),
                     )
                 ],
             ),

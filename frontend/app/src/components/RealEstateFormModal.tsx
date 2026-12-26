@@ -41,7 +41,7 @@ import {
   Unlink,
   BookCheck,
 } from "lucide-react"
-import { formatCurrency } from "@/lib/formatters"
+import { formatCurrency, formatDate } from "@/lib/formatters"
 import {
   Tooltip,
   TooltipTrigger,
@@ -76,15 +76,24 @@ import {
 import { useAppContext } from "@/context/AppContext"
 import { useFinancialData } from "@/context/FinancialDataContext"
 import { compressImageForUpload } from "@/lib/mobile"
+import { useRentalAnalysis } from "@/hooks/useRentalAnalysis"
+import {
+  buildRentalRequest,
+  flowToInstallmentFrequency,
+  installmentToFlowFrequency,
+  pickRentalReturns,
+} from "@/utils/rental"
 
 interface RealEstateFormModalProps {
   isOpen: boolean
   onClose: () => void
   property?: RealEstate | null
+  /** What a new property starts with. */
+  draft?: Partial<RealEstateFormData> | null
   onSuccess: () => void
 }
 
-interface FormData {
+export interface RealEstateFormData {
   currency: string
   basic_info: {
     name: string
@@ -124,6 +133,7 @@ export function RealEstateFormModal({
   isOpen,
   onClose,
   property,
+  draft,
   onSuccess,
 }: RealEstateFormModalProps) {
   const { t, locale } = useI18n()
@@ -136,7 +146,7 @@ export function RealEstateFormModal({
     ensurePeriodicFlows,
   } = useFinancialData()
 
-  const initialFormData: FormData = {
+  const initialFormData: RealEstateFormData = {
     currency: settings.general.defaultCurrency,
     basic_info: {
       name: "",
@@ -162,7 +172,7 @@ export function RealEstateFormModal({
     },
   }
 
-  const [formData, setFormData] = useState<FormData>(initialFormData)
+  const [formData, setFormData] = useState<RealEstateFormData>(initialFormData)
   const [photo, setPhoto] = useState<File | null>(null)
   const [photoPreview, setPhotoPreview] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -326,7 +336,9 @@ export function RealEstateFormModal({
                   name: loan.name || t.realEstate.flows.genericNames.mortgage,
                   flow_type: FlowType.EXPENSE,
                   amount: loan.current_installment,
-                  frequency: FlowFrequency.MONTHLY,
+                  frequency: installmentToFlowFrequency(
+                    loan.installment_frequency,
+                  ),
                   category: t.realEstate.flows.categories.loans,
                   enabled: true,
                   since: sinceDate,
@@ -680,16 +692,16 @@ export function RealEstateFormModal({
             })
         }
       } else {
-        setFormData(initialFormData)
+        setFormData({ ...initialFormData, ...draft })
         setPhoto(null)
         setPhotoPreview(null)
       }
-      setHasUnsavedChanges(false)
+      setHasUnsavedChanges(!property && Boolean(draft))
       setValidationErrors([])
       setHasTriedSubmit(false)
       setRemoveUnassignedFlows(false)
     }
-  }, [isOpen, property])
+  }, [isOpen, property, draft])
 
   const handleInputChange = (field: string, value: any) => {
     setFormData(prev => {
@@ -737,6 +749,9 @@ export function RealEstateFormModal({
           euribor_rate: loanPayload.euribor_rate ?? undefined,
           fixed_years: loanPayload.fixed_years ?? undefined,
           fixed_interest_rate: loanPayload.fixed_interest_rate ?? undefined,
+          installment_frequency: flowToInstallmentFrequency(
+            flow.periodic_flow?.frequency,
+          ),
           start: startStr,
           end: endStr,
         }
@@ -866,11 +881,7 @@ export function RealEstateFormModal({
   }
 
   const calculateAmountFromRentPercentage = (percentage: number) => {
-    // Use rent income AFTER applying vacancy rate (default 0)
-    const totalRentGross = calculateMonthlyIncome()
-    const vacancyRate = formData.rental_data?.vacancy_rate ?? 0
-    const totalRentNet = totalRentGross * (1 - vacancyRate)
-    return Math.round(totalRentNet * percentage) / 100
+    return Math.round(rentAfterVacancy * percentage) / 100
   }
 
   const applyRentPercentageToFlow = (flowIndex: number, percentage: number) => {
@@ -961,6 +972,14 @@ export function RealEstateFormModal({
     if (marked.length === 0) return null
     return marked.reduce((latest, v) => (v.date > latest.date ? v : latest))
   }
+
+  const { analysis, isUpdating } = useRentalAnalysis(
+    isOpen
+      ? buildRentalRequest(formData, getDerivedMarketValuation()?.amount)
+      : null,
+    property?.analysis,
+  )
+  const rentAfterVacancy = pickRentalReturns(analysis, true)?.income ?? 0
 
   const addFlow = (flowSubtype: RealEstateFlowSubtype) => {
     const newFlow: RealEstateFlow = {
@@ -1079,6 +1098,9 @@ export function RealEstateFormModal({
           ? {
               ...flow,
               payload: { ...flow.payload, [field]: value },
+              ...(field === "principal_outstanding" && {
+                outdated_since: null,
+              }),
             }
           : flow,
       ),
@@ -1122,17 +1144,6 @@ export function RealEstateFormModal({
       0,
     )
     return (formData.purchase_info.price || 0) + expensesTotal
-  }
-
-  const calculateMonthlyIncome = () => {
-    return formData.flows
-      .filter(flow => flow.flow_subtype === RealEstateFlowSubtype.RENT)
-      .reduce((sum, flow) => {
-        if (flow.periodic_flow) {
-          return sum + flow.periodic_flow.amount
-        }
-        return sum
-      }, 0)
   }
 
   const validate = (): boolean => {
@@ -2626,6 +2637,10 @@ export function RealEstateFormModal({
                                           fixed_interest_rate:
                                             loanPayload.fixed_interest_rate ??
                                             undefined,
+                                          installment_frequency:
+                                            flowToInstallmentFrequency(
+                                              flow.periodic_flow?.frequency,
+                                            ),
                                           start: startStr,
                                           end: endStr,
                                         }
@@ -3078,6 +3093,14 @@ export function RealEstateFormModal({
                                       {getCurrencySymbol(formData.currency)}
                                     </span>
                                   </div>
+                                  {flow.outdated_since && (
+                                    <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                                      {t.realEstate.loans.outdatedPrincipal.replace(
+                                        "{date}",
+                                        formatDate(flow.outdated_since, locale),
+                                      )}
+                                    </p>
+                                  )}
                                 </div>
                               </div>
 
@@ -4031,10 +4054,7 @@ export function RealEstateFormModal({
                                                   )}
                                                   % {t.realEstate.purchase.of}{" "}
                                                   {formatCurrency(
-                                                    calculateMonthlyIncome() *
-                                                      (1 -
-                                                        (formData.rental_data
-                                                          ?.vacancy_rate ?? 0)),
+                                                    rentAfterVacancy,
                                                     locale,
                                                     formData.currency,
                                                   )}{" "}
@@ -5330,15 +5350,9 @@ export function RealEstateFormModal({
               <RealEstateStats
                 currency={formData.currency}
                 isRented={formData.basic_info.is_rented}
-                flows={formData.flows}
-                purchasePrice={formData.purchase_info.price || 0}
-                purchaseExpenses={formData.purchase_info.expenses}
-                estimatedMarketValue={getDerivedMarketValuation()?.amount ?? 0}
+                analysis={analysis}
+                isUpdating={isUpdating}
                 marginalTaxRate={formData.rental_data?.marginal_tax_rate}
-                amortizationsAnnual={(
-                  formData.rental_data?.amortizations || []
-                ).map(a => ({ amount: a.amount }))}
-                vacancyRate={formData.rental_data?.vacancy_rate ?? undefined}
                 onChangeMarginalTaxRate={val =>
                   handleInputChange("rental_data.marginal_tax_rate", val)
                 }

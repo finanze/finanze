@@ -22,17 +22,13 @@ import {
 } from "lucide-react"
 import { formatCurrency, formatDate } from "@/lib/formatters"
 import { Sensitive } from "@/components/ui/Sensitive"
-import {
-  RealEstate,
-  DeleteRealEstateRequest,
-  FlowFrequency,
-  RealEstateFlowSubtype,
-  LoanPayload,
-} from "@/types"
+import { RealEstate, DeleteRealEstateRequest } from "@/types"
 import { deleteRealEstate, getImageUrl } from "@/services/api"
 import { RealEstateFormModal } from "@/components/RealEstateFormModal"
 import { fadeListContainer, fadeListItem } from "@/lib/animations"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
+import { RentalCashflow } from "@/components/real-estate/RentalCashflow"
+import { VacancyToggle } from "@/components/real-estate/VacancyToggle"
 
 const formatEstimatedMarketValue = (
   value: number,
@@ -116,68 +112,6 @@ export default function RealEstatePage() {
       loadImageUrls()
     }
   }, [realEstateList, imageUrls, imageCacheKeys])
-
-  // Calculate monthly net cashflow for a property (before taxes)
-  const calculateMonthlyCashflow = (property: RealEstate) => {
-    let monthlyIncome = 0
-    let monthlyExpenses = 0
-
-    property.flows.forEach(flow => {
-      if (!flow.periodic_flow?.enabled) return
-
-      const amount = flow.periodic_flow.amount
-      const frequency = flow.periodic_flow.frequency
-
-      // Convert to monthly amount
-      let monthlyAmount: number
-      switch (frequency) {
-        case FlowFrequency.DAILY:
-          monthlyAmount = amount * 30
-          break
-        case FlowFrequency.WEEKLY:
-          monthlyAmount = amount * 4.33
-          break
-        case FlowFrequency.BIWEEKLY:
-          monthlyAmount = amount * (26 / 12)
-          break
-        case FlowFrequency.SEMIMONTHLY:
-          monthlyAmount = amount * 2
-          break
-        case FlowFrequency.MONTHLY:
-          monthlyAmount = amount
-          break
-        case FlowFrequency.EVERY_TWO_MONTHS:
-          monthlyAmount = amount / 2
-          break
-        case FlowFrequency.QUARTERLY:
-          monthlyAmount = amount / 3
-          break
-        case FlowFrequency.EVERY_FOUR_MONTHS:
-          monthlyAmount = amount / 4
-          break
-        case FlowFrequency.SEMIANNUALLY:
-          monthlyAmount = amount / 6
-          break
-        case FlowFrequency.YEARLY:
-          monthlyAmount = amount / 12
-          break
-        default:
-          monthlyAmount = amount
-      }
-
-      if (flow.flow_subtype === "RENT") {
-        monthlyIncome += monthlyAmount
-      } else if (
-        flow.flow_subtype === "COST" ||
-        flow.flow_subtype === "SUPPLY" ||
-        flow.flow_subtype === "LOAN"
-      ) {
-        monthlyExpenses += monthlyAmount
-      }
-    })
-
-    return monthlyIncome - monthlyExpenses
-  }
 
   const loadRealEstate = async () => {
     try {
@@ -300,7 +234,11 @@ export default function RealEstatePage() {
           />
         </motion.div>
       ) : (
-        <motion.div variants={fadeListItem}>
+        <motion.div variants={fadeListItem} className="space-y-4">
+          {realEstateList.some(
+            property =>
+              property.basic_info.is_rented && property.analysis?.with_vacancy,
+          ) && <VacancyToggle className="ml-auto w-fit" />}
           <motion.div
             variants={fadeListContainer}
             className="grid grid-cols-1 lg:grid-cols-2 gap-6 auto-rows-fr"
@@ -452,28 +390,13 @@ export default function RealEstatePage() {
                             </span>
                             <div className="font-semibold text-gray-900 dark:text-white">
                               <Sensitive>
-                                {formatCurrency(
-                                  property.purchase_info.price +
-                                    property.purchase_info.expenses.reduce(
-                                      (sum, exp) => sum + exp.amount,
-                                      0,
-                                    ) -
-                                    property.flows
-                                      .filter(
-                                        flow =>
-                                          flow.flow_subtype ===
-                                          RealEstateFlowSubtype.LOAN,
-                                      )
-                                      .reduce((sum, flow) => {
-                                        const loanPayload =
-                                          flow.payload as LoanPayload
-                                        return (
-                                          sum + (loanPayload.loan_amount || 0)
-                                        )
-                                      }, 0),
-                                  locale,
-                                  property.currency,
-                                )}
+                                {property.analysis
+                                  ? formatCurrency(
+                                      property.analysis.own_capital,
+                                      locale,
+                                      property.currency,
+                                    )
+                                  : t.common.notAvailable}
                               </Sensitive>
                             </div>
                           </div>
@@ -481,24 +404,10 @@ export default function RealEstatePage() {
                             <span className="text-xs text-gray-600 dark:text-gray-400 block mb-1">
                               {t.realEstate.analysis.monthlyCashflow}
                             </span>
-                            <div
-                              className={`font-semibold ${
-                                calculateMonthlyCashflow(property) >= 0
-                                  ? "text-green-600 dark:text-green-400"
-                                  : "text-red-600 dark:text-red-400"
-                              }`}
-                            >
-                              <Sensitive>
-                                {calculateMonthlyCashflow(property) >= 0
-                                  ? "+"
-                                  : ""}
-                                {formatCurrency(
-                                  calculateMonthlyCashflow(property),
-                                  locale,
-                                  property.currency,
-                                )}
-                              </Sensitive>
-                            </div>
+                            <RentalCashflow
+                              analysis={property.analysis}
+                              currency={property.currency}
+                            />
                           </div>
                         </div>
                       )}

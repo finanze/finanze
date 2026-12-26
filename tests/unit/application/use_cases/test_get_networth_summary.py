@@ -45,12 +45,15 @@ def _crypto_asset(
     )
 
 
-def _real_estate(market, loans=(), currency="EUR", is_residence=False):
+def _real_estate(
+    market, loans=(), currency="EUR", is_residence=False, loan_currency="EUR"
+):
     flows = [
         SimpleNamespace(
             flow_subtype=RealEstateFlowSubtype.LOAN,
             payload=SimpleNamespace(principal_outstanding=_d(outstanding)),
             linked_loan_hash=loan_hash,
+            periodic_flow=SimpleNamespace(currency=loan_currency),
         )
         for loan_hash, outstanding in loans
     ]
@@ -297,10 +300,11 @@ async def test_debts_and_real_estate_equity():
         "CARD": _d(-30),
         "CREDIT": _d(-40),
         "LOAN": _d(-200),
-        "REAL_ESTATE": _d(4000),
+        # 4000 of the first one less the 400 owed over the value of the last one
+        "REAL_ESTATE": _d(3600),
         "REAL_ESTATE_RESIDENCE": _d(3000),
     }
-    assert result.total == _d(6730)
+    assert result.total == _d(6330)
 
 
 @pytest.mark.asyncio
@@ -317,7 +321,7 @@ async def test_real_estate_equity_uses_current_linked_loan_outstanding():
         )
     ]
     real_estate = [_real_estate(5000, loans=[("linked", 1000), ("gone", 300)])]
-    loans = {"linked": SimpleNamespace(principal_outstanding=_d(800))}
+    loans = {"linked": SimpleNamespace(principal_outstanding=_d(800), currency="EUR")}
     uc, position_port = _build(positions, real_estate=real_estate, loans=loans)
 
     result = await uc.execute(NetworthSummaryQuery(base_currency="EUR"))
@@ -326,6 +330,22 @@ async def test_real_estate_equity_uses_current_linked_loan_outstanding():
     assert sorted(hashes) == ["gone", "linked"]
     assert result.breakdown == {"REAL_ESTATE": _d(3900)}
     assert result.total == _d(3900)
+
+
+@pytest.mark.asyncio
+async def test_real_estate_equity_converts_each_loan_from_its_currency():
+    real_estate = [
+        _real_estate(5000, loans=[("linked", 1000)]),
+        _real_estate(3000, loans=[(None, 500)], loan_currency="USD"),
+    ]
+    loans = {"linked": SimpleNamespace(principal_outstanding=_d(800), currency="USD")}
+    uc, _ = _build(
+        [], real_estate=real_estate, rates={"EUR": {"USD": _d(2)}}, loans=loans
+    )
+
+    result = await uc.execute(NetworthSummaryQuery(base_currency="EUR"))
+
+    assert result.breakdown == {"REAL_ESTATE": _d(4600 + 2750)}
 
 
 @pytest.mark.asyncio
@@ -352,7 +372,7 @@ async def test_keeps_zero_buckets_like_frontend_distribution():
             }
         )
     ]
-    real_estate = [_real_estate(100, loans=[(None, 500)])]
+    real_estate = [_real_estate(500, loans=[(None, 500)])]
     uc, _ = _build(positions, real_estate=real_estate)
 
     result = await uc.execute(NetworthSummaryQuery(base_currency="EUR"))

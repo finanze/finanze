@@ -30,6 +30,7 @@ import {
   PendingFlow,
   FlowStatus,
   RealEstate,
+  RealEstateEquityForecast,
   RealEstateFlowSubtype,
   LoanPayload,
 } from "@/types"
@@ -1155,23 +1156,11 @@ export const getAssetDistribution = (
 
   // Include Real Estate owned equity as its own asset category (market value - outstanding debt)
   if (realEstateList && realEstateList.length > 0) {
-    const realEstateOwnedTotal = realEstateList.reduce((sum, re) => {
-      const market = re.valuation_info?.estimated_market_value || 0
-      const totalOutstanding = (re.flows || [])
-        .filter(f => f.flow_subtype === RealEstateFlowSubtype.LOAN)
-        .reduce((s, f) => {
-          const principal = (f.payload as any)?.principal_outstanding || 0
-          return s + principal
-        }, 0)
-      const owned = Math.max(market - totalOutstanding, 0)
-      const converted = convertCurrency(
-        owned,
-        re.currency,
-        targetCurrency,
-        exchangeRates,
-      )
-      return sum + converted
-    }, 0)
+    const realEstateOwnedTotal = getRealEstateOwnedEquityTotal(
+      realEstateList,
+      targetCurrency,
+      exchangeRates,
+    )
 
     if (realEstateOwnedTotal > 0) {
       if (!assetTypes["REAL_ESTATE"]) {
@@ -1501,23 +1490,11 @@ export const getEntityDistribution = (
 
   // Add Real Estate as a separate fake entity, grouping owned equity across all properties
   if (realEstateList && realEstateList.length > 0) {
-    const realEstateOwnedTotal = realEstateList.reduce((sum, re) => {
-      const market = re.valuation_info?.estimated_market_value || 0
-      const totalOutstanding = (re.flows || [])
-        .filter(f => f.flow_subtype === RealEstateFlowSubtype.LOAN)
-        .reduce((s, f) => {
-          const principal = (f.payload as any)?.principal_outstanding || 0
-          return s + principal
-        }, 0)
-      const owned = Math.max(market - totalOutstanding, 0)
-      const converted = convertCurrency(
-        owned,
-        re.currency,
-        targetCurrency,
-        exchangeRates,
-      )
-      return sum + converted
-    }, 0)
+    const realEstateOwnedTotal = getRealEstateOwnedEquityTotal(
+      realEstateList,
+      targetCurrency,
+      exchangeRates,
+    )
 
     if (realEstateOwnedTotal > 0) {
       const entityId = "real-estate"
@@ -3616,30 +3593,35 @@ export const getRealEstateInitialInvestmentTotal = (
   }, 0)
 }
 
+// Without analysis (no exchange rate for some of its loans) the debt is taken
+// as if it were in the currency of the property.
+const getRealEstateEquity = (realEstate: RealEstate): number =>
+  realEstate.analysis?.equity ??
+  (realEstate.valuation_info?.estimated_market_value || 0) -
+    (realEstate.flows || [])
+      .filter(flow => flow.flow_subtype === RealEstateFlowSubtype.LOAN)
+      .reduce(
+        (debt, flow) =>
+          debt + ((flow.payload as LoanPayload)?.principal_outstanding || 0),
+        0,
+      )
+
 export const getRealEstateOwnedEquityTotal = (
   realEstateList: RealEstate[] | undefined,
   targetCurrency: string,
   exchangeRates: ExchangeRates,
-): number => {
-  if (!realEstateList || realEstateList.length === 0) return 0
-  return realEstateList.reduce((sum, re) => {
-    const market = re.valuation_info?.estimated_market_value || 0
-    const totalOutstanding = (re.flows || [])
-      .filter(f => f.flow_subtype === RealEstateFlowSubtype.LOAN)
-      .reduce((s, f) => {
-        const principal = (f.payload as any)?.principal_outstanding || 0
-        return s + principal
-      }, 0)
-    const owned = Math.max(market - totalOutstanding, 0)
-    const converted = convertCurrency(
-      owned,
-      re.currency,
-      targetCurrency,
-      exchangeRates,
-    )
-    return sum + converted
-  }, 0)
-}
+): number =>
+  (realEstateList || []).reduce(
+    (sum, re) =>
+      sum +
+      convertCurrency(
+        getRealEstateEquity(re),
+        re.currency,
+        targetCurrency,
+        exchangeRates,
+      ),
+    0,
+  )
 
 export const computeAdjustedKpis = (
   positionsData: EntitiesPosition | null,
@@ -3724,7 +3706,7 @@ export const computeForecastKpis = (
   exchangeRates: ExchangeRates,
   pendingFlows: PendingFlow[],
   realEstateList: RealEstate[] | undefined,
-  forecastRealEstate: { id: string; equity_at_target?: number }[] | undefined,
+  forecastRealEstate: RealEstateEquityForecast[] | undefined,
   options: DashboardOptions,
 ): {
   projectedTotalAssets: number
@@ -3760,7 +3742,7 @@ export const computeForecastKpis = (
   const filteredForecastRealEstate = options.includeRealEstate
     ? options.includeResidences
       ? forecastRealEstate
-      : (forecastRealEstate || []).filter((re: any) => {
+      : (forecastRealEstate || []).filter(re => {
           // Need to cross-check original realEstateList to know if it's a residence
           const original = (realEstateList || []).find(o => o.id === re.id)
           return !original?.basic_info?.is_residence
@@ -3769,7 +3751,14 @@ export const computeForecastKpis = (
 
   const projectedEquity = options.includeRealEstate
     ? (filteredForecastRealEstate || []).reduce(
-        (sum, re) => sum + (re.equity_at_target || 0),
+        (sum, re) =>
+          sum +
+          convertCurrency(
+            re.equity_at_target || 0,
+            re.currency,
+            targetCurrency,
+            exchangeRates,
+          ),
         0,
       )
     : 0
@@ -3787,7 +3776,7 @@ export const computeForecastKpis = (
     : 0
   const loansOutstanding = options.includeLoans
     ? getUnlinkedLoansOutstanding(
-        currentPositions,
+        forecastPositions,
         realEstateList,
         targetCurrency,
         exchangeRates,

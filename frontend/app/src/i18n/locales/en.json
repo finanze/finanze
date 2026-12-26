@@ -4508,6 +4508,180 @@
   },
   "calculations": {
     "title": "Calculations",
+    "tabs": {
+      "savings": "Savings",
+      "rental": "Rental"
+    },
+    "rental": {
+      "compare": "Compare another option",
+      "loadProperty": "Load a property",
+      "createProperty": "Create property",
+      "scenarioName": "Scenario name",
+      "empty": {
+        "title": "Enter the price and the rent",
+        "description": "The figures are worked out as you type."
+      },
+      "sections": {
+        "purchase": "Purchase",
+        "financing": "Financing",
+        "rental": "Rental",
+        "taxes": "Taxes",
+        "sale": "Sale and growth",
+        "buyer": "More options"
+      },
+      "fields": {
+        "price": "Price",
+        "expenses": "Purchase expenses",
+        "renovation": "Renovation and other",
+        "financed": "Financed",
+        "interestRate": "Fixed interest rate",
+        "loanYears": "Term",
+        "rent": "Monthly rent",
+        "vacancyRate": "Vacancy",
+        "yearlyCosts": "Yearly costs",
+        "marginalTaxRate": "Marginal tax rate",
+        "yearlyAmortization": "Yearly tax depreciation",
+        "marketValue": "Market value",
+        "saleYears": "Sell in",
+        "saleExpenses": "Sale expenses",
+        "valueGrowth": "Yearly value growth",
+        "rentGrowth": "Yearly rent growth",
+        "costGrowth": "Yearly cost growth"
+      },
+      "years": "years",
+      "range": "Between {min} and {max}",
+      "changeUnit": "{field}: change to {unit}",
+      "figures": {
+        "ownCapital": "Money needed",
+        "installment": "Loan installment",
+        "cashflow": "Monthly cashflow",
+        "grossYield": "Gross yield",
+        "netYield": "Net yield",
+        "coc": "CoC",
+        "debtCoverage": "Debt coverage",
+        "tax": "Monthly taxes",
+        "netCashflow": "Monthly cashflow after taxes",
+        "netCoc": "CoC after taxes",
+        "irr": "IRR",
+        "profit": "Total profit",
+        "breakEven": "First year with profit",
+        "pledged": "Locked as security",
+        "cashToAdd": "Money to add later",
+        "payback": "You get your money back in",
+        "paybackWithoutGrowth": "And if nothing goes up, in",
+        "debtRatio": "Debt ratio",
+        "debtRatioWithoutRent": "Debt ratio without the rent",
+        "spareInstallment": "Installment you can still take",
+        "cashLeft": "Money left"
+      },
+      "hints": {
+        "ownCapital": "Purchase, expenses and renovation, less what is financed",
+        "grossYield": "Rent over the price",
+        "netYield": "Rent less costs, over the total cost. Before taxes",
+        "coc": "Cashflow over the money you put in. Before taxes",
+        "debtCoverage": "Times the rent, less costs, pays the installment",
+        "irr": "Yearly return if you sell at the end, before the tax on the sale",
+        "profit": "Rents and sale, less everything paid. The tax on the sale is missing",
+        "breakEven": "If you sell that year",
+        "pledged": "On top of the money needed. It is still yours",
+        "cashToAdd": "When the rent does not pay for everything, until the sale",
+        "payback": "With the rent alone, without selling",
+        "debtRatio": "Your installments over your income and part of the rent",
+        "debtRatioWithoutRent": "If the bank does not count it",
+        "spareInstallment": "Per month, up to your maximum",
+        "cashLeft": "After buying"
+      },
+      "target": {
+        "label": "For a CoC of",
+        "maxPrice": "Maximum price",
+        "minRent": "Minimum monthly rent",
+        "hint": "With this financing and before taxes"
+      },
+      "chart": {
+        "title": "Profit by year of sale",
+        "description": "Before the taxes of the sale"
+      },
+      "yearly": {
+        "title": "Year by year",
+        "year": "Year",
+        "income": "Rent",
+        "costs": "Costs",
+        "loan": "Loan",
+        "tax": "Taxes",
+        "cashflow": "Cashflow",
+        "value": "Value",
+        "debt": "Debt",
+        "profit": "Profit if sold"
+      },
+      "fieldHints": {
+        "yearlyCosts": "Property tax, community, insurance and upkeep",
+        "marginalTaxRate": "If your country taxes only part of the rental income, enter the reduced rate. In Spain, with the 50% reduction, half of it.",
+        "yearlyAmortization": "Wear of the building that lowers the tax. In Spain, 3% of the construction value, without the land.",
+        "saleExpenses": "Agency and paying off the loan early"
+      },
+      "loan": {
+        "add": "Add another loan",
+        "title": "Another loan",
+        "remove": "Remove loan",
+        "amount": "Amount",
+        "askPledged": "Any pledged assets?",
+        "pledged": "Pledged assets",
+        "removePledged": "Remove pledged assets",
+        "pledgedHint": "Still yours, but locked. If they fall a lot, the bank can ask you for more."
+      },
+      "buyer": {
+        "hint": "About you, the same in every scenario.",
+        "fields": {
+          "income": "Monthly net income",
+          "installments": "Installments you already pay",
+          "availableCash": "Available money",
+          "maxDebtRatio": "Maximum debt ratio",
+          "rentShare": "Rent the bank counts"
+        },
+        "hints": {
+          "availableCash": "Without what you pledge",
+          "rentShare": "Many do not count one that does not exist yet"
+        }
+      },
+      "moreThanYears": "More than {years} years",
+      "notices": {
+        "overfinanced": "You borrow all it costs or more: without your own money there is no CoC or IRR.",
+        "fewOwnMoney": "You put in very little money: the CoC and the IRR are no longer useful to compare.",
+        "noCosts": "Without costs the result looks better than it will be."
+      },
+      "financings": {
+        "title": "Combine financing options",
+        "description": "Crosses mortgages, terms and other loans with the data of {name}.",
+        "mortgages": "Mortgage",
+        "mortgagesHint": "Each percentage with its own rate: banks charge more the more they lend.",
+        "addMortgage": "Add mortgage",
+        "removeMortgage": "Remove mortgage",
+        "years": "Term in years",
+        "extraLoans": "With and without another loan",
+        "option": "{financed} at {rate}, {years} years",
+        "extraLoan": "+ {amount} at {rate}, {years} years",
+        "withoutLoan": "Without a loan",
+        "open": "Open as a scenario",
+        "onlyWithinLimits": "Only within my limits",
+        "outsideLimits": "Outside your limits",
+        "noneWithinLimits": "No option with a loan is within your limits.",
+        "tooMany": "There are {count} combinations and {max} fit. Remove some option.",
+        "note": "Borrowing more raises the CoC and the IRR if the property yields more than the loan, and lowers them if not.",
+        "columns": {
+          "option": "Financing",
+          "ownCapital": "Needed",
+          "installment": "Installments",
+          "cashflow": "Cashflow",
+          "netCashflow": "Cashflow after taxes",
+          "cashToAdd": "To add later",
+          "debtCoverage": "Coverage",
+          "payback": "Money back in",
+          "profit": "Profit",
+          "debtRatio": "Debt ratio",
+          "cashLeft": "Left"
+        }
+      }
+    },
     "savings": {
       "title": "Savings Calculator",
       "description": "Calculate and compare periodic savings across different scenarios, with optional retirement projections.",
@@ -4667,7 +4841,9 @@
       "annualAppreciation": "Annual appreciation (%)"
     },
     "rent": {
-      "vacancyRate": "Vacancy rate (%)"
+      "vacancyRate": "Vacancy rate (%)",
+      "countVacancy": "Count vacancy",
+      "vacancyShort": "Vacancy {rate}"
     },
     "costs": {
       "percentageOfRent": "% of rent",
@@ -4707,6 +4883,7 @@
       "noAssociatedLoans": "No associated loans",
       "paymentDate": "Payment date",
       "principalOutstanding": "Principal outstanding",
+      "outdatedPrincipal": "Principal outstanding as of {date}, it may be lower by now",
       "principalPaid": "Principal paid",
       "monthlyPayment": "Current installment",
       "installmentFrequencyLabel": "Installment frequency",
@@ -4762,7 +4939,8 @@
         "propertyRegistry": "Property Registry",
         "realEstate": "Real Estate Agency",
         "transferTax": "Property Transfer Tax",
-        "homeInsurancePurchase": "Home Insurance"
+        "homeInsurancePurchase": "Home Insurance",
+        "loan": "Loan"
       },
       "categories": {
         "loans": "Loans",
@@ -4880,13 +5058,13 @@
       "netCoCDescription": "Annual after-tax Cash on Cash Return",
       "roe": "ROE",
       "roeDescription": "Return on Equity",
-      "breakEven": "Break-even:",
+      "breakEven": "Money back, since the purchase, in:",
       "months": "months",
       "years": "years"
     },
     "popovers": {
       "cocNotApplicable": "Since the purchase was fully financed (no own capital), cash-on-cash based KPIs are not applicable.",
-      "breakEvenNotApplicable": "Break-even requires positive net cashflow and own capital invested. With 100% financing, break-even doesn’t apply.",
+      "breakEvenNotApplicable": "It needs some of your own money. With everything financed there is nothing to get back.",
       "loans": {
         "principalOutstandingInfo": "Required to compute equity and some KPIs (e.g., ROE and real-estate distribution).",
         "totalLoanAmountInfo": "Used to compute capital contributed and financing ratio. Provide it for accurate CoC-related KPIs.",

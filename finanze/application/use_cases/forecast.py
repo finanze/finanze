@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+import logging
 from copy import deepcopy
-from datetime import date, timedelta
+from datetime import date
 from typing import Callable, Dict, Optional
 from uuid import UUID
 
 from application.ports.auto_contributions_port import AutoContributionsPort
 from application.ports.entity_port import EntityPort
+from application.ports.exchange_rate_storage import ExchangeRateStorage
+from application.ports.loan_calculator_port import LoanCalculatorPort
 from application.ports.pending_flow_port import PendingFlowPort
 from application.ports.periodic_flow_port import PeriodicFlowPort
 from application.ports.position_port import PositionPort
 from application.ports.real_estate_port import RealEstatePort
+from application.ports.rental_calculator_port import RentalCalculatorPort
 from dateutil.relativedelta import relativedelta
 from domain.auto_contributions import (
     ContributionFrequency,
@@ -19,8 +23,9 @@ from domain.auto_contributions import (
     PeriodicContribution,
 )
 from domain.constants import CAPITAL_GAINS_BASE_TAX
-from domain.dezimal import Dezimal
+from domain.dezimal import Dezimal, sum_of
 from domain.earnings_expenses import FlowFrequency, FlowStatus, FlowType
+from domain.exception.exceptions import CalculationInputError
 from domain.forecast import (
     CashDelta,
     ForecastRequest,
@@ -28,6 +33,7 @@ from domain.forecast import (
     RealEstateEquityForecast,
 )
 from domain.global_position import (
+    INSTALLMENT_TO_FLOW_FREQ,
     Accounts,
     AccountType,
     CryptoCurrencies,
@@ -37,14 +43,26 @@ from domain.global_position import (
     FundInvestments,
     FundPortfolios,
     GlobalPosition,
-    Loan,
     Loans,
     ProductType,
     RealEstateCFInvestments,
     StockInvestments,
 )
-from domain.real_estate import RealEstate, RealEstateFlowSubtype
+from domain.loan_calculator import LoanPaymentsParams
+from domain.payment_dates import payment_dates
+from domain.real_estate import RealEstate
 from domain.use_cases.forecast import Forecast
+
+CONTRIBUTION_TO_FLOW_FREQ = {
+    ContributionFrequency.WEEKLY: FlowFrequency.WEEKLY,
+    ContributionFrequency.BIWEEKLY: FlowFrequency.BIWEEKLY,
+    ContributionFrequency.MONTHLY: FlowFrequency.MONTHLY,
+    ContributionFrequency.BIMONTHLY: FlowFrequency.EVERY_TWO_MONTHS,
+    ContributionFrequency.EVERY_FOUR_MONTHS: FlowFrequency.EVERY_FOUR_MONTHS,
+    ContributionFrequency.QUARTERLY: FlowFrequency.QUARTERLY,
+    ContributionFrequency.SEMIANNUAL: FlowFrequency.SEMIANNUALLY,
+    ContributionFrequency.YEARLY: FlowFrequency.YEARLY,
+}
 
 
 def _calculate_value_increase(from_date: date, to_date: date, annual_increase: Dezimal):
@@ -74,6 +92,9 @@ class ForecastImpl(Forecast):
         pending_flow_port: PendingFlowPort,
         real_estate_port: RealEstatePort,
         entity_port: EntityPort,
+        rental_calculator: RentalCalculatorPort,
+        loan_calculator: LoanCalculatorPort,
+        exchange_rate_storage: ExchangeRateStorage,
     ) -> None:
         self._position_port = position_port
         self._auto_contributions_port = auto_contributions_port
@@ -81,178 +102,90 @@ class ForecastImpl(Forecast):
         self._pending_flow_port = pending_flow_port
         self._real_estate_port = real_estate_port
         self._entity_port = entity_port
+        self._rental_calculator = rental_calculator
+        self._loan_calculator = loan_calculator
+        self._exchange_rate_storage = exchange_rate_storage
 
-    # ---------- Resolve linked loans ----------
-    async def _resolve_linked_loans(
-        self, real_estates: list[RealEstate]
-    ) -> dict[str, Loan]:
-        hashes: list[str] = []
-        for re in real_estates:
-            for flow in re.flows:
-                if flow.flow_subtype != RealEstateFlowSubtype.LOAN:
-                    continue
-                if flow.linked_loan_hash is not None:
-                    hashes.append(flow.linked_loan_hash)
-        if not hashes:
-            return {}
-        return await self._position_port.get_loans_by_hash(list(set(hashes)))
+        self._log = logging.getLogger(__name__)
 
-    def _collect_linked_loan_hashes(self, real_estates: list[RealEstate]) -> set[str]:
-        hashes: set[str] = set()
-        for re in real_estates:
-            for flow in re.flows:
-                if flow.flow_subtype != RealEstateFlowSubtype.LOAN:
-                    continue
-                if flow.linked_loan_hash is not None:
-                    hashes.add(flow.linked_loan_hash)
-        return hashes
+    # ---------- Real estate ----------
+    async def _get_real_estate(self) -> list[RealEstate]:
+        real_estate = await self._real_estate_port.get_all()
+        hashes = {h for estate in real_estate for h in estate.linked_loan_hashes}
+        if hashes:
+            loans_by_hash = await self._position_port.get_loans_by_hash(list(hashes))
+            for estate in real_estate:
+                estate.update_linked_loans(loans_by_hash)
+        return real_estate
 
-    # ---------- Helpers for occurrences ----------
-    def _advance_after_today(
-        self, start: date, every: FlowFrequency, today: date
-    ) -> date:
-        if every == FlowFrequency.DAILY:
-            return today + timedelta(days=1)
-        if every == FlowFrequency.WEEKLY:
-            days_since = (today - start).days
-            weeks_passed = days_since // 7
-            candidate = start + timedelta(weeks=weeks_passed + 1)
-            return (
-                candidate
-                if candidate > today
-                else start + timedelta(weeks=weeks_passed + 2)
-            )
-        if every == FlowFrequency.BIWEEKLY:
-            days_since = (today - start).days
-            periods_passed = days_since // 14
-            candidate = start + timedelta(weeks=(periods_passed + 1) * 2)
-            return (
-                candidate
-                if candidate > today
-                else start + timedelta(weeks=(periods_passed + 2) * 2)
-            )
-        if every == FlowFrequency.SEMIMONTHLY:
-            days_since = (today - start).days
-            periods_passed = days_since // 15
-            candidate = start + timedelta(days=(periods_passed + 1) * 15)
-            return (
-                candidate
-                if candidate > today
-                else start + timedelta(days=(periods_passed + 2) * 15)
-            )
-        # Monthly-based frequencies
-        months_map = {
-            FlowFrequency.EVERY_TWO_MONTHS: 2,
-            FlowFrequency.MONTHLY: 1,
-            FlowFrequency.QUARTERLY: 3,
-            FlowFrequency.EVERY_FOUR_MONTHS: 4,
-            FlowFrequency.SEMIANNUALLY: 6,
-            FlowFrequency.YEARLY: 12,
-        }
-        if every in months_map:
-            step = months_map[every]
-            nxt = start
-            while nxt <= today:
-                nxt = nxt + relativedelta(months=step)
-            return nxt
-        # Fallback to avoid None
-        return today + timedelta(days=1)
-
-    def _add_step(self, current: date, every: FlowFrequency) -> date:
-        if every == FlowFrequency.DAILY:
-            return current + timedelta(days=1)
-        if every == FlowFrequency.WEEKLY:
-            return current + timedelta(weeks=1)
-        if every == FlowFrequency.BIWEEKLY:
-            return current + timedelta(weeks=2)
-        if every == FlowFrequency.SEMIMONTHLY:
-            return current + timedelta(days=15)
-        months_map = {
-            FlowFrequency.EVERY_TWO_MONTHS: 2,
-            FlowFrequency.MONTHLY: 1,
-            FlowFrequency.QUARTERLY: 3,
-            FlowFrequency.EVERY_FOUR_MONTHS: 4,
-            FlowFrequency.SEMIANNUALLY: 6,
-            FlowFrequency.YEARLY: 12,
-        }
-        if every in months_map:
-            return current + relativedelta(months=months_map[every])
-        return current
-
-    def _count_periodic_occurrences(
-        self, start: date, every: FlowFrequency, until: Optional[date], target: date
-    ) -> int:
-        if start > target:
-            return 0
-        if until and start > until:
-            return 0
-        today = date.today()
-        first = start
-        if first <= today:
-            first = self._advance_after_today(start, every, today)
-        if until and first > until:
-            return 0
-        count = 0
-        current = first
-        while current <= target and (not until or current <= until):
-            count += 1
-            current = self._add_step(current, every)
-        return count
-
-    def _count_biweekly(self, start: date, until: Optional[date], target: date) -> int:
-        if start > target:
-            return 0
-        today = date.today()
-        first = start
-        if first <= today:
-            days_since = (today - start).days
-            weeks_interval = 2
-            periods_passed = days_since // (weeks_interval * 7)
-            first = start + timedelta(weeks=(periods_passed + 1) * weeks_interval)
-            if first <= today:
-                first = start + timedelta(weeks=(periods_passed + 2) * weeks_interval)
-        if until and first > until:
-            return 0
-        count = 0
-        current = first
-        while current <= target and (not until or current <= until):
-            count += 1
-            current = current + timedelta(weeks=2)
-        return count
-
-    def _count_contrib_occurrences(
+    async def _project_real_estate(
         self,
-        start: date,
-        freq: ContributionFrequency,
-        until: Optional[date],
+        real_estate: list[RealEstate],
         target: date,
-    ) -> int:
-        mapping = {
-            ContributionFrequency.WEEKLY: FlowFrequency.WEEKLY,
-            ContributionFrequency.MONTHLY: FlowFrequency.MONTHLY,
-            ContributionFrequency.BIMONTHLY: FlowFrequency.EVERY_TWO_MONTHS,
-            ContributionFrequency.EVERY_FOUR_MONTHS: FlowFrequency.EVERY_FOUR_MONTHS,
-            ContributionFrequency.QUARTERLY: FlowFrequency.QUARTERLY,
-            ContributionFrequency.SEMIANNUAL: FlowFrequency.SEMIANNUALLY,
-            ContributionFrequency.YEARLY: FlowFrequency.YEARLY,
-        }
-        if freq == ContributionFrequency.BIWEEKLY:
-            return self._count_biweekly(start, until, target)
-        if freq in mapping:
-            return self._count_periodic_occurrences(start, mapping[freq], until, target)
-        return 0
+        include_taxes: bool,
+        cash_delta: Dict[str, Dezimal],
+    ) -> list[RealEstateEquityForecast]:
+        """Adds what the properties collect and pay to the cash, and returns
+        what is owned of each one."""
+        params_by_estate = [(estate, estate.rental_params()) for estate in real_estate]
+        rates = (
+            await self._exchange_rate_storage.get()
+            if any(params.has_foreign_currency for _, params in params_by_estate)
+            else {}
+        )
+        months = self._months_until(target)
+        results: list[RealEstateEquityForecast] = []
+        for estate, params in params_by_estate:
+            if not include_taxes:
+                params.marginal_tax_rate = None
+            try:
+                analysis = self._rental_calculator.analyze(params, rates)
+                periods = self._rental_calculator.project(params, rates, target)
+            except CalculationInputError as e:
+                self._log.warning(f"Real estate {estate.id} left out of forecast: {e}")
+                continue
+
+            net_cash = sum_of(period.net_cashflow for period in periods)
+            if net_cash != 0:
+                cash_delta[estate.currency] = (
+                    cash_delta.get(estate.currency, Dezimal(0)) + net_cash
+                )
+
+            debt_at_target = periods[-1].debt
+            value_at_target = self._apply_appreciation(
+                params.market_value, months, estate.valuation_info.annual_appreciation
+            )
+            results.append(
+                RealEstateEquityForecast(
+                    id=estate.id,
+                    equity_now=analysis.equity,
+                    equity_at_target=value_at_target - debt_at_target,
+                    principal_outstanding_now=analysis.debt,
+                    principal_outstanding_at_target=debt_at_target,
+                    currency=estate.currency,
+                )
+            )
+        return results
+
+    def _months_until(self, target: date) -> int:
+        delta = relativedelta(target, date.today())
+        return delta.years * 12 + delta.months + (1 if delta.days > 0 else 0)
+
+    def _apply_appreciation(
+        self, value: Dezimal, months: int, annual_appr: Optional[Dezimal]
+    ) -> Dezimal:
+        if annual_appr is None or months <= 0:
+            return value
+        monthly_appr = Dezimal(1) + (annual_appr / 12)
+        v = value
+        for _ in range(months):
+            v = v * monthly_appr
+        return v
 
     # ---------- Cash delta from pending and periodic flows ----------
-    async def _linked_real_estate_periodic_ids(self) -> set:
-        ids: set = set()
-        all_re = await self._real_estate_port.get_all()
-        for re in all_re:
-            for f in re.flows:
-                if f.periodic_flow_id is not None:
-                    ids.add(f.periodic_flow_id)
-        return ids
-
-    async def _build_cash_delta_from_flows(self, target: date) -> Dict[str, Dezimal]:
+    async def _build_cash_delta_from_flows(
+        self, target: date, real_estate: list[RealEstate]
+    ) -> Dict[str, Dezimal]:
         today = date.today()
         cash_delta: Dict[str, Dezimal] = {}
         # Pending flows
@@ -272,15 +205,20 @@ class ForecastImpl(Forecast):
                 cash_delta.get(pf.currency, Dezimal(0)) + sign * pf.amount
             )
         # Periodic flows (exclude linked flows)
-        linked_ids = await self._linked_real_estate_periodic_ids()
+        linked_ids = {
+            flow.periodic_flow_id for estate in real_estate for flow in estate.flows
+        }
         periodic_flows = await self._periodic_flow_port.get_all()
         for flow in periodic_flows:
             if not flow.enabled:
                 continue
             if flow.id in linked_ids:
                 continue
-            count = self._count_periodic_occurrences(
-                flow.since, flow.frequency, flow.until, target
+            count = sum(
+                1
+                for _ in payment_dates(
+                    flow.since, flow.frequency, flow.until, today, target
+                )
             )
             if count <= 0:
                 continue
@@ -294,219 +232,6 @@ class ForecastImpl(Forecast):
                 cash_delta.get(flow.currency, Dezimal(0)) + total
             )
         return cash_delta
-
-    # ---------- Real estate cash delta (income/costs/loans and taxes) ----------
-    def _monthly_equivalent(self, amount: Dezimal, freq: FlowFrequency) -> Dezimal:
-        # Replicate frontend mapping for monthly costs normalization
-        if freq == FlowFrequency.DAILY:
-            return amount * Dezimal("30")
-        if freq == FlowFrequency.WEEKLY:
-            return amount * Dezimal("4.33")
-        if freq == FlowFrequency.BIWEEKLY:
-            return amount * Dezimal("2.1667")
-        if freq == FlowFrequency.SEMIMONTHLY:
-            return amount * Dezimal("2")
-        if freq == FlowFrequency.EVERY_TWO_MONTHS:
-            return amount / Dezimal("2")
-        if freq == FlowFrequency.QUARTERLY:
-            return amount / Dezimal("3")
-        if freq == FlowFrequency.EVERY_FOUR_MONTHS:
-            return amount / Dezimal("4")
-        if freq == FlowFrequency.SEMIANNUALLY:
-            return amount / Dezimal("6")
-        if freq == FlowFrequency.YEARLY:
-            return amount / Dezimal("12")
-        # MONTHLY and others default to identity
-        return amount
-
-    async def _add_real_estate_cash_delta(
-        self, target: date, cash_delta: Dict[str, Dezimal], include_taxes: bool = True
-    ) -> None:
-        today = date.today()
-        months_delta = relativedelta(target, today)
-        steps = (
-            months_delta.years * 12
-            + months_delta.months
-            + (1 if months_delta.days > 0 else 0)
-        )
-        if steps <= 0:
-            return
-        real_estates: list[RealEstate] = await self._real_estate_port.get_all()
-        linked_loans = await self._resolve_linked_loans(real_estates)
-        for re in real_estates:
-            currency = re.currency
-            # Totals based on occurrences until target (income/costs/loan payments)
-            total_income = Dezimal(0)
-            total_costs = Dezimal(0)
-            total_loan_pay = Dezimal(0)
-            # Monthly values for tax computation
-            monthly_costs = Dezimal(0)
-            monthly_income_gross = Dezimal(0)
-            monthly_loan_payments = Dezimal(0)
-            monthly_loan_interests = Dezimal(0)
-
-            for f in re.flows:
-                pf = f.periodic_flow
-                if f.flow_subtype == RealEstateFlowSubtype.RENT:
-                    if pf and pf.amount is not None:
-                        # Occurrence-based for cash
-                        occ = self._count_periodic_occurrences(
-                            pf.since, pf.frequency, pf.until, target
-                        )
-                        if occ > 0:
-                            total_income = total_income + pf.amount * Dezimal(occ)
-                        # Monthly baseline for taxes (frontend assumes monthly; no freq normalization)
-                        monthly_income_gross = monthly_income_gross + pf.amount
-                elif f.flow_subtype in (
-                    RealEstateFlowSubtype.COST,
-                    RealEstateFlowSubtype.SUPPLY,
-                ):
-                    if pf and pf.amount is not None:
-                        occ = self._count_periodic_occurrences(
-                            pf.since, pf.frequency, pf.until, target
-                        )
-                        if occ > 0:
-                            total_costs = total_costs + pf.amount * Dezimal(occ)
-                        # Monthly cost normalized by frequency
-                        monthly_costs = monthly_costs + self._monthly_equivalent(
-                            pf.amount, pf.frequency
-                        )
-                elif f.flow_subtype == RealEstateFlowSubtype.LOAN:
-                    payload = getattr(f, "payload", None)
-                    loan_hash = f.linked_loan_hash
-                    linked_loan = linked_loans.get(loan_hash) if loan_hash else None
-
-                    if linked_loan is not None:
-                        # Use live loan data for payment and interests
-                        payment_amount = linked_loan.current_installment
-                        if pf and pf.amount is not None:
-                            occ = self._count_periodic_occurrences(
-                                pf.since, pf.frequency, pf.until, target
-                            )
-                            if occ > 0:
-                                total_loan_pay = (
-                                    total_loan_pay + payment_amount * Dezimal(occ)
-                                )
-                        else:
-                            # No periodic flow; approximate using monthly steps
-                            total_loan_pay = total_loan_pay + payment_amount * Dezimal(
-                                steps
-                            )
-                        monthly_loan_payments = monthly_loan_payments + payment_amount
-                        if linked_loan.installment_interests is not None:
-                            monthly_loan_interests = (
-                                monthly_loan_interests
-                                + linked_loan.installment_interests
-                            )
-                        else:
-                            # Compute monthly interests from loan data
-                            annual_rate = self._compute_annual_rate(
-                                linked_loan.interest_type.name
-                                if linked_loan.interest_type
-                                else None,
-                                linked_loan.interest_rate,
-                                linked_loan.euribor_rate,
-                                linked_loan.fixed_years,
-                                linked_loan.creation,
-                                target,
-                                linked_loan.fixed_interest_rate,
-                            )
-                            monthly_rate = annual_rate / 12
-                            monthly_loan_interests = (
-                                monthly_loan_interests
-                                + linked_loan.principal_outstanding * monthly_rate
-                            )
-                    else:
-                        # Original behaviour for non-linked loans
-                        if pf and pf.amount is not None:
-                            occ = self._count_periodic_occurrences(
-                                pf.since, pf.frequency, pf.until, target
-                            )
-                            if occ > 0:
-                                total_loan_pay = total_loan_pay + pf.amount * Dezimal(
-                                    occ
-                                )
-                            monthly_loan_payments = monthly_loan_payments + pf.amount
-                        if (
-                            payload is not None
-                            and getattr(payload, "monthly_interests", None) is not None
-                        ):
-                            monthly_loan_interests = (
-                                monthly_loan_interests + payload.monthly_interests
-                            )
-
-            # Vacancy rate and marginal tax
-            vacancy_rate = (
-                re.rental_data.vacancy_rate
-                if (re.rental_data and re.rental_data.vacancy_rate is not None)
-                else Dezimal(0)
-            )
-            adj = Dezimal(1) - vacancy_rate
-            if adj < Dezimal(0):
-                adj = Dezimal(0)
-            monthly_income = monthly_income_gross * adj
-
-            # Tax deductible monthly
-            # Flow costs deductible only if flagged
-            flow_costs_deductible = Dezimal(0)
-            for f in re.flows:
-                if f.flow_subtype in (
-                    RealEstateFlowSubtype.COST,
-                    RealEstateFlowSubtype.SUPPLY,
-                ):
-                    payload = getattr(f, "payload", None)
-                    if payload is not None and getattr(
-                        payload, "tax_deductible", False
-                    ):
-                        pf = f.periodic_flow
-                        if pf and pf.amount is not None:
-                            flow_costs_deductible = (
-                                flow_costs_deductible
-                                + self._monthly_equivalent(pf.amount, pf.frequency)
-                            )
-            monthly_amorts = Dezimal(0)
-            if re.rental_data and re.rental_data.amortizations:
-                for a in re.rental_data.amortizations:
-                    if a.amount is not None:
-                        monthly_amorts = monthly_amorts + (a.amount / Dezimal(12))
-
-            monthly_tax_deductible_raw = (
-                flow_costs_deductible + monthly_loan_interests + monthly_amorts
-            )
-            taxable_base_monthly = (
-                monthly_income if monthly_income > Dezimal(0) else Dezimal(0)
-            )
-            monthly_tax_deductible = (
-                monthly_tax_deductible_raw
-                if monthly_tax_deductible_raw <= taxable_base_monthly
-                else taxable_base_monthly
-            )
-            taxable_monthly_for_taxes = monthly_income - monthly_tax_deductible
-            if taxable_monthly_for_taxes < Dezimal(0):
-                taxable_monthly_for_taxes = Dezimal(0)
-            marginal_rate = (
-                re.rental_data.marginal_tax_rate
-                if (re.rental_data and re.rental_data.marginal_tax_rate is not None)
-                else Dezimal(0)
-            )
-            # Clamp marginal_rate to non-negative to avoid negative taxes
-            if marginal_rate < Dezimal(0):
-                marginal_rate = Dezimal(0)
-            taxes_monthly = (
-                taxable_monthly_for_taxes * marginal_rate
-                if include_taxes
-                else Dezimal(0)
-            )
-            # Final safety: taxes cannot be negative
-            if taxes_monthly < Dezimal(0):
-                taxes_monthly = Dezimal(0)
-
-            # Net cash from real estate flows and taxes
-            net_cash = (
-                monthly_income - monthly_costs - monthly_loan_payments - taxes_monthly
-            ) * Dezimal(steps)
-            if net_cash != Dezimal(0):
-                cash_delta[currency] = cash_delta.get(currency, Dezimal(0)) + net_cash
 
     # ---------- Contributions ----------
     async def _apply_auto_contributions(
@@ -527,9 +252,7 @@ class ForecastImpl(Forecast):
             for pc in contribs.periodic:
                 if not pc.active:
                     continue
-                occ = self._count_contrib_occurrences(
-                    pc.since, pc.frequency, pc.until, target
-                )
+                occ = len(self._contribution_dates(pc, target))
                 if occ <= 0:
                     continue
                 total = pc.amount * Dezimal(occ)
@@ -793,90 +516,7 @@ class ForecastImpl(Forecast):
                 remaining.append(r)
         recf.entries = remaining
 
-    # ---------- Real estate equity forecast ----------
-    def _apply_appreciation(
-        self, value: Dezimal, months: int, annual_appr: Optional[Dezimal]
-    ) -> Dezimal:
-        if annual_appr is None or months <= 0:
-            return value
-        monthly_appr = Dezimal(1) + (annual_appr / 12)
-        v = value
-        for _ in range(months):
-            v = v * monthly_appr
-        return v
-
-    def _compute_annual_rate(
-        self,
-        interest_type: Optional[str],
-        annual_rate_base: Optional[Dezimal],
-        euribor: Optional[Dezimal],
-        fixed_years: Optional[int],
-        start: Optional[date],
-        cur_date: date,
-        fixed_interest_rate: Optional[Dezimal] = None,
-    ) -> Dezimal:
-        base = annual_rate_base or Dezimal(0)
-        if interest_type == "FIXED":
-            return base
-        if interest_type == "VARIABLE":
-            return base + (euribor or Dezimal(0))
-        # MIXED or unknown
-        if fixed_years is not None and start is not None:
-            fixed_end = start + relativedelta(years=fixed_years)
-            if cur_date < fixed_end:
-                return fixed_interest_rate if fixed_interest_rate is not None else base
-        return base + (euribor or Dezimal(0))
-
-    def _simulate_loan_outstanding(
-        self,
-        outstanding_now: Dezimal,
-        payment: Optional[Dezimal],
-        start: Optional[date],
-        interest_type: Optional[str],
-        annual_rate_base: Optional[Dezimal],
-        euribor: Optional[Dezimal],
-        fixed_years: Optional[int],
-        months: int,
-        today: date,
-        fixed_interest_rate: Optional[Dezimal] = None,
-    ) -> Dezimal:
-        # Safeguards: never allow negative starting outstanding
-        if outstanding_now < Dezimal(0):
-            outstanding_now = Dezimal(0)
-        if months <= 0 or payment is None or start is None:
-            return outstanding_now
-        outstanding = outstanding_now
-        cur_date = today
-        for _ in range(max(0, months)):
-            annual = self._compute_annual_rate(
-                interest_type,
-                annual_rate_base,
-                euribor,
-                fixed_years,
-                start,
-                cur_date,
-                fixed_interest_rate,
-            )
-            # Clamp negative rates to zero to avoid increasing outstanding via negative interest side-effects
-            if annual < Dezimal(0):
-                annual = Dezimal(0)
-            monthly_rate = annual / 12
-            interest = outstanding * monthly_rate
-            principal_paid = payment - interest
-            # Do not allow negative amortization (principal increase) in this simplified forecast
-            if principal_paid < Dezimal(0):
-                principal_paid = Dezimal(0)
-            # Cap principal payment to remaining outstanding
-            if principal_paid > outstanding:
-                principal_paid = outstanding
-            outstanding = outstanding - principal_paid
-            if outstanding < Dezimal(0):  # final guard
-                outstanding = Dezimal(0)
-            cur_date = cur_date + relativedelta(months=1)
-            if outstanding == Dezimal(0):
-                break
-        return outstanding
-
+    # ---------- Loans ----------
     def _amortize_standalone_loans(
         self,
         forecast_positions: Dict[str, GlobalPosition],
@@ -884,14 +524,6 @@ class ForecastImpl(Forecast):
         target: date,
         today: date,
     ) -> None:
-        months_delta = relativedelta(target, today)
-        months = (
-            months_delta.years * 12
-            + months_delta.months
-            + (1 if months_delta.days > 0 else 0)
-        )
-        if months <= 0:
-            return
         for entity_id, gp in forecast_positions.items():
             if ProductType.LOAN not in gp.products:
                 continue
@@ -900,188 +532,40 @@ class ForecastImpl(Forecast):
                 loan_hash = loan.hash or loan.compute_hash(entity_id)
                 if loan_hash in linked_hashes:
                     continue
-                projected = self._simulate_loan_outstanding(
-                    outstanding_now=loan.principal_outstanding,
-                    payment=loan.current_installment,
-                    start=loan.creation,
-                    interest_type=loan.interest_type.name
-                    if loan.interest_type is not None
-                    else None,
-                    annual_rate_base=loan.interest_rate,
-                    euribor=loan.euribor_rate,
-                    fixed_years=loan.fixed_years,
-                    months=months,
-                    today=today,
-                    fixed_interest_rate=loan.fixed_interest_rate,
+                payments = self._loan_calculator.payments(
+                    LoanPaymentsParams(
+                        installment=loan.current_installment,
+                        frequency=INSTALLMENT_TO_FLOW_FREQ[loan.installment_frequency],
+                        start=loan.creation,
+                        end=loan.maturity,
+                        principal_outstanding=loan.principal_outstanding,
+                        installment_interests=loan.installment_interests,
+                        interest_rate=loan.interest_rate,
+                        interest_type=loan.interest_type,
+                        euribor_rate=loan.euribor_rate,
+                        fixed_years=loan.fixed_years,
+                        fixed_interest_rate=loan.fixed_interest_rate,
+                    ),
+                    today,
+                    target,
                 )
-                loan.principal_outstanding = projected
-                loan.principal_paid = loan.loan_amount - projected
-
-    def _equity_for_property(
-        self,
-        re: RealEstate,
-        today: date,
-        months: int,
-        linked_loans: dict[str, Loan],
-    ) -> Optional[RealEstateEquityForecast]:
-        if not re.valuation_info or re.valuation_info.estimated_market_value is None:
-            return None
-        mkt_now = re.valuation_info.estimated_market_value
-        if mkt_now < Dezimal(0):  # sanitize improbable negative valuation
-            mkt_now = Dezimal(0)
-        mkt_target = self._apply_appreciation(
-            mkt_now, months, re.valuation_info.annual_appreciation
-        )
-
-        outstanding_now_total = Dezimal(0)
-        outstanding_target_total = Dezimal(0)
-        for flow in re.flows:
-            if flow.flow_subtype != RealEstateFlowSubtype.LOAN:
-                continue
-            payload = getattr(flow, "payload", None)
-            loan_hash = flow.linked_loan_hash
-
-            if not loan_hash and (
-                not payload or not hasattr(payload, "principal_outstanding")
-            ):
-                continue
-
-            linked_loan = linked_loans.get(loan_hash) if loan_hash else None
-
-            if linked_loan is not None:
-                outstanding_now = linked_loan.principal_outstanding or Dezimal(0)
-                if outstanding_now < Dezimal(0):
-                    outstanding_now = Dezimal(0)
-                outstanding_now_total = outstanding_now_total + outstanding_now
-
-                outstanding_target = self._simulate_loan_outstanding(
-                    outstanding_now=outstanding_now,
-                    payment=linked_loan.current_installment,
-                    start=linked_loan.creation,
-                    interest_type=linked_loan.interest_type.name
-                    if linked_loan.interest_type is not None
-                    else None,
-                    annual_rate_base=linked_loan.interest_rate,
-                    euribor=linked_loan.euribor_rate,
-                    fixed_years=linked_loan.fixed_years,
-                    months=months,
-                    today=today,
-                    fixed_interest_rate=linked_loan.fixed_interest_rate,
-                )
-            else:
-                outstanding_now = payload.principal_outstanding or Dezimal(0)
-                if outstanding_now < Dezimal(0):
-                    outstanding_now = Dezimal(0)
-                outstanding_now_total = outstanding_now_total + outstanding_now
-
-                payment: Optional[Dezimal] = None
-                start: Optional[date] = None
-                if flow.periodic_flow:
-                    payment = flow.periodic_flow.amount
-                    start = flow.periodic_flow.since
-
-                outstanding_target = self._simulate_loan_outstanding(
-                    outstanding_now=outstanding_now,
-                    payment=payment,
-                    start=start,
-                    interest_type=payload.interest_type.name
-                    if getattr(payload, "interest_type", None) is not None
-                    else None,
-                    annual_rate_base=getattr(payload, "interest_rate", None),
-                    euribor=getattr(payload, "euribor_rate", None),
-                    fixed_years=getattr(payload, "fixed_years", None),
-                    months=months,
-                    today=today,
-                    fixed_interest_rate=getattr(payload, "fixed_interest_rate", None),
-                )
-
-            if outstanding_target < Dezimal(0):
-                outstanding_target = Dezimal(0)
-            outstanding_target_total = outstanding_target_total + outstanding_target
-
-        equity_now = mkt_now - outstanding_now_total
-        equity_target = mkt_target - outstanding_target_total
-        return RealEstateEquityForecast(
-            id=re.id,
-            equity_now=equity_now,
-            equity_at_target=equity_target,
-            principal_outstanding_now=outstanding_now_total,
-            principal_outstanding_at_target=outstanding_target_total,
-            currency=re.currency,
-        )
-
-    async def _forecast_real_estate_equity(
-        self, target: date
-    ) -> list[RealEstateEquityForecast]:
-        today = date.today()
-        real_estate: list[RealEstate] = await self._real_estate_port.get_all()
-        linked_loans = await self._resolve_linked_loans(real_estate)
-        months_delta = relativedelta(target, today)
-        months = (
-            months_delta.years * 12
-            + months_delta.months
-            + (1 if months_delta.days > 0 else 0)
-        )
-        results: list[RealEstateEquityForecast] = []
-        for re in real_estate:
-            eq = self._equity_for_property(re, today, months, linked_loans)
-            if eq is not None:
-                results.append(eq)
-        return results
+                if payments:
+                    loan.principal_outstanding = payments[-1].outstanding
+                    loan.principal_paid = loan.loan_amount - loan.principal_outstanding
 
     # ---------- Monthly revaluation and contributions ----------
-    def _iter_contrib_dates(self, pc: PeriodicContribution, target: date) -> list[date]:
-        dates: list[date] = []
-        today = date.today()
-        if not pc.active:
-            return dates
-        if pc.since > target:
-            return dates
-        until = pc.until
-        # For weekly-like
-        if pc.frequency == ContributionFrequency.BIWEEKLY:
-            # find first after today
-            first = pc.since
-            if first <= today:
-                days_since = (today - pc.since).days
-                weeks_interval = 2
-                periods_passed = days_since // (weeks_interval * 7)
-                first = pc.since + timedelta(
-                    weeks=(periods_passed + 1) * weeks_interval
-                )
-                if first <= today:
-                    first = pc.since + timedelta(
-                        weeks=(periods_passed + 2) * weeks_interval
-                    )
-            cur = first
-            while cur <= target and (not until or cur <= until):
-                dates.append(cur)
-                cur = cur + timedelta(weeks=2)
-            return dates
-        # Map remaining to FlowFrequency and reuse helpers
-        mapping = {
-            ContributionFrequency.WEEKLY: FlowFrequency.WEEKLY,
-            ContributionFrequency.MONTHLY: FlowFrequency.MONTHLY,
-            ContributionFrequency.BIMONTHLY: FlowFrequency.EVERY_TWO_MONTHS,
-            ContributionFrequency.EVERY_FOUR_MONTHS: FlowFrequency.EVERY_FOUR_MONTHS,
-            ContributionFrequency.QUARTERLY: FlowFrequency.QUARTERLY,
-            ContributionFrequency.SEMIANNUAL: FlowFrequency.SEMIANNUALLY,
-            ContributionFrequency.YEARLY: FlowFrequency.YEARLY,
-        }
-        if pc.frequency not in mapping:
-            return dates
-        every = mapping[pc.frequency]
-        # find first after today
-        first = pc.since
-        if first <= today:
-            first = self._advance_after_today(pc.since, every, today)
-        if until and first > until:
-            return dates
-        cur = first
-        while cur <= target and (not until or cur <= until):
-            dates.append(cur)
-            cur = self._add_step(cur, every)
-        return dates
+    def _contribution_dates(
+        self, contribution: PeriodicContribution, target: date
+    ) -> list[date]:
+        return list(
+            payment_dates(
+                contribution.since,
+                CONTRIBUTION_TO_FLOW_FREQ[contribution.frequency],
+                contribution.until,
+                date.today(),
+                target,
+            )
+        )
 
     def _apply_monthly_revaluation_to_equities(
         self, gp: GlobalPosition, monthly_rate: Dezimal
@@ -1119,19 +603,14 @@ class ForecastImpl(Forecast):
             for pc in contribs.periodic:
                 if not pc.active:
                     continue
-                dates = self._iter_contrib_dates(pc, target)
+                dates = self._contribution_dates(pc, target)
                 if dates:
                     occs.append((pc, dates))
             per_entity_occurrences[entity_id] = occs
 
         # Iterate month by month
         today = date.today()
-        months_delta = relativedelta(target, today)
-        steps = (
-            months_delta.years * 12
-            + months_delta.months
-            + (1 if months_delta.days > 0 else 0)
-        )
+        steps = self._months_until(target)
         prev_boundary = today
         cur_boundary = today
         for _ in range(max(0, steps)):
@@ -1193,11 +672,13 @@ class ForecastImpl(Forecast):
         for entity, position in positions_by_entity.items():
             forecast_positions[str(entity.id)] = deepcopy(position)
 
+        real_estate = await self._get_real_estate()
         # Cash delta (exclude linked periodic flows)
-        cash_delta: Dict[str, Dezimal] = await self._build_cash_delta_from_flows(target)
-        # Add real estate net cash (optionally including taxes)
-        await self._add_real_estate_cash_delta(
-            target, cash_delta, request.include_real_estate_taxes
+        cash_delta: Dict[str, Dezimal] = await self._build_cash_delta_from_flows(
+            target, real_estate
+        )
+        re_equity = await self._project_real_estate(
+            real_estate, target, request.include_real_estate_taxes, cash_delta
         )
 
         # Contributions + revaluation path
@@ -1224,14 +705,10 @@ class ForecastImpl(Forecast):
         self._liquidate_maturing_investments(forecast_positions, target, cash_delta)
 
         # Amortize standalone loans (linked mortgages are handled via real estate equity)
-        real_estates_for_loans = await self._real_estate_port.get_all()
-        linked_hashes = self._collect_linked_loan_hashes(real_estates_for_loans)
+        linked_hashes = {h for estate in real_estate for h in estate.linked_loan_hashes}
         self._amortize_standalone_loans(
             forecast_positions, linked_hashes, target, today
         )
-
-        # Real estate equity forecast
-        re_equity = await self._forecast_real_estate_equity(target)
 
         # Keep portfolio totals in sync
         for gp in forecast_positions.values():

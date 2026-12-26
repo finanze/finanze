@@ -469,7 +469,12 @@ export default function DashboardPage() {
     let investmentEquity = 0
     let residenceEquity = 0
     for (const re of forecastResult.real_estate || []) {
-      const equity = re.equity_at_target || 0
+      const equity = convertCurrency(
+        re.equity_at_target || 0,
+        re.currency,
+        targetCurrency,
+        exchangeRates,
+      )
       if (residenceById.get(re.id)) residenceEquity += equity
       else investmentEquity += equity
     }
@@ -592,7 +597,15 @@ export default function DashboardPage() {
       ? (forecastResult.real_estate || []).reduce((acc, re) => {
           if (excludedResidenceIds && excludedResidenceIds.has(re.id))
             return acc
-          return acc + (re.equity_at_target || 0)
+          return (
+            acc +
+            convertCurrency(
+              re.equity_at_target || 0,
+              re.currency,
+              targetCurrency,
+              exchangeRates,
+            )
+          )
         }, 0)
       : 0
     let items = [...assetDistributionBase]
@@ -636,6 +649,8 @@ export default function DashboardPage() {
     dashboardOptions.includeRealEstate,
     dashboardOptions.includeResidences,
     realEstateList,
+    targetCurrency,
+    exchangeRates,
   ])
   const entityDistributionBase = useMemo(
     () =>
@@ -777,10 +792,7 @@ export default function DashboardPage() {
         exchangeRates,
         [],
         realEstateList,
-        forecastResult?.real_estate?.map(re => ({
-          id: re.id,
-          equity_at_target: re.equity_at_target || 0,
-        })),
+        forecastResult?.real_estate,
         { ...dashboardOptions, includePending: false },
       )
       // Appreciation deltas (crypto & commodities) not embedded in forecast positions snapshot

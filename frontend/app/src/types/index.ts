@@ -21,6 +21,7 @@ import type {
 } from "./release"
 import { Transactions } from "./transactions"
 import type { AccountAssetConfig } from "./accountExclusions"
+import type { RentalAnalysis } from "./rental"
 
 export enum EntityStatus {
   CONNECTED = "CONNECTED",
@@ -1189,6 +1190,8 @@ export interface RealEstateFlow {
   description: string
   payload: RealEstateFlowPayload
   linked_loan_hash?: string | null
+  /** Day the debt was typed, once payments have gone by since then. */
+  outdated_since?: string | null
 }
 
 export interface PurchaseExpense {
@@ -1254,10 +1257,14 @@ export interface RealEstate {
   created_at?: string | null
   updated_at?: string | null
   rental_data?: RentalData | null
+  analysis?: RentalAnalysis | null
 }
 
 export interface CreateRealEstateRequest {
-  data: Omit<RealEstate, "id" | "created_at" | "updated_at" | "basic_info"> & {
+  data: Omit<
+    RealEstate,
+    "id" | "created_at" | "updated_at" | "basic_info" | "analysis"
+  > & {
     basic_info: Omit<BasicInfo, "photo_url">
   }
   photo?: File | null
