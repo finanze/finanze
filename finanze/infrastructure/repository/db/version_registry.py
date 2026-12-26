@@ -274,7 +274,7 @@ from infrastructure.repository.db.versions.v0.v13.v0130_4_discarded_suggestions 
 from infrastructure.repository.db.versions.v0.v13.v0130_5_clear_unanswered_price_gaps import (
     V01305ClearUnansweredPriceGaps,
 )
-from infrastructure.repository.db.versions.v0.v13.v0130_6_kraken import V01306Kraken
+from infrastructure.repository.db.versions.v0.v13.v0130_7_kraken import V01307Kraken
 
 versions = [
     V0Genesis(),
@@ -378,7 +378,7 @@ versions = [
     V01303BtbFinanceIntegration(),
     V01304DiscardedSuggestions(),
     V01305ClearUnansweredPriceGaps(),
-    V01306Kraken(),
+    V01307Kraken(),
 ]
 
 

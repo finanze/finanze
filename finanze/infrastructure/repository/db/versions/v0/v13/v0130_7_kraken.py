@@ -3,10 +3,10 @@ from infrastructure.repository.db.client import DBCursor
 from infrastructure.repository.db.upgrader import DBVersionMigration
 
 
-class V01306Kraken(DBVersionMigration):
+class V01307Kraken(DBVersionMigration):
     @property
     def name(self):
-        return "v0.13.0:6_kraken"
+        return "v0.13.0:7_kraken"
 
     async def upgrade(self, cursor: DBCursor, context: DatasourceInitContext):
         await cursor.execute(
