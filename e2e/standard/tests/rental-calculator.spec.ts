@@ -38,6 +38,8 @@ test.describe('Rental calculator', () => {
         await field(page, 'Price').fill('150000')
         await field(page, 'Monthly rent').fill('900')
         await field(page, 'Yearly costs').fill('1200')
+        await field(page, 'Financed').fill('80')
+        await field(page, 'Term').fill('30')
         await expect(figure(page, 'Money needed')).toContainText('€45,000')
         await expect(figure(page, 'Loan installment')).toContainText('€505.92')
         await expect(figure(page, 'Monthly cashflow')).toContainText('€294.08')
@@ -67,8 +69,8 @@ test.describe('Rental calculator', () => {
             page.getByRole('button', { name: 'Create property' }),
         ).toBeDisabled()
         await page.unroute(CALCULATION)
-        await field(page, 'Interest').fill('3.0')
-        await field(page, 'Interest').fill('3')
+        await field(page, 'Fixed interest rate').fill('3.0')
+        await field(page, 'Fixed interest rate').fill('3')
         await field(page, 'Price').fill('150001')
         await field(page, 'Price').fill('150000')
         await expect(figure(page, 'Monthly cashflow')).toContainText('€294.08')
@@ -77,7 +79,7 @@ test.describe('Rental calculator', () => {
         await page
             .getByRole('button', { name: 'Compare another option' })
             .click()
-        await field(page, 'Interest').fill('4')
+        await field(page, 'Fixed interest rate').fill('4')
         await expect(row(page, 'Loan installment')).toContainText(
             /€505\.92.*€572\.90/,
         )
@@ -94,7 +96,7 @@ test.describe('Rental calculator', () => {
         await page.getByRole('tab', { name: 'Savings', exact: true }).click()
         await expect(field(page, 'Price')).toBeHidden()
         await page.getByRole('tab', { name: 'Rental', exact: true }).click()
-        await expect(field(page, 'Interest')).toHaveValue('4')
+        await expect(field(page, 'Fixed interest rate')).toHaveValue('4')
 
         await page.getByRole('button', { name: 'Year by year' }).click()
         await expect(
@@ -102,7 +104,7 @@ test.describe('Rental calculator', () => {
         ).toBeVisible()
 
         await page.getByRole('button', { name: 'Remove scenario' }).click()
-        await expect(field(page, 'Interest')).toHaveValue('3')
+        await expect(field(page, 'Fixed interest rate')).toHaveValue('3')
         await expect(figure(page, 'Monthly cashflow')).toContainText('€294.08')
 
         // the property is saved with the installment that was worked out
@@ -137,5 +139,68 @@ test.describe('Rental calculator', () => {
         await page.locator('button:has(svg.lucide-trash-2)').first().click()
         await page.getByRole('button', { name: 'Confirm', exact: true }).click()
         await expect(page.getByRole('heading', { name: NAME })).toHaveCount(0)
+    })
+
+    test('adds loans and a pledge, and combines ways of financing it', async ({
+        authenticatedPage: page,
+    }) => {
+        await openCalculator(page)
+        await field(page, 'Price').fill('150000')
+        await field(page, 'Monthly rent').fill('900')
+        await field(page, 'Yearly costs').fill('1200')
+        // 70% at 3% in 25 years unless something else is asked for
+        await expect(figure(page, 'Loan installment')).toContainText('€497.92')
+
+        await page.getByRole('button', { name: 'Any pledged assets?' }).click()
+        await field(page, 'Pledged assets').fill('20000')
+        await expect(figure(page, 'Locked as security')).toContainText(
+            '€20,000',
+        )
+
+        // 200.79 a month more, instead of 15,000 of own money
+        await page.getByRole('button', { name: 'Add another loan' }).click()
+        await field(page, 'Another loan').fill('15000')
+        await field(page, 'Fixed interest rate').last().fill('6.5')
+        await field(page, 'Term').last().fill('8')
+        await expect(figure(page, 'Money needed')).toContainText('€45,000')
+        await expect(figure(page, 'Loan installment')).toContainText('€698.72')
+        await expect(figure(page, 'Monthly cashflow')).toContainText('€101.28')
+
+        // nothing about the buyer until it is asked for
+        await expect(page.getByText('Debt ratio', { exact: true })).toHaveCount(
+            0,
+        )
+        await page.getByRole('button', { name: 'More options' }).click()
+        await field(page, 'Monthly net income').fill('2800')
+        await field(page, 'Installments you already pay').fill('300')
+        await expect(figure(page, 'Debt ratio')).toContainText('30.73%')
+        await expect(figure(page, 'Debt ratio without the rent')).toContainText(
+            '35.67%',
+        )
+
+        // three mortgages, three terms, with and without the other loan
+        await page
+            .getByRole('button', { name: 'Combine financing options' })
+            .click()
+        const rows = page.getByRole('table').first().locator('tbody tr')
+        await expect(rows).toHaveCount(19)
+        await expect(rows.nth(0)).toContainText('Without a loan')
+        await expect(rows.nth(1)).toContainText('60% at 3%, 30 years')
+        await page.getByRole('button', { name: 'Needed' }).click()
+        await expect(rows.nth(0)).toContainText('Without a loan')
+        await expect(rows.nth(1)).toContainText(/80% at 3%.*€15,000|€30,000/)
+        await page
+            .getByRole('switch', { name: 'Only within my limits' })
+            .click()
+        await expect(page.getByText('Outside your limits')).toHaveCount(0)
+
+        await page
+            .getByRole('button', { name: '70% at 3%, 30 years' })
+            .first()
+            .click()
+        await expect(
+            page.getByRole('columnheader', { name: '70% at 3%, 30 years' }),
+        ).toBeVisible()
+        await expect(field(page, 'Term').first()).toHaveValue('30')
     })
 })

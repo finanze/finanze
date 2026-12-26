@@ -495,6 +495,33 @@ class TestMcpTools:
         assert result["targets"]["min_rent"] < 1000
 
     @pytest.mark.asyncio
+    async def test_rental_calculation_of_several_financings(self, tools):
+        mortgage = {"financed_rate": "0.8", "interest_rate": "0.03", "years": 30}
+        personal = {
+            "loan_amount": "10000",
+            "interest_rate": "0.06",
+            "years": 8,
+            "pledged": "12000",
+        }
+        result = await tools.ok(
+            "calculate_rental",
+            currency="EUR",
+            purchase_price="180000",
+            rents=[{"amount": "1000"}],
+            buyer={"income": "2000", "available_cash": "30000"},
+            financings=[[], [mortgage], [mortgage, personal]],
+        )
+
+        financings = result["financings"]
+        assert [f["own_capital"] for f in financings] == [180000, 36000, 26000]
+        assert financings[2]["pledged"] == 12000
+        assert [f["affordability"]["within_limits"] for f in financings] == [
+            False,
+            False,
+            True,
+        ]
+
+    @pytest.mark.asyncio
     async def test_fetch_requests_two_factor_without_leaking_details(
         self, tools, mcp_env
     ):

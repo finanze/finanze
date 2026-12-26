@@ -95,6 +95,11 @@ export function buildRentalRequest(
         loan_amount: loan.loan_amount ?? null,
         principal_outstanding: loan.principal_outstanding ?? null,
         installment_interests: loan.monthly_interests ?? null,
+        interest_rate: loan.interest_rate ?? null,
+        interest_type: loan.interest_type,
+        euribor_rate: loan.euribor_rate ?? null,
+        fixed_years: loan.fixed_years ?? null,
+        fixed_interest_rate: loan.fixed_interest_rate ?? null,
       }
     }),
     vacancy_rate: form.rental_data?.vacancy_rate ?? null,

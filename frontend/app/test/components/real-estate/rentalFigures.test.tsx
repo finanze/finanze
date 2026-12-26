@@ -34,6 +34,7 @@ const returns = (changes: Partial<RentalReturns> = {}): RentalReturns => ({
   roe: 0.0531,
   debt_coverage: 1.52,
   payback_months: 362.5,
+  payback_months_without_growth: null,
   ...changes,
 })
 
@@ -55,6 +56,10 @@ const analysis = (changes: Partial<RentalAnalysis> = {}): RentalAnalysis => ({
   with_vacancy: returns({ income: 950, cashflow: 260, coc: 0.0538 }),
   projection: null,
   targets: null,
+  pledged: 0,
+  loans: [],
+  affordability: null,
+  financings: [],
   ...changes,
 })
 

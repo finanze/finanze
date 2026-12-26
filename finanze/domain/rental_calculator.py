@@ -1,5 +1,6 @@
 from dataclasses import field
 from datetime import date
+from itertools import chain
 from typing import Optional
 
 from pydantic.dataclasses import dataclass
@@ -34,7 +35,8 @@ class RentalLoan(RentalFlow):
 
     A loan still to be signed has no installment: it is worked out from the
     interest rate, the years and what is borrowed, either an amount or a
-    fraction of the purchase price."""
+    fraction of the purchase price. The pledged amount is what is left as
+    security, which is still owned and changes nothing else."""
 
     amount: Optional[Dezimal] = None
     loan_amount: Optional[Dezimal] = None
@@ -47,6 +49,20 @@ class RentalLoan(RentalFlow):
     euribor_rate: Optional[Dezimal] = None
     fixed_years: Optional[int] = None
     fixed_interest_rate: Optional[Dezimal] = None
+    pledged: Optional[Dezimal] = None
+
+
+@dataclass
+class RentalBuyer:
+    """What a bank looks at in who asks for the loans. Amounts are monthly, the
+    income is after taxes, and the rent share is the fraction of the rent that
+    counts as income. The available cash leaves out what would be pledged."""
+
+    income: Optional[Dezimal] = None
+    installments: Dezimal = Dezimal(0)
+    max_debt_ratio: Dezimal = Dezimal("0.35")
+    rent_share: Dezimal = Dezimal("0.5")
+    available_cash: Optional[Dezimal] = None
 
 
 @dataclass
@@ -64,7 +80,8 @@ class RentalProjectionParams:
 class RentalParams:
     """Everything needed to work out a rental, with no saved property behind.
     Flows without currency are in the one of the params, and the expense rate
-    is a fraction of the purchase price added to the other expenses."""
+    is a fraction of the purchase price added to the other expenses. Each
+    financing is another set of loans to compare, instead of the ones above."""
 
     currency: str
     purchase_price: Dezimal
@@ -79,12 +96,19 @@ class RentalParams:
     marginal_tax_rate: Optional[Dezimal] = None
     projection: Optional[RentalProjectionParams] = None
     target_coc: Optional[Dezimal] = None
+    buyer: Optional[RentalBuyer] = None
+    financings: list[list[RentalLoan]] = field(default_factory=list)
 
     @property
     def has_foreign_currency(self) -> bool:
         return any(
             flow.currency and flow.currency.upper() != self.currency.upper()
-            for flow in (*self.rents, *self.costs, *self.loans)
+            for flow in (
+                *self.rents,
+                *self.costs,
+                *self.loans,
+                *chain.from_iterable(self.financings),
+            )
         )
 
 
@@ -92,7 +116,9 @@ class RentalParams:
 class RentalReturns:
     """Amounts are monthly and rates are fractions. What depends on the
     marginal tax rate is empty without it, and so is a rate over an amount
-    that is not positive."""
+    that is not positive. The payback counts from the purchase, with the rent
+    alone and the growth of the projection; without growth it only comes when
+    there is some."""
 
     income: Dezimal
     cashflow: Dezimal
@@ -106,7 +132,8 @@ class RentalReturns:
     net_coc: Optional[Dezimal]
     roe: Optional[Dezimal]
     debt_coverage: Optional[Dezimal]
-    payback_months: Optional[Dezimal]
+    payback_months: Optional[Dezimal] = None
+    payback_months_without_growth: Optional[Dezimal] = None
 
 
 @dataclass
@@ -129,10 +156,13 @@ class RentalPeriod:
 @dataclass
 class RentalProjection:
     """The profit and the yearly return (IRR) of selling after the last period,
-    before the taxes of the sale."""
+    before the taxes of the sale. The cash to add is what the property asks for
+    along the way, on top of the own capital, when the rent does not pay for
+    everything."""
 
     periods: list[RentalPeriod]
     profit: Dezimal
+    cash_to_add: Dezimal
     irr: Optional[Dezimal]
 
 
@@ -146,8 +176,30 @@ class RentalTargets:
 
 
 @dataclass
+class RentalAffordability:
+    """The spare installment is what could still be paid every month within the
+    maximum ratio, and the cash left what remains after the purchase."""
+
+    debt_ratio: Optional[Dezimal]
+    debt_ratio_without_rent: Optional[Dezimal]
+    spare_installment: Optional[Dezimal]
+    cash_left: Optional[Dezimal]
+    within_limits: bool
+
+
+@dataclass
+class RentalLoanTerms:
+    """The installment and its interests are the ones of each payment."""
+
+    loan_amount: Dezimal
+    installment: Dezimal
+    interests: Dezimal
+
+
+@dataclass
 class RentalAnalysis:
-    """Costs, loan payments, interests and vacancy loss are monthly."""
+    """Costs, loan payments, interests and vacancy loss are monthly. The
+    analyses of the financings come without the years of their projection."""
 
     total_cost: Dezimal
     financed: Dezimal
@@ -166,3 +218,7 @@ class RentalAnalysis:
     with_vacancy: Optional[RentalReturns] = None
     projection: Optional[RentalProjection] = None
     targets: Optional[RentalTargets] = None
+    pledged: Dezimal = Dezimal(0)
+    loans: list[RentalLoanTerms] = field(default_factory=list)
+    affordability: Optional[RentalAffordability] = None
+    financings: list["RentalAnalysis"] = field(default_factory=list)

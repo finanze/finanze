@@ -1,21 +1,27 @@
 import { useId, useState, type ReactNode } from "react"
 import { ChevronDown, Trash2 } from "lucide-react"
 
+import {
+  ExtraLoans,
+  PledgeField,
+} from "@/components/calculations/rental/LoanFields"
+import { NumberField } from "@/components/calculations/rental/NumberField"
 import { ScenarioDot } from "@/components/calculations/rental/ScenarioComparison"
 import { Button } from "@/components/ui/Button"
 import { Card, CardContent } from "@/components/ui/Card"
 import { Collapse } from "@/components/ui/Collapse"
-import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Input } from "@/components/ui/Input"
-import { Label } from "@/components/ui/Label"
 import { Slider } from "@/components/ui/Slider"
 import { useI18n } from "@/i18n"
 import { cn, getCurrencySymbol } from "@/lib/utils"
 import { parseNumberInput } from "@/utils/manualData"
 import {
+  BUYER_RANGES,
   FIELD_RANGES,
+  getInvalidBuyerFields,
   getInvalidFields,
   toggleUnit,
+  type BuyerInputs,
   type RentalScenario,
   type RentalScenarioInputs,
   type ScenarioField,
@@ -26,6 +32,9 @@ interface ScenarioFormProps {
   defaultName: string
   currency: string
   onChange: (changes: Partial<RentalScenario>) => void
+  /** The same for every scenario. */
+  buyer: BuyerInputs
+  onBuyerChange: (buyer: BuyerInputs) => void
   onRemove?: () => void
   /** Kept in sight on small screens, where the results are below the form. */
   summary: ReactNode
@@ -34,7 +43,7 @@ interface ScenarioFormProps {
 
 interface FieldProps {
   field: ScenarioField
-  /** Shown after the number: percent, years or the currency by default. */
+  /** The currency by default. */
   suffix?: string
   placeholder?: string
   className?: string
@@ -55,6 +64,8 @@ export function ScenarioForm({
   defaultName,
   currency,
   onChange,
+  buyer,
+  onBuyerChange,
   onRemove,
   summary,
   footer,
@@ -62,9 +73,12 @@ export function ScenarioForm({
   const { t } = useI18n()
   const texts = t.calculations.rental
   const { inputs } = scenario
-  const formId = useId()
   const symbol = getCurrencySymbol(currency)
   const invalid = getInvalidFields(inputs)
+  const invalidBuyer = getInvalidBuyerFields(buyer)
+  const fieldHints: Partial<Record<ScenarioField, string>> = texts.fieldHints
+  const buyerHints: Partial<Record<keyof BuyerInputs, string>> =
+    texts.buyer.hints
 
   const setInputs = (changes: Partial<RentalScenarioInputs>) =>
     onChange({ inputs: { ...inputs, ...changes } })
@@ -72,62 +86,55 @@ export function ScenarioForm({
   const renderField = ({
     field,
     suffix = symbol,
-    placeholder = "0",
+    placeholder,
     className,
   }: FieldProps) => {
-    const range = FIELD_RANGES[field]
-    const isInvalid = invalid.has(field)
-    const id = `${formId}-${field}`
     const hasUnit = field === "expenses" || field === "financed"
     const inAmount = hasUnit && inputs[`${field}Unit`] === "amount"
-    const otherUnit = inAmount ? "%" : symbol
 
     return (
-      <div key={field} className={cn("min-w-0 space-y-1.5", className)}>
-        <Label htmlFor={id} className="block truncate text-xs font-normal">
-          {texts.fields[field]}
-        </Label>
-        <div className="relative">
-          <DecimalInput
-            // a focused input keeps the text it was typed with
-            key={`${scenario.id}-${inAmount}`}
-            id={id}
-            value={inputs[field]}
-            onStringChange={value => setInputs({ [field]: value })}
-            placeholder={placeholder}
-            allowNegative={(range?.min ?? 0) < 0}
-            suffix={hasUnit ? undefined : suffix}
-            aria-invalid={isInvalid}
-            aria-describedby={isInvalid ? `${id}-range` : undefined}
-            className={cn(
-              suffix.length > 1 && "pr-14",
-              hasUnit && "pr-12",
-              isInvalid && "border-red-500 focus-visible:ring-red-500",
-            )}
-          />
-          {hasUnit && (
+      <NumberField
+        // a focused input keeps the text it was typed with
+        key={`${scenario.id}-${field}-${inAmount}`}
+        label={texts.fields[field]}
+        value={inputs[field]}
+        onChange={value => setInputs({ [field]: value })}
+        suffix={suffix}
+        hint={fieldHints[field]}
+        placeholder={placeholder}
+        range={FIELD_RANGES[field]}
+        isInvalid={invalid.has(field)}
+        className={className}
+        action={
+          hasUnit && (
             <button
               type="button"
               onClick={() => onChange({ inputs: toggleUnit(inputs, field) })}
               aria-label={texts.changeUnit
                 .replace("{field}", texts.fields[field])
-                .replace("{unit}", otherUnit)}
+                .replace("{unit}", inAmount ? "%" : symbol)}
               className="absolute inset-y-1 right-1 min-w-9 rounded bg-muted px-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {inAmount ? symbol : "%"}
             </button>
-          )}
-        </div>
-        {isInvalid && range && (
-          <p id={`${id}-range`} className="text-xs text-red-500">
-            {texts.range
-              .replace("{min}", String(range.min))
-              .replace("{max}", String(range.max))}
-          </p>
-        )}
-      </div>
+          )
+        }
+      />
     )
   }
+
+  const renderBuyerField = (field: keyof BuyerInputs, suffix = symbol) => (
+    <NumberField
+      key={field}
+      label={texts.buyer.fields[field]}
+      value={buyer[field]}
+      onChange={value => onBuyerChange({ ...buyer, [field]: value })}
+      suffix={suffix}
+      hint={buyerHints[field]}
+      range={BUYER_RANGES[field]}
+      isInvalid={invalidBuyer.has(field)}
+    />
+  )
 
   const hasLoan = (parseNumberInput(inputs.financed) ?? 0) > 0
 
@@ -180,6 +187,20 @@ export function ScenarioForm({
           )}
           {hasLoan && renderField({ field: "interestRate", suffix: "%" })}
           {hasLoan && renderField({ field: "loanYears", suffix: texts.years })}
+          {hasLoan && (
+            <PledgeField
+              key={`${scenario.id}-pledged`}
+              value={inputs.pledged}
+              onChange={pledged => setInputs({ pledged })}
+              symbol={symbol}
+            />
+          )}
+          <ExtraLoans
+            key={`${scenario.id}-loans`}
+            loans={inputs.extraLoans}
+            onChange={extraLoans => setInputs({ extraLoans })}
+            symbol={symbol}
+          />
         </Section>
 
         <Section title={texts.sections.rental}>
@@ -193,8 +214,15 @@ export function ScenarioForm({
           collapsible
           forceOpen={TAX_FIELDS.some(field => invalid.has(field))}
         >
-          {renderField({ field: "marginalTaxRate", suffix: "%" })}
-          {renderField({ field: "yearlyAmortization" })}
+          {renderField({
+            field: "marginalTaxRate",
+            suffix: "%",
+            className: "col-span-2",
+          })}
+          {renderField({
+            field: "yearlyAmortization",
+            className: "col-span-2",
+          })}
         </Section>
 
         <Section
@@ -211,6 +239,21 @@ export function ScenarioForm({
             field: "marketValue",
             placeholder: inputs.price || "0",
           })}
+        </Section>
+
+        <Section
+          title={texts.sections.buyer}
+          collapsible
+          forceOpen={invalidBuyer.size > 0}
+        >
+          <p className="col-span-2 text-xs text-muted-foreground">
+            {texts.buyer.hint}
+          </p>
+          {renderBuyerField("income")}
+          {renderBuyerField("installments")}
+          {renderBuyerField("maxDebtRatio", "%")}
+          {renderBuyerField("rentShare", "%")}
+          {renderBuyerField("availableCash")}
         </Section>
 
         {footer}

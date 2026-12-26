@@ -144,6 +144,62 @@ class TestCalculateRental:
         assert body["targets"]["min_rent"] < 1100
 
     @pytest.mark.asyncio
+    async def test_compares_ways_to_pay_for_an_offer(self, client):
+        mortgage = {"financed_rate": 0.7, "interest_rate": 0.03, "years": 25}
+        personal = {
+            "loan_amount": 25000,
+            "interest_rate": 0.06,
+            "years": 8,
+            "pledged": 30000,
+        }
+        response = await client.post(
+            RENTAL_URL,
+            json={
+                "currency": "EUR",
+                "purchase_price": 150000,
+                "purchase_expense_rate": 0.1,
+                "market_value": 150000,
+                "rents": [{"amount": 900}],
+                "costs": [
+                    {"amount": 2200, "frequency": "YEARLY", "tax_deductible": True}
+                ],
+                "vacancy_rate": 0.05,
+                "annual_amortizations": [2700],
+                "marginal_tax_rate": 0.3,
+                "projection": {
+                    "years": 10,
+                    "value_growth": 0.02,
+                    "sale_expense_rate": 0.05,
+                },
+                "buyer": {
+                    "income": 2000,
+                    "installments": 0,
+                    "max_debt_ratio": 0.35,
+                    "rent_share": 0.5,
+                    "available_cash": 60000,
+                },
+                "financings": [[], [mortgage], [mortgage, personal]],
+            },
+        )
+
+        assert response.status_code == 200
+        none, one, two = (await response.get_json())["financings"]
+        assert [x["own_capital"] for x in (none, one, two)] == [165000, 60000, 35000]
+        assert two["pledged"] == 30000
+        assert two["projection"]["cash_to_add"] == pytest.approx(19074, abs=1)
+        assert one["projection"]["cash_to_add"] == 0
+        assert one["with_vacancy"]["payback_months"] / 12 == pytest.approx(
+            30.4, abs=0.05
+        )
+        assert [x["affordability"]["within_limits"] for x in (none, one, two)] == [
+            False,
+            True,
+            True,
+        ]
+        assert two["affordability"]["debt_ratio"] == pytest.approx(826.46 / 2450, 1e-4)
+        assert two["affordability"]["cash_left"] == 25000
+
+    @pytest.mark.asyncio
     async def test_minimal_request(self, client):
         response = await client.post(
             RENTAL_URL,

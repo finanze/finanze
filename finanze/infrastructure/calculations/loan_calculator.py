@@ -18,6 +18,8 @@ from domain.loan_calculator import (
 )
 from domain.payment_dates import payment_dates
 
+_SETTLED = Dezimal("0.005")
+
 
 class LoanCalculator(LoanCalculatorPort):
     """
@@ -437,7 +439,7 @@ class LoanCalculator(LoanCalculatorPort):
             payments.append(
                 LoanPayment(day, interests + principal, interests, outstanding)
             )
-            if outstanding == zero:
+            if outstanding < _SETTLED:
                 break
             period_start = day
         return payments

@@ -10,13 +10,34 @@ import {
   type RealEstateFlowPayload,
 } from "@/types"
 import { InterestType, LoanType } from "@/types/position"
-import type { RentalAnalysis, RentalCalculationRequest } from "@/types/rental"
+import type {
+  RentalAnalysis,
+  RentalBuyerRequest,
+  RentalCalculationRequest,
+  RentalLoanRequest,
+} from "@/types/rental"
 import { parseNumberInput } from "@/utils/manualData"
 
 /** One colour each, so the lines of the chart can be told apart. */
 export const MAX_SCENARIOS = 4
+/** Loans apart from the main one. */
+export const MAX_EXTRA_LOANS = 3
+/** With less own money than this share of the cost, its rates mean nothing. */
+const MIN_OWN_SHARE = 0.05
 
 export type AmountUnit = "rate" | "amount"
+
+/** A loan apart from the main one. */
+export interface ExtraLoanInputs {
+  id: string
+  amount: string
+  interestRate: string
+  years: string
+  /** Null until it is said that something is pledged. */
+  pledged: string | null
+}
+
+export type ExtraLoanField = "amount" | "interestRate" | "years"
 
 /** What is typed for one option, as text. Rates are percentages. */
 export interface RentalScenarioInputs {
@@ -28,6 +49,8 @@ export interface RentalScenarioInputs {
   financedUnit: AmountUnit
   interestRate: string
   loanYears: string
+  pledged: string | null
+  extraLoans: ExtraLoanInputs[]
   rent: string
   vacancyRate: string
   yearlyCosts: string
@@ -43,8 +66,17 @@ export interface RentalScenarioInputs {
 
 export type ScenarioField = Exclude<
   keyof RentalScenarioInputs,
-  "expensesUnit" | "financedUnit"
+  "expensesUnit" | "financedUnit" | "pledged" | "extraLoans"
 >
+
+/** Who buys, the same for every option. */
+export interface BuyerInputs {
+  income: string
+  installments: string
+  availableCash: string
+  maxDebtRatio: string
+  rentShare: string
+}
 
 export interface RentalScenario {
   id: string
@@ -62,10 +94,12 @@ export const DEFAULT_INPUTS: RentalScenarioInputs = {
   expenses: "10",
   expensesUnit: "rate",
   renovation: "",
-  financed: "80",
+  financed: "70",
   financedUnit: "rate",
   interestRate: "3",
-  loanYears: "30",
+  loanYears: "25",
+  pledged: null,
+  extraLoans: [],
   rent: "",
   vacancyRate: "",
   yearlyCosts: "",
@@ -79,7 +113,23 @@ export const DEFAULT_INPUTS: RentalScenarioInputs = {
   costGrowth: "",
 }
 
-interface FieldRange {
+export const DEFAULT_BUYER: BuyerInputs = {
+  income: "",
+  installments: "",
+  availableCash: "",
+  maxDebtRatio: "35",
+  rentShare: "50",
+}
+
+export const newExtraLoan = (): ExtraLoanInputs => ({
+  id: `${Date.now()}-${Math.random()}`,
+  amount: "",
+  interestRate: "6",
+  years: "8",
+  pledged: null,
+})
+
+export interface FieldRange {
   min: number
   max: number
   integer?: boolean
@@ -103,6 +153,16 @@ export const FIELD_RANGES: Partial<Record<ScenarioField, FieldRange>> = {
 
 const LOAN_FIELDS: ScenarioField[] = ["interestRate", "loanYears"]
 
+export const EXTRA_LOAN_RANGES: Partial<Record<ExtraLoanField, FieldRange>> = {
+  interestRate: RATE,
+  years: YEARS,
+}
+
+export const BUYER_RANGES: Partial<Record<keyof BuyerInputs, FieldRange>> = {
+  maxDebtRatio: RATE,
+  rentShare: RATE,
+}
+
 const numberOf = (text: string) => parseNumberInput(text) ?? 0
 
 const toText = (value: number | null | undefined, decimals = 2) =>
@@ -114,6 +174,31 @@ const amountOf = (text: string, unit: AmountUnit, price: number) =>
 export const isPriced = (inputs: RentalScenarioInputs) =>
   numberOf(inputs.price) > 0
 
+const isWithin = (value: number, { min, max, integer }: FieldRange) =>
+  value >= min && value <= max && (!integer || Number.isInteger(value))
+
+/** Nothing is wrong with a loan until its amount is typed. */
+export function getInvalidLoanFields(loan: ExtraLoanInputs) {
+  const isBorrowed = numberOf(loan.amount) > 0
+  return new Set(
+    (Object.keys(EXTRA_LOAN_RANGES) as ExtraLoanField[]).filter(field => {
+      const value = parseNumberInput(loan[field])
+      return (
+        isBorrowed &&
+        (value === null || !isWithin(value, EXTRA_LOAN_RANGES[field]!))
+      )
+    }),
+  )
+}
+
+export const getInvalidBuyerFields = (buyer: BuyerInputs) =>
+  new Set(
+    (Object.keys(BUYER_RANGES) as (keyof BuyerInputs)[]).filter(field => {
+      const value = parseNumberInput(buyer[field])
+      return value !== null && !isWithin(value, BUYER_RANGES[field]!)
+    }),
+  )
+
 export function getInvalidFields(inputs: RentalScenarioInputs) {
   const hasLoan = numberOf(inputs.financed) > 0
   return new Set(
@@ -122,8 +207,7 @@ export function getInvalidFields(inputs: RentalScenarioInputs) {
       if (isLoanField && !hasLoan) return false
       const value = parseNumberInput(inputs[field])
       if (value === null) return isLoanField
-      const { min, max, integer } = FIELD_RANGES[field]!
-      return value < min || value > max || (integer && !Number.isInteger(value))
+      return !isWithin(value, FIELD_RANGES[field]!)
     }),
   )
 }
@@ -145,17 +229,78 @@ export function toggleUnit(
   }
 }
 
+const rate = (text: string) => {
+  const value = parseNumberInput(text)
+  return value === null ? null : value / 100
+}
+
+/** The loans that are really asked for, first the main one. */
+function buildLoans(
+  inputs: RentalScenarioInputs,
+  currency: string,
+): RentalLoanRequest[] {
+  const inAmount = inputs.financedUnit === "amount"
+  const newLoan = {
+    frequency: FlowFrequency.MONTHLY,
+    currency,
+    enabled: true,
+    until: null,
+    amount: null,
+    principal_outstanding: null,
+    installment_interests: null,
+  }
+  const main: RentalLoanRequest = {
+    ...newLoan,
+    loan_amount: inAmount ? numberOf(inputs.financed) : null,
+    financed_rate: inAmount ? null : rate(inputs.financed),
+    interest_rate: rate(inputs.interestRate),
+    years: numberOf(inputs.loanYears),
+    pledged: numberOf(inputs.pledged ?? ""),
+  }
+  return [
+    ...(numberOf(inputs.financed) > 0 ? [main] : []),
+    ...borrowedLoans(inputs).map(loan => ({
+      ...newLoan,
+      loan_amount: numberOf(loan.amount),
+      interest_rate: rate(loan.interestRate),
+      years: numberOf(loan.years),
+      pledged: numberOf(loan.pledged ?? ""),
+    })),
+  ]
+}
+
+const borrowedLoans = ({ extraLoans }: RentalScenarioInputs) =>
+  extraLoans.filter(loan => numberOf(loan.amount) > 0)
+
+/** Nothing to compare until the income or the cash are typed. */
+export function buildBuyerRequest(
+  buyer: BuyerInputs,
+): RentalBuyerRequest | null {
+  const income = numberOf(buyer.income)
+  const cash = parseNumberInput(buyer.availableCash)
+  if (getInvalidBuyerFields(buyer).size > 0) return null
+  if (income <= 0 && cash === null) return null
+  return {
+    income,
+    installments: numberOf(buyer.installments),
+    max_debt_ratio:
+      rate(buyer.maxDebtRatio) ?? numberOf(DEFAULT_BUYER.maxDebtRatio) / 100,
+    rent_share: rate(buyer.rentShare) ?? 0,
+    available_cash: cash,
+  }
+}
+
 export function buildScenarioRequest(
   inputs: RentalScenarioInputs,
   currency: string,
-  targetCoc: string,
+  targetCoc = "",
+  buyer: BuyerInputs = DEFAULT_BUYER,
 ): RentalCalculationRequest | null {
   if (!isPriced(inputs) || getInvalidFields(inputs).size > 0) return null
-
-  const rate = (text: string) => {
-    const value = parseNumberInput(text)
-    return value === null ? null : value / 100
+  if (inputs.extraLoans.some(loan => getInvalidLoanFields(loan).size > 0)) {
+    return null
   }
+
   const flow = (frequency: FlowFrequency) => ({
     frequency,
     currency,
@@ -163,10 +308,7 @@ export function buildScenarioRequest(
     until: null,
   })
   const price = numberOf(inputs.price)
-  const inAmount = {
-    expenses: inputs.expensesUnit === "amount",
-    financed: inputs.financedUnit === "amount",
-  }
+  const expensesInAmount = inputs.expensesUnit === "amount"
   const saleYears = parseNumberInput(inputs.saleYears)
 
   return {
@@ -174,9 +316,9 @@ export function buildScenarioRequest(
     purchase_price: price,
     purchase_expenses: [
       numberOf(inputs.renovation),
-      inAmount.expenses ? numberOf(inputs.expenses) : 0,
+      expensesInAmount ? numberOf(inputs.expenses) : 0,
     ],
-    purchase_expense_rate: inAmount.expenses ? null : rate(inputs.expenses),
+    purchase_expense_rate: expensesInAmount ? null : rate(inputs.expenses),
     market_value: numberOf(inputs.marketValue) || price,
     rents: [{ ...flow(FlowFrequency.MONTHLY), amount: numberOf(inputs.rent) }],
     costs: [
@@ -186,21 +328,7 @@ export function buildScenarioRequest(
         tax_deductible: true,
       },
     ],
-    loans:
-      numberOf(inputs.financed) > 0
-        ? [
-            {
-              ...flow(FlowFrequency.MONTHLY),
-              amount: null,
-              loan_amount: inAmount.financed ? numberOf(inputs.financed) : null,
-              financed_rate: inAmount.financed ? null : rate(inputs.financed),
-              interest_rate: rate(inputs.interestRate),
-              years: numberOf(inputs.loanYears),
-              principal_outstanding: null,
-              installment_interests: null,
-            },
-          ]
-        : [],
+    loans: buildLoans(inputs, currency),
     vacancy_rate: rate(inputs.vacancyRate),
     annual_amortizations: [numberOf(inputs.yearlyAmortization)],
     marginal_tax_rate: rate(inputs.marginalTaxRate),
@@ -215,7 +343,129 @@ export function buildScenarioRequest(
             sale_expense_rate: rate(inputs.saleExpenses),
           },
     target_coc: rate(targetCoc),
+    buyer: buildBuyerRequest(buyer),
   }
+}
+
+export type ScenarioNotice = "overfinanced" | "fewOwnMoney" | "noCosts"
+
+/** What makes the figures look better than they are. */
+export function getNotices(
+  inputs: RentalScenarioInputs,
+  analysis: RentalAnalysis | null,
+): ScenarioNotice[] {
+  if (!analysis) return []
+  const { own_capital: own, total_cost: cost } = analysis
+  return [
+    ...(own <= 0
+      ? (["overfinanced"] as const)
+      : own < cost * MIN_OWN_SHARE
+        ? (["fewOwnMoney"] as const)
+        : []),
+    ...(numberOf(inputs.rent) > 0 && numberOf(inputs.yearlyCosts) <= 0
+      ? (["noCosts"] as const)
+      : []),
+  ]
+}
+
+/** How much is financed and at which rate, as banks charge more for more. */
+export interface MortgageOption {
+  id: string
+  financed: string
+  interestRate: string
+}
+
+export interface FinancingOptions {
+  mortgages: MortgageOption[]
+  years: number[]
+  extraLoans: ExtraLoanInputs[]
+}
+
+export const FINANCING_YEARS = [10, 15, 20, 25, 30, 35, 40]
+/** The most that are worked out at once. */
+export const MAX_FINANCINGS = 100
+
+/** Some options around what the scenario already has. */
+export function financingOptionsFrom(
+  inputs: RentalScenarioInputs,
+): FinancingOptions {
+  const { financed, financedUnit, interestRate, loanYears } = inputs
+  const share =
+    financedUnit === "rate"
+      ? numberOf(financed)
+      : (numberOf(financed) / numberOf(inputs.price)) * 100
+  const shares = new Set([60, 70, 80])
+  if (share > 0 && share <= 100) shares.add(Number(share.toFixed(2)))
+  const years = FINANCING_YEARS.filter(
+    option => Math.abs(option - (numberOf(loanYears) || 25)) <= 5,
+  )
+  return {
+    mortgages: [...shares]
+      .sort((a, b) => a - b)
+      .map(value => ({
+        id: String(value),
+        financed: String(value),
+        interestRate: interestRate || DEFAULT_INPUTS.interestRate,
+      })),
+    years: years.length > 0 ? years : [25],
+    extraLoans: borrowedLoans(inputs),
+  }
+}
+
+/** Every option as a whole scenario, with no loans at all in the first one. */
+export function combineFinancings(
+  inputs: RentalScenarioInputs,
+  { mortgages, years, extraLoans }: FinancingOptions,
+): RentalScenarioInputs[] {
+  const withLoans = (changes: Partial<RentalScenarioInputs>) => ({
+    ...inputs,
+    pledged: null,
+    extraLoans: [],
+    ...changes,
+  })
+  const complete = mortgages.filter(({ financed, interestRate }) => {
+    const share = numberOf(financed)
+    const interest = parseNumberInput(interestRate)
+    return share > 0 && interest !== null && isWithin(interest, RATE)
+  })
+  const extras = extraLoans.filter(
+    loan => numberOf(loan.amount) > 0 && getInvalidLoanFields(loan).size === 0,
+  )
+  return [
+    withLoans({ financed: "", financedUnit: "rate" }),
+    ...complete.flatMap(({ financed, interestRate }) =>
+      years.flatMap(loanYears =>
+        [[], ...extras.map(loan => [loan])].map(loans =>
+          withLoans({
+            financed,
+            financedUnit: "rate",
+            interestRate,
+            loanYears: String(loanYears),
+            pledged: inputs.pledged,
+            extraLoans: loans,
+          }),
+        ),
+      ),
+    ),
+  ]
+}
+
+/** One request with the loans of every option, in the same order. */
+export function buildFinancingsRequest(
+  options: RentalScenarioInputs[],
+  currency: string,
+  buyer: BuyerInputs,
+): RentalCalculationRequest | null {
+  const request =
+    options.length <= MAX_FINANCINGS
+      ? buildScenarioRequest(options[0], currency, "", buyer)
+      : null
+  return (
+    request && {
+      ...request,
+      financings: options.map(option => buildLoans(option, currency)),
+    }
+  )
 }
 
 const isoDate = (date: Date) =>
@@ -252,27 +502,34 @@ export function scenarioFromProperty(
   const amount = (value: number | null | undefined) =>
     toText(value ? convert(value) : value)
 
-  const mainLoan = property.flows
+  const [mainLoan, ...otherLoans] = property.flows
     .filter(flow => flow.flow_subtype === RealEstateFlowSubtype.LOAN)
-    .map(flow => ({
-      flow: flow.periodic_flow,
-      loan: flow.payload as Partial<LoanPayload>,
-    }))
-    .sort((a, b) => (b.loan.loan_amount ?? 0) - (a.loan.loan_amount ?? 0))
-    .at(0)
-  const loanYears = yearsBetween(mainLoan?.flow?.since, mainLoan?.flow?.until)
+    .map(({ periodic_flow: payment, payload }, index) => {
+      const years = yearsBetween(payment?.since, payment?.until)
+      const interest = currentRate(payload as Partial<LoanPayload>) ?? 0
+      return {
+        amount: analysis?.loans[index]?.loan_amount ?? 0,
+        interestRate: String(Number((interest * 100).toFixed(3))),
+        years: String(years ?? DEFAULT_INPUTS.loanYears),
+      }
+    })
+    .filter(loan => loan.amount > 0)
+    .sort((a, b) => b.amount - a.amount)
 
   return {
     ...DEFAULT_INPUTS,
     price: amount(purchase.price),
     expenses: amount(purchase.expenses.reduce((sum, e) => sum + e.amount, 0)),
     expensesUnit: "amount",
-    financed: amount(analysis?.financed),
+    financed: amount(mainLoan?.amount),
     financedUnit: "amount",
-    interestRate: mainLoan
-      ? String(Number(((currentRate(mainLoan.loan) ?? 0) * 100).toFixed(3)))
-      : DEFAULT_INPUTS.interestRate,
-    loanYears: loanYears ? String(loanYears) : DEFAULT_INPUTS.loanYears,
+    interestRate: mainLoan?.interestRate ?? DEFAULT_INPUTS.interestRate,
+    loanYears: mainLoan?.years ?? DEFAULT_INPUTS.loanYears,
+    extraLoans: otherLoans.slice(0, MAX_EXTRA_LOANS).map(loan => ({
+      ...newExtraLoan(),
+      ...loan,
+      amount: amount(loan.amount),
+    })),
     rent: amount(analysis?.full_occupancy.income),
     vacancyRate: toText((rental?.vacancy_rate ?? 0) * 100),
     yearlyCosts: amount((analysis?.costs ?? 0) * 12),
@@ -296,8 +553,11 @@ export function propertyFromScenario(
   const { flows, amortizations, purchase } = t.realEstate
   const today = new Date()
   const price = numberOf(inputs.price)
-  const loanEnd = new Date(today)
-  loanEnd.setFullYear(today.getFullYear() + numberOf(inputs.loanYears))
+  const yearsFromNow = (years: string) => {
+    const end = new Date(today)
+    end.setFullYear(today.getFullYear() + numberOf(years))
+    return end
+  }
 
   const flow = (
     flow_subtype: RealEstateFlowSubtype,
@@ -337,20 +597,27 @@ export function propertyFromScenario(
 
   const expense = (concept: string, amount: number) =>
     amount > 0 ? [{ concept, amount: Number(amount.toFixed(2)) }] : []
-  const rate = (text: string) => {
-    const value = numberOf(text)
-    return value ? value / 100 : undefined
-  }
+  const someRate = (text: string) => rate(text) || undefined
   const amortization = numberOf(inputs.yearlyAmortization)
   const marketValue = numberOf(inputs.marketValue) || price
-  const loan: LoanPayload = {
-    type: LoanType.MORTGAGE,
-    loan_amount: analysis.financed,
-    principal_outstanding: analysis.debt,
-    interest_rate: rate(inputs.interestRate) ?? 0,
-    interest_type: InterestType.FIXED,
-    monthly_interests: Number(analysis.interests.toFixed(2)),
-  }
+  const loans = [
+    ...(numberOf(inputs.financed) > 0
+      ? [
+          {
+            type: LoanType.MORTGAGE,
+            name: flows.genericNames.mortgage,
+            interestRate: inputs.interestRate,
+            years: inputs.loanYears,
+          },
+        ]
+      : []),
+    ...borrowedLoans(inputs).map(({ interestRate, years }) => ({
+      type: LoanType.STANDARD,
+      name: flows.genericNames.loan,
+      interestRate,
+      years,
+    })),
+  ]
 
   return {
     currency,
@@ -374,17 +641,27 @@ export function propertyFromScenario(
       valuations: [
         { date: isoDate(today), amount: marketValue, market_value: true },
       ],
-      annual_appreciation: rate(inputs.valueGrowth) ?? null,
+      annual_appreciation: someRate(inputs.valueGrowth) ?? null,
     },
     flows: [
-      ...flow(
-        RealEstateFlowSubtype.LOAN,
-        flows.genericNames.mortgage,
-        "banknote",
-        analysis.loan_payments,
-        loan,
-        { until: loanEnd },
-      ),
+      ...loans.flatMap(({ type, name, interestRate, years }, index) => {
+        const terms = analysis.loans[index]
+        return flow(
+          RealEstateFlowSubtype.LOAN,
+          name,
+          "banknote",
+          terms.installment,
+          {
+            type,
+            loan_amount: terms.loan_amount,
+            principal_outstanding: terms.loan_amount,
+            interest_rate: rate(interestRate) ?? 0,
+            interest_type: InterestType.FIXED,
+            monthly_interests: Number(terms.interests.toFixed(2)),
+          } satisfies LoanPayload,
+          { until: yearsFromNow(years) },
+        )
+      }),
       ...flow(
         RealEstateFlowSubtype.COST,
         flows.costs,
@@ -402,8 +679,8 @@ export function propertyFromScenario(
       ),
     ],
     rental_data: {
-      marginal_tax_rate: rate(inputs.marginalTaxRate),
-      vacancy_rate: rate(inputs.vacancyRate) ?? null,
+      marginal_tax_rate: someRate(inputs.marginalTaxRate),
+      vacancy_rate: someRate(inputs.vacancyRate) ?? null,
       amortizations:
         amortization > 0
           ? [

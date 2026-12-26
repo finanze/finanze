@@ -8,6 +8,7 @@ from domain.earnings_expenses import FlowFrequency
 from domain.exception.exceptions import CalculationInputError
 from domain.global_position import InterestType
 from domain.rental_calculator import (
+    RentalBuyer,
     RentalCost,
     RentalFlow,
     RentalLoan,
@@ -100,7 +101,6 @@ class TestReturns:
         assert float(returns.roe) == _approx(310 * 12 / 70000)
         assert float(returns.debt_coverage) == _approx(910 / 600)
         assert float(analysis.gross_yield) == _approx(12000 / 180000)
-        assert float(returns.payback_months) == _approx(58000 / 162)
 
     def test_without_tax_rate_the_taxed_figures_are_empty(self):
         returns = _analyze(_params(marginal_tax_rate=None)).full_occupancy
@@ -108,7 +108,6 @@ class TestReturns:
         assert returns.tax is None
         assert returns.net_cashflow is None
         assert returns.net_coc is None
-        assert float(returns.payback_months) == _approx(58000 / 310)
 
     def test_a_zero_tax_rate_is_not_an_empty_one(self):
         returns = _analyze(_params(marginal_tax_rate=Dezimal(0))).full_occupancy
@@ -151,11 +150,159 @@ class TestReturns:
         assert analysis.full_occupancy.debt_coverage is None
         assert analysis.gross_yield is None
 
-    def test_a_losing_rental_never_pays_back(self):
-        returns = _analyze(_params(rents=[RentalFlow(Dezimal(400))])).full_occupancy
 
-        assert returns.cashflow == -290
-        assert returns.payback_months is None
+class TestPayback:
+    """Time until the cashflow gives the own money back, without selling."""
+
+    def _months(self, **overrides):
+        values = dict(
+            purchase_price=Dezimal(100000),
+            purchase_expenses=[],
+            rents=[RentalFlow(Dezimal(1000))],
+            costs=[],
+            loans=[],
+            annual_amortizations=[],
+            marginal_tax_rate=None,
+        )
+        months = _analyze(
+            _params(**{**values, **overrides})
+        ).full_occupancy.payback_months
+        return None if months is None else float(months)
+
+    def _new_loan(self, amount, years, rate=0):
+        return RentalLoan(
+            loan_amount=Dezimal(amount), interest_rate=Dezimal(str(rate)), years=years
+        )
+
+    def test_without_loans(self):
+        assert self._months() == _approx(100)
+
+    def test_a_loan_stops_counting_once_paid(self):
+        # 500 a month left for 10 years, and 1000 from then on
+        loan = self._new_loan(60000, 10)
+
+        assert self._months(loans=[loan]) == _approx(40000 / 500)
+        assert self._months(purchase_price=Dezimal(150000), loans=[loan]) == _approx(
+            120 + 30000 / 1000
+        )
+
+    def test_what_a_loss_took_has_to_be_recovered_too(self):
+        # 1000 short every month for 5 years
+        loan = self._new_loan(120000, 5)
+
+        assert self._months(purchase_price=Dezimal(130000), loans=[loan]) == _approx(
+            60 + (10000 + 60000) / 1000
+        )
+
+    def test_loans_of_different_length(self):
+        # 250 a month for 5 years, 500 until the tenth and 1000 from then on
+        loans = [self._new_loan(60000, 10), self._new_loan(15000, 5)]
+
+        assert self._months(purchase_price=Dezimal(150000), loans=loans) == _approx(
+            120 + (75000 - 15000 - 30000) / 1000
+        )
+
+    def test_a_property_bought_long_ago_counts_from_the_purchase(self):
+        """Its loan is almost paid, but it was paid all the years before."""
+        loan = _loan(
+            500,
+            0,
+            loan_amount=Dezimal(60000),
+            principal_outstanding=Dezimal(6000),
+            since=date.today() - relativedelta(years=9),
+            until=date.today() + relativedelta(years=1),
+        )
+
+        assert self._months(purchase_price=Dezimal(150000), loans=[loan]) == _approx(
+            120 + 30000 / 1000
+        )
+
+    def test_the_day_a_loan_is_paid_changes_nothing(self):
+        """The form does not know it, and has to say the same as the listing."""
+        loans = [
+            _loan(
+                1000,
+                50,
+                loan_amount=None,
+                principal_outstanding=Dezimal(20000),
+                since=since,
+                until=date.today() + relativedelta(months=3, days=20),
+            )
+            for since in (None, date.today() - relativedelta(years=2, days=17))
+        ]
+        form, listing = [
+            self._months(loans=[loan], marginal_tax_rate=Dezimal("0.3"))
+            for loan in loans
+        ]
+
+        assert form == _approx(listing)
+
+    def test_interests_go_down_with_the_debt_when_the_rate_is_unknown(self):
+        """10 of interests with 1000 owed are 1% a month, so 100 at the start."""
+        loan = _loan(
+            1100, 10, loan_amount=Dezimal(10000), principal_outstanding=Dezimal(1000)
+        )
+        months = self._months(loans=[loan], marginal_tax_rate=Dezimal("0.5"))
+
+        balance, interests, paid = 10000.0, 0.0, 0.0
+        while balance > 0.005:
+            interest = balance * 0.01
+            payment = min(1100, balance + interest)
+            balance -= payment - interest
+            interests += interest
+            paid += payment
+        first_year = 12000 - paid - 0.5 * (12000 - interests)
+        assert paid > 10000
+        assert months == _approx(12 + (90000 - first_year) / 500)
+
+    def test_after_taxes_and_with_the_growth_of_the_projection(self):
+        # 6000 after taxes the first year, and 50% more each one
+        months = self._months(
+            purchase_price=Dezimal(18000),
+            marginal_tax_rate=Dezimal("0.5"),
+            projection=RentalProjectionParams(years=1, rent_growth=Dezimal("0.5")),
+        )
+
+        assert months == _approx(24 + 12 * (18000 - 6000 - 9000) / 13500)
+
+    def test_also_without_growth_only_when_there_is_some(self):
+        def returns(**growth):
+            return _analyze(
+                _params(
+                    purchase_expenses=[],
+                    purchase_price=Dezimal(100000),
+                    costs=[],
+                    loans=[],
+                    marginal_tax_rate=None,
+                    projection=RentalProjectionParams(years=1, **growth),
+                )
+            ).full_occupancy
+
+        still = returns(value_growth=Dezimal("0.1"))
+        growing = returns(rent_growth=Dezimal("0.1"))
+
+        assert still.payback_months_without_growth is None
+        assert float(growing.payback_months_without_growth) == _approx(100)
+        assert growing.payback_months < 100
+
+    def test_vacancy_makes_it_longer(self):
+        analysis = _analyze(
+            _params(loans=[], marginal_tax_rate=None, vacancy_rate=Dezimal("0.5"))
+        )
+
+        assert float(analysis.full_occupancy.payback_months) == _approx(198000 / 910)
+        assert float(analysis.with_vacancy.payback_months) == _approx(198000 / 410)
+
+    @pytest.mark.parametrize("price", [60000, 50000])
+    def test_nothing_to_recover_without_own_money(self, price):
+        loan = self._new_loan(60000, 10)
+
+        assert self._months(purchase_price=Dezimal(price), loans=[loan]) is None
+
+    def test_never_recovered(self):
+        assert self._months(rents=[]) is None
+        assert self._months(purchase_price=Dezimal(600001)) is None
+        assert self._months(purchase_price=Dezimal(600000)) == _approx(600)
 
 
 class TestVacancy:
@@ -400,6 +547,16 @@ class TestNewLoan:
             (910 - 360) * 12 / 54000
         )
 
+    def test_gives_the_terms_of_each_loan(self):
+        personal = self._new(loan_amount=Dezimal(9600), years=8)
+        analysis = _analyze(_params(loans=[self._new(), personal]))
+        first, second = analysis.loans
+
+        assert (first.loan_amount, first.interests) == (144000, 360)
+        assert (second.loan_amount, second.interests) == (9600, 24)
+        assert float(first.installment) == _approx(607.11, 0.01)
+        assert first.installment + second.installment == analysis.loan_payments
+
     def test_an_amount_wins_over_the_fraction_of_the_price(self):
         analysis = _analyze(
             _params(loans=[self._new(loan_amount=Dezimal(100000), years=10)])
@@ -529,6 +686,25 @@ class TestSale:
 
         assert projection.irr is None
 
+    def test_no_yearly_return_with_everything_borrowed(self):
+        """Money would only go in along the way, so any rate could come out."""
+        projection = self._projection(
+            2,
+            rents=[],
+            loans=[_loan(loan_amount=Dezimal(100000), until=YESTERDAY)],
+        )
+
+        assert projection.irr is None
+
+    def test_cash_to_add_along_the_way(self):
+        # 2000 of costs every year, and the loan only the first two
+        loan = RentalLoan(loan_amount=Dezimal(24000), interest_rate=Dezimal(0), years=2)
+
+        assert self._projection(3).cash_to_add == 0
+        assert self._projection(3, loans=[loan]).cash_to_add == 4000
+        assert self._projection(1, loans=[loan]).cash_to_add == 2000
+        assert self._projection(3, rents=[]).cash_to_add == 6000
+
     def test_losing_everything_has_no_yearly_return(self):
         projection = self._projection(2, rents=[], market_value=Dezimal(0))
 
@@ -547,6 +723,105 @@ class TestSale:
     def test_rejects_impossible_projections(self, years, growth):
         with pytest.raises(CalculationInputError):
             self._projection(years, growth)
+
+
+class TestPledge:
+    def test_adds_up_and_changes_nothing_else(self):
+        loans = [_loan(pledged=Dezimal(20000)), _loan(pledged=Dezimal(5000)), _loan()]
+        analysis = _analyze(_params(loans=loans))
+        without = _analyze(_params(loans=[_loan()] * 3))
+
+        assert analysis.pledged == 25000
+        assert without.pledged == 0
+        assert analysis.own_capital == without.own_capital
+        assert analysis.full_occupancy == without.full_occupancy
+
+    def test_is_converted_with_its_loan(self):
+        loan = _loan(currency="USD", pledged=Dezimal(1250))
+
+        assert _analyze(_params(loans=[loan]), RATES).pledged == 1000
+
+
+class TestAffordability:
+    def _affordability(self, buyer, **overrides):
+        return _analyze(_params(buyer=RentalBuyer(**buyer), **overrides)).affordability
+
+    def test_only_with_something_to_compare(self):
+        assert _analyze(_params()).affordability is None
+        assert self._affordability({}) is None
+        assert self._affordability({"income": Dezimal(0)}) is None
+
+    def test_debt_ratio(self):
+        """600 of the loan and 300 more, over 2000 and half of the 1000 of rent."""
+        buyer = {"income": Dezimal(2000), "installments": Dezimal(300)}
+        result = self._affordability(buyer)
+
+        assert float(result.debt_ratio) == _approx(900 / 2500)
+        assert float(result.debt_ratio_without_rent) == _approx(900 / 2000)
+        assert float(result.spare_installment) == _approx(0.35 * 2500 - 900)
+        assert result.cash_left is None
+        assert not result.within_limits
+        assert self._affordability(
+            {**buyer, "max_debt_ratio": Dezimal("0.36")}
+        ).within_limits
+
+    def test_the_share_of_the_rent_already_covers_the_vacancy(self):
+        buyer = {"income": Dezimal(2000)}
+
+        assert self._affordability(
+            buyer, vacancy_rate=Dezimal("0.5")
+        ) == self._affordability(buyer)
+
+    def test_cash_left(self):
+        enough = self._affordability({"available_cash": Dezimal(58000)})
+        short = self._affordability({"available_cash": Dezimal(57999)})
+
+        assert enough.cash_left == 0
+        assert enough.debt_ratio is None
+        assert enough.within_limits
+        assert short.cash_left == -1
+        assert not short.within_limits
+
+
+class TestFinancings:
+    MORTGAGE = RentalLoan(
+        financed_rate=Dezimal("0.6"), interest_rate=Dezimal("0.03"), years=20
+    )
+    PERSONAL = RentalLoan(
+        loan_amount=Dezimal(15000), interest_rate=Dezimal("0.06"), years=8
+    )
+
+    def test_each_one_is_like_analyzing_it_alone(self):
+        projection = RentalProjectionParams(years=10, value_growth=Dezimal("0.02"))
+        buyer = RentalBuyer(income=Dezimal(2000), available_cash=Dezimal(90000))
+        options = [[], [self.MORTGAGE], [self.MORTGAGE, self.PERSONAL], []]
+        common = dict(projection=projection, buyer=buyer, vacancy_rate=Dezimal("0.05"))
+
+        results = _analyze(_params(**common, financings=options)).financings
+
+        assert len(results) == 4
+        for result, loans in zip(results, options):
+            alone = _analyze(_params(**common, loans=loans))
+            assert result.projection.periods == []
+            alone.projection.periods = []
+            assert result == alone
+
+    def test_the_loans_of_the_rental_stay_out(self):
+        analysis = _analyze(_params(financings=[[]]))
+
+        assert analysis.financed == 140000
+        assert analysis.financings[0].financed == 0
+
+    def test_foreign_currency(self):
+        loan = _loan(currency="USD", loan_amount=Dezimal(1250))
+        params = _params(loans=[], financings=[[loan]])
+
+        assert params.has_foreign_currency
+        assert _analyze(params, RATES).financings[0].financed == 1000
+
+    def test_too_many(self):
+        with pytest.raises(CalculationInputError):
+            _analyze(_params(financings=[[]] * 101))
 
 
 class TestTargets:

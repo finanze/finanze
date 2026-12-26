@@ -19,16 +19,21 @@ export interface ScenarioColumn {
 
 type RentalTexts = Translations["calculations"]["rental"]
 type FigureKey = keyof RentalTexts["figures"]
-type Format = "monthly" | "total" | "percent" | "times" | "year"
+type Format = "monthly" | "total" | "percent" | "times" | "year" | "years"
 
-interface Figure {
+export interface Figure {
   key: string
   label: string
   hint?: string
   format: Format
   signed?: boolean
   value: (analysis: RentalAnalysis) => number | null | undefined
+  /** Years that were not enough to get there. */
+  beyond?: (analysis: RentalAnalysis) => number | null | undefined
 }
+
+/** The backend looks no further for the money back. */
+const PAYBACK_YEARS = 50
 
 const returnsOf = (analysis: RentalAnalysis) =>
   pickRentalReturns(analysis, true)!
@@ -38,11 +43,18 @@ const firstYearWithProfit = ({ projection }: RentalAnalysis) => {
   return index === undefined || index < 0 ? null : index + 1
 }
 
+const inYears = (months: number | null) =>
+  months === null ? null : months / 12
+
 const hasLoan = (analysis: RentalAnalysis) => analysis.loan_payments > 0
 const hasTax = (analysis: RentalAnalysis) => returnsOf(analysis).tax !== null
 const hasSale = (analysis: RentalAnalysis) => analysis.projection !== null
+const hasDebtRatio = ({ affordability }: RentalAnalysis) =>
+  affordability !== null && affordability.debt_ratio !== null
+const hasCashLeft = ({ affordability }: RentalAnalysis) =>
+  affordability !== null && affordability.cash_left !== null
 
-const FIGURES: (Omit<Figure, "label" | "hint" | "key"> & {
+export const FIGURES: (Omit<Figure, "label" | "hint" | "key"> & {
   key: FigureKey
   /** Left out when it means nothing for any of the options. */
   applies?: (analysis: RentalAnalysis) => boolean
@@ -54,6 +66,18 @@ const FIGURES: (Omit<Figure, "label" | "hint" | "key"> & {
     value: a => returnsOf(a).cashflow,
   },
   { key: "ownCapital", format: "total", value: a => a.own_capital },
+  {
+    key: "pledged",
+    format: "total",
+    value: a => a.pledged,
+    applies: a => a.pledged > 0,
+  },
+  {
+    key: "cashToAdd",
+    format: "total",
+    value: a => a.projection?.cash_to_add,
+    applies: a => (a.projection?.cash_to_add ?? 0) > 0,
+  },
   {
     key: "installment",
     format: "monthly",
@@ -105,7 +129,46 @@ const FIGURES: (Omit<Figure, "label" | "hint" | "key"> & {
     key: "breakEven",
     format: "year",
     value: firstYearWithProfit,
+    beyond: a => a.projection?.periods.length,
     applies: hasSale,
+  },
+  {
+    key: "payback",
+    format: "years",
+    value: a => inYears(returnsOf(a).payback_months),
+    beyond: a => (a.own_capital > 0 ? PAYBACK_YEARS : null),
+  },
+  {
+    key: "paybackWithoutGrowth",
+    format: "years",
+    value: a => inYears(returnsOf(a).payback_months_without_growth),
+    applies: a => returnsOf(a).payback_months_without_growth !== null,
+  },
+  {
+    key: "debtRatio",
+    format: "percent",
+    value: a => a.affordability?.debt_ratio,
+    applies: hasDebtRatio,
+  },
+  {
+    key: "debtRatioWithoutRent",
+    format: "percent",
+    value: a => a.affordability?.debt_ratio_without_rent,
+    applies: hasDebtRatio,
+  },
+  {
+    key: "spareInstallment",
+    format: "monthly",
+    signed: true,
+    value: a => a.affordability?.spare_installment,
+    applies: hasDebtRatio,
+  },
+  {
+    key: "cashLeft",
+    format: "total",
+    signed: true,
+    value: a => a.affordability?.cash_left,
+    applies: hasCashLeft,
   },
 ]
 
@@ -142,6 +205,7 @@ export function ScenarioComparison({
     {
       key: "maxPrice",
       label: texts.target.maxPrice,
+      hint: texts.target.hint,
       format: "total",
       value: a => a.targets?.max_purchase_price,
     },
@@ -204,7 +268,11 @@ export function ScenarioComparison({
             fade(column),
           )}
         >
-          <FigureValue figure={figure} column={column} currency={currency} />
+          <FigureValue
+            figure={figure}
+            analysis={column.analysis}
+            currency={currency}
+          />
         </td>
       ))}
     </tr>
@@ -283,18 +351,26 @@ export function ScenarioSummary({ column, currency }: FigureProps) {
   return (
     <div className={cn("text-right leading-tight", fade(column))}>
       <p className="text-sm font-semibold" title={cashflow.label}>
-        <FigureValue figure={cashflow} column={column} currency={currency} />
+        <FigureValue
+          figure={cashflow}
+          analysis={column.analysis}
+          currency={currency}
+        />
       </p>
       <p className="text-xs text-muted-foreground">
         {coc.label}{" "}
-        <FigureValue figure={coc} column={column} currency={currency} />
+        <FigureValue
+          figure={coc}
+          analysis={column.analysis}
+          currency={currency}
+        />
       </p>
     </div>
   )
 }
 
 // only fades when the answer takes long, so typing does not flicker
-const fade = ({ isUpdating }: ScenarioColumn) =>
+export const fade = ({ isUpdating }: Pick<ScenarioColumn, "isUpdating">) =>
   cn("transition-opacity", isUpdating && "opacity-60 delay-500")
 
 interface FigureProps {
@@ -318,7 +394,11 @@ function FigureGrid({
         <div key={figure.key} className="flex min-w-0 flex-col">
           <dt className="text-xs text-muted-foreground">{figure.label}</dt>
           <dd className="text-lg font-semibold">
-            <FigureValue figure={figure} column={column} currency={currency} />
+            <FigureValue
+              figure={figure}
+              analysis={column.analysis}
+              currency={currency}
+            />
           </dd>
           {figure.hint && (
             <dd className="text-xs text-muted-foreground/80">{figure.hint}</dd>
@@ -329,17 +409,29 @@ function FigureGrid({
   )
 }
 
-function FigureValue({
+export function FigureValue({
   figure,
-  column,
+  analysis,
   currency,
-}: FigureProps & { figure: Figure }): ReactNode {
+}: {
+  figure: Pick<Figure, "format" | "signed" | "value" | "beyond">
+  analysis: RentalAnalysis | null
+  currency: string
+}): ReactNode {
   const { t, locale } = useI18n()
-  const value = column.analysis && figure.value(column.analysis)
+  const value = analysis && figure.value(analysis)
 
   if (value == null) {
+    const years = analysis && figure.beyond?.(analysis)
     return (
-      <span className="text-muted-foreground">{t.common.notAvailable}</span>
+      <span className="text-muted-foreground">
+        {years
+          ? t.calculations.rental.moreThanYears.replace(
+              "{years}",
+              String(years),
+            )
+          : t.common.notAvailable}
+      </span>
     )
   }
 
@@ -360,6 +452,8 @@ function FigureValue({
     percent: () => number({ style: "percent" }),
     times: () => `${number()}×`,
     year: () => `${t.calculations.rental.yearly.year} ${value}`,
+    years: () =>
+      `${number({ minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${t.calculations.rental.years}`,
   }
   const color =
     figure.signed &&

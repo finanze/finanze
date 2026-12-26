@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { ChevronDown, House, Plus } from "lucide-react"
 
@@ -8,6 +8,7 @@ import {
   ScenarioSummary,
   type ScenarioColumn,
 } from "@/components/calculations/rental/ScenarioComparison"
+import { FinancingTable } from "@/components/calculations/rental/FinancingTable"
 import { SaleProjection } from "@/components/calculations/rental/SaleProjection"
 import { ScenarioForm } from "@/components/calculations/rental/ScenarioForm"
 import {
@@ -31,7 +32,9 @@ import type { RealEstate } from "@/types"
 import { convertCurrency } from "@/utils/financialDataUtils"
 import {
   buildScenarioRequest,
+  DEFAULT_BUYER,
   DEFAULT_INPUTS,
+  getNotices,
   isPriced,
   MAX_SCENARIOS,
   propertyFromScenario,
@@ -64,8 +67,11 @@ export function RentalCalculator() {
   const [scenarios, setScenarios] = useState(() => [newScenario(0)])
   const [selectedId, setSelectedId] = useState(scenarios[0].id)
   const [target, setTarget] = useState("6")
+  const [buyer, setBuyer] = useState(DEFAULT_BUYER)
   const [isPickerOpen, setIsPickerOpen] = useState(false)
   const [draft, setDraft] = useState<Partial<RealEstateFormData> | null>(null)
+
+  const resultsRef = useRef<HTMLDivElement>(null)
 
   const active = scenarios.find(s => s.id === selectedId) ?? scenarios[0]
   const isFull = scenarios.length >= MAX_SCENARIOS
@@ -76,10 +82,10 @@ export function RentalCalculator() {
       Object.fromEntries(
         scenarios.map(({ id, inputs }) => [
           id,
-          buildScenarioRequest(inputs, currency, target),
+          buildScenarioRequest(inputs, currency, target, buyer),
         ]),
       ),
-    [scenarios, currency, target],
+    [scenarios, currency, target, buyer],
   )
   const figures = useRentalAnalyses(requests)
 
@@ -92,6 +98,8 @@ export function RentalCalculator() {
     isUpdating: figures[scenario.id]?.isUpdating ?? false,
   }))
   const activeColumn = columns.find(c => c.scenario.id === active.id)!
+
+  const notices = getNotices(active.inputs, activeColumn.analysis)
 
   const updateActive = (changes: Partial<RentalScenario>) =>
     setScenarios(previous =>
@@ -198,6 +206,8 @@ export function RentalCalculator() {
             defaultName={defaultName(active)}
             currency={currency}
             onChange={updateActive}
+            buyer={buyer}
+            onBuyerChange={setBuyer}
             onRemove={scenarios.length > 1 ? removeActive : undefined}
             summary={
               <ScenarioSummary column={activeColumn} currency={currency} />
@@ -223,10 +233,17 @@ export function RentalCalculator() {
             }
           />
 
-          <div className="min-w-0 space-y-4">
+          <div ref={resultsRef} className="min-w-0 scroll-mt-4 space-y-4">
             {columns.some(column => isPriced(column.scenario.inputs)) ? (
               <>
-                <Card className={CARD_CLASS}>
+                <Card className={cn(CARD_CLASS, "space-y-5")}>
+                  {notices.length > 0 && (
+                    <ul className="space-y-1 text-xs text-amber-600 dark:text-amber-400">
+                      {notices.map(notice => (
+                        <li key={notice}>{texts.notices[notice]}</li>
+                      ))}
+                    </ul>
+                  )}
                   <ScenarioComparison
                     columns={columns}
                     activeId={active.id}
@@ -236,6 +253,23 @@ export function RentalCalculator() {
                     onTargetChange={setTarget}
                   />
                 </Card>
+                {isPriced(active.inputs) && (
+                  <Card className={CARD_CLASS}>
+                    <FinancingTable
+                      name={activeColumn.label}
+                      inputs={active.inputs}
+                      buyer={buyer}
+                      currency={currency}
+                      canOpen={!isFull}
+                      onOpen={(inputs, name) => {
+                        addScenario(inputs, name)
+                        resultsRef.current?.scrollIntoView({
+                          behavior: "smooth",
+                        })
+                      }}
+                    />
+                  </Card>
+                )}
                 {columns.some(column => column.analysis?.projection) && (
                   <Card className={CARD_CLASS}>
                     <SaleProjection

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { FlowFrequency, RealEstateFlowSubtype } from "@/types"
 import type { RealEstateFlow } from "@/types"
-import { InstallmentFrequency } from "@/types/position"
+import { InstallmentFrequency, InterestType } from "@/types/position"
 import type { RentalAnalysis } from "@/types/rental"
 import {
   buildRentalRequest,
@@ -100,6 +100,11 @@ describe("buildRentalRequest", () => {
               loan_amount: 140000,
               principal_outstanding: 130000,
               monthly_interests: 350,
+              interest_type: InterestType.MIXED,
+              interest_rate: 0.006,
+              euribor_rate: 0.025,
+              fixed_years: 5,
+              fixed_interest_rate: 0.019,
             },
           ),
         ],
@@ -154,6 +159,11 @@ describe("buildRentalRequest", () => {
           loan_amount: 140000,
           principal_outstanding: 130000,
           installment_interests: 350,
+          interest_type: "MIXED",
+          interest_rate: 0.006,
+          euribor_rate: 0.025,
+          fixed_years: 5,
+          fixed_interest_rate: 0.019,
         },
       ],
       vacancy_rate: 0.05,

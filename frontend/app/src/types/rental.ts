@@ -1,4 +1,5 @@
 import type { FlowFrequency } from "@/types"
+import type { InterestType } from "@/types/position"
 
 export interface RentalFlowRequest {
   amount: number
@@ -20,7 +21,21 @@ export interface RentalLoanRequest extends Omit<RentalFlowRequest, "amount"> {
   installment_interests: number | null
   financed_rate?: number | null
   interest_rate?: number | null
+  interest_type?: InterestType
+  euribor_rate?: number | null
+  fixed_years?: number | null
+  fixed_interest_rate?: number | null
   years?: number | null
+  pledged?: number | null
+}
+
+/** What a bank looks at in who asks for the loans. */
+export interface RentalBuyerRequest {
+  income: number | null
+  installments: number
+  max_debt_ratio: number
+  rent_share: number
+  available_cash: number | null
 }
 
 export interface RentalProjectionRequest {
@@ -45,6 +60,9 @@ export interface RentalCalculationRequest {
   marginal_tax_rate: number | null
   projection?: RentalProjectionRequest | null
   target_coc?: number | null
+  buyer?: RentalBuyerRequest | null
+  /** Other sets of loans to compare for the same rental. */
+  financings?: RentalLoanRequest[][]
 }
 
 /** Amounts are monthly and rates are fractions. */
@@ -61,7 +79,10 @@ export interface RentalReturns {
   net_coc: number | null
   roe: number | null
   debt_coverage: number | null
+  /** Since the purchase and with the rent alone. */
   payback_months: number | null
+  /** Only when the rent or the costs grow. */
+  payback_months_without_growth: number | null
 }
 
 /** One year, with what selling at its end would leave. */
@@ -81,12 +102,28 @@ export interface RentalPeriod {
 export interface RentalProjection {
   periods: RentalPeriod[]
   profit: number
+  /** Asked for along the way, on top of the own capital. */
+  cash_to_add: number
   irr: number | null
 }
 
 export interface RentalTargets {
   max_purchase_price: number | null
   min_rent: number | null
+}
+
+export interface RentalAffordability {
+  debt_ratio: number | null
+  debt_ratio_without_rent: number | null
+  spare_installment: number | null
+  cash_left: number | null
+  within_limits: boolean
+}
+
+export interface RentalLoanTerms {
+  loan_amount: number
+  installment: number
+  interests: number
 }
 
 export interface RentalAnalysis {
@@ -107,4 +144,9 @@ export interface RentalAnalysis {
   with_vacancy: RentalReturns | null
   projection: RentalProjection | null
   targets: RentalTargets | null
+  pledged: number
+  loans: RentalLoanTerms[]
+  affordability: RentalAffordability | null
+  /** Without the years of their projection. */
+  financings: RentalAnalysis[]
 }

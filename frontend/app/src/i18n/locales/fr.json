@@ -4449,20 +4449,21 @@
         "financing": "Financement",
         "rental": "Location",
         "taxes": "Impôts",
-        "sale": "Vente et évolution"
+        "sale": "Vente et évolution",
+        "buyer": "Plus d'options"
       },
       "fields": {
         "price": "Prix",
         "expenses": "Frais d'achat",
         "renovation": "Travaux et autres",
         "financed": "Financé",
-        "interestRate": "Taux d'intérêt",
+        "interestRate": "Taux fixe (hors assurance)",
         "loanYears": "Durée",
         "rent": "Loyer par mois",
         "vacancyRate": "Vacance",
         "yearlyCosts": "Charges par an",
         "marginalTaxRate": "Taux marginal",
-        "yearlyAmortization": "Amortissement par an",
+        "yearlyAmortization": "Amortissement fiscal par an",
         "marketValue": "Valeur de marché",
         "saleYears": "Vendre dans",
         "saleExpenses": "Frais de vente",
@@ -4482,27 +4483,42 @@
         "coc": "CoC",
         "debtCoverage": "Couverture de la dette",
         "tax": "Impôts par mois",
-        "netCashflow": "Flux de trésorerie net par mois",
-        "netCoc": "CoC net",
+        "netCashflow": "Flux de trésorerie après impôts par mois",
+        "netCoc": "CoC après impôts",
         "irr": "TRI",
         "profit": "Bénéfice total",
-        "breakEven": "Première année bénéficiaire"
+        "breakEven": "Première année bénéficiaire",
+        "pledged": "Bloqué en garantie",
+        "cashToAdd": "Argent à ajouter ensuite",
+        "payback": "Vous récupérez votre argent en",
+        "paybackWithoutGrowth": "Et si rien n'augmente, en",
+        "debtRatio": "Endettement",
+        "debtRatioWithoutRent": "Endettement sans le loyer",
+        "spareInstallment": "Mensualité encore possible",
+        "cashLeft": "Argent restant"
       },
       "hints": {
         "ownCapital": "Achat, frais et travaux, moins le montant financé",
         "grossYield": "Loyer rapporté au prix",
-        "netYield": "Loyer moins charges, rapporté au coût total",
-        "coc": "Flux de trésorerie rapporté à l'argent apporté",
+        "netYield": "Loyer moins charges, rapporté au coût total. Avant impôts",
+        "coc": "Flux de trésorerie rapporté à l'argent apporté. Avant impôts",
         "debtCoverage": "Nombre de fois que le loyer, moins les charges, paie la mensualité",
-        "netCoc": "CoC après impôts",
-        "irr": "Rendement annuel si vous vendez à la fin",
-        "profit": "Loyers et vente, moins tout ce qui est payé",
-        "breakEven": "Si vous vendez cette année-là"
+        "irr": "Rendement annuel si vous vendez à la fin, avant l'impôt sur la vente",
+        "profit": "Loyers et vente, moins tout ce qui est payé. Sans l'impôt sur la vente",
+        "breakEven": "Si vous vendez cette année-là",
+        "pledged": "En plus de l'argent nécessaire. Il reste à vous",
+        "cashToAdd": "Quand le loyer ne paie pas tout, jusqu'à la vente",
+        "payback": "Avec le loyer seul, sans vendre",
+        "debtRatio": "Vos mensualités sur vos revenus et une partie du loyer",
+        "debtRatioWithoutRent": "Si la banque ne le compte pas",
+        "spareInstallment": "Par mois, jusqu'à votre maximum",
+        "cashLeft": "Après l'achat"
       },
       "target": {
         "label": "Pour un CoC de",
         "maxPrice": "Prix maximum",
-        "minRent": "Loyer minimum par mois"
+        "minRent": "Loyer minimum par mois",
+        "hint": "Avec ce financement et avant impôts"
       },
       "chart": {
         "title": "Bénéfice selon l'année de vente",
@@ -4519,6 +4535,74 @@
         "value": "Valeur",
         "debt": "Dette",
         "profit": "Bénéfice si vente"
+      },
+      "fieldHints": {
+        "yearlyCosts": "Taxe foncière, copropriété, assurance et entretien",
+        "marginalTaxRate": "Si votre pays n'impose qu'une partie des revenus locatifs, indiquez le taux déjà réduit. En Espagne, avec la réduction de 50 %, la moitié.",
+        "yearlyAmortization": "Usure du bâtiment qui réduit l'impôt, pas le remboursement du prêt. En Espagne, 3 % de la construction, sans le terrain.",
+        "saleExpenses": "Agence et remboursement anticipé du prêt"
+      },
+      "loan": {
+        "add": "Ajouter un autre prêt",
+        "title": "Autre prêt",
+        "remove": "Retirer le prêt",
+        "amount": "Montant",
+        "askPledged": "Avec des actifs nantis ?",
+        "pledged": "Actifs nantis",
+        "removePledged": "Retirer les actifs nantis",
+        "pledgedHint": "Ils restent à vous, mais bloqués. S'ils baissent beaucoup, la banque peut en demander plus."
+      },
+      "buyer": {
+        "hint": "À propos de vous, identique dans tous les scénarios.",
+        "fields": {
+          "income": "Revenus nets par mois",
+          "installments": "Mensualités déjà payées",
+          "availableCash": "Argent disponible",
+          "maxDebtRatio": "Endettement maximal",
+          "rentShare": "Loyer pris en compte par la banque"
+        },
+        "hints": {
+          "availableCash": "Sans compter ce que vous nantissez",
+          "rentShare": "Beaucoup ne comptent pas un loyer futur"
+        }
+      },
+      "moreThanYears": "Plus de {years} ans",
+      "notices": {
+        "overfinanced": "Vous empruntez tout le coût ou plus : sans apport, il n'y a ni CoC ni TRI.",
+        "fewOwnMoney": "Vous apportez très peu d'argent : le CoC et le TRI ne servent plus à comparer.",
+        "noCosts": "Sans charges, le résultat paraît meilleur qu'il ne le sera."
+      },
+      "financings": {
+        "title": "Combiner les financements",
+        "description": "Croise prêts immobiliers, durées et autres prêts avec les données de {name}.",
+        "mortgages": "Prêt immobilier",
+        "mortgagesHint": "Chaque pourcentage avec son taux : la banque demande plus quand elle prête plus.",
+        "addMortgage": "Ajouter un prêt immobilier",
+        "removeMortgage": "Retirer le prêt immobilier",
+        "years": "Durée en années",
+        "extraLoans": "Avec et sans autre prêt",
+        "option": "{financed} à {rate}, {years} ans",
+        "extraLoan": "+ {amount} à {rate}, {years} ans",
+        "withoutLoan": "Sans prêt",
+        "open": "Ouvrir comme scénario",
+        "onlyWithinLimits": "Seulement dans mes limites",
+        "outsideLimits": "Hors de vos limites",
+        "noneWithinLimits": "Aucune option avec prêt n'est dans vos limites.",
+        "tooMany": "Il y a {count} combinaisons et {max} au maximum. Retirez une option.",
+        "note": "Emprunter plus augmente le CoC et le TRI si le bien rapporte plus que le prêt, et les réduit sinon.",
+        "columns": {
+          "option": "Financement",
+          "ownCapital": "Nécessaire",
+          "installment": "Mensualités",
+          "cashflow": "Trésorerie",
+          "netCashflow": "Trésorerie après impôts",
+          "cashToAdd": "À ajouter",
+          "debtCoverage": "Couverture",
+          "payback": "Récupéré en",
+          "profit": "Bénéfice",
+          "debtRatio": "Endettement",
+          "cashLeft": "Il reste"
+        }
       }
     },
     "savings": {
@@ -4778,7 +4862,8 @@
         "propertyRegistry": "Registre foncier",
         "realEstate": "Agence immobilière",
         "transferTax": "Droits de mutation immobilière",
-        "homeInsurancePurchase": "Assurance habitation"
+        "homeInsurancePurchase": "Assurance habitation",
+        "loan": "Prêt"
       },
       "categories": {
         "loans": "Prêts",
@@ -4896,13 +4981,13 @@
       "netCoCDescription": "Rendement annuel sur les fonds investis après impôts",
       "roe": "ROE",
       "roeDescription": "Rendement des capitaux propres",
-      "breakEven": "Seuil de rentabilité :",
+      "breakEven": "Argent récupéré, depuis l'achat, en :",
       "months": "mois",
       "years": "ans"
     },
     "popovers": {
       "cocNotApplicable": "L'achat étant entièrement financé (sans apport personnel), les indicateurs fondés sur le rendement des fonds investis ne s'appliquent pas.",
-      "breakEvenNotApplicable": "Le seuil de rentabilité nécessite un flux de trésorerie net positif et un apport personnel. Avec un financement à 100 %, il ne s'applique pas.",
+      "breakEvenNotApplicable": "Il faut un apport personnel. Si tout est financé, il n'y a rien à récupérer.",
       "loans": {
         "principalOutstandingInfo": "Nécessaire pour calculer la valeur nette et certains indicateurs (par exemple le ROE et la répartition immobilière).",
         "totalLoanAmountInfo": "Utilisé pour calculer l'apport personnel et le ratio de financement. Renseignez-le pour obtenir des indicateurs CoC précis.",

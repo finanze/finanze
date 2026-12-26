@@ -4525,20 +4525,21 @@
         "financing": "Finanzierung",
         "rental": "Vermietung",
         "taxes": "Steuern",
-        "sale": "Verkauf und Entwicklung"
+        "sale": "Verkauf und Entwicklung",
+        "buyer": "Weitere Optionen"
       },
       "fields": {
         "price": "Preis",
         "expenses": "Kaufnebenkosten",
         "renovation": "Renovierung und Sonstiges",
         "financed": "Finanziert",
-        "interestRate": "Zinssatz",
+        "interestRate": "Fester Sollzins",
         "loanYears": "Laufzeit",
         "rent": "Miete pro Monat",
         "vacancyRate": "Leerstand",
         "yearlyCosts": "Kosten pro Jahr",
         "marginalTaxRate": "Grenzsteuersatz",
-        "yearlyAmortization": "Abschreibung pro Jahr",
+        "yearlyAmortization": "Steuerliche Abschreibung pro Jahr",
         "marketValue": "Marktwert",
         "saleYears": "Verkauf in",
         "saleExpenses": "Verkaufskosten",
@@ -4558,27 +4559,42 @@
         "coc": "CoC",
         "debtCoverage": "Schuldendeckung",
         "tax": "Steuern pro Monat",
-        "netCashflow": "Netto-Cashflow pro Monat",
-        "netCoc": "Netto-CoC",
+        "netCashflow": "Cashflow nach Steuern pro Monat",
+        "netCoc": "CoC nach Steuern",
         "irr": "IRR",
         "profit": "Gesamtgewinn",
-        "breakEven": "Erstes Jahr mit Gewinn"
+        "breakEven": "Erstes Jahr mit Gewinn",
+        "pledged": "Als Sicherheit gesperrt",
+        "cashToAdd": "Später nachzuschießen",
+        "payback": "Geld zurück in",
+        "paybackWithoutGrowth": "Und wenn nichts steigt, in",
+        "debtRatio": "Schuldenquote",
+        "debtRatioWithoutRent": "Schuldenquote ohne die Miete",
+        "spareInstallment": "Noch mögliche Rate",
+        "cashLeft": "Verbleibendes Geld"
       },
       "hints": {
         "ownCapital": "Kauf, Nebenkosten und Renovierung, abzüglich Finanzierung",
         "grossYield": "Miete im Verhältnis zum Preis",
-        "netYield": "Miete abzüglich Kosten, im Verhältnis zu den Gesamtkosten",
-        "coc": "Cashflow im Verhältnis zum eingesetzten Geld",
+        "netYield": "Miete abzüglich Kosten, im Verhältnis zu den Gesamtkosten. Vor Steuern",
+        "coc": "Cashflow im Verhältnis zum eingesetzten Geld. Vor Steuern",
         "debtCoverage": "Wie oft die Miete abzüglich Kosten die Rate deckt",
-        "netCoc": "CoC nach Steuern",
-        "irr": "Jährliche Rendite bei Verkauf am Ende",
-        "profit": "Mieten und Verkauf, abzüglich aller Zahlungen",
-        "breakEven": "Bei Verkauf in diesem Jahr"
+        "irr": "Jährliche Rendite bei Verkauf am Ende, vor der Steuer auf den Verkauf",
+        "profit": "Mieten und Verkauf, abzüglich aller Zahlungen. Ohne die Steuer auf den Verkauf",
+        "breakEven": "Bei Verkauf in diesem Jahr",
+        "pledged": "Zusätzlich zum benötigten Geld. Gehört weiter dir",
+        "cashToAdd": "Wenn die Miete nicht alles deckt, bis zum Verkauf",
+        "payback": "Nur mit der Miete, ohne Verkauf",
+        "debtRatio": "Deine Raten im Verhältnis zu Einkommen und einem Teil der Miete",
+        "debtRatioWithoutRent": "Wenn die Bank sie nicht anrechnet",
+        "spareInstallment": "Pro Monat, bis zu deinem Maximum",
+        "cashLeft": "Nach dem Kauf"
       },
       "target": {
         "label": "Für einen CoC von",
         "maxPrice": "Höchstpreis",
-        "minRent": "Mindestmiete pro Monat"
+        "minRent": "Mindestmiete pro Monat",
+        "hint": "Mit dieser Finanzierung und vor Steuern"
       },
       "chart": {
         "title": "Gewinn nach Verkaufsjahr",
@@ -4595,6 +4611,74 @@
         "value": "Wert",
         "debt": "Schulden",
         "profit": "Gewinn bei Verkauf"
+      },
+      "fieldHints": {
+        "yearlyCosts": "Grundsteuer, Hausgeld, Versicherung und Instandhaltung",
+        "marginalTaxRate": "Wenn dein Land nur einen Teil der Mieteinkünfte besteuert, gib den reduzierten Satz ein. In Spanien bei 50 % Ermäßigung die Hälfte.",
+        "yearlyAmortization": "Abnutzung des Gebäudes, die die Steuer senkt, nicht die Tilgung. In Spanien 3 % des Gebäudewerts, ohne Grundstück.",
+        "saleExpenses": "Makler und vorzeitige Kreditablösung"
+      },
+      "loan": {
+        "add": "Weiteren Kredit hinzufügen",
+        "title": "Weiterer Kredit",
+        "remove": "Kredit entfernen",
+        "amount": "Betrag",
+        "askPledged": "Mit verpfändetem Vermögen?",
+        "pledged": "Verpfändetes Vermögen",
+        "removePledged": "Verpfändetes Vermögen entfernen",
+        "pledgedHint": "Sie gehören weiter dir, sind aber gesperrt. Fallen sie stark, kann die Bank mehr verlangen."
+      },
+      "buyer": {
+        "hint": "Über dich, gleich in allen Szenarien.",
+        "fields": {
+          "income": "Nettoeinkommen pro Monat",
+          "installments": "Raten, die du schon zahlst",
+          "availableCash": "Verfügbares Geld",
+          "maxDebtRatio": "Höchste Schuldenquote",
+          "rentShare": "Miete, die die Bank anrechnet"
+        },
+        "hints": {
+          "availableCash": "Ohne das, was du verpfändest",
+          "rentShare": "Viele rechnen eine künftige Miete nicht an"
+        }
+      },
+      "moreThanYears": "Mehr als {years} Jahre",
+      "notices": {
+        "overfinanced": "Du leihst alles oder mehr: ohne eigenes Geld gibt es weder CoC noch IRR.",
+        "fewOwnMoney": "Du setzt sehr wenig Geld ein: CoC und IRR taugen nicht mehr zum Vergleich.",
+        "noCosts": "Ohne Kosten sieht das Ergebnis besser aus, als es sein wird."
+      },
+      "financings": {
+        "title": "Finanzierungen kombinieren",
+        "description": "Kombiniert Hypotheken, Laufzeiten und weitere Kredite mit den Daten von {name}.",
+        "mortgages": "Hypothek",
+        "mortgagesHint": "Jeder Anteil mit eigenem Zins: Banken verlangen mehr, je mehr sie leihen.",
+        "addMortgage": "Hypothek hinzufügen",
+        "removeMortgage": "Hypothek entfernen",
+        "years": "Laufzeit in Jahren",
+        "extraLoans": "Mit und ohne weiteren Kredit",
+        "option": "{financed} zu {rate}, {years} Jahre",
+        "extraLoan": "+ {amount} zu {rate}, {years} Jahre",
+        "withoutLoan": "Ohne Kredit",
+        "open": "Als Szenario öffnen",
+        "onlyWithinLimits": "Nur innerhalb meiner Grenzen",
+        "outsideLimits": "Außerhalb deiner Grenzen",
+        "noneWithinLimits": "Keine Option mit Kredit liegt innerhalb deiner Grenzen.",
+        "tooMany": "Es sind {count} Kombinationen, höchstens {max} sind möglich. Entferne eine Option.",
+        "note": "Mehr Kredit erhöht CoC und IRR, wenn die Immobilie mehr bringt als der Kredit kostet, sonst senkt er sie.",
+        "columns": {
+          "option": "Finanzierung",
+          "ownCapital": "Benötigt",
+          "installment": "Raten",
+          "cashflow": "Cashflow",
+          "netCashflow": "Cashflow nach Steuern",
+          "cashToAdd": "Nachzuschießen",
+          "debtCoverage": "Deckung",
+          "payback": "Geld zurück in",
+          "profit": "Gewinn",
+          "debtRatio": "Schuldenquote",
+          "cashLeft": "Bleibt"
+        }
       }
     },
     "savings": {
@@ -4854,7 +4938,8 @@
         "propertyRegistry": "Grundbuchamt",
         "realEstate": "Immobilienmakler",
         "transferTax": "Grunderwerbsteuer",
-        "homeInsurancePurchase": "Wohngebäudeversicherung"
+        "homeInsurancePurchase": "Wohngebäudeversicherung",
+        "loan": "Kredit"
       },
       "categories": {
         "loans": "Darlehen",
@@ -4972,13 +5057,13 @@
       "netCoCDescription": "Jährliche Cash-on-Cash-Rendite nach Steuern",
       "roe": "ROE",
       "roeDescription": "Return on Equity (Eigenkapitalrendite)",
-      "breakEven": "Break-even:",
+      "breakEven": "Geld zurück, ab dem Kauf, in:",
       "months": "Monate",
       "years": "Jahre"
     },
     "popovers": {
       "cocNotApplicable": "Da der Kauf vollständig finanziert wurde (kein Eigenkapital), sind Cash-on-Cash-basierte Kennzahlen nicht anwendbar.",
-      "breakEvenNotApplicable": "Der Break-even setzt einen positiven Netto-Cashflow und investiertes Eigenkapital voraus. Bei 100 % Finanzierung ist der Break-even nicht anwendbar.",
+      "breakEvenNotApplicable": "Dafür muss eigenes Geld eingesetzt sein. Ist alles finanziert, gibt es nichts zurückzugewinnen.",
       "loans": {
         "principalOutstandingInfo": "Erforderlich zur Berechnung des Eigenkapitals und einiger Kennzahlen (z. B. ROE und Immobilienverteilung).",
         "totalLoanAmountInfo": "Wird zur Berechnung des eingebrachten Kapitals und der Finanzierungsquote verwendet. Gib ihn an, um genaue CoC-bezogene Kennzahlen zu erhalten.",

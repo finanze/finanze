@@ -2,6 +2,7 @@ from bisect import bisect_left
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import date
+from itertools import accumulate
 from typing import Optional
 
 from application.ports.loan_calculator_port import LoanCalculatorPort
@@ -12,12 +13,20 @@ from domain.earnings_expenses import MONTHLY_MULTIPLIERS, PAYMENTS_PER_YEAR
 from domain.exception.exceptions import CalculationInputError
 from domain.exchange_rate import CurrencyConverter, ExchangeRates
 from domain.global_position import InterestType
-from domain.loan_calculator import LoanPayment, LoanPaymentsParams
+from domain.loan_calculator import (
+    LoanCalculationParams,
+    LoanCalculationResult,
+    LoanPayment,
+    LoanPaymentsParams,
+)
 from domain.payment_dates import payment_dates
 from domain.rental_calculator import (
+    RentalAffordability,
     RentalAnalysis,
+    RentalBuyer,
     RentalFlow,
     RentalLoan,
+    RentalLoanTerms,
     RentalParams,
     RentalPeriod,
     RentalProjection,
@@ -30,10 +39,26 @@ ZERO = Dezimal(0)
 ONE = Dezimal(1)
 MONTHS_PER_YEAR = 12
 MAX_YEARS = 50
+PAYBACK_YEARS = 50
+MAX_FINANCINGS = 100
 
 
 def _annual_ratio(monthly: Dezimal, total: Dezimal) -> Optional[Dezimal]:
     return monthly * MONTHS_PER_YEAR / total if total > ZERO else None
+
+
+def _monthly(flow: RentalFlow, amount: Optional[Dezimal], today: date) -> Dezimal:
+    if amount is None or not flow.is_active(today):
+        return ZERO
+    return amount * MONTHLY_MULTIPLIERS[flow.frequency]
+
+
+def _deductible_costs(params: RentalParams, today: date) -> Dezimal:
+    return sum_of(
+        _monthly(cost, cost.amount, today)
+        for cost in params.costs
+        if cost.tax_deductible
+    )
 
 
 def _taxable_base(income: Dezimal, deductible: Dezimal) -> Dezimal:
@@ -45,7 +70,10 @@ def _growth_factor(rate: Optional[Dezimal], years: Dezimal | int) -> Dezimal:
 
 
 def _irr(flows: list[Dezimal]) -> Optional[Dezimal]:
-    """Yearly rate that leaves yearly flows worth nothing today."""
+    """Yearly rate that leaves yearly flows worth nothing today. Without money
+    put in at the start there is none."""
+    if flows[0] >= ZERO:
+        return None
 
     def present_value(rate: Dezimal) -> Dezimal:
         discount = ONE / (ONE + rate)
@@ -92,22 +120,79 @@ def _in_one_currency(params: RentalParams, rates: ExchangeRates) -> RentalParams
                 )
         return replace(flow, currency=params.currency, **amounts)
 
-    today = date.today()
-    return replace(
-        params,
-        rents=[convert(f, "amount") for f in params.rents if f.is_active(today)],
-        costs=[convert(f, "amount") for f in params.costs if f.is_active(today)],
-        loans=[
+    def convert_loans(loans: list[RentalLoan]) -> list[RentalLoan]:
+        return [
             convert(
                 loan,
                 "amount",
                 "loan_amount",
                 "principal_outstanding",
                 "installment_interests",
+                "pledged",
             )
-            for loan in params.loans
-        ],
+            for loan in loans
+        ]
+
+    today = date.today()
+    return replace(
+        params,
+        rents=[convert(f, "amount") for f in params.rents if f.is_active(today)],
+        costs=[convert(f, "amount") for f in params.costs if f.is_active(today)],
+        loans=convert_loans(params.loans),
+        financings=[convert_loans(loans) for loans in params.financings],
     )
+
+
+def _affordability(
+    buyer: RentalBuyer, rent: Dezimal, loan_payments: Dezimal, own_capital: Dezimal
+) -> Optional[RentalAffordability]:
+    income = buyer.income or ZERO
+    if income <= ZERO and buyer.available_cash is None:
+        return None
+    installments = buyer.installments + loan_payments
+    debt_ratio = without_rent = spare_installment = cash_left = None
+    if income > ZERO:
+        counted = income + rent * buyer.rent_share
+        debt_ratio = installments / counted
+        without_rent = installments / income
+        spare_installment = counted * buyer.max_debt_ratio - installments
+    if buyer.available_cash is not None:
+        cash_left = buyer.available_cash - own_capital
+    return RentalAffordability(
+        debt_ratio=debt_ratio,
+        debt_ratio_without_rent=without_rent,
+        spare_installment=spare_installment,
+        cash_left=cash_left,
+        within_limits=(debt_ratio is None or debt_ratio <= buyer.max_debt_ratio)
+        and (cash_left is None or cash_left >= ZERO),
+    )
+
+
+class _RememberedLoans(LoanCalculatorPort):
+    """The financings to compare repeat the same loans over and over."""
+
+    def __init__(self, calculator: LoanCalculatorPort):
+        self._calculator = calculator
+        self._payments: dict[tuple, list[LoanPayment]] = {}
+
+    async def calculate(self, params: LoanCalculationParams) -> LoanCalculationResult:
+        return await self._calculator.calculate(params)
+
+    def installment(
+        self, principal: Dezimal, period_rate: Dezimal, payments: int
+    ) -> Dezimal:
+        return self._calculator.installment(principal, period_rate, payments)
+
+    def next_installment_date(self, *args) -> date:
+        return self._calculator.next_installment_date(*args)
+
+    def payments(
+        self, loan: LoanPaymentsParams, after: date, until: date
+    ) -> list[LoanPayment]:
+        key = (*vars(loan).values(), after, until)
+        if key not in self._payments:
+            self._payments[key] = self._calculator.payments(loan, after, until)
+        return self._payments[key]
 
 
 class RentalCalculator(RentalCalculatorPort):
@@ -118,6 +203,7 @@ class RentalCalculator(RentalCalculatorPort):
         today = date.today()
         settled = self._settle(params, rates, today)
         analysis = self._analyze(settled, today)
+        self._add_payback(analysis, settled, today)
         if settled.projection:
             _check_projection(settled.projection)
             until = today + relativedelta(years=settled.projection.years)
@@ -126,6 +212,23 @@ class RentalCalculator(RentalCalculatorPort):
             )
         if params.target_coc is not None:
             analysis.targets = self._targets(params, rates, today)
+        if len(params.financings) > MAX_FINANCINGS:
+            raise CalculationInputError(f"no more than {MAX_FINANCINGS} financings")
+        if params.financings:
+            calculator = RentalCalculator(_RememberedLoans(self._loan_calculator))
+            analysis.financings = [
+                calculator._compare(params, loans, rates) for loans in params.financings
+            ]
+        return analysis
+
+    def _compare(
+        self, params: RentalParams, loans: list[RentalLoan], rates: ExchangeRates
+    ) -> RentalAnalysis:
+        analysis = self.analyze(
+            replace(params, loans=loans, financings=[], target_coc=None), rates
+        )
+        if analysis.projection:
+            analysis.projection.periods = []
         return analysis
 
     def project(
@@ -190,9 +293,7 @@ class RentalCalculator(RentalCalculatorPort):
 
     def _analyze(self, params: RentalParams, today: date) -> RentalAnalysis:
         def monthly(flow: RentalFlow, amount: Optional[Dezimal]) -> Dezimal:
-            if amount is None or not flow.is_active(today):
-                return ZERO
-            return amount * MONTHLY_MULTIPLIERS[flow.frequency]
+            return _monthly(flow, amount, today)
 
         total_cost = params.purchase_price + sum_of(params.purchase_expenses)
         financed = sum_of(loan.loan_amount or ZERO for loan in params.loans)
@@ -207,11 +308,7 @@ class RentalCalculator(RentalCalculatorPort):
             monthly(loan, loan.installment_interests) for loan in params.loans
         )
         deductible = (
-            sum_of(
-                monthly(cost, cost.amount)
-                for cost in params.costs
-                if cost.tax_deductible
-            )
+            _deductible_costs(params, today)
             + interests
             + sum_of(params.annual_amortizations) / MONTHS_PER_YEAR
         )
@@ -222,7 +319,6 @@ class RentalCalculator(RentalCalculatorPort):
             taxable_base = _taxable_base(income, deductible)
             tax = taxable_base * tax_rate if tax_rate is not None else None
             net_cashflow = cashflow - tax if tax is not None else None
-            recovered = net_cashflow if net_cashflow is not None else cashflow
             return RentalReturns(
                 income=income,
                 cashflow=cashflow,
@@ -242,9 +338,6 @@ class RentalCalculator(RentalCalculatorPort):
                 debt_coverage=(income - costs) / loan_payments
                 if loan_payments > ZERO
                 else None,
-                payback_months=own_capital / recovered
-                if own_capital > ZERO and recovered > ZERO
-                else None,
             )
 
         analysis = RentalAnalysis(
@@ -260,12 +353,93 @@ class RentalCalculator(RentalCalculatorPort):
             total_expenses=costs + loan_payments,
             full_occupancy=returns(rent),
             gross_yield=_annual_ratio(rent, params.purchase_price),
+            pledged=sum_of(loan.pledged or ZERO for loan in params.loans),
+            loans=[
+                RentalLoanTerms(
+                    loan_amount=loan.loan_amount or ZERO,
+                    installment=loan.amount or ZERO,
+                    interests=loan.installment_interests or ZERO,
+                )
+                for loan in params.loans
+            ],
+            affordability=_affordability(params.buyer, rent, loan_payments, own_capital)
+            if params.buyer
+            else None,
         )
         if params.vacancy_rate and params.vacancy_rate > ZERO:
             analysis.vacancy_rate = params.vacancy_rate
             analysis.vacancy_loss = rent * min(params.vacancy_rate, ONE)
             analysis.with_vacancy = returns(rent - analysis.vacancy_loss)
         return analysis
+
+    def _add_payback(self, analysis: RentalAnalysis, params: RentalParams, today: date):
+        """Months since the purchase until the cashflow gives the own money back,
+        without selling."""
+        if analysis.own_capital <= ZERO:
+            return
+        growth = params.projection or RentalProjectionParams(years=1)
+        rates = (growth.rent_growth or ZERO, growth.cost_growth or ZERO)
+        tax_rate = params.marginal_tax_rate
+        deductible_costs = _deductible_costs(params, today) * MONTHS_PER_YEAR
+        amortization = sum_of(params.annual_amortizations)
+        loan_years = self._loan_years(params.loans, today)
+
+        def months(
+            monthly_income: Dezimal, rent_growth: Dezimal, cost_growth: Dezimal
+        ) -> Optional[Dezimal]:
+            pending = analysis.own_capital
+            for year, (paid, interests) in enumerate(loan_years):
+                costs_factor = _growth_factor(cost_growth, year)
+                income = (
+                    monthly_income * MONTHS_PER_YEAR * _growth_factor(rent_growth, year)
+                )
+                costs = analysis.costs * MONTHS_PER_YEAR * costs_factor
+                cashflow = income - costs - paid
+                if tax_rate is not None:
+                    deductible = (
+                        deductible_costs * costs_factor + interests + amortization
+                    )
+                    cashflow = cashflow - _taxable_base(income, deductible) * tax_rate
+                if cashflow >= pending:
+                    return (pending / cashflow + year) * MONTHS_PER_YEAR
+                pending = pending - cashflow
+            return None
+
+        for returns in (analysis.full_occupancy, analysis.with_vacancy):
+            if not returns:
+                continue
+            returns.payback_months = months(returns.income, *rates)
+            if rates != (ZERO, ZERO):
+                returns.payback_months_without_growth = months(
+                    returns.income, ZERO, ZERO
+                )
+
+    def _loan_years(
+        self, loans: list[RentalLoan], today: date
+    ) -> list[tuple[Dezimal, Dezimal]]:
+        """Paid and interests of every year since the purchase, as if it were
+        today: each loan starts with all its money and lasts until it is paid."""
+        years = [(ZERO, ZERO)] * PAYBACK_YEARS
+        ends = [today + relativedelta(years=n + 1) for n in range(PAYBACK_YEARS)]
+        for loan in loans:
+            borrowed = loan.loan_amount or ZERO
+            outstanding = loan.principal_outstanding or ZERO
+            interests = loan.installment_interests
+            loan = replace(loan, since=None)
+            if borrowed > ZERO:
+                if interests is not None and outstanding > ZERO:
+                    interests = interests * borrowed / outstanding
+                loan = replace(
+                    loan,
+                    principal_outstanding=borrowed,
+                    installment_interests=interests,
+                    until=None,
+                )
+            for payment in self._loan_payments(loan, today, ends[-1]):
+                index = bisect_left(ends, payment.date)
+                paid, interests = years[index]
+                years[index] = (paid + payment.amount, interests + payment.interests)
+        return years
 
     def _project(
         self, params: RentalParams, today: date, until: date
@@ -343,9 +517,11 @@ class RentalCalculator(RentalCalculatorPort):
         profit = periods[-1].profit
         cashflows = [period.net_cashflow for period in periods]
         sale = profit + own_capital - sum_of(cashflows)
+        lowest = min(accumulate(cashflows))
         return RentalProjection(
             periods=periods,
             profit=profit,
+            cash_to_add=max(-lowest, ZERO),
             irr=_irr([-own_capital, *cashflows[:-1], cashflows[-1] + sale]),
         )
 

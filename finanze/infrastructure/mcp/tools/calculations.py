@@ -73,6 +73,28 @@ class RentalLoanInput(RentalFlowInput):
     installment_interests: Optional[Decimal] = Field(
         default=None, ge=0, description="Interests within each installment."
     )
+    pledged: Optional[Decimal] = Field(
+        default=None, ge=0, description="Value of the assets left as security."
+    )
+
+
+class RentalBuyerInput(BaseModel):
+    income: Optional[Decimal] = Field(
+        default=None, ge=0, description="Monthly income after taxes."
+    )
+    installments: Decimal = Field(
+        default=Decimal(0), ge=0, description="Paid every month for other loans."
+    )
+    max_debt_ratio: Decimal = Field(default=Decimal("0.35"), gt=0, le=1)
+    rent_share: Decimal = Field(
+        default=Decimal("0.5"),
+        ge=0,
+        le=1,
+        description="Fraction of the rent that the bank counts as income.",
+    )
+    available_cash: Optional[Decimal] = Field(
+        default=None, ge=0, description="Without what would be pledged."
+    )
 
 
 class RentalProjectionInput(BaseModel):
@@ -216,8 +238,19 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 description="Cash on cash wanted, as a fraction. Adds the maximum price and the minimum monthly rent that reach it."
             ),
         ] = None,
+        buyer: Annotated[
+            Optional[RentalBuyerInput],
+            Field(description="Adds the debt ratio and the cash left."),
+        ] = None,
+        financings: Annotated[
+            Optional[list[list[RentalLoanInput]]],
+            Field(
+                max_length=100,
+                description="Other sets of loans to compare for the same rental. An empty one is buying without loans.",
+            ),
+        ] = None,
     ):
-        """Rental profitability of a property that does not have to be saved: monthly cash flow, estimated tax, gross yield, ROI, cash on cash, ROE, debt coverage and payback, with full occupancy and, given a vacancy rate, also counting it. For saved properties, list_real_estate already includes this analysis."""
+        """Rental profitability of a property that does not have to be saved: monthly cash flow, estimated tax, gross yield, ROI, cash on cash, ROE, debt coverage and payback, with full occupancy and, given a vacancy rate, also counting it. It can also compare several ways of financing it. For saved properties, list_real_estate already includes this analysis."""
         return await ucs.calculate_rental.execute(
             RentalParams(
                 currency=currency,
@@ -235,6 +268,10 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 marginal_tax_rate=marginal_tax_rate,
                 projection=projection.model_dump() if projection else None,
                 target_coc=target_coc,
+                buyer=buyer.model_dump() if buyer else None,
+                financings=[
+                    [loan.model_dump() for loan in loans] for loans in financings or []
+                ],
             )
         )
 

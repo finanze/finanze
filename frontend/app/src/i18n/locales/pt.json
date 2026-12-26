@@ -4452,20 +4452,21 @@
         "financing": "Financiamento",
         "rental": "Arrendamento",
         "taxes": "Impostos",
-        "sale": "Venda e evolução"
+        "sale": "Venda e evolução",
+        "buyer": "Mais opções"
       },
       "fields": {
         "price": "Preço",
         "expenses": "Despesas de compra",
         "renovation": "Obras e outros",
         "financed": "Financiado",
-        "interestRate": "Juro",
+        "interestRate": "Taxa fixa (TAN)",
         "loanYears": "Prazo",
         "rent": "Renda por mês",
         "vacancyRate": "Desocupação",
         "yearlyCosts": "Custos por ano",
         "marginalTaxRate": "Taxa marginal",
-        "yearlyAmortization": "Amortização por ano",
+        "yearlyAmortization": "Amortização fiscal por ano",
         "marketValue": "Valor de mercado",
         "saleYears": "Vender em",
         "saleExpenses": "Despesas de venda",
@@ -4485,27 +4486,42 @@
         "coc": "CoC",
         "debtCoverage": "Cobertura da dívida",
         "tax": "Impostos por mês",
-        "netCashflow": "Fluxo de caixa líquido por mês",
-        "netCoc": "CoC líquido",
+        "netCashflow": "Fluxo de caixa após impostos por mês",
+        "netCoc": "CoC após impostos",
         "irr": "TIR",
         "profit": "Lucro total",
-        "breakEven": "Primeiro ano com lucro"
+        "breakEven": "Primeiro ano com lucro",
+        "pledged": "Bloqueado em garantia",
+        "cashToAdd": "Dinheiro a acrescentar",
+        "payback": "Recuperas o teu dinheiro em",
+        "paybackWithoutGrowth": "E se nada subir, em",
+        "debtRatio": "Endividamento",
+        "debtRatioWithoutRent": "Endividamento sem a renda",
+        "spareInstallment": "Prestação que ainda cabe",
+        "cashLeft": "Dinheiro que sobra"
       },
       "hints": {
         "ownCapital": "Compra, despesas e obras, menos o financiado",
         "grossYield": "Renda a dividir pelo preço",
-        "netYield": "Renda menos custos, a dividir pelo custo total",
-        "coc": "Fluxo de caixa a dividir pelo dinheiro investido",
+        "netYield": "Renda menos custos, a dividir pelo custo total. Antes de impostos",
+        "coc": "Fluxo de caixa a dividir pelo dinheiro investido. Antes de impostos",
         "debtCoverage": "Vezes que a renda, menos os custos, paga a prestação",
-        "netCoc": "CoC depois de impostos",
-        "irr": "Rentabilidade por ano se vender no fim",
-        "profit": "Rendas e venda, menos tudo o que foi pago",
-        "breakEven": "Se vender nesse ano"
+        "irr": "Rentabilidade por ano se vender no fim, antes do imposto da venda",
+        "profit": "Rendas e venda, menos tudo o que foi pago. Falta o imposto da venda",
+        "breakEven": "Se vender nesse ano",
+        "pledged": "Além do dinheiro necessário. Continua a ser teu",
+        "cashToAdd": "Quando a renda não paga tudo, até à venda",
+        "payback": "Só com a renda, sem vender",
+        "debtRatio": "As tuas prestações sobre o rendimento e parte da renda",
+        "debtRatioWithoutRent": "Se o banco não a contar",
+        "spareInstallment": "Por mês, até ao teu máximo",
+        "cashLeft": "Depois de comprar"
       },
       "target": {
         "label": "Para um CoC de",
         "maxPrice": "Preço máximo",
-        "minRent": "Renda mínima por mês"
+        "minRent": "Renda mínima por mês",
+        "hint": "Com este financiamento e antes de impostos"
       },
       "chart": {
         "title": "Lucro segundo o ano de venda",
@@ -4522,6 +4538,74 @@
         "value": "Valor",
         "debt": "Dívida",
         "profit": "Lucro se vender"
+      },
+      "fieldHints": {
+        "yearlyCosts": "IMI, condomínio, seguro e manutenção",
+        "marginalTaxRate": "Se o teu país só tributa parte do rendimento da renda, indica a taxa já reduzida. Em Espanha, com a redução de 50 %, metade.",
+        "yearlyAmortization": "Desgaste do edifício que reduz o imposto, não o que devolves do empréstimo. Em Espanha, 3 % da construção, sem o terreno.",
+        "saleExpenses": "Agência e cancelar o empréstimo"
+      },
+      "loan": {
+        "add": "Adicionar outro empréstimo",
+        "title": "Outro empréstimo",
+        "remove": "Remover empréstimo",
+        "amount": "Montante",
+        "askPledged": "Com ativos penhorados?",
+        "pledged": "Ativos penhorados",
+        "removePledged": "Remover ativos penhorados",
+        "pledgedHint": "Continuam a ser teus, mas bloqueados. Se caírem muito, o banco pode pedir mais."
+      },
+      "buyer": {
+        "hint": "Sobre ti, igual em todos os cenários.",
+        "fields": {
+          "income": "Rendimento líquido por mês",
+          "installments": "Prestações que já pagas",
+          "availableCash": "Dinheiro disponível",
+          "maxDebtRatio": "Endividamento máximo",
+          "rentShare": "Renda que o banco conta"
+        },
+        "hints": {
+          "availableCash": "Sem contar o que penhorares",
+          "rentShare": "Muitos não contam uma que ainda não existe"
+        }
+      },
+      "moreThanYears": "Mais de {years} anos",
+      "notices": {
+        "overfinanced": "Pedes tudo o que custa ou mais: sem dinheiro próprio não há CoC nem TIR.",
+        "fewOwnMoney": "Pões muito pouco dinheiro: o CoC e a TIR deixam de servir para comparar.",
+        "noCosts": "Sem custos, o resultado parece melhor do que será."
+      },
+      "financings": {
+        "title": "Combinar financiamentos",
+        "description": "Cruza hipotecas, prazos e outros empréstimos com os dados de {name}.",
+        "mortgages": "Hipoteca",
+        "mortgagesHint": "Cada percentagem com a sua taxa: o banco cobra mais quanto mais empresta.",
+        "addMortgage": "Adicionar hipoteca",
+        "removeMortgage": "Remover hipoteca",
+        "years": "Prazo em anos",
+        "extraLoans": "Com e sem outro empréstimo",
+        "option": "{financed} a {rate}, {years} anos",
+        "extraLoan": "+ {amount} a {rate}, {years} anos",
+        "withoutLoan": "Sem empréstimo",
+        "open": "Abrir como cenário",
+        "onlyWithinLimits": "Só dentro dos meus limites",
+        "outsideLimits": "Fora dos teus limites",
+        "noneWithinLimits": "Nenhuma opção com empréstimo está dentro dos teus limites.",
+        "tooMany": "São {count} combinações e cabem {max}. Remove alguma opção.",
+        "note": "Pedir mais sobe o CoC e a TIR se o imóvel rende mais do que o empréstimo, e desce-os se não.",
+        "columns": {
+          "option": "Financiamento",
+          "ownCapital": "Necessário",
+          "installment": "Prestações",
+          "cashflow": "Fluxo de caixa",
+          "netCashflow": "Fluxo após impostos",
+          "cashToAdd": "A acrescentar",
+          "debtCoverage": "Cobertura",
+          "payback": "Recuperas em",
+          "profit": "Lucro",
+          "debtRatio": "Endividamento",
+          "cashLeft": "Sobra"
+        }
       }
     },
     "savings": {
@@ -4781,7 +4865,8 @@
         "propertyRegistry": "Registo predial",
         "realEstate": "Agência imobiliária",
         "transferTax": "Imposto sobre transmissão de imóveis",
-        "homeInsurancePurchase": "Seguro da casa"
+        "homeInsurancePurchase": "Seguro da casa",
+        "loan": "Empréstimo"
       },
       "categories": {
         "loans": "Empréstimos",
@@ -4896,13 +4981,13 @@
       "netCoCDescription": "Retorno anual sobre o capital investido após impostos",
       "roe": "ROE",
       "roeDescription": "Retorno sobre o capital próprio",
-      "breakEven": "Ponto de equilíbrio:",
+      "breakEven": "Recuperas o dinheiro, desde a compra, em:",
       "months": "meses",
       "years": "anos"
     },
     "popovers": {
       "cocNotApplicable": "Como a compra foi totalmente financiada (sem capital próprio), os indicadores baseados no retorno sobre o capital investido não se aplicam.",
-      "breakEvenNotApplicable": "O ponto de equilíbrio requer um fluxo de caixa líquido positivo e capital próprio investido. Com financiamento a 100%, não se aplica.",
+      "breakEvenNotApplicable": "É preciso dinheiro próprio. Com tudo financiado não há nada a recuperar.",
       "loans": {
         "principalOutstandingInfo": "Necessário para calcular o capital próprio e alguns indicadores (por exemplo, ROE e distribuição imobiliária).",
         "totalLoanAmountInfo": "Utilizado para calcular o capital próprio investido e o rácio de financiamento. Indique-o para obter indicadores CoC precisos.",
