@@ -8,6 +8,7 @@ from domain.fetch_result import FetchOptions
 from domain.global_position import ProductType
 from domain.native_entities import IBKR
 from domain.transactions import TxType
+from infrastructure.client.entity.financial.ibkr import ibkr_fetcher
 from infrastructure.client.entity.financial.ibkr.ibkr_fetcher import IBKRFetcher
 
 ISIN = "US0000000019"
@@ -30,6 +31,16 @@ Interest,Data,Total,,,2.5
 """
 DIVIDENDS_HEADER = "Dividends,Header,Currency,Date,Description,Amount\n"
 TAX_HEADER = "Withholding Tax,Header,Currency,Date,Description,Amount,Code\n"
+
+
+@pytest.fixture(autouse=True)
+def today(monkeypatch):
+    class Today(date):
+        @classmethod
+        def today(cls):
+            return date(2025, 12, 1)
+
+    monkeypatch.setattr(ibkr_fetcher, "date", Today)
 
 
 def _dividend(amount, text="Cash Dividend USD 0.94 per Share (Ordinary Dividend)", **k):
@@ -115,7 +126,7 @@ async def test_adds_up_what_a_dividend_paid_in_several_rows():
 
 
 @pytest.mark.asyncio
-async def test_applies_corrections_told_in_a_later_statement():
+async def test_applies_corrections_of_dividends_not_registered_yet():
     corrected = _dividend("-28.2", "Cash Dividend USD 0.94 per Share - Reversal")
     dividends, _, _ = await _transactions(
         _statement(
@@ -201,6 +212,33 @@ async def test_goes_back_while_there_are_new_dividends_and_never_repeats_a_day()
     assert [to for _, to in ranges[1:]] == [
         since - timedelta(days=1) for since, _ in ranges[:-1]
     ]
+
+
+@pytest.mark.asyncio
+async def test_a_dividend_cancelled_a_year_later_is_not_a_reason_to_go_on():
+    cancelled = _dividend("-28.2", "Cash Dividend - Reversal", day="2024-10-10")
+    _, _, client = await _transactions(
+        _statement(cancelled),
+        _statement(_dividend("28.2", day="2024-10-10"), rest=""),
+        _statement(rest=""),
+    )
+
+    assert client.download_activity_statement.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_a_correction_without_its_dividend_is_not_one():
+    old = {"day": "2015-03-10"}
+    dividends, _, _ = await _transactions(
+        _statement(
+            _dividend("-100", "Cash Dividend - Reversal", **old)
+            + _dividend("112", **old)
+            + _dividend("10"),
+            _tax("-1.8", **old),
+        )
+    )
+
+    assert _amounts(dividends) == [_d("10", "0", "10")]
 
 
 @pytest.mark.asyncio

@@ -150,6 +150,7 @@ class IBKRFetcher(FinancialEntityFetcher):
         all_isin_map: dict[str, str] = {}
         all_investment_txs: list[StockTx] = []
         all_account_txs: list[AccountTx] = []
+        dividends: list[StockTx] = []
         statements: list[str] = []
 
         # Statements API supports max 365 days per request; loop in yearly chunks
@@ -167,30 +168,34 @@ class IBKRFetcher(FinancialEntityFetcher):
             chunk_trades = _parse_trades(csv_text, all_isin_map, registered_txs)
             chunk_account = _parse_deposits_and_interest(csv_text, registered_txs)
             statements.append(csv_text)
-            chunk_dividends = self._dividends([csv_text], all_isin_map, registered_txs)
+            known_dividends = {tx.ref for tx in dividends}
+            dividends = self._dividends(
+                statements, chunk_from, all_isin_map, registered_txs
+            )
+            has_new_dividends = any(tx.ref not in known_dividends for tx in dividends)
             if (
                 not chunk_trades
                 and not chunk_account
-                and not chunk_dividends
+                and not has_new_dividends
                 and year_offset > 0
             ):
                 break
             all_investment_txs.extend(chunk_trades)
             all_account_txs.extend(chunk_account)
 
-        all_investment_txs.extend(
-            self._dividends(statements, all_isin_map, registered_txs)
+        return Transactions(
+            investment=all_investment_txs + dividends, account=all_account_txs
         )
-        return Transactions(investment=all_investment_txs, account=all_account_txs)
 
     def _dividends(
         self,
         statements: list[str],
+        since: date,
         isin_map: dict[str, str],
         registered_txs: set[str],
     ) -> list[StockTx]:
         try:
-            return parse_dividends(statements, isin_map, registered_txs)
+            return parse_dividends(statements, since, isin_map, registered_txs)
         except Exception as e:
             self._log.warning(
                 "Skipping IBKR dividends, could not read them: %s", type(e).__name__

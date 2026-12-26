@@ -4,7 +4,7 @@ import io
 import re
 from collections.abc import Container, Iterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 from uuid import uuid4
 
@@ -35,13 +35,16 @@ class _Payment:
 
 def parse_dividends(
     statements: list[str],
+    since: date,
     isin_map: dict[str, str],
     registered_txs: Container[str],
 ) -> list[StockTx]:
-    """Dividends of some activity statements, with what was withheld from them.
+    """Dividends of the activity statements since a day, with what was withheld.
 
     Reversals and tax refunds keep the date of the dividend they correct, even in
-    the statement of a later year, so all the statements have to be read together.
+    the statement of a later year. So all the statements have to be read together,
+    and the ones of a dividend paid before them say nothing without it. Dividends
+    already registered are not corrected.
     """
     payments: dict[tuple[str, str, str], _Payment] = {}
     for statement in statements:
@@ -70,6 +73,7 @@ def parse_dividends(
         if (
             ref in registered_txs
             or not tx_date
+            or tx_date.date() < since
             or not payment.readable
             or payment.gross <= 0
             or not 0 <= payment.withheld <= payment.gross
