@@ -427,7 +427,8 @@
     },
     "entityNotes": {
       "e0000000-0000-0000-0000-000000000003": "Incluye el prefijo internacional en el número de teléfono (ej. +34612345678)",
-      "e0000000-0000-0000-0000-000000000016": "Integración en beta y no probada adecuadamente. Crea la clave API en la app de Trading 212 con los permisos account, portfolio e history (orders, dividends y transactions)."
+      "e0000000-0000-0000-0000-000000000016": "Integración en beta y no probada adecuadamente. Crea la clave API en la app de Trading 212 con los permisos account, portfolio e history (orders, dividends y transactions).",
+      "ce000000-0000-0000-0000-000000000002": "Crea la clave en Kraken Pro (Settings → API) solo con estos permisos: Query Funds, Query Closed Orders & Trades y Query Ledger Entries."
     },
     "addAccountName": "Nombrar esta cuenta",
     "accountNamePlaceholder": "Nombre de cuenta (opcional)",
