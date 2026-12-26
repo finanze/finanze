@@ -207,18 +207,6 @@ Para as carteiras on-chain, está disponível a **Posição global**; as transa�
 
 Algumas entidades financeiras, como a Trade Republic, também suportam criptomoedas.
 
-#### Kraken
-
-A integração com a Kraken Spot sincroniza os saldos em moeda fiduciária e em criptomoedas, as operações spot, as compras, vendas e conversões feitas na aplicação da Kraken, os depósitos, os levantamentos e as respetivas comissões. Os depósitos e levantamentos de criptomoedas são registados com o valor em euros que tinham nesse momento.
-A primeira sincronização importa o histórico disponível; as seguintes obtêm apenas a atividade recente e ignoram as transações já importadas.
-As operações com margem, os futuros e o histórico de recompensas de staking não estão incluídos.
-
-1. Na [Kraken Pro](https://pro.kraken.com/), vá a **Settings → API → Create API key**.
-2. Ative apenas **Query Funds**, **Query Closed Orders & Trades** e **Query Ledger Entries** e gere a chave.
-3. No Finanze, vá a **Integrações → Entidades → Exchanges de criptoativos → Kraken**, selecione **Ligar** e introduza a chave de API e a chave privada (o segredo da API).
-
-Encontra mais detalhes no [guia da Kraken sobre chaves de API](https://support.kraken.com/articles/360000919966-how-to-create-an-api-key).
-
 #### Zerion
 
 O Zerion também é suportado (com uma chave de API gratuita) e permite acompanhar vários ativos cripto e DeFi.

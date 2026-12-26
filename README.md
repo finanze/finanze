@@ -215,21 +215,6 @@ For on-chain wallets, **Global Position** is available and transaction support i
 
 Some financial entities such as Trade Republic support crypto too.
 
-#### Kraken
-
-The Kraken Spot integration syncs fiat and crypto balances, spot trade fills, purchases, sales and conversions made in the
-Kraken app, deposits, withdrawals, and their fees. Crypto deposits and withdrawals are recorded with their value in euros
-at the time they were made.
-The first sync imports the available history; subsequent syncs fetch recent activity and skip transactions already imported.
-Margin trades, futures, and staking reward history are not included.
-
-1. In [Kraken Pro](https://pro.kraken.com/), go to **Settings → API → Create API key**.
-2. Enable only **Query Funds**, **Query Closed Orders & Trades**, and **Query Ledger Entries**, then generate the key.
-3. In Finanze, go to **Integrations → Entities → Crypto Exchanges → Kraken**, select **Connect**, and enter the API key
-   and private key (the API secret).
-
-See [Kraken’s API key guide](https://support.kraken.com/articles/360000919966-how-to-create-an-api-key) for details.
-
 #### Zerion
 
 Zerion is also supported (by providing your free API key), which allows to multiple crypto asset tracking and DeFi.
