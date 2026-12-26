@@ -292,7 +292,7 @@ class DeferredComponents:
         self.backup_repository = BackupClient(file_transfer_strategy)
 
         self.loan_calculator = LoanCalculator()
-        self.rental_calculator = RentalCalculator()
+        self.rental_calculator = RentalCalculator(self.loan_calculator)
 
         self.get_avail_sources = GetAvailableEntitiesImpl(
             self.entity_repo,

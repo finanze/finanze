@@ -1195,7 +1195,7 @@ class FinanzeServer:
             transaction_handler,
             file_storage_repository,
         )
-        rental_calculator = RentalCalculator()
+        rental_calculator = RentalCalculator(loan_calculator)
         list_real_estate = ListRealEstateImpl(
             real_estate_repository,
             position_repository,
@@ -1225,6 +1225,9 @@ class FinanzeServer:
             pending_flow_port=pending_flow_repository,
             real_estate_port=real_estate_repository,
             entity_port=entity_repository,
+            rental_calculator=rental_calculator,
+            loan_calculator=loan_calculator,
+            exchange_rate_storage=exchange_rate_storage,
         )
         update_contributions = UpdateContributionsImpl(
             entity_port=entity_repository,

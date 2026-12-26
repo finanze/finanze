@@ -4,9 +4,14 @@ from typing import List, Optional
 from uuid import UUID
 
 from domain.dezimal import Dezimal
-from domain.earnings_expenses import PeriodicFlow
+from domain.earnings_expenses import FlowFrequency, PeriodicFlow
 from domain.file_upload import FileUpload
-from domain.global_position import InterestType, LoanType
+from domain.global_position import (
+    INSTALLMENT_TO_FLOW_FREQ,
+    InterestType,
+    Loan,
+    LoanType,
+)
 from domain.rental_calculator import (
     RentalAnalysis,
     RentalCost,
@@ -147,6 +152,39 @@ class RealEstate:
     updated_at: Optional[datetime] = None
     analysis: Optional[RentalAnalysis] = None
 
+    @property
+    def linked_loan_hashes(self) -> set[str]:
+        return {
+            flow.linked_loan_hash
+            for flow in self.flows
+            if flow.flow_subtype == RealEstateFlowSubtype.LOAN and flow.linked_loan_hash
+        }
+
+    def update_linked_loans(self, loans_by_hash: dict[str, Loan]) -> None:
+        for flow in self.flows:
+            loan = loans_by_hash.get(flow.linked_loan_hash)
+            if flow.flow_subtype != RealEstateFlowSubtype.LOAN or not loan:
+                continue
+            if flow.periodic_flow:
+                flow.periodic_flow.amount = loan.current_installment
+                flow.periodic_flow.currency = loan.currency
+                flow.periodic_flow.frequency = INSTALLMENT_TO_FLOW_FREQ.get(
+                    loan.installment_frequency, FlowFrequency.MONTHLY
+                )
+                flow.periodic_flow.since = loan.creation
+                flow.periodic_flow.until = loan.maturity
+            flow.payload = LoanPayload(
+                type=loan.type,
+                loan_amount=loan.loan_amount,
+                interest_rate=loan.interest_rate,
+                euribor_rate=loan.euribor_rate,
+                interest_type=loan.interest_type,
+                fixed_years=loan.fixed_years,
+                fixed_interest_rate=loan.fixed_interest_rate,
+                principal_outstanding=loan.principal_outstanding,
+                monthly_interests=loan.installment_interests,
+            )
+
     def rental_params(self) -> RentalParams:
         rents: list[RentalFlow] = []
         costs: list[RentalCost] = []
@@ -159,6 +197,7 @@ class RealEstate:
                     "frequency": payment.frequency,
                     "currency": payment.currency,
                     "enabled": payment.enabled,
+                    "since": payment.since,
                     "until": payment.until,
                 }
                 if payment
@@ -173,6 +212,11 @@ class RealEstate:
                         loan_amount=flow.payload.loan_amount,
                         principal_outstanding=flow.payload.principal_outstanding,
                         installment_interests=flow.payload.monthly_interests,
+                        interest_rate=flow.payload.interest_rate,
+                        interest_type=flow.payload.interest_type,
+                        euribor_rate=flow.payload.euribor_rate,
+                        fixed_years=flow.payload.fixed_years,
+                        fixed_interest_rate=flow.payload.fixed_interest_rate,
                     )
                 )
             else:

@@ -521,7 +521,7 @@ async def app(tmp_path):
     )
     exchange_rate_storage = AsyncMock(spec=ExchangeRateStorage)
     exchange_rate_storage.get.return_value = {"EUR": {"USD": Dezimal("1.25")}}
-    rental_calculator = RentalCalculator()
+    rental_calculator = RentalCalculator(LoanCalculator())
     list_real_estate_uc = ListRealEstateImpl(
         real_estate_repo, position_port, rental_calculator, exchange_rate_storage
     )

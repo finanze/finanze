@@ -34,6 +34,7 @@ from domain.real_estate import (
     SupplyPayload,
     ValuationInfo,
 )
+from infrastructure.calculations.loan_calculator import LoanCalculator
 from infrastructure.calculations.rental_calculator import RentalCalculator
 
 NOW = datetime.now(tzlocal())
@@ -112,7 +113,10 @@ def _build(entries, loans=None, rates=None):
     rate_storage = AsyncMock(spec=ExchangeRateStorage)
     rate_storage.get.return_value = rates or {}
     uc = ListRealEstateImpl(
-        real_estate_port, position_port, RentalCalculator(), rate_storage
+        real_estate_port,
+        position_port,
+        RentalCalculator(LoanCalculator()),
+        rate_storage,
     )
     return uc, rate_storage
 

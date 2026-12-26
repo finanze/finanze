@@ -6,6 +6,7 @@ from pydantic.dataclasses import dataclass
 
 from domain.dezimal import Dezimal
 from domain.earnings_expenses import FlowFrequency
+from domain.global_position import InterestType
 
 
 @dataclass
@@ -14,6 +15,7 @@ class RentalFlow:
     frequency: FlowFrequency = FlowFrequency.MONTHLY
     currency: Optional[str] = None
     enabled: bool = True
+    since: Optional[date] = None
     until: Optional[date] = None
 
     def is_active(self, today: date) -> bool:
@@ -33,6 +35,11 @@ class RentalLoan(RentalFlow):
     loan_amount: Optional[Dezimal] = None
     principal_outstanding: Optional[Dezimal] = None
     installment_interests: Optional[Dezimal] = None
+    interest_rate: Optional[Dezimal] = None
+    interest_type: InterestType = InterestType.FIXED
+    euribor_rate: Optional[Dezimal] = None
+    fixed_years: Optional[int] = None
+    fixed_interest_rate: Optional[Dezimal] = None
 
 
 @dataclass
@@ -96,3 +103,18 @@ class RentalAnalysis:
     vacancy_rate: Optional[Dezimal] = None
     vacancy_loss: Optional[Dezimal] = None
     with_vacancy: Optional[RentalReturns] = None
+
+
+@dataclass
+class RentalPeriod:
+    """What is really collected and paid along a year, or part of it. The debt
+    is the one at the end."""
+
+    end: date
+    income: Dezimal
+    costs: Dezimal
+    loan_payments: Dezimal
+    interests: Dezimal
+    tax: Optional[Dezimal]
+    net_cashflow: Dezimal
+    debt: Dezimal

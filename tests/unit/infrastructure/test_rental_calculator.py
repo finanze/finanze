@@ -1,11 +1,13 @@
 from datetime import date, timedelta
 
 import pytest
+from dateutil.relativedelta import relativedelta
 
 from domain.dezimal import Dezimal
 from domain.earnings_expenses import FlowFrequency
 from domain.exception.exceptions import CalculationInputError
 from domain.rental_calculator import RentalCost, RentalFlow, RentalLoan, RentalParams
+from infrastructure.calculations.loan_calculator import LoanCalculator
 from infrastructure.calculations.rental_calculator import RentalCalculator
 
 RATES = {"EUR": {"USD": Dezimal("1.25")}}
@@ -43,7 +45,7 @@ def _loan(amount=600, interests=250, **overrides) -> RentalLoan:
 
 
 def _analyze(params: RentalParams, rates=None):
-    return RentalCalculator().analyze(params, rates or {})
+    return RentalCalculator(LoanCalculator()).analyze(params, rates or {})
 
 
 def _approx(value, digits="0.0001"):
@@ -265,6 +267,102 @@ class TestCurrency:
         rents = [RentalFlow(Dezimal(1000)), RentalFlow(Dezimal(0), currency="USD")]
 
         assert _analyze(_params(rents=rents)).full_occupancy.income == 1000
+
+
+class TestProjection:
+    TODAY = date.today()
+
+    def _project(self, params, rates=None, **horizon):
+        until = self.TODAY + relativedelta(**(horizon or {"years": 1}))
+        return RentalCalculator(LoanCalculator()).project(params, rates or {}, until)
+
+    def test_a_year_adds_up_its_payments(self):
+        year = self._project(_params(loans=[_loan(interest_rate=Dezimal("0.024"))]))[0]
+
+        assert year.end == self.TODAY + relativedelta(years=1)
+        assert year.income == 12000
+        assert year.costs == 1080
+        assert year.loan_payments == 7200
+        # 260 the first month and less each time
+        assert float(year.interests) == _approx(3074.82, 0.01)
+        assert float(year.debt) == _approx(130000 - 7200 + 3074.82, 0.01)
+        # 12000 collected, less costs, interests and amortization
+        assert float(year.tax) == _approx((12000 - 1080 - 3074.82 - 2000) * 0.3, 0.01)
+        assert float(year.net_cashflow) == _approx(3720 - 1753.55, 0.01)
+
+    def test_one_period_for_each_year_and_the_rest(self):
+        periods = self._project(_params(), years=2, months=6)
+
+        assert [p.end for p in periods] == [
+            self.TODAY + relativedelta(years=1),
+            self.TODAY + relativedelta(years=2),
+            self.TODAY + relativedelta(years=2, months=6),
+        ]
+        assert [p.income for p in periods] == [12000, 12000, 6000]
+        assert periods[0].interests > periods[1].interests > 0
+        assert periods[0].debt > periods[1].debt > periods[2].debt
+
+    def test_part_of_a_year_deducts_part_of_the_amortization(self):
+        params = _params(costs=[], loans=[], annual_amortizations=[Dezimal(2400)])
+
+        half = self._project(params, months=6)[0]
+
+        assert float(half.tax) == _approx((6000 - 1200) * 0.3)
+
+    def test_a_year_with_losses_pays_no_tax_and_does_not_get_it_back(self):
+        periods = self._project(_params(rents=[RentalFlow(Dezimal(200))]), years=2)
+
+        assert [p.tax for p in periods] == [0, 0]
+
+    def test_without_tax_rate(self):
+        year = self._project(_params(marginal_tax_rate=None))[0]
+
+        assert year.tax is None
+        assert year.net_cashflow == 3720
+
+    def test_vacancy_is_subtracted_from_the_rent(self):
+        year = self._project(_params(vacancy_rate=Dezimal("0.05")))[0]
+
+        assert year.income == 11400
+
+    def test_flows_that_start_end_or_stop(self):
+        in_6_months = self.TODAY + relativedelta(months=6)
+        rents = [
+            RentalFlow(Dezimal(100), since=in_6_months + timedelta(days=1)),
+            RentalFlow(Dezimal(1000), until=in_6_months),
+            RentalFlow(Dezimal(5000), enabled=False),
+        ]
+
+        year = self._project(_params(rents=rents, loans=[_loan(enabled=False)]))[0]
+
+        assert year.income == 6600
+        assert year.loan_payments == 0
+        assert year.debt == 130000
+
+    def test_the_installments_end_with_the_debt(self):
+        loan = _loan(principal_outstanding=Dezimal(1500), installment_interests=None)
+
+        periods = self._project(_params(loans=[loan]), years=2)
+
+        assert [p.loan_payments for p in periods] == [1500, 0]
+        assert [p.debt for p in periods] == [0, 0]
+
+    def test_converts_other_currencies(self):
+        loan = _loan(
+            750,
+            Dezimal("312.5"),
+            currency="USD",
+            loan_amount=Dezimal(175000),
+            principal_outstanding=Dezimal(162500),
+        )
+
+        converted = self._project(_params(loans=[loan]), RATES)[0]
+        year = self._project(_params())[0]
+
+        assert float(converted.net_cashflow) == _approx(year.net_cashflow)
+        assert float(converted.debt) == _approx(year.debt)
+        with pytest.raises(CalculationInputError, match="USD"):
+            self._project(_params(loans=[loan]))
 
 
 class TestParams:

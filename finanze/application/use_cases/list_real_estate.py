@@ -5,29 +5,11 @@ from application.ports.exchange_rate_storage import ExchangeRateStorage
 from application.ports.position_port import PositionPort
 from application.ports.real_estate_port import RealEstatePort
 from application.ports.rental_calculator_port import RentalCalculatorPort
-from application.use_cases.get_periodic_flows import (
-    frequency_delta_map,
-    get_next_date,
-)
-from dateutil.relativedelta import relativedelta
-from domain.earnings_expenses import FlowFrequency
+from application.use_cases.get_periodic_flows import get_next_date
 from domain.exception.exceptions import CalculationInputError
-from domain.global_position import INSTALLMENT_TO_FLOW_FREQ
-from domain.real_estate import (
-    LoanPayload,
-    RealEstate,
-    RealEstateFlow,
-    RealEstateFlowSubtype,
-)
+from domain.payment_dates import PAYMENT_PERIODS
+from domain.real_estate import RealEstate, RealEstateFlow, RealEstateFlowSubtype
 from domain.use_cases.list_real_estate import ListRealEstate
-
-PAYMENT_PERIODS = {
-    FlowFrequency.DAILY: relativedelta(days=1),
-    FlowFrequency.WEEKLY: relativedelta(weeks=1),
-    FlowFrequency.BIWEEKLY: relativedelta(weeks=2),
-    FlowFrequency.SEMIMONTHLY: relativedelta(days=15),
-    **frequency_delta_map,
-}
 
 
 class ListRealEstateImpl(ListRealEstate):
@@ -53,7 +35,7 @@ class ListRealEstateImpl(ListRealEstate):
                 if flow.periodic_flow:
                     flow.periodic_flow.next_date = get_next_date(flow.periodic_flow)
 
-        await self._inject_linked_loans(entries)
+        await self._update_linked_loans(entries)
         self._flag_outdated_loans(entries)
         await self._analyze(entries)
 
@@ -98,45 +80,10 @@ class ListRealEstateImpl(ListRealEstate):
         first_unseen = max(saved_on, payment.since) + PAYMENT_PERIODS[payment.frequency]
         return first_unseen <= min(today, payment.until or today)
 
-    async def _inject_linked_loans(self, entries: list[RealEstate]):
-        hashes = []
-        for entry in entries:
-            for flow in entry.flows:
-                if (
-                    flow.flow_subtype == RealEstateFlowSubtype.LOAN
-                    and flow.linked_loan_hash
-                ):
-                    hashes.append(flow.linked_loan_hash)
-
+    async def _update_linked_loans(self, entries: list[RealEstate]):
+        hashes = {h for entry in entries for h in entry.linked_loan_hashes}
         if not hashes:
             return
-
-        loans_by_hash = await self._position_port.get_loans_by_hash(list(set(hashes)))
-
+        loans_by_hash = await self._position_port.get_loans_by_hash(list(hashes))
         for entry in entries:
-            for flow in entry.flows:
-                if (
-                    flow.flow_subtype == RealEstateFlowSubtype.LOAN
-                    and flow.linked_loan_hash
-                ):
-                    loan = loans_by_hash.get(flow.linked_loan_hash)
-                    if loan:
-                        if flow.periodic_flow:
-                            flow.periodic_flow.amount = loan.current_installment
-                            flow.periodic_flow.currency = loan.currency
-                            flow.periodic_flow.frequency = INSTALLMENT_TO_FLOW_FREQ.get(
-                                loan.installment_frequency, FlowFrequency.MONTHLY
-                            )
-                            flow.periodic_flow.since = loan.creation
-                            flow.periodic_flow.until = loan.maturity
-                        flow.payload = LoanPayload(
-                            type=loan.type,
-                            loan_amount=loan.loan_amount,
-                            interest_rate=loan.interest_rate,
-                            euribor_rate=loan.euribor_rate,
-                            interest_type=loan.interest_type,
-                            fixed_years=loan.fixed_years,
-                            fixed_interest_rate=loan.fixed_interest_rate,
-                            principal_outstanding=loan.principal_outstanding,
-                            monthly_interests=loan.installment_interests,
-                        )
+            entry.update_linked_loans(loans_by_hash)

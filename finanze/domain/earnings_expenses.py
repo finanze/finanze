@@ -39,6 +39,19 @@ MONTHLY_MULTIPLIERS = {
     FlowFrequency.YEARLY: Dezimal(1) / Dezimal(12),
 }
 
+PAYMENTS_PER_YEAR = {
+    FlowFrequency.DAILY: 365,
+    FlowFrequency.WEEKLY: 52,
+    FlowFrequency.BIWEEKLY: 26,
+    FlowFrequency.SEMIMONTHLY: 24,
+    FlowFrequency.MONTHLY: 12,
+    FlowFrequency.EVERY_TWO_MONTHS: 6,
+    FlowFrequency.QUARTERLY: 4,
+    FlowFrequency.EVERY_FOUR_MONTHS: 3,
+    FlowFrequency.SEMIANNUALLY: 2,
+    FlowFrequency.YEARLY: 1,
+}
+
 
 class FlowType(str, Enum):
     EARNING = "EARNING"

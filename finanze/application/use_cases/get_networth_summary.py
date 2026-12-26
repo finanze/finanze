@@ -129,22 +129,29 @@ def _real_estate_equity(
     target: str,
     rates: ExchangeRates,
 ) -> Dezimal:
-    market = real_estate.valuation_info.estimated_market_value or _ZERO
-    outstanding = _ZERO
+    equity = _convert(
+        real_estate.valuation_info.estimated_market_value,
+        real_estate.currency,
+        target,
+        rates,
+    )
     for flow in real_estate.flows:
         if flow.flow_subtype != RealEstateFlowSubtype.LOAN:
             continue
         loan = (
             linked_loans.get(flow.linked_loan_hash) if flow.linked_loan_hash else None
         )
-        principal = (
-            loan.principal_outstanding
-            if loan
-            else getattr(flow.payload, "principal_outstanding", None)
-        )
-        outstanding = outstanding + (principal or _ZERO)
-    owned = max(market - outstanding, _ZERO)
-    return _convert(owned, real_estate.currency, target, rates)
+        if loan:
+            principal, currency = loan.principal_outstanding, loan.currency
+        else:
+            principal = flow.payload.principal_outstanding
+            currency = (
+                flow.periodic_flow.currency
+                if flow.periodic_flow
+                else real_estate.currency
+            )
+        equity = equity - _convert(principal, currency, target, rates)
+    return equity
 
 
 def _entries(position: GlobalPosition, product_type: ProductType) -> list:

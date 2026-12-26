@@ -804,6 +804,9 @@ class LazyComponents:
             d.pending_repo,
             d.re_repo,
             d.entity_repo,
+            d.rental_calculator,
+            d.loan_calculator,
+            d.ex_storage,
         )
 
         self.up_contrib = UpdateContributionsImpl(

@@ -162,7 +162,10 @@ async def mcp_env(tmp_path):
         "update_periodic_flow": UpdatePeriodicFlowImpl(periodic_flow_repo, label_repo),
         "delete_periodic_flow": DeletePeriodicFlowImpl(periodic_flow_repo),
         "list_real_estate": ListRealEstateImpl(
-            real_estate_repo, position_port, RentalCalculator(), exchange_rate_storage
+            real_estate_repo,
+            position_port,
+            RentalCalculator(LoanCalculator()),
+            exchange_rate_storage,
         ),
         "create_real_estate": CreateRealEstateImpl(
             real_estate_repo, periodic_flow_repo, transaction_handler, file_storage
@@ -175,7 +178,7 @@ async def mcp_env(tmp_path):
         ),
         "calculate_loan": CalculateLoanImpl(LoanCalculator()),
         "calculate_rental": CalculateRentalImpl(
-            RentalCalculator(), exchange_rate_storage
+            RentalCalculator(LoanCalculator()), exchange_rate_storage
         ),
         "get_networth_summary": GetNetworthSummaryImpl(
             position_port, entity_port, real_estate_repo, exchange_rate_storage
