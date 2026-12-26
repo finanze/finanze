@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useI18n } from "@/i18n"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { cn } from "@/lib/utils"
+import { formatGroupedNumber } from "@/lib/formatters"
 import { isRate } from "./dividendDrafts"
 
 interface DividendRateProps {
@@ -28,11 +29,10 @@ export function DividendRate({
 }: DividendRateProps) {
   const { t, locale } = useI18n()
   const [editing, setEditing] = useState(false)
-  const text = new Intl.NumberFormat(locale, {
+  const text = formatGroupedNumber((rate ?? 0) / 100, locale, {
     style: "percent",
     maximumFractionDigits: 3,
-    useGrouping: true,
-  }).format((rate ?? 0) / 100)
+  })
   const label =
     t.management.manualPositions.holdings.dividends.changeWithholding.replace(
       "{name}",

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   formatCurrency,
   formatDate,
+  formatGroupedNumber,
   formatNumber,
   formatPercentage,
   formatSignedNumber,
@@ -17,6 +18,13 @@ describe("digit grouping", () => {
   ])("groups four-digit numbers in %s", (locale, grouped) => {
     expect(formatNumber(1234.5, locale)).toBe(grouped)
     expect(formatSignedNumber(1234.5, locale)).toBe(`+${grouped}`)
+  })
+
+  it("preserves default and custom precision for grouped quantities", () => {
+    expect(formatGroupedNumber(1234.56789, "es-ES")).toBe("1.234,568")
+    expect(
+      formatGroupedNumber(1234.56789, "es-ES", { maximumFractionDigits: 6 }),
+    ).toBe("1.234,56789")
   })
 
   it("groups currency and percentages while preserving decimal precision", () => {

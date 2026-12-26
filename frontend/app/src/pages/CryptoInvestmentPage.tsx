@@ -15,7 +15,12 @@ import { InvestmentFilters } from "@/components/InvestmentFilters"
 import { InvestmentDistributionChart } from "@/components/InvestmentDistributionChart"
 import { InvestmentEvolutionTimeline } from "@/components/InvestmentEvolutionTimeline"
 import type { OrbitBubbleItem } from "@/components/DonutOrbitBubbles"
-import { formatCurrency, formatGainLoss, formatNumber } from "@/lib/formatters"
+import {
+  formatCurrency,
+  formatGainLoss,
+  formatGroupedNumber,
+  formatNumber,
+} from "@/lib/formatters"
 import { Sensitive } from "@/components/ui/Sensitive"
 import { formatChainName, normalizeCryptoChain } from "@/utils/cryptoChains"
 import { copyToClipboard } from "@/lib/clipboard"
@@ -2023,7 +2028,7 @@ function CryptoInvestmentContent({
                                 assetView.symbol || assetView.displayName || ""
                               const amountText =
                                 assetView.asset.amount != null
-                                  ? `${assetView.asset.amount.toLocaleString(locale, { useGrouping: true })} ${assetSymbol}`
+                                  ? `${formatGroupedNumber(assetView.asset.amount, locale)} ${assetSymbol}`
                                   : assetSymbol
                               const color =
                                 chartColorMap.get(assetView.groupingKey) ??
@@ -2162,7 +2167,7 @@ function CryptoInvestmentContent({
                                   ""
                                 const amountText =
                                   assetView.asset.amount != null
-                                    ? `${assetView.asset.amount.toLocaleString(locale, { useGrouping: true })} ${assetSymbol}`
+                                    ? `${formatGroupedNumber(assetView.asset.amount, locale)} ${assetSymbol}`
                                     : assetSymbol
                                 const color =
                                   chartColorMap.get(assetView.groupingKey) ??
@@ -2302,7 +2307,7 @@ function CryptoInvestmentContent({
                                         ""
                                       const amountText =
                                         assetView.asset.amount != null
-                                          ? `${assetView.asset.amount.toLocaleString(locale, { useGrouping: true })} ${assetSymbol}`
+                                          ? `${formatGroupedNumber(assetView.asset.amount, locale)} ${assetSymbol}`
                                           : assetSymbol
                                       const color =
                                         chartColorMap.get(

@@ -1,6 +1,7 @@
 import * as React from "react"
 import * as SliderPrimitive from "@radix-ui/react-slider"
 import { cn } from "@/lib/utils"
+import { createGroupedNumberFormatter } from "@/lib/formatters"
 import { prepareHaptic, triggerHaptic } from "@/lib/capacitor/haptics"
 import { useI18n } from "@/i18n"
 
@@ -66,10 +67,9 @@ function Slider({
 
   const numberFormat = React.useMemo(
     () =>
-      new Intl.NumberFormat(locale, {
+      createGroupedNumberFormatter(locale, {
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
-        useGrouping: true,
       }),
     [locale, decimals],
   )

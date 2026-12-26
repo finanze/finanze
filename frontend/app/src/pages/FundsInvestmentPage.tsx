@@ -20,6 +20,7 @@ import type { OrbitBubbleItem } from "@/components/DonutOrbitBubbles"
 import {
   formatCurrency,
   formatGainLoss,
+  formatGroupedNumber,
   lowercaseLabel,
 } from "@/lib/formatters"
 import { Sensitive } from "@/components/ui/Sensitive"
@@ -1057,7 +1058,7 @@ function FundsInvestmentPageContent({
                     : null
                 const formattedShares =
                   numericShares !== null && !Number.isNaN(numericShares)
-                    ? numericShares.toLocaleString(locale, { useGrouping: true })
+                    ? formatGroupedNumber(numericShares, locale)
                     : null
                 const sharesLabelSource = t.investments.shares || ""
                 const sharesLabel = sharesLabelSource

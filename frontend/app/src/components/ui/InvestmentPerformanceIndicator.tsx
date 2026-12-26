@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils"
+import { formatGroupedNumber } from "@/lib/formatters"
 import { Sensitive } from "@/components/ui/Sensitive"
 
 export function InvestmentPerformanceIndicator({
@@ -23,10 +24,9 @@ export function InvestmentPerformanceIndicator({
           {value >= 0 ? "▴" : "▾"}
         </span>
         <span>
-          {Math.abs(value).toLocaleString(locale, {
+          {formatGroupedNumber(Math.abs(value), locale, {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
-            useGrouping: true,
           })}
           %
         </span>

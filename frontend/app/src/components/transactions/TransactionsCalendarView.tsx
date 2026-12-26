@@ -18,7 +18,12 @@ import {
 } from "@/types/transactions"
 import { ProductType } from "@/types/position"
 import { DataSource } from "@/types"
-import { formatCurrency, formatDate, formatIban } from "@/lib/formatters"
+import {
+  formatCurrency,
+  formatDate,
+  formatGroupedNumber,
+  formatIban,
+} from "@/lib/formatters"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { Sensitive } from "@/components/ui/Sensitive"
 import {
@@ -670,9 +675,8 @@ function DayDetailModal({
                 <span className={detailLabelClass}>
                   {t.transactions.form.splitRatio}:
                 </span>{" "}
-                {stockTx.split_ratio.toLocaleString(locale, {
+                {formatGroupedNumber(stockTx.split_ratio, locale, {
                   maximumFractionDigits: 6,
-                  useGrouping: true,
                 })}
               </div>
             )}
@@ -681,7 +685,7 @@ function DayDetailModal({
                 <span className={detailLabelClass}>
                   {t.transactions.shares}:
                 </span>{" "}
-                {stockTx.shares.toLocaleString(locale, { useGrouping: true })}
+                {formatGroupedNumber(stockTx.shares, locale)}
               </div>
             )}
             {Number(stockTx.price || 0) !== 0 && (
@@ -755,9 +759,8 @@ function DayDetailModal({
                 <span className={detailLabelClass}>
                   {t.transactions.form.splitRatio}:
                 </span>{" "}
-                {fundTx.split_ratio.toLocaleString(locale, {
+                {formatGroupedNumber(fundTx.split_ratio, locale, {
                   maximumFractionDigits: 6,
-                  useGrouping: true,
                 })}
               </div>
             )}
@@ -766,7 +769,7 @@ function DayDetailModal({
                 <span className={detailLabelClass}>
                   {t.transactions.shares}:
                 </span>{" "}
-                {fundTx.shares.toLocaleString(locale, { useGrouping: true })}
+                {formatGroupedNumber(fundTx.shares, locale)}
               </div>
             )}
             {Number(fundTx.price || 0) !== 0 && (
@@ -1016,9 +1019,7 @@ function DayDetailModal({
                 <span className={detailLabelClass}>
                   {t.transactions.currencyAmount}:
                 </span>{" "}
-                {cryptoTx.currency_amount.toLocaleString(locale, {
-                  useGrouping: true,
-                })}
+                {formatGroupedNumber(cryptoTx.currency_amount, locale)}
               </div>
             )}
             {Number(cryptoTx.price || 0) !== 0 && (
@@ -1087,9 +1088,7 @@ function DayDetailModal({
                   <span className={detailLabelClass}>
                     {t.transactions.size}:
                   </span>{" "}
-                  {marketForecastTx.size.toLocaleString(locale, {
-                    useGrouping: true,
-                  })}
+                  {formatGroupedNumber(marketForecastTx.size, locale)}
                 </div>
               )}
             {Number(marketForecastTx.price || 0) !== 0 && (

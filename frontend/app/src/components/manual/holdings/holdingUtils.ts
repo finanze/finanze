@@ -12,7 +12,11 @@ import {
   type TradeManualPositionRequest,
   type TradeManualPositionResponse,
 } from "@/types/position"
-import { formatCurrency, formatDate } from "@/lib/formatters"
+import {
+  formatCurrency,
+  formatDate,
+  formatGroupedNumber,
+} from "@/lib/formatters"
 import { formatNumberInput } from "@/utils/manualData"
 
 export const isHoldingProductType = (
@@ -141,9 +145,8 @@ export const formatQuantity = (
   locale: string,
   productType: ProductType,
 ): string =>
-  value.toLocaleString(locale, {
+  formatGroupedNumber(value, locale, {
     maximumFractionDigits: quantityDecimals(productType),
-    useGrouping: true,
   })
 
 /** A count as the forms keep it. */

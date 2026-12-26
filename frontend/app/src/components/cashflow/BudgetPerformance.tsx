@@ -23,7 +23,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/Popover"
-import { formatCurrency, formatDate } from "@/lib/formatters"
+import { formatCurrency, formatDate, formatPercentTick } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import { DataDisplayMode, FlowType } from "@/types"
 import type { BudgetSummary } from "@/types/cashflow"
@@ -57,12 +57,7 @@ export function BudgetPerformance({
   const reducedMotion = useReducedMotion()
   const privateMode = mode === DataDisplayMode.PRIVATE
   const money = (value: number) => formatCurrency(value, locale, currency)
-  const percent = (ratio: number) =>
-    new Intl.NumberFormat(locale, {
-      style: "percent",
-      maximumFractionDigits: 1,
-      useGrouping: true,
-    }).format(ratio)
+  const percent = (ratio: number) => formatPercentTick(ratio, locale)
   const month = (value: string) =>
     formatDate(new Date(`${value}T00:00:00`), locale, {
       month: "short",

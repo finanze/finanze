@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from "lucide-react"
 import { EntitySelector } from "@/components/EntitySelector"
+import { formatGroupedNumber } from "@/lib/formatters"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
@@ -897,9 +898,8 @@ function ExtraFieldsGrid({
               ? t.transactions.form.splitRatioOneToOne
               : t.transactions.form.splitRatioExample.replace(
                   "{shares}",
-                  splitRatioValue.toLocaleString(locale, {
+                  formatGroupedNumber(splitRatioValue, locale, {
                     maximumFractionDigits: 6,
-                    useGrouping: true,
                   }),
                 )
             : null
@@ -1577,11 +1577,10 @@ export function ManualTransactionDialog({
 
     const currency = (formState.currency || defaultCurrency).toUpperCase()
     try {
-      return new Intl.NumberFormat(locale ?? "en", {
+      return formatGroupedNumber(netAmount, locale ?? "en", {
         style: "currency",
         currency,
-        useGrouping: true,
-      }).format(netAmount)
+      })
     } catch {
       return `${netAmount.toFixed(2)} ${currency}`
     }
@@ -3867,14 +3866,15 @@ export function ManualTransactionDialog({
                                   .replace("{name}", manualHolding.name)
                                   .replace(
                                     "{shares}",
-                                    `${holdingShareChange > 0 ? "+" : "−"}${Math.abs(
-                                      holdingShareChange,
-                                    ).toLocaleString(locale, {
-                                      useGrouping: true,
-                                      maximumFractionDigits: quantityDecimals(
-                                        formState.productType,
-                                      ),
-                                    })}`,
+                                    `${holdingShareChange > 0 ? "+" : "−"}${formatGroupedNumber(
+                                      Math.abs(holdingShareChange),
+                                      locale,
+                                      {
+                                        maximumFractionDigits: quantityDecimals(
+                                          formState.productType,
+                                        ),
+                                      },
+                                    )}`,
                                   )}
                           </Label>
                           <p className="text-xs text-muted-foreground">
