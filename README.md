@@ -217,7 +217,9 @@ Some financial entities such as Trade Republic support crypto too.
 
 #### Kraken
 
-The Kraken Spot integration syncs fiat and crypto balances, spot trade fills, deposits, withdrawals, and their fees.
+The Kraken Spot integration syncs fiat and crypto balances, spot trade fills, purchases, sales and conversions made in the
+Kraken app, deposits, withdrawals, and their fees. Crypto deposits and withdrawals are recorded with their value in euros
+at the time they were made.
 The first sync imports the available history; subsequent syncs fetch recent activity and skip transactions already imported.
 Margin trades, futures, and staking reward history are not included.
 

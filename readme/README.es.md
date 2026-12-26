@@ -130,6 +130,7 @@ Finanze incluye un servidor Model Context Protocol (MCP) que permite a clientes 
 | Exchange de criptomonedas | Cripto | Específico |
 | ------------------------- | ------ | ---------- |
 | Binance | ✅ Spot & Futures | Futures |
+| Kraken | ✅ Spot | |
 
 #### Integración con Enable Banking
 
@@ -171,6 +172,7 @@ No todas las entidades admiten las mismas funciones. En general, podemos agrupar
 | Exchange de criptomonedas | Posición global | Aportaciones<br>periódicas | Transacciones<br>(de inversión) | Historial de<br>inversiones |
 | ------------------------- | --------------- | -------------------------- | -------------------------------- | --------------------------- |
 | Binance | ✅ Spot | ❌ | ✅️ | - |
+| Kraken | ✅ Spot | ❌ | ✅ Operaciones spot y transferencias | - |
 
 ### Notas sobre las entidades financieras
 
@@ -201,9 +203,21 @@ Las criptomonedas son un producto financiero, no una entidad financiera. Para a�
 - **Tron**: también se admiten tokens TRC20.
 - **Binance Smart Chain**: también se admiten tokens BSC (requiere configurar la integración de Etherscan con una clave de API).
 
-Por ahora, la única función disponible para criptomonedas es la **Posición global**; las transacciones están en desarrollo.
+En los monederos on-chain está disponible la **Posición global**; las transacciones están en desarrollo.
 
 Algunas entidades financieras, como Trade Republic, también admiten criptomonedas.
+
+#### Kraken
+
+La integración con Kraken Spot sincroniza los saldos en dinero y en criptomonedas, las operaciones spot, las compras, ventas y conversiones hechas en la app de Kraken, los depósitos, las retiradas y sus comisiones. Los depósitos y retiradas de criptomonedas se registran con el valor en euros que tenían en ese momento.
+La primera sincronización importa todo el historial disponible; las siguientes solo piden la actividad reciente y omiten las transacciones ya importadas.
+No se incluyen las operaciones con margen, los futuros ni el historial de recompensas de staking.
+
+1. En [Kraken Pro](https://pro.kraken.com/), ve a **Settings → API → Create API key**.
+2. Activa únicamente **Query Funds**, **Query Closed Orders & Trades** y **Query Ledger Entries**, y genera la clave.
+3. En Finanze, ve a **Integraciones → Entidades → Exchanges cripto → Kraken**, pulsa **Conectar** e introduce la clave de API y la clave privada (el secreto de la API).
+
+Tienes más detalles en la [guía de Kraken sobre claves de API](https://support.kraken.com/articles/360000919966-how-to-create-an-api-key).
 
 #### Zerion
 

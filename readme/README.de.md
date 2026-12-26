@@ -130,6 +130,7 @@ Finanze enthält einen Model Context Protocol (MCP)-Server, über den kompatible
 | Krypto-Börse | Krypto | Besonderheiten |
 | ------------- | ------ | -------------- |
 | Binance | ✅ Spot & Futures | Futures |
+| Kraken | ✅ Spot | |
 
 #### Enable-Banking-Integration
 
@@ -170,6 +171,7 @@ Nicht alle Institute unterstützen dieselben Funktionen. Im Allgemeinen lassen s
 | Krypto-Börse | Gesamtposition | Regelmäßige<br>Beiträge | Transaktionen<br>(anlagebezogen) | Anlage-<br>historie |
 | ------------- | -------------- | ---------------------- | -------------------------------- | ------------------ |
 | Binance | ✅ Spot | ❌ | ✅️ | - |
+| Kraken | ✅ Spot | ❌ | ✅ Spot-Trades und Transfers | - |
 
 ### Hinweise zu Finanzinstituten
 
@@ -200,9 +202,21 @@ Krypto ist keine Finanzinstitution, sondern ein Finanzprodukt. Richte zum Hinzuf
 - **Tron**: TRC20-Token werden ebenfalls unterstützt.
 - **Binance Smart Chain**: BSC-Token werden ebenfalls unterstützt (erfordert die Einrichtung einer Etherscan-Integration mit API-Schlüssel).
 
-Für Kryptowährungen ist derzeit nur die **Gesamtposition** verfügbar; Transaktionen sind in Arbeit.
+Für On-Chain-Wallets ist die **Gesamtposition** verfügbar; Transaktionen sind in Arbeit.
 
 Einige Finanzinstitute, beispielsweise Trade Republic, unterstützen ebenfalls Kryptowährungen.
+
+#### Kraken
+
+Die Kraken-Spot-Integration synchronisiert Fiat- und Krypto-Guthaben, Spot-Trades, in der Kraken-App getätigte Käufe, Verkäufe und Umwandlungen, Ein- und Auszahlungen sowie die zugehörigen Gebühren. Ein- und Auszahlungen von Kryptowährungen werden mit ihrem damaligen Wert in Euro erfasst.
+Die erste Synchronisierung importiert den verfügbaren Verlauf; spätere Synchronisierungen rufen nur die letzten Aktivitäten ab und überspringen bereits importierte Transaktionen.
+Margin-Trades, Futures und der Verlauf der Staking-Rewards sind nicht enthalten.
+
+1. Öffne in [Kraken Pro](https://pro.kraken.com/) **Settings → API → Create API key**.
+2. Aktiviere ausschließlich **Query Funds**, **Query Closed Orders & Trades** und **Query Ledger Entries** und erstelle den Schlüssel.
+3. Öffne in Finanze **Integrationen → Institute → Krypto-Börsen → Kraken**, wähle **Verbinden** und gib den API-Schlüssel und den privaten Schlüssel (das API-Secret) ein.
+
+Weitere Informationen findest du in der [Kraken-Anleitung zu API-Schlüsseln](https://support.kraken.com/articles/360000919966-how-to-create-an-api-key).
 
 #### Zerion
 
