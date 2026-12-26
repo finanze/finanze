@@ -7,6 +7,7 @@ import { useTheme } from "@/context/ThemeContext"
 import { getApiServerInfo, type ApiServerInfo } from "@/services/api"
 import { hasConfig } from "@/services/configStorage"
 import { isElectron, isNativeMobile } from "@/lib/platform"
+import { hideSplashScreen } from "@/lib/mobile"
 import { StatusBar, Style } from "@capacitor/status-bar"
 import { useBackendStatus } from "@/hooks/useBackendStatus"
 import { Copy, Check } from "lucide-react"
@@ -101,13 +102,15 @@ export default function SplashScreen() {
         alt="Finanze Logo"
         className={
           isMobile
-            ? `animate-breathing select-none pointer-events-none ${
+            ? `animate-breathing !opacity-100 select-none pointer-events-none ${
                 isLight ? "invert" : ""
               }`
             : `w-32 h-32 ${backendFailed ? "" : "animate-breathing"} drop-shadow ${isLight ? "invert" : ""} select-none pointer-events-none`
         }
         style={isMobile ? { width: iconSize, height: iconSize } : undefined}
         draggable={false}
+        onLoad={hideSplashScreen}
+        onError={hideSplashScreen}
       />
       {!isMobile && !backendFailed && (
         <div className="absolute bottom-20 flex flex-col items-center gap-3">
@@ -169,10 +172,12 @@ export default function SplashScreen() {
       )}
       {isMobile && !window.platform?.unsupportedWebView && (
         <div className="absolute bottom-1/4 left-1/2 -translate-x-1/2">
-          <LoadingSpinner
-            size="md"
-            className={isLight ? "text-black" : "text-white"}
-          />
+          <div className="animate-in fade-in-0 delay-200 duration-500 fill-mode-backwards">
+            <LoadingSpinner
+              size="md"
+              className={isLight ? "text-black" : "text-white"}
+            />
+          </div>
         </div>
       )}
       {isMobile && window.platform?.unsupportedWebView && (
@@ -196,7 +201,7 @@ export default function SplashScreen() {
         </div>
       )}
       <div
-        className="absolute left-6"
+        className={`absolute left-6 ${isMobile ? "animate-in fade-in-0 delay-200 duration-500 fill-mode-backwards" : ""}`}
         style={{
           bottom:
             "calc(24px + max(calc(var(--safe-area-inset-bottom, 0px) - 24px), 0px))",

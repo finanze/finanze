@@ -5,6 +5,7 @@ import type {
   WithheldTax,
   WithholdingEstimate,
 } from "@/types/position"
+import { formatNumber } from "@/lib/formatters"
 import { localDay } from "../depositDates"
 import { holdingAssetKey, roundMoney } from "./holdingUtils"
 import type { HoldingTarget } from "./TradeHoldingDialog"
@@ -66,10 +67,10 @@ export const isRate = (rate: number | null): boolean =>
   rate == null || (rate >= 0 && rate <= 100)
 
 export const formatRate = (rate: number, locale: string): string =>
-  new Intl.NumberFormat(locale, {
+  formatNumber(rate / 100, locale, {
     style: "percent",
     maximumFractionDigits: 3,
-  }).format(rate / 100)
+  })
 
 /** What is withheld from a dividend. */
 export interface Withholding {

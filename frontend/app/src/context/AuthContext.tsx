@@ -16,7 +16,6 @@ import {
 import { AuthResultCode, type User } from "@/types"
 import { getFeatureFlags, setFeatureFlags } from "@/context/featureFlagsStore"
 import {
-  hideSplashScreen,
   connectBackgroundWorker,
   disconnectBackgroundWorker,
   waitForFeatureFlags,
@@ -126,7 +125,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const checkAuth = async () => {
-      hideSplashScreen()
       const retryDelay = 1500
 
       while (true) {

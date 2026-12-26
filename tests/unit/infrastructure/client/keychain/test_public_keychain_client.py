@@ -65,6 +65,17 @@ class TestFetchHandlesError:
 
         assert result == []
 
+    @pytest.mark.asyncio
+    async def test_a_failure_is_not_remembered(self):
+        client, mock_session = _make_client_with_mock_session(
+            {"version": 1, "algo": 1, "entries": {"abc123": "encoded_val_1"}}
+        )
+        response = mock_session.get.return_value
+        mock_session.get.side_effect = [Exception("Network error"), response]
+
+        assert await client.fetch() == []
+        assert len(await client.fetch()) == 1
+
 
 class TestFetchCallsCorrectUrl:
     @pytest.mark.asyncio

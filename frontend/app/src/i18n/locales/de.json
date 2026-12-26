@@ -429,7 +429,8 @@
     },
     "entityNotes": {
       "e0000000-0000-0000-0000-000000000003": "Gib die Telefonnummer mit internationaler Vorwahl an (z. B. +491512345678)",
-      "e0000000-0000-0000-0000-000000000016": "Dies befindet sich in der Beta-Phase und wurde noch nicht ausreichend getestet. Erstelle den API-Schlüssel in der Trading-212-App mit den Berechtigungen für Konto, Portfolio und Verlauf (Orders, Dividenden und Transaktionen)."
+      "e0000000-0000-0000-0000-000000000016": "Dies befindet sich in der Beta-Phase und wurde noch nicht ausreichend getestet. Erstelle den API-Schlüssel in der Trading-212-App mit den Berechtigungen für Konto, Portfolio und Verlauf (Orders, Dividenden und Transaktionen).",
+      "ce000000-0000-0000-0000-000000000002": "Erstelle den Schlüssel in Kraken Pro (Settings → API) nur mit diesen Berechtigungen: Query Funds, Query Closed Orders & Trades und Query Ledger Entries."
     },
     "addAccountName": "Gib diesem Konto einen Namen",
     "accountNamePlaceholder": "Kontoname (optional)",

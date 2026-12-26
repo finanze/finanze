@@ -31,7 +31,11 @@ class CrescentaFetcher(FinancialEntityFetcher):
 
     async def login(self, login_params: EntityLoginParams) -> EntityLoginResult:
         credentials = login_params.credentials
-        return await self._client.login(credentials["user"], credentials["password"])
+        return await self._client.login(
+            credentials["user"],
+            credentials["password"],
+            keychain=login_params.keychain,
+        )
 
     async def global_position(self) -> GlobalPosition:
         account = await self._client.get_current_account()
