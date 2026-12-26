@@ -1785,6 +1785,7 @@ class TestCoinsPaidInAnotherCurrency:
         shares="1",
         coin="BTC",
         source="REAL",
+        at="12:00:00",
     ):
         conn.execute(
             "INSERT INTO investment_transactions "
@@ -1799,7 +1800,7 @@ class TestCoinsPaidInAnotherCurrency:
                 str(entity_id),
                 source,
                 tx_type,
-                f"{day}T12:00:00",
+                f"{day}T{at}",
                 amount,
                 currency,
                 shares,
@@ -2164,6 +2165,232 @@ class TestCoinsPaidInAnotherCurrency:
         assert metrics.value == Dezimal(60000)
         assert metrics.net_contributions == Dezimal(60000)
         assert GainsWarning.UNRECONCILED_FLOWS not in result.warnings
+
+    @pytest.mark.asyncio
+    async def test_a_coin_bought_back_is_not_closed_by_an_earlier_sale(self, setup):
+        """The units sold first came from a deposit the exchange did not record."""
+        _, conn = setup
+        entity_id = uuid4()
+        self._coin_leg(conn, entity_id, "SELL", "2024-01-10", "22000", "USDT")
+        self._coin_leg(conn, entity_id, "BUY", "2024-01-12", "12000", "USDT", "0.5")
+        for day in ("2025-01-01", "2025-01-02"):
+            self._held(conn, entity_id, day, "1", "1000", coin="ETH")
+
+        result = await self._timeline(setup, entity_id)
+
+        assert result.points[-1].metrics.value == Dezimal(1000)
+        assert GainsWarning.UNRECONCILED_FLOWS in result.warnings
+
+    @pytest.mark.asyncio
+    async def test_a_coin_bought_back_and_sold_again_is_closed(self, setup):
+        _, conn = setup
+        entity_id = uuid4()
+        for tx_type, day, amount, shares in (
+            ("SELL", "2024-01-10", "22000", "1"),
+            ("BUY", "2024-01-12", "12000", "0.5"),
+            ("SELL", "2024-01-14", "14000", "0.5"),
+        ):
+            self._coin_leg(conn, entity_id, tx_type, day, amount, "USDT", shares)
+
+        metrics = (await self._timeline(setup, entity_id)).points[-1].metrics
+
+        assert metrics.value == Dezimal(0)
+        assert metrics.gain == Dezimal(1000)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("currency, rate", [("EUR", 1), ("USD", 2), ("USDT", 2)])
+    @pytest.mark.parametrize(
+        "legs, shown, contributed, gain",
+        [
+            # 3 of the 4 bought were moved out, worth 180000 when first seen
+            ((("BUY", 4, 80000),), 1, -100000, 160000),
+            # 2 more arrived, worth 120000
+            ((("BUY", 1, 20000),), 3, 140000, 40000),
+            # 2 arrived and 1 was sold before any purchase
+            ((("SELL", 1, 20000),), 1, 60000, 0),
+            # a deposit whose value the exchange does not know
+            ((("TRANSFER_IN", 1, 0),), 1, 60000, 0),
+            ((("BUY", 4, 80000),), 4, 80000, 160000),
+        ],
+    )
+    @pytest.mark.parametrize("from_date", [None, date(2024, 6, 1), date(2025, 1, 2)])
+    async def test_units_moved_before_the_first_snapshot(
+        self, setup, currency, rate, legs, shown, contributed, gain, from_date
+    ):
+        _, conn = setup
+        entity_id = uuid4()
+        for tx_type, shares, amount in legs:
+            self._coin_leg(
+                conn,
+                entity_id,
+                tx_type,
+                "2024-01-10",
+                str(amount * rate),
+                currency,
+                str(shares),
+            )
+        for day in ("2025-01-01", "2025-01-02", "2025-01-03"):
+            self._held(conn, entity_id, day, str(shown), str(60000 * shown))
+
+        result = await self._timeline(
+            setup, entity_id, from_date=from_date, to_date=date(2025, 1, 3)
+        )
+
+        metrics = result.points[-1].metrics
+        assert metrics.value == Dezimal(60000 * shown)
+        if from_date is None:
+            assert metrics.net_contributions == Dezimal(contributed)
+        assert metrics.gain == Dezimal(0 if from_date == date(2025, 1, 2) else gain)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("bought_at", ["09:00:00", "18:00:00"])
+    @pytest.mark.parametrize("moved_out", ["0", "1"])
+    async def test_a_purchase_on_the_day_of_the_first_snapshot(
+        self, setup, bought_at, moved_out
+    ):
+        _, conn = setup
+        entity_id = uuid4()
+        self._coin_leg(conn, entity_id, "BUY", "2024-01-10", "40000", "EUR", "2")
+        self._coin_leg(
+            conn, entity_id, "BUY", "2025-01-01", "50000", "EUR", at=bought_at
+        )
+        left = 2 - int(moved_out)
+        for day, held in (
+            ("2025-01-01", left + (bought_at == "09:00:00")),
+            ("2025-01-02", left + 1),
+        ):
+            self._held(conn, entity_id, day, str(held), str(60000 * held))
+
+        result = await self._timeline(setup, entity_id)
+
+        metrics = result.points[-1].metrics
+        assert metrics.value == Dezimal(60000 * (left + 1))
+        assert metrics.net_contributions == Dezimal(90000 - 60000 * int(moved_out))
+        assert metrics.gain == Dezimal(90000)
+        assert GainsWarning.UNRECONCILED_FLOWS not in result.warnings
+
+    @pytest.mark.asyncio
+    async def test_purchases_made_after_each_snapshot_wait_for_the_next(self, setup):
+        _, conn = setup
+        entity_id = uuid4()
+        self._coin_leg(conn, entity_id, "BUY", "2024-01-10", "20000", "EUR")
+        for day in ("2025-01-01", "2025-01-02"):
+            self._coin_leg(conn, entity_id, "BUY", day, "50000", "EUR", at="18:00:00")
+        for held in (1, 2, 3):
+            self._held(
+                conn, entity_id, f"2025-01-0{held}", str(held), str(60000 * held)
+            )
+
+        result = await self._timeline(setup, entity_id, to_date=date(2025, 1, 3))
+
+        gains = {point.date: point.metrics.gain for point in result.points}
+        assert gains[date(2025, 1, 2)] == Dezimal(50000)
+        assert gains[date(2025, 1, 3)] == Dezimal(60000)
+
+    @pytest.mark.asyncio
+    async def test_a_purchase_between_two_snapshots_of_the_first_day(self, setup):
+        _, conn = setup
+        entity_id = uuid4()
+        self._coin_leg(conn, entity_id, "BUY", "2024-01-10", "20000", "EUR")
+        self._coin_leg(
+            conn, entity_id, "BUY", "2025-01-01", "50000", "EUR", at="18:00:00"
+        )
+        self._held(conn, entity_id, "2025-01-01", "1", "60000")
+        self._held(conn, entity_id, "2025-01-01", "2", "120000")
+        conn.execute(
+            "UPDATE global_positions SET date = '2025-01-01T20:00:00' WHERE id IN "
+            "(SELECT global_position_id FROM crypto_currency_positions "
+            "WHERE amount = '2')"
+        )
+        self._held(conn, entity_id, "2025-01-02", "2", "120000")
+
+        metrics = (await self._timeline(setup, entity_id)).points[-1].metrics
+
+        assert metrics.value == Dezimal(120000)
+        assert metrics.net_contributions == Dezimal(70000)
+
+    @pytest.mark.asyncio
+    async def test_shares_bought_that_day_may_settle_later(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        for day, amount in (("2024-01-10", "1000"), ("2025-01-01", "1100")):
+            _investment_tx(
+                conn,
+                entity_id,
+                "BUY",
+                f"{day}T09:00:00",
+                amount,
+                shares="10",
+                source="REAL",
+            )
+        for day, shares, value in (
+            ("2025-01-01", "10", "1500"),
+            ("2025-01-02", "10", "1500"),
+            ("2025-01-03", "20", "3200"),
+        ):
+            _stock_holding(
+                conn, _insert_position(conn, entity_id, day), shares, value, None
+            )
+        conn.commit()
+
+        result = await _use_case(repository).execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.STOCK_ETF)],
+                entities=[entity_id],
+                to_date=date(2025, 1, 3),
+            )
+        )
+
+        assert result.points[-1].metrics.net_contributions == Dezimal(2100)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("from_date", [None, date(2024, 6, 10)])
+    async def test_a_purchase_moved_out_between_snapshots(self, setup, from_date):
+        _, conn = setup
+        entity_id = uuid4()
+        self._coin_leg(conn, entity_id, "BUY", "2024-01-10", "20000", "EUR")
+        self._coin_leg(conn, entity_id, "BUY", "2024-06-20", "60000", "EUR")
+        for day in ("2024-06-01", "2025-01-01", "2025-01-02"):
+            self._held(conn, entity_id, day, "1", "60000")
+
+        result = await self._timeline(setup, entity_id, from_date=from_date)
+
+        metrics = result.points[-1].metrics
+        assert metrics.value == Dezimal(60000)
+        assert metrics.gain == Dezimal(0 if from_date else 40000)
+
+    @pytest.mark.asyncio
+    async def test_a_purchase_while_the_holding_changes_currency(self, setup):
+        _, conn = setup
+        entity_id = uuid4()
+        self._coin_leg(conn, entity_id, "BUY", "2024-01-10", "12500", "USD")
+        self._held(conn, entity_id, "2024-06-01", "1", "12500", currency="USD")
+        self._coin_leg(conn, entity_id, "BUY", "2024-09-01", "12500", "USDT")
+        for day in ("2025-01-01", "2025-01-02"):
+            self._held(conn, entity_id, day, "2", "20000")
+
+        result = await self._timeline(setup, entity_id, historic=False)
+
+        metrics = result.points[-1].metrics
+        assert metrics.value == Dezimal(20000)
+        assert metrics.gain == Dezimal(0)
+
+    @pytest.mark.asyncio
+    async def test_a_coin_reported_with_its_cost_contributes_that_cost(self, setup):
+        _, conn = setup
+        entity_id = uuid4()
+        self._coin_leg(conn, entity_id, "BUY", "2024-01-10", "80000", "EUR", "4")
+        for day in ("2025-01-01", "2025-01-02"):
+            self._held(conn, entity_id, day, "1", "60000")
+        conn.execute(
+            "INSERT INTO crypto_currency_initial_investments "
+            "SELECT id, id, 'EUR', '20000', '20000' FROM crypto_currency_positions"
+        )
+
+        metrics = (await self._timeline(setup, entity_id)).points[-1].metrics
+
+        assert metrics.value == Dezimal(60000)
+        assert metrics.net_contributions == Dezimal(20000)
 
 
 class TestManualPositionReconciliation:
