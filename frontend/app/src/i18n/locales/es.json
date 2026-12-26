@@ -4519,6 +4519,96 @@
   },
   "calculations": {
     "title": "Cálculos",
+    "tabs": {
+      "savings": "Ahorro",
+      "rental": "Alquiler"
+    },
+    "rental": {
+      "compare": "Comparar otra opción",
+      "loadProperty": "Cargar un inmueble",
+      "createProperty": "Crear inmueble",
+      "scenarioName": "Nombre del escenario",
+      "empty": {
+        "title": "Escribe el precio y el alquiler",
+        "description": "Los números se calculan mientras escribes."
+      },
+      "sections": {
+        "purchase": "Compra",
+        "financing": "Financiación",
+        "rental": "Alquiler",
+        "taxes": "Impuestos",
+        "sale": "Venta y evolución"
+      },
+      "fields": {
+        "price": "Precio",
+        "expenses": "Gastos de compra",
+        "renovation": "Reforma y otros",
+        "financed": "Financiado",
+        "interestRate": "Interés",
+        "loanYears": "Plazo",
+        "rent": "Alquiler al mes",
+        "vacancyRate": "Vacancia",
+        "yearlyCosts": "Gastos al año",
+        "marginalTaxRate": "Tramo marginal",
+        "yearlyAmortization": "Amortización al año",
+        "marketValue": "Valor de mercado",
+        "saleYears": "Vender en",
+        "saleExpenses": "Gastos de venta",
+        "valueGrowth": "Subida anual del valor",
+        "rentGrowth": "Subida anual del alquiler",
+        "costGrowth": "Subida anual de los gastos"
+      },
+      "years": "años",
+      "range": "Entre {min} y {max}",
+      "changeUnit": "{field}: cambiar a {unit}",
+      "figures": {
+        "ownCapital": "Dinero necesario",
+        "installment": "Cuota del préstamo",
+        "cashflow": "Flujo de caja al mes",
+        "grossYield": "Rentabilidad bruta",
+        "netYield": "Rentabilidad neta",
+        "coc": "CoC",
+        "debtCoverage": "Cobertura de la deuda",
+        "tax": "Impuestos al mes",
+        "netCashflow": "Flujo de caja neto al mes",
+        "netCoc": "CoC neto",
+        "irr": "TIR",
+        "profit": "Beneficio total",
+        "breakEven": "Primer año con beneficio"
+      },
+      "hints": {
+        "ownCapital": "Compra, gastos y reforma, menos lo financiado",
+        "grossYield": "Alquiler entre el precio",
+        "netYield": "Alquiler menos gastos, entre el coste total",
+        "coc": "Flujo de caja entre el dinero puesto",
+        "debtCoverage": "Veces que el alquiler, menos los gastos, paga la cuota",
+        "netCoc": "CoC después de impuestos",
+        "irr": "Rentabilidad al año si vendes al final",
+        "profit": "Alquileres y venta, menos todo lo pagado",
+        "breakEven": "Si vendes ese año"
+      },
+      "target": {
+        "label": "Para un CoC del",
+        "maxPrice": "Precio máximo",
+        "minRent": "Alquiler mínimo al mes"
+      },
+      "chart": {
+        "title": "Beneficio según el año de venta",
+        "description": "Antes de los impuestos de la venta"
+      },
+      "yearly": {
+        "title": "Año a año",
+        "year": "Año",
+        "income": "Alquiler",
+        "costs": "Gastos",
+        "loan": "Préstamo",
+        "tax": "Impuestos",
+        "cashflow": "Flujo de caja",
+        "value": "Valor",
+        "debt": "Deuda",
+        "profit": "Beneficio si vendes"
+      }
+    },
     "savings": {
       "title": "Calculadora de Ahorro",
       "description": "Calcula y compara aportaciones periódicas en distintos escenarios, con proyecciones de jubilación opcionales.",

@@ -1,0 +1,273 @@
+import { useMemo, useState } from "react"
+import { useNavigate } from "react-router-dom"
+import { ChevronDown, House, Plus } from "lucide-react"
+
+import {
+  ScenarioComparison,
+  ScenarioDot,
+  ScenarioSummary,
+  type ScenarioColumn,
+} from "@/components/calculations/rental/ScenarioComparison"
+import { SaleProjection } from "@/components/calculations/rental/SaleProjection"
+import { ScenarioForm } from "@/components/calculations/rental/ScenarioForm"
+import {
+  RealEstateFormModal,
+  type RealEstateFormData,
+} from "@/components/RealEstateFormModal"
+import { Button } from "@/components/ui/Button"
+import { Card } from "@/components/ui/Card"
+import { EmptyState } from "@/components/ui/EmptyState"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/Popover"
+import { useAppContext } from "@/context/AppContext"
+import { useFinancialData } from "@/context/FinancialDataContext"
+import { useRentalAnalyses } from "@/hooks/useRentalAnalysis"
+import { useI18n } from "@/i18n"
+import { cn } from "@/lib/utils"
+import type { RealEstate } from "@/types"
+import { convertCurrency } from "@/utils/financialDataUtils"
+import {
+  buildScenarioRequest,
+  DEFAULT_INPUTS,
+  isPriced,
+  MAX_SCENARIOS,
+  propertyFromScenario,
+  scenarioFromProperty,
+  type RentalScenario,
+  type RentalScenarioInputs,
+} from "@/utils/rentalScenario"
+
+const CARD_CLASS =
+  "-mx-6 rounded-none border-x-0 p-4 sm:p-5 md:mx-0 md:rounded-lg md:border-x"
+
+const newScenario = (
+  slot: number,
+  inputs: RentalScenarioInputs = DEFAULT_INPUTS,
+  name = "",
+): RentalScenario => ({ id: `${slot}-${Date.now()}`, slot, name, inputs })
+
+/**
+ * Rental profitability of properties that do not have to be saved, with up to
+ * four options side by side. Each option is a full copy, so anything can differ.
+ */
+export function RentalCalculator() {
+  const { t } = useI18n()
+  const texts = t.calculations.rental
+  const navigate = useNavigate()
+  const { settings, exchangeRates } = useAppContext()
+  const { realEstateList } = useFinancialData()
+  const currency = settings.general.defaultCurrency
+
+  const [scenarios, setScenarios] = useState(() => [newScenario(0)])
+  const [selectedId, setSelectedId] = useState(scenarios[0].id)
+  const [target, setTarget] = useState("6")
+  const [isPickerOpen, setIsPickerOpen] = useState(false)
+  const [draft, setDraft] = useState<Partial<RealEstateFormData> | null>(null)
+
+  const active = scenarios.find(s => s.id === selectedId) ?? scenarios[0]
+  const isFull = scenarios.length >= MAX_SCENARIOS
+  const canLoad = !isFull || !isPriced(active.inputs)
+
+  const requests = useMemo(
+    () =>
+      Object.fromEntries(
+        scenarios.map(({ id, inputs }) => [
+          id,
+          buildScenarioRequest(inputs, currency, target),
+        ]),
+      ),
+    [scenarios, currency, target],
+  )
+  const figures = useRentalAnalyses(requests)
+
+  const defaultName = ({ slot }: RentalScenario) =>
+    t.calculations.savings.scenarioName.replace("{number}", String(slot + 1))
+  const columns: ScenarioColumn[] = scenarios.map(scenario => ({
+    scenario,
+    label: scenario.name.trim() || defaultName(scenario),
+    analysis: figures[scenario.id]?.analysis ?? null,
+    isUpdating: figures[scenario.id]?.isUpdating ?? false,
+  }))
+  const activeColumn = columns.find(c => c.scenario.id === active.id)!
+
+  const updateActive = (changes: Partial<RentalScenario>) =>
+    setScenarios(previous =>
+      previous.map(s => (s.id === active.id ? { ...s, ...changes } : s)),
+    )
+
+  const addScenario = (inputs: RentalScenarioInputs, name?: string) => {
+    const slot = Array.from({ length: MAX_SCENARIOS }, (_, i) => i).find(
+      i => !scenarios.some(s => s.slot === i),
+    )
+    if (slot === undefined) return
+    const added = newScenario(slot, inputs, name)
+    setScenarios([...scenarios, added])
+    setSelectedId(added.id)
+  }
+
+  const removeActive = () => {
+    const index = scenarios.indexOf(active)
+    const rest = scenarios.filter(s => s !== active)
+    setScenarios(rest)
+    setSelectedId(rest[Math.max(index - 1, 0)].id)
+  }
+
+  const loadProperty = (property: RealEstate) => {
+    const inputs = scenarioFromProperty(property, amount =>
+      convertCurrency(amount, property.currency, currency, exchangeRates),
+    )
+    const { name } = property.basic_info
+    if (isPriced(active.inputs)) addScenario(inputs, name)
+    else updateActive({ inputs, name })
+    setIsPickerOpen(false)
+  }
+
+  return (
+    <>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {scenarios.length > 1 &&
+            columns.map(({ scenario, label }) => (
+              <button
+                key={scenario.id}
+                type="button"
+                aria-pressed={scenario.id === active.id}
+                onClick={() => setSelectedId(scenario.id)}
+                className={cn(
+                  "inline-flex h-9 max-w-48 items-center gap-2 rounded-full border px-3 text-sm transition-colors",
+                  scenario.id === active.id
+                    ? "border-foreground/40 bg-muted font-medium"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <ScenarioDot scenario={scenario} />
+                <span className="truncate">{label}</span>
+              </button>
+            ))}
+          {!isFull && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!isPriced(active.inputs)}
+              onClick={() => addScenario(active.inputs)}
+              className="rounded-full"
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              {texts.compare}
+            </Button>
+          )}
+          {realEstateList.length > 0 && (
+            <Popover open={isPickerOpen} onOpenChange={setIsPickerOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!canLoad}
+                  className="ml-auto"
+                >
+                  <House className="mr-1.5 h-4 w-4" />
+                  {texts.loadProperty}
+                  <ChevronDown className="ml-1 h-4 w-4" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                className="max-h-72 overflow-auto p-1"
+              >
+                {realEstateList.map(property => (
+                  <button
+                    key={property.id}
+                    type="button"
+                    onClick={() => loadProperty(property)}
+                    className="block w-full truncate rounded px-3 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                  >
+                    {property.basic_info.name}
+                  </button>
+                ))}
+              </PopoverContent>
+            </Popover>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-6">
+          <ScenarioForm
+            scenario={active}
+            defaultName={defaultName(active)}
+            currency={currency}
+            onChange={updateActive}
+            onRemove={scenarios.length > 1 ? removeActive : undefined}
+            summary={
+              <ScenarioSummary column={activeColumn} currency={currency} />
+            }
+            footer={
+              <Button
+                variant="outline"
+                className="w-full"
+                disabled={!activeColumn.analysis || activeColumn.isUpdating}
+                onClick={() =>
+                  setDraft(
+                    propertyFromScenario(
+                      active,
+                      activeColumn.analysis!,
+                      currency,
+                      t,
+                    ),
+                  )
+                }
+              >
+                {texts.createProperty}
+              </Button>
+            }
+          />
+
+          <div className="min-w-0 space-y-4">
+            {columns.some(column => isPriced(column.scenario.inputs)) ? (
+              <>
+                <Card className={CARD_CLASS}>
+                  <ScenarioComparison
+                    columns={columns}
+                    activeId={active.id}
+                    onSelect={setSelectedId}
+                    currency={currency}
+                    target={target}
+                    onTargetChange={setTarget}
+                  />
+                </Card>
+                {columns.some(column => column.analysis?.projection) && (
+                  <Card className={CARD_CLASS}>
+                    <SaleProjection
+                      columns={columns}
+                      activeId={active.id}
+                      currency={currency}
+                    />
+                  </Card>
+                )}
+              </>
+            ) : (
+              <Card className={CARD_CLASS}>
+                <EmptyState
+                  icon={House}
+                  title={texts.empty.title}
+                  description={texts.empty.description}
+                />
+              </Card>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <RealEstateFormModal
+        isOpen={draft !== null}
+        draft={draft}
+        onClose={() => setDraft(null)}
+        onSuccess={() => {
+          setDraft(null)
+          navigate("/real-estate")
+        }}
+      />
+    </>
+  )
+}

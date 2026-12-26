@@ -475,6 +475,26 @@ class TestMcpTools:
         assert result["with_vacancy"]["cashflow"] == 320
 
     @pytest.mark.asyncio
+    async def test_rental_calculation_of_an_offer(self, tools):
+        result = await tools.ok(
+            "calculate_rental",
+            currency="EUR",
+            purchase_price="180000",
+            purchase_expense_rate="0.1",
+            rents=[{"amount": "1000"}],
+            loans=[{"financed_rate": "0.8", "interest_rate": "0.03", "years": 30}],
+            projection={"years": 10, "value_growth": "0.02"},
+            target_coc="0.08",
+        )
+
+        assert result["own_capital"] == 54000
+        assert result["loan_payments"] == pytest.approx(607.11, abs=0.01)
+        assert len(result["projection"]["periods"]) == 10
+        assert result["projection"]["irr"] > 0.1
+        assert result["targets"]["max_purchase_price"] > 180000
+        assert result["targets"]["min_rent"] < 1000
+
+    @pytest.mark.asyncio
     async def test_fetch_requests_two_factor_without_leaking_details(
         self, tools, mcp_env
     ):

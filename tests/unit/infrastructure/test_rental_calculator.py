@@ -6,7 +6,14 @@ from dateutil.relativedelta import relativedelta
 from domain.dezimal import Dezimal
 from domain.earnings_expenses import FlowFrequency
 from domain.exception.exceptions import CalculationInputError
-from domain.rental_calculator import RentalCost, RentalFlow, RentalLoan, RentalParams
+from domain.global_position import InterestType
+from domain.rental_calculator import (
+    RentalCost,
+    RentalFlow,
+    RentalLoan,
+    RentalParams,
+    RentalProjectionParams,
+)
 from infrastructure.calculations.loan_calculator import LoanCalculator
 from infrastructure.calculations.rental_calculator import RentalCalculator
 
@@ -91,6 +98,8 @@ class TestReturns:
         assert float(returns.coc_with_amortization) == _approx(660 * 12 / 58000)
         assert float(returns.net_coc) == _approx(162 * 12 / 58000)
         assert float(returns.roe) == _approx(310 * 12 / 70000)
+        assert float(returns.debt_coverage) == _approx(910 / 600)
+        assert float(analysis.gross_yield) == _approx(12000 / 180000)
         assert float(returns.payback_months) == _approx(58000 / 162)
 
     def test_without_tax_rate_the_taxed_figures_are_empty(self):
@@ -139,6 +148,8 @@ class TestReturns:
 
         assert analysis.full_occupancy.cashflow == 0
         assert analysis.full_occupancy.roi is None
+        assert analysis.full_occupancy.debt_coverage is None
+        assert analysis.gross_yield is None
 
     def test_a_losing_rental_never_pays_back(self):
         returns = _analyze(_params(rents=[RentalFlow(Dezimal(400))])).full_occupancy
@@ -363,6 +374,231 @@ class TestProjection:
         assert float(converted.debt) == _approx(year.debt)
         with pytest.raises(CalculationInputError, match="USD"):
             self._project(_params(loans=[loan]))
+
+
+class TestNewLoan:
+    @staticmethod
+    def _new(**overrides) -> RentalLoan:
+        return RentalLoan(
+            **{
+                "financed_rate": Dezimal("0.8"),
+                "interest_rate": Dezimal("0.03"),
+                "years": 30,
+                **overrides,
+            }
+        )
+
+    def test_works_out_the_installment(self):
+        analysis = _analyze(_params(loans=[self._new()]))
+
+        assert analysis.financed == 144000
+        assert analysis.debt == 144000
+        assert analysis.own_capital == 54000
+        assert float(analysis.loan_payments) == _approx(607.11, 0.01)
+        assert analysis.interests == 360
+        assert float(analysis.full_occupancy.coc_with_amortization) == _approx(
+            (910 - 360) * 12 / 54000
+        )
+
+    def test_an_amount_wins_over_the_fraction_of_the_price(self):
+        analysis = _analyze(
+            _params(loans=[self._new(loan_amount=Dezimal(100000), years=10)])
+        )
+
+        assert analysis.financed == 100000
+        assert float(analysis.loan_payments) == _approx(965.61, 0.01)
+
+    def test_without_interests(self):
+        analysis = _analyze(_params(loans=[self._new(interest_rate=Dezimal(0))]))
+
+        assert analysis.loan_payments == 400
+
+    def test_is_paid_off_at_the_end_of_its_term(self):
+        projection = _analyze(
+            _params(
+                loans=[self._new(years=15)],
+                projection=RentalProjectionParams(years=16),
+            )
+        ).projection
+
+        debts = [period.debt for period in projection.periods]
+        assert debts[0] > debts[1] > debts[13] > 5000
+        assert float(debts[14]) == _approx(0)
+        assert projection.periods[15].loan_payments == 0
+
+    @pytest.mark.parametrize(
+        "incomplete",
+        [
+            {"financed_rate": None},
+            {"interest_rate": None},
+            {"years": None},
+            {"years": 0},
+            {"years": 500},
+            {"interest_rate": Dezimal("-0.01")},
+            {"interest_type": InterestType.VARIABLE},
+        ],
+    )
+    def test_needs_to_be_complete(self, incomplete):
+        with pytest.raises(CalculationInputError):
+            _analyze(_params(loans=[self._new(**incomplete)]))
+
+
+class TestSale:
+    CASH = dict(
+        purchase_expenses=[],
+        purchase_price=Dezimal(100000),
+        market_value=Dezimal(100000),
+        rents=[RentalFlow(Dezimal(1000))],
+        costs=[RentalCost(Dezimal(2000), FlowFrequency.YEARLY)],
+        loans=[],
+        annual_amortizations=[],
+        marginal_tax_rate=None,
+    )
+
+    def _projection(self, years, growth=None, **overrides):
+        return _analyze(
+            _params(
+                **{
+                    **self.CASH,
+                    "projection": RentalProjectionParams(years=years, **(growth or {})),
+                    **overrides,
+                }
+            )
+        ).projection
+
+    def test_there_is_no_projection_unless_asked(self):
+        assert _analyze(_params()).projection is None
+
+    def test_profit_and_yearly_return(self):
+        projection = self._projection(5)
+
+        # 10000 a year, and the price back at the end
+        assert [p.net_cashflow for p in projection.periods] == [10000] * 5
+        assert [p.profit for p in projection.periods] == [
+            10000,
+            20000,
+            30000,
+            40000,
+            50000,
+        ]
+        assert projection.profit == 50000
+        assert float(projection.irr) == _approx(0.1, 1e-8)
+
+    def test_growth_starts_the_second_year_and_the_value_from_the_first(self):
+        projection = self._projection(
+            3,
+            {
+                "rent_growth": Dezimal("0.1"),
+                "cost_growth": Dezimal("0.5"),
+                "value_growth": Dezimal("0.02"),
+            },
+        )
+
+        assert [p.income for p in projection.periods] == [12000, 13200, 14520]
+        assert [p.costs for p in projection.periods] == [2000, 3000, 4500]
+        assert [p.market_value for p in projection.periods] == [
+            102000,
+            104040,
+            Dezimal("106120.8"),
+        ]
+
+    def test_sale_expenses_and_debt_come_out_of_the_profit(self):
+        projection = self._projection(
+            1,
+            {"sale_expense_rate": Dezimal("0.05")},
+            purchase_expense_rate=Dezimal("0.1"),
+            loans=[
+                _loan(
+                    500,
+                    100,
+                    loan_amount=Dezimal(60000),
+                    until=YESTERDAY,
+                    principal_outstanding=Dezimal(60000),
+                )
+            ],
+        )
+
+        # 10000 collected, 95000 of the sale, less the debt and the 50000 put in
+        assert projection.profit == -5000
+        assert float(projection.irr) == _approx(-0.1, 1e-8)
+
+    def test_no_yearly_return_without_own_money(self):
+        projection = self._projection(
+            2, loans=[_loan(loan_amount=Dezimal(120000), until=YESTERDAY)]
+        )
+
+        assert projection.irr is None
+
+    def test_losing_everything_has_no_yearly_return(self):
+        projection = self._projection(2, rents=[], market_value=Dezimal(0))
+
+        assert projection.profit == -104000
+        assert projection.irr is None
+
+    @pytest.mark.parametrize(
+        "years, growth",
+        [
+            (0, {}),
+            (51, {}),
+            (5, {"value_growth": Dezimal(-1)}),
+            (5, {"rent_growth": Dezimal(-2)}),
+        ],
+    )
+    def test_rejects_impossible_projections(self, years, growth):
+        with pytest.raises(CalculationInputError):
+            self._projection(years, growth)
+
+
+class TestTargets:
+    @staticmethod
+    def _offer(**overrides) -> RentalParams:
+        return _params(
+            **{
+                "purchase_expenses": [Dezimal(12000)],
+                "purchase_expense_rate": Dezimal("0.1"),
+                "loans": [
+                    RentalLoan(
+                        financed_rate=Dezimal("0.7"),
+                        interest_rate=Dezimal("0.03"),
+                        years=25,
+                    )
+                ],
+                "vacancy_rate": Dezimal("0.05"),
+                "target_coc": Dezimal("0.06"),
+                **overrides,
+            }
+        )
+
+    def test_each_one_reaches_the_target(self):
+        targets = _analyze(self._offer()).targets
+
+        with_price = _analyze(self._offer(purchase_price=targets.max_purchase_price))
+        with_rent = _analyze(self._offer(rents=[RentalFlow(targets.min_rent)]))
+
+        assert float(with_price.with_vacancy.coc) == _approx(0.06, 1e-9)
+        assert float(with_rent.with_vacancy.coc) == _approx(0.06, 1e-9)
+        assert targets.max_purchase_price < 180000
+        assert targets.min_rent > 1000
+
+    def test_unreachable(self):
+        without_own_money = RentalLoan(
+            financed_rate=Dezimal("1.2"), interest_rate=Dezimal("0.03"), years=25
+        )
+
+        assert _analyze(self._offer(rents=[])).targets.max_purchase_price is None
+        targets = _analyze(self._offer(loans=[without_own_money])).targets
+        assert targets.max_purchase_price is None
+        assert targets.min_rent is None
+
+    def test_any_rent_reaches_a_low_enough_target(self):
+        targets = _analyze(
+            self._offer(loans=[], costs=[], target_coc=Dezimal(0))
+        ).targets
+
+        assert targets.min_rent == 0
+
+    def test_only_when_asked(self):
+        assert _analyze(self._offer(target_coc=None)).targets is None
 
 
 class TestParams:

@@ -1,6 +1,7 @@
 import abc
 from datetime import date
 
+from domain.dezimal import Dezimal
 from domain.global_position import InstallmentFrequency
 from domain.loan_calculator import (
     LoanCalculationParams,
@@ -19,6 +20,12 @@ class LoanCalculatorPort(metaclass=abc.ABCMeta):
     def next_installment_date(
         self, start: date, end: date, frequency: InstallmentFrequency, today: date
     ) -> date:
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def installment(
+        self, principal: Dezimal, period_rate: Dezimal, payments: int
+    ) -> Dezimal:
         raise NotImplementedError
 
     @abc.abstractmethod

@@ -104,6 +104,46 @@ class TestCalculateRental:
         assert body["with_vacancy"]["net_cashflow"] == pytest.approx(127)
 
     @pytest.mark.asyncio
+    async def test_an_offer_with_its_projection_and_targets(self, client):
+        response = await client.post(
+            RENTAL_URL,
+            json={
+                "currency": "EUR",
+                "purchase_price": 200000,
+                "purchase_expense_rate": 0.1,
+                "market_value": 200000,
+                "rents": [{"amount": 1100}],
+                "loans": [{"financed_rate": 0.8, "interest_rate": 0.03, "years": 30}],
+                "projection": {
+                    "years": 3,
+                    "rent_growth": 0.02,
+                    "value_growth": 0.03,
+                    "sale_expense_rate": 0.05,
+                },
+                "target_coc": 0.08,
+            },
+        )
+
+        assert response.status_code == 200
+        body = await response.get_json()
+        assert body["own_capital"] == 60000
+        assert body["gross_yield"] == pytest.approx(0.066)
+        assert body["loan_payments"] == pytest.approx(674.57, abs=0.01)
+        assert body["interests"] == pytest.approx(400)
+        assert body["full_occupancy"]["debt_coverage"] == pytest.approx(
+            1.6307, abs=1e-4
+        )
+        projection = body["projection"]
+        assert [p["income"] for p in projection["periods"]] == pytest.approx(
+            [13200, 13464, 13733.28]
+        )
+        assert projection["periods"][2]["market_value"] == pytest.approx(218545.4)
+        assert projection["profit"] == projection["periods"][2]["profit"]
+        assert projection["irr"] == pytest.approx(0.0787414)
+        assert body["targets"]["max_purchase_price"] > 200000
+        assert body["targets"]["min_rent"] < 1100
+
+    @pytest.mark.asyncio
     async def test_minimal_request(self, client):
         response = await client.post(
             RENTAL_URL,
@@ -114,6 +154,8 @@ class TestCalculateRental:
         body = await response.get_json()
         assert body["full_occupancy"]["roi"] is None
         assert body["with_vacancy"] is None
+        assert body["projection"] is None
+        assert body["targets"] is None
 
     @pytest.mark.asyncio
     async def test_skips_what_is_no_longer_paid(self, client):
@@ -149,6 +191,9 @@ class TestCalculateRental:
             _body(rents=[{"frequency": "MONTHLY"}]),
             _body(rents=[{"amount": 10, "until": "soon"}]),
             _body(rents=[{"amount": 10, "currency": "XYZ"}]),
+            _body(loans=[{"loan_amount": 100000}]),
+            _body(projection={"years": 0}),
+            _body(projection={"rent_growth": 0.02}),
         ],
     )
     async def test_invalid_requests(self, client, body):

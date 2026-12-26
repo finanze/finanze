@@ -54,15 +54,34 @@ class RentalCostInput(RentalFlowInput):
 
 
 class RentalLoanInput(RentalFlowInput):
-    amount: Decimal = Field(ge=0, description="Installment.")
+    amount: Optional[Decimal] = Field(
+        default=None,
+        ge=0,
+        description="Installment. Omit it for a new fixed-rate loan: it is worked out from interest_rate, years and either loan_amount or financed_rate.",
+    )
     loan_amount: Optional[Decimal] = Field(
         default=None, ge=0, description="Initial principal."
     )
+    financed_rate: Optional[Decimal] = Field(
+        default=None, ge=0, description="Fraction of the price, e.g. 0.8 for 80%."
+    )
+    interest_rate: Rate = None
+    years: Optional[int] = Field(default=None, gt=0, description="Term of a new loan.")
     principal_outstanding: Optional[Decimal] = Field(
         default=None, ge=0, description="Current outstanding principal."
     )
     installment_interests: Optional[Decimal] = Field(
         default=None, ge=0, description="Interests within each installment."
+    )
+
+
+class RentalProjectionInput(BaseModel):
+    years: int = Field(ge=1, le=50, description="Years until the property is sold.")
+    rent_growth: Rate = None
+    cost_growth: Rate = None
+    value_growth: Rate = None
+    sale_expense_rate: Optional[Decimal] = Field(
+        default=None, ge=0, le=1, description="Fraction of the sale price."
     )
 
 
@@ -163,15 +182,17 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         purchase_expenses: Annotated[
             Decimal, Field(ge=0, description="Taxes, notary, renovation and so on.")
         ] = Decimal(0),
+        purchase_expense_rate: Annotated[
+            Optional[Decimal],
+            Field(ge=0, description="More expenses, as a fraction of the price."),
+        ] = None,
         costs: Annotated[
             Optional[list[RentalCostInput]],
             Field(description="Recurring costs other than loans."),
         ] = None,
         loans: Annotated[
             Optional[list[RentalLoanInput]],
-            Field(
-                description="Loans of the property. Use calculate_loan for the installment and its interests."
-            ),
+            Field(description="Loans of the property."),
         ] = None,
         vacancy_rate: Annotated[
             Optional[Decimal],
@@ -183,13 +204,26 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         marginal_tax_rate: Annotated[
             Optional[Decimal], Field(ge=0, le=1, description="As a fraction.")
         ] = None,
+        projection: Annotated[
+            Optional[RentalProjectionInput],
+            Field(
+                description="Adds a table by years, with the profit and the IRR of selling at the end."
+            ),
+        ] = None,
+        target_coc: Annotated[
+            Optional[Decimal],
+            Field(
+                description="Cash on cash wanted, as a fraction. Adds the maximum price and the minimum monthly rent that reach it."
+            ),
+        ] = None,
     ):
-        """Rental profitability of a property that does not have to be saved: monthly cash flow, estimated tax, ROI, cash on cash, ROE and payback, with full occupancy and, given a vacancy rate, also counting it. For saved properties, list_real_estate already includes this analysis."""
+        """Rental profitability of a property that does not have to be saved: monthly cash flow, estimated tax, gross yield, ROI, cash on cash, ROE, debt coverage and payback, with full occupancy and, given a vacancy rate, also counting it. For saved properties, list_real_estate already includes this analysis."""
         return await ucs.calculate_rental.execute(
             RentalParams(
                 currency=currency,
                 purchase_price=purchase_price,
                 purchase_expenses=[purchase_expenses],
+                purchase_expense_rate=purchase_expense_rate,
                 market_value=market_value
                 if market_value is not None
                 else purchase_price,
@@ -199,6 +233,8 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 vacancy_rate=vacancy_rate,
                 annual_amortizations=[annual_amortization],
                 marginal_tax_rate=marginal_tax_rate,
+                projection=projection.model_dump() if projection else None,
+                target_coc=target_coc,
             )
         )
 

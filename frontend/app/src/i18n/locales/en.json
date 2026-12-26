@@ -4507,6 +4507,96 @@
   },
   "calculations": {
     "title": "Calculations",
+    "tabs": {
+      "savings": "Savings",
+      "rental": "Rental"
+    },
+    "rental": {
+      "compare": "Compare another option",
+      "loadProperty": "Load a property",
+      "createProperty": "Create property",
+      "scenarioName": "Scenario name",
+      "empty": {
+        "title": "Enter the price and the rent",
+        "description": "The figures are worked out as you type."
+      },
+      "sections": {
+        "purchase": "Purchase",
+        "financing": "Financing",
+        "rental": "Rental",
+        "taxes": "Taxes",
+        "sale": "Sale and growth"
+      },
+      "fields": {
+        "price": "Price",
+        "expenses": "Purchase expenses",
+        "renovation": "Renovation and other",
+        "financed": "Financed",
+        "interestRate": "Interest",
+        "loanYears": "Term",
+        "rent": "Monthly rent",
+        "vacancyRate": "Vacancy",
+        "yearlyCosts": "Yearly costs",
+        "marginalTaxRate": "Marginal tax rate",
+        "yearlyAmortization": "Yearly depreciation",
+        "marketValue": "Market value",
+        "saleYears": "Sell in",
+        "saleExpenses": "Sale expenses",
+        "valueGrowth": "Yearly value growth",
+        "rentGrowth": "Yearly rent growth",
+        "costGrowth": "Yearly cost growth"
+      },
+      "years": "years",
+      "range": "Between {min} and {max}",
+      "changeUnit": "{field}: change to {unit}",
+      "figures": {
+        "ownCapital": "Money needed",
+        "installment": "Loan installment",
+        "cashflow": "Monthly cashflow",
+        "grossYield": "Gross yield",
+        "netYield": "Net yield",
+        "coc": "CoC",
+        "debtCoverage": "Debt coverage",
+        "tax": "Monthly taxes",
+        "netCashflow": "Monthly net cashflow",
+        "netCoc": "Net CoC",
+        "irr": "IRR",
+        "profit": "Total profit",
+        "breakEven": "First year with profit"
+      },
+      "hints": {
+        "ownCapital": "Purchase, expenses and renovation, less what is financed",
+        "grossYield": "Rent over the price",
+        "netYield": "Rent less costs, over the total cost",
+        "coc": "Cashflow over the money you put in",
+        "debtCoverage": "Times the rent, less costs, pays the installment",
+        "netCoc": "CoC after taxes",
+        "irr": "Yearly return if you sell at the end",
+        "profit": "Rents and sale, less everything paid",
+        "breakEven": "If you sell that year"
+      },
+      "target": {
+        "label": "For a CoC of",
+        "maxPrice": "Maximum price",
+        "minRent": "Minimum monthly rent"
+      },
+      "chart": {
+        "title": "Profit by year of sale",
+        "description": "Before the taxes of the sale"
+      },
+      "yearly": {
+        "title": "Year by year",
+        "year": "Year",
+        "income": "Rent",
+        "costs": "Costs",
+        "loan": "Loan",
+        "tax": "Taxes",
+        "cashflow": "Cashflow",
+        "value": "Value",
+        "debt": "Debt",
+        "profit": "Profit if sold"
+      }
+    },
     "savings": {
       "title": "Savings Calculator",
       "description": "Calculate and compare periodic savings across different scenarios, with optional retirement projections.",

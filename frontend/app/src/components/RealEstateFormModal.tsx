@@ -88,10 +88,12 @@ interface RealEstateFormModalProps {
   isOpen: boolean
   onClose: () => void
   property?: RealEstate | null
+  /** What a new property starts with. */
+  draft?: Partial<RealEstateFormData> | null
   onSuccess: () => void
 }
 
-interface FormData {
+export interface RealEstateFormData {
   currency: string
   basic_info: {
     name: string
@@ -131,6 +133,7 @@ export function RealEstateFormModal({
   isOpen,
   onClose,
   property,
+  draft,
   onSuccess,
 }: RealEstateFormModalProps) {
   const { t, locale } = useI18n()
@@ -143,7 +146,7 @@ export function RealEstateFormModal({
     ensurePeriodicFlows,
   } = useFinancialData()
 
-  const initialFormData: FormData = {
+  const initialFormData: RealEstateFormData = {
     currency: settings.general.defaultCurrency,
     basic_info: {
       name: "",
@@ -169,7 +172,7 @@ export function RealEstateFormModal({
     },
   }
 
-  const [formData, setFormData] = useState<FormData>(initialFormData)
+  const [formData, setFormData] = useState<RealEstateFormData>(initialFormData)
   const [photo, setPhoto] = useState<File | null>(null)
   const [photoPreview, setPhotoPreview] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -689,16 +692,16 @@ export function RealEstateFormModal({
             })
         }
       } else {
-        setFormData(initialFormData)
+        setFormData({ ...initialFormData, ...draft })
         setPhoto(null)
         setPhotoPreview(null)
       }
-      setHasUnsavedChanges(false)
+      setHasUnsavedChanges(!property && Boolean(draft))
       setValidationErrors([])
       setHasTriedSubmit(false)
       setRemoveUnassignedFlows(false)
     }
-  }, [isOpen, property])
+  }, [isOpen, property, draft])
 
   const handleInputChange = (field: string, value: any) => {
     setFormData(prev => {

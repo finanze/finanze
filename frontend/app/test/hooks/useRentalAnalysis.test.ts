@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const calculateRental = vi.hoisted(() => vi.fn())
 vi.mock("@/services/api", () => ({ calculateRental }))
 
-import { useRentalAnalysis } from "@/hooks/useRentalAnalysis"
+import { useRentalAnalyses, useRentalAnalysis } from "@/hooks/useRentalAnalysis"
 import type { RentalAnalysis, RentalCalculationRequest } from "@/types/rental"
 
 const request = (purchase_price: number) =>
@@ -105,5 +105,84 @@ describe("useRentalAnalysis", () => {
 
     expect(calculateRental).toHaveBeenCalledTimes(1)
     expect(result.current).toEqual({ analysis: null, isUpdating: false })
+  })
+})
+
+describe("useRentalAnalyses", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    calculateRental.mockReset()
+    calculateRental.mockImplementation(async (r: RentalCalculationRequest) =>
+      analysis(r.purchase_price),
+    )
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  const renderAnalyses = (initial: Record<string, number | null>) =>
+    renderHook(
+      ({ prices }: { prices: Record<string, number | null> }) =>
+        useRentalAnalyses(
+          Object.fromEntries(
+            Object.entries(prices).map(([id, price]) => [
+              id,
+              price === null ? null : request(price),
+            ]),
+          ),
+        ),
+      { initialProps: { prices: initial } },
+    )
+
+  it("asks again only for the one that changed", async () => {
+    const { result, rerender } = renderAnalyses({ a: 1, b: 2 })
+    await wait(300)
+    expect(calculateRental).toHaveBeenCalledTimes(2)
+
+    rerender({ prices: { a: 1, b: 3 } })
+    expect(result.current).toEqual({
+      a: { analysis: analysis(1), isUpdating: false },
+      b: { analysis: analysis(2), isUpdating: true },
+    })
+    await wait(300)
+    expect(calculateRental).toHaveBeenCalledTimes(3)
+    expect(result.current.b).toEqual({
+      analysis: analysis(3),
+      isUpdating: false,
+    })
+  })
+
+  it("does not lose the one on its way when another changes", async () => {
+    const { result, rerender } = renderAnalyses({ a: 1, b: 2 })
+    await wait(100)
+    rerender({ prices: { a: 1, b: 3 } })
+    await wait(300)
+
+    expect(result.current.a.analysis).toEqual(analysis(1))
+    expect(result.current.b.analysis).toEqual(analysis(3))
+  })
+
+  it("keeps the others when one fails or has nothing to ask", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    calculateRental.mockImplementation(async (r: RentalCalculationRequest) => {
+      if (r.purchase_price === 2) throw new Error("boom")
+      return analysis(r.purchase_price)
+    })
+    const { result, rerender } = renderAnalyses({ a: 1, b: 2, c: null })
+    await wait(300)
+    expect(result.current).toEqual({
+      a: { analysis: analysis(1), isUpdating: false },
+      b: { analysis: null, isUpdating: false },
+    })
+
+    rerender({ prices: { a: 1 } })
+    await wait(300)
+    expect(result.current).toEqual({
+      a: { analysis: analysis(1), isUpdating: false },
+    })
+    expect(calculateRental).toHaveBeenCalledTimes(2)
   })
 })

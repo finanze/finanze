@@ -4434,6 +4434,96 @@
   },
   "calculations": {
     "title": "Cálculos",
+    "tabs": {
+      "savings": "Poupança",
+      "rental": "Arrendamento"
+    },
+    "rental": {
+      "compare": "Comparar outra opção",
+      "loadProperty": "Carregar um imóvel",
+      "createProperty": "Criar imóvel",
+      "scenarioName": "Nome do cenário",
+      "empty": {
+        "title": "Escreva o preço e a renda",
+        "description": "Os números são calculados enquanto escreve."
+      },
+      "sections": {
+        "purchase": "Compra",
+        "financing": "Financiamento",
+        "rental": "Arrendamento",
+        "taxes": "Impostos",
+        "sale": "Venda e evolução"
+      },
+      "fields": {
+        "price": "Preço",
+        "expenses": "Despesas de compra",
+        "renovation": "Obras e outros",
+        "financed": "Financiado",
+        "interestRate": "Juro",
+        "loanYears": "Prazo",
+        "rent": "Renda por mês",
+        "vacancyRate": "Desocupação",
+        "yearlyCosts": "Custos por ano",
+        "marginalTaxRate": "Taxa marginal",
+        "yearlyAmortization": "Amortização por ano",
+        "marketValue": "Valor de mercado",
+        "saleYears": "Vender em",
+        "saleExpenses": "Despesas de venda",
+        "valueGrowth": "Subida anual do valor",
+        "rentGrowth": "Subida anual da renda",
+        "costGrowth": "Subida anual dos custos"
+      },
+      "years": "anos",
+      "range": "Entre {min} e {max}",
+      "changeUnit": "{field}: mudar para {unit}",
+      "figures": {
+        "ownCapital": "Dinheiro necessário",
+        "installment": "Prestação do empréstimo",
+        "cashflow": "Fluxo de caixa por mês",
+        "grossYield": "Rentabilidade bruta",
+        "netYield": "Rentabilidade líquida",
+        "coc": "CoC",
+        "debtCoverage": "Cobertura da dívida",
+        "tax": "Impostos por mês",
+        "netCashflow": "Fluxo de caixa líquido por mês",
+        "netCoc": "CoC líquido",
+        "irr": "TIR",
+        "profit": "Lucro total",
+        "breakEven": "Primeiro ano com lucro"
+      },
+      "hints": {
+        "ownCapital": "Compra, despesas e obras, menos o financiado",
+        "grossYield": "Renda a dividir pelo preço",
+        "netYield": "Renda menos custos, a dividir pelo custo total",
+        "coc": "Fluxo de caixa a dividir pelo dinheiro investido",
+        "debtCoverage": "Vezes que a renda, menos os custos, paga a prestação",
+        "netCoc": "CoC depois de impostos",
+        "irr": "Rentabilidade por ano se vender no fim",
+        "profit": "Rendas e venda, menos tudo o que foi pago",
+        "breakEven": "Se vender nesse ano"
+      },
+      "target": {
+        "label": "Para um CoC de",
+        "maxPrice": "Preço máximo",
+        "minRent": "Renda mínima por mês"
+      },
+      "chart": {
+        "title": "Lucro segundo o ano de venda",
+        "description": "Antes dos impostos da venda"
+      },
+      "yearly": {
+        "title": "Ano a ano",
+        "year": "Ano",
+        "income": "Renda",
+        "costs": "Custos",
+        "loan": "Empréstimo",
+        "tax": "Impostos",
+        "cashflow": "Fluxo de caixa",
+        "value": "Valor",
+        "debt": "Dívida",
+        "profit": "Lucro se vender"
+      }
+    },
     "savings": {
       "title": "Calculadora de poupança",
       "description": "Calcule e compare poupanças periódicas em diferentes cenários, com projeções de reforma opcionais.",

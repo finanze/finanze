@@ -4500,6 +4500,96 @@
   },
   "calculations": {
     "title": "Calcoli",
+    "tabs": {
+      "savings": "Risparmio",
+      "rental": "Affitto"
+    },
+    "rental": {
+      "compare": "Confronta un'altra opzione",
+      "loadProperty": "Carica un immobile",
+      "createProperty": "Crea immobile",
+      "scenarioName": "Nome dello scenario",
+      "empty": {
+        "title": "Inserisci il prezzo e l'affitto",
+        "description": "I numeri si calcolano mentre scrivi."
+      },
+      "sections": {
+        "purchase": "Acquisto",
+        "financing": "Finanziamento",
+        "rental": "Affitto",
+        "taxes": "Imposte",
+        "sale": "Vendita e crescita"
+      },
+      "fields": {
+        "price": "Prezzo",
+        "expenses": "Spese di acquisto",
+        "renovation": "Ristrutturazione e altro",
+        "financed": "Finanziato",
+        "interestRate": "Interesse",
+        "loanYears": "Durata",
+        "rent": "Affitto al mese",
+        "vacancyRate": "Sfitto",
+        "yearlyCosts": "Costi all'anno",
+        "marginalTaxRate": "Aliquota marginale",
+        "yearlyAmortization": "Ammortamento all'anno",
+        "marketValue": "Valore di mercato",
+        "saleYears": "Vendere tra",
+        "saleExpenses": "Spese di vendita",
+        "valueGrowth": "Crescita annua del valore",
+        "rentGrowth": "Crescita annua dell'affitto",
+        "costGrowth": "Crescita annua dei costi"
+      },
+      "years": "anni",
+      "range": "Tra {min} e {max}",
+      "changeUnit": "{field}: passa a {unit}",
+      "figures": {
+        "ownCapital": "Denaro necessario",
+        "installment": "Rata del prestito",
+        "cashflow": "Flusso di cassa al mese",
+        "grossYield": "Rendimento lordo",
+        "netYield": "Rendimento netto",
+        "coc": "CoC",
+        "debtCoverage": "Copertura del debito",
+        "tax": "Imposte al mese",
+        "netCashflow": "Flusso di cassa netto al mese",
+        "netCoc": "CoC netto",
+        "irr": "TIR",
+        "profit": "Guadagno totale",
+        "breakEven": "Primo anno in guadagno"
+      },
+      "hints": {
+        "ownCapital": "Acquisto, spese e ristrutturazione, meno il finanziato",
+        "grossYield": "Affitto diviso per il prezzo",
+        "netYield": "Affitto meno costi, diviso per il costo totale",
+        "coc": "Flusso di cassa diviso per il denaro versato",
+        "debtCoverage": "Volte che l'affitto, meno i costi, paga la rata",
+        "netCoc": "CoC dopo le imposte",
+        "irr": "Rendimento annuo se vendi alla fine",
+        "profit": "Affitti e vendita, meno tutto il pagato",
+        "breakEven": "Se vendi quell'anno"
+      },
+      "target": {
+        "label": "Per un CoC del",
+        "maxPrice": "Prezzo massimo",
+        "minRent": "Affitto minimo al mese"
+      },
+      "chart": {
+        "title": "Guadagno per anno di vendita",
+        "description": "Prima delle imposte sulla vendita"
+      },
+      "yearly": {
+        "title": "Anno per anno",
+        "year": "Anno",
+        "income": "Affitto",
+        "costs": "Costi",
+        "loan": "Prestito",
+        "tax": "Imposte",
+        "cashflow": "Flusso di cassa",
+        "value": "Valore",
+        "debt": "Debito",
+        "profit": "Guadagno se vendi"
+      }
+    },
     "savings": {
       "title": "Calcolatrice di Risparmio",
       "description": "Calcola e confronta contributi periodici in diversi scenari, con proiezioni di pensione opzionali.",

@@ -60,7 +60,7 @@ class LoanCalculator(LoanCalculatorPort):
                 - 1,
             )
 
-            A = self._amortizing_payment(p.loan_amount, period_rate, total_periods)
+            A = self.installment(p.loan_amount, period_rate, total_periods)
 
             if (
                 p.tracking_ref_outstanding is not None
@@ -356,14 +356,6 @@ class LoanCalculator(LoanCalculatorPort):
         return base + (p.euribor_rate or Dezimal(0))
 
     # Finance helpers
-    def _amortizing_payment(self, P: Dezimal, r: Dezimal, n: int) -> Dezimal:
-        if n <= 0:
-            return P
-        if r == Dezimal(0):
-            return P / n
-        denom = Dezimal(1) - (Dezimal(1) + r) ** (-n)
-        return P * r / denom
-
     def _remaining_balance(
         self, P: Dezimal, r: Dezimal, n: int, k: int, A: Dezimal | None = None
     ) -> Dezimal:
@@ -378,7 +370,7 @@ class LoanCalculator(LoanCalculatorPort):
         if r == Dezimal(0):
             A = A or (P / n)
             return max(Dezimal(0), P - A * k)
-        A = A or self._amortizing_payment(P, r, n)
+        A = A or self.installment(P, r, n)
         factor = (Dezimal(1) + r) ** k
         return max(Dezimal(0), P * factor - A * ((factor - Dezimal(1)) / r))
 
@@ -402,6 +394,16 @@ class LoanCalculator(LoanCalculatorPort):
             candidate = candidate + step
 
         return min(candidate, p.end)
+
+    def installment(
+        self, principal: Dezimal, period_rate: Dezimal, payments: int
+    ) -> Dezimal:
+        if payments <= 0:
+            return principal
+        if period_rate == Dezimal(0):
+            return principal / payments
+        denom = Dezimal(1) - (Dezimal(1) + period_rate) ** (-payments)
+        return principal * period_rate / denom
 
     def payments(
         self, loan: LoanPaymentsParams, after: date, until: date

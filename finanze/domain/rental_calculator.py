@@ -30,9 +30,16 @@ class RentalCost(RentalFlow):
 @dataclass
 class RentalLoan(RentalFlow):
     """The amount is the installment. A loan that is no longer paid keeps
-    counting as debt and as financed money."""
+    counting as debt and as financed money.
 
+    A loan still to be signed has no installment: it is worked out from the
+    interest rate, the years and what is borrowed, either an amount or a
+    fraction of the purchase price."""
+
+    amount: Optional[Dezimal] = None
     loan_amount: Optional[Dezimal] = None
+    financed_rate: Optional[Dezimal] = None
+    years: Optional[int] = None
     principal_outstanding: Optional[Dezimal] = None
     installment_interests: Optional[Dezimal] = None
     interest_rate: Optional[Dezimal] = None
@@ -43,20 +50,35 @@ class RentalLoan(RentalFlow):
 
 
 @dataclass
+class RentalProjectionParams:
+    """Growth rates are yearly. The sale expenses are a fraction of the value."""
+
+    years: int
+    rent_growth: Optional[Dezimal] = None
+    cost_growth: Optional[Dezimal] = None
+    value_growth: Optional[Dezimal] = None
+    sale_expense_rate: Optional[Dezimal] = None
+
+
+@dataclass
 class RentalParams:
     """Everything needed to work out a rental, with no saved property behind.
-    Flows without currency are in the one of the params."""
+    Flows without currency are in the one of the params, and the expense rate
+    is a fraction of the purchase price added to the other expenses."""
 
     currency: str
     purchase_price: Dezimal
     market_value: Dezimal
     purchase_expenses: list[Dezimal] = field(default_factory=list)
+    purchase_expense_rate: Optional[Dezimal] = None
     rents: list[RentalFlow] = field(default_factory=list)
     costs: list[RentalCost] = field(default_factory=list)
     loans: list[RentalLoan] = field(default_factory=list)
     vacancy_rate: Optional[Dezimal] = None
     annual_amortizations: list[Dezimal] = field(default_factory=list)
     marginal_tax_rate: Optional[Dezimal] = None
+    projection: Optional[RentalProjectionParams] = None
+    target_coc: Optional[Dezimal] = None
 
     @property
     def has_foreign_currency(self) -> bool:
@@ -83,12 +105,49 @@ class RentalReturns:
     coc_with_amortization: Optional[Dezimal]
     net_coc: Optional[Dezimal]
     roe: Optional[Dezimal]
+    debt_coverage: Optional[Dezimal]
     payback_months: Optional[Dezimal]
 
 
 @dataclass
+class RentalPeriod:
+    """What is really collected and paid along a year, or part of it. The value,
+    the debt and the profit of selling then are the ones at the end."""
+
+    end: date
+    income: Dezimal
+    costs: Dezimal
+    loan_payments: Dezimal
+    interests: Dezimal
+    tax: Optional[Dezimal]
+    net_cashflow: Dezimal
+    market_value: Dezimal
+    debt: Dezimal
+    profit: Dezimal
+
+
+@dataclass
+class RentalProjection:
+    """The profit and the yearly return (IRR) of selling after the last period,
+    before the taxes of the sale."""
+
+    periods: list[RentalPeriod]
+    profit: Dezimal
+    irr: Optional[Dezimal]
+
+
+@dataclass
+class RentalTargets:
+    """What reaches the target cash on cash when only that figure changes.
+    Empty when nothing does."""
+
+    max_purchase_price: Optional[Dezimal]
+    min_rent: Optional[Dezimal]
+
+
+@dataclass
 class RentalAnalysis:
-    """Costs, loan payments and vacancy loss are monthly."""
+    """Costs, loan payments, interests and vacancy loss are monthly."""
 
     total_cost: Dezimal
     financed: Dezimal
@@ -98,23 +157,12 @@ class RentalAnalysis:
     equity: Dezimal
     costs: Dezimal
     loan_payments: Dezimal
+    interests: Dezimal
     total_expenses: Dezimal
     full_occupancy: RentalReturns
+    gross_yield: Optional[Dezimal] = None
     vacancy_rate: Optional[Dezimal] = None
     vacancy_loss: Optional[Dezimal] = None
     with_vacancy: Optional[RentalReturns] = None
-
-
-@dataclass
-class RentalPeriod:
-    """What is really collected and paid along a year, or part of it. The debt
-    is the one at the end."""
-
-    end: date
-    income: Dezimal
-    costs: Dezimal
-    loan_payments: Dezimal
-    interests: Dezimal
-    tax: Optional[Dezimal]
-    net_cashflow: Dezimal
-    debt: Dezimal
+    projection: Optional[RentalProjection] = None
+    targets: Optional[RentalTargets] = None

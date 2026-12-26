@@ -4431,6 +4431,96 @@
   },
   "calculations": {
     "title": "Calculs",
+    "tabs": {
+      "savings": "Épargne",
+      "rental": "Location"
+    },
+    "rental": {
+      "compare": "Comparer une autre option",
+      "loadProperty": "Charger un bien",
+      "createProperty": "Créer le bien",
+      "scenarioName": "Nom du scénario",
+      "empty": {
+        "title": "Saisissez le prix et le loyer",
+        "description": "Les chiffres se calculent pendant la saisie."
+      },
+      "sections": {
+        "purchase": "Achat",
+        "financing": "Financement",
+        "rental": "Location",
+        "taxes": "Impôts",
+        "sale": "Vente et évolution"
+      },
+      "fields": {
+        "price": "Prix",
+        "expenses": "Frais d'achat",
+        "renovation": "Travaux et autres",
+        "financed": "Financé",
+        "interestRate": "Taux d'intérêt",
+        "loanYears": "Durée",
+        "rent": "Loyer par mois",
+        "vacancyRate": "Vacance",
+        "yearlyCosts": "Charges par an",
+        "marginalTaxRate": "Taux marginal",
+        "yearlyAmortization": "Amortissement par an",
+        "marketValue": "Valeur de marché",
+        "saleYears": "Vendre dans",
+        "saleExpenses": "Frais de vente",
+        "valueGrowth": "Hausse annuelle de la valeur",
+        "rentGrowth": "Hausse annuelle du loyer",
+        "costGrowth": "Hausse annuelle des charges"
+      },
+      "years": "ans",
+      "range": "Entre {min} et {max}",
+      "changeUnit": "{field} : passer en {unit}",
+      "figures": {
+        "ownCapital": "Argent nécessaire",
+        "installment": "Mensualité du prêt",
+        "cashflow": "Flux de trésorerie par mois",
+        "grossYield": "Rendement brut",
+        "netYield": "Rendement net",
+        "coc": "CoC",
+        "debtCoverage": "Couverture de la dette",
+        "tax": "Impôts par mois",
+        "netCashflow": "Flux de trésorerie net par mois",
+        "netCoc": "CoC net",
+        "irr": "TRI",
+        "profit": "Bénéfice total",
+        "breakEven": "Première année bénéficiaire"
+      },
+      "hints": {
+        "ownCapital": "Achat, frais et travaux, moins le montant financé",
+        "grossYield": "Loyer rapporté au prix",
+        "netYield": "Loyer moins charges, rapporté au coût total",
+        "coc": "Flux de trésorerie rapporté à l'argent apporté",
+        "debtCoverage": "Nombre de fois que le loyer, moins les charges, paie la mensualité",
+        "netCoc": "CoC après impôts",
+        "irr": "Rendement annuel si vous vendez à la fin",
+        "profit": "Loyers et vente, moins tout ce qui est payé",
+        "breakEven": "Si vous vendez cette année-là"
+      },
+      "target": {
+        "label": "Pour un CoC de",
+        "maxPrice": "Prix maximum",
+        "minRent": "Loyer minimum par mois"
+      },
+      "chart": {
+        "title": "Bénéfice selon l'année de vente",
+        "description": "Avant les impôts sur la vente"
+      },
+      "yearly": {
+        "title": "Année par année",
+        "year": "Année",
+        "income": "Loyer",
+        "costs": "Charges",
+        "loan": "Prêt",
+        "tax": "Impôts",
+        "cashflow": "Flux de trésorerie",
+        "value": "Valeur",
+        "debt": "Dette",
+        "profit": "Bénéfice si vente"
+      }
+    },
     "savings": {
       "title": "Calculateur d'épargne",
       "description": "Calculez et comparez l'épargne périodique selon différents scénarios, avec des projections de retraite facultatives.",
