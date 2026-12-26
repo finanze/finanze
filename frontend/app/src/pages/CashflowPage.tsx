@@ -99,9 +99,10 @@ import {
 } from "@/services/api"
 import {
   formatCompactCurrency,
+  formatCompactNumber,
   formatCurrency,
   formatDate,
-  formatGroupedNumber,
+  formatNumber,
   formatPercentTick,
 } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
@@ -822,7 +823,7 @@ function CashflowAnalysis() {
               )}
             >
               <ChangeIcon className="h-3 w-3" />
-              {formatGroupedNumber(Math.abs(change * 100), locale, {
+              {formatNumber(Math.abs(change * 100), locale, {
                 maximumFractionDigits: 1,
               })}
               %
@@ -849,7 +850,7 @@ function CashflowAnalysis() {
         >
           {rate != null ? (
             <Sensitive>
-              {formatGroupedNumber(rate * 100, locale, {
+              {formatNumber(rate * 100, locale, {
                 maximumFractionDigits: 1,
               })}
               %
@@ -861,7 +862,7 @@ function CashflowAnalysis() {
             <span className="ml-1.5 text-xs font-normal text-muted-foreground">
               <Sensitive>
                 {t.cashflow.targetShort}{" "}
-                {formatGroupedNumber(savingsTargetRate * 100, locale, {
+                {formatNumber(savingsTargetRate * 100, locale, {
                   maximumFractionDigits: 1,
                 })}
                 %
@@ -945,7 +946,7 @@ function CashflowAnalysis() {
             />
           </div>
           <span className="w-12 text-right text-xs text-muted-foreground">
-            {formatGroupedNumber(share * 100, locale, {
+            {formatNumber(share * 100, locale, {
               maximumFractionDigits: 1,
             })}
             %
@@ -1289,11 +1290,7 @@ function CashflowAnalysis() {
                             width={chartWidth < 480 ? 42 : 55}
                             tickFormatter={value =>
                               chartWidth < 480
-                                ? formatGroupedNumber(Number(value), locale, {
-                                    notation: "compact",
-                                    compactDisplay: "short",
-                                    maximumFractionDigits: 1,
-                                  })
+                                ? formatCompactNumber(Number(value), locale)
                                 : formatCompactCurrency(
                                     Number(value),
                                     locale,

@@ -14,7 +14,7 @@ import {
   formatCurrency,
   formatPercentage,
   formatDate,
-  formatGroupedNumber,
+  formatNumber,
 } from "@/lib/formatters"
 import { useSkipMountAnimation } from "@/lib/animations"
 import { isNativeMobile } from "@/lib/platform"
@@ -2313,7 +2313,7 @@ export default function DashboardPage() {
                                           <span className="text-xs text-muted-foreground whitespace-nowrap">
                                             <Sensitive>
                                               {item.amount != null &&
-                                                formatGroupedNumber(
+                                                formatNumber(
                                                   item.amount,
                                                   locale,
                                                   {
@@ -2408,7 +2408,7 @@ export default function DashboardPage() {
                                         <div className="flex items-center gap-2">
                                           <span className="text-xs text-muted-foreground whitespace-nowrap">
                                             {item.amount != null &&
-                                              formatGroupedNumber(
+                                              formatNumber(
                                                 item.amount,
                                                 locale,
                                                 {
@@ -2879,7 +2879,7 @@ export default function DashboardPage() {
                                                 <div className="font-semibold">
                                                   <Sensitive>
                                                     {item.amount != null &&
-                                                      formatGroupedNumber(
+                                                      formatNumber(
                                                         item.amount,
                                                         locale,
                                                         {
@@ -3086,7 +3086,7 @@ export default function DashboardPage() {
                                                   </span>
                                                   <div className="font-semibold">
                                                     {item.amount != null &&
-                                                      formatGroupedNumber(
+                                                      formatNumber(
                                                         item.amount,
                                                         locale,
                                                         {

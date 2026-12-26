@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
+  formatCompactNumber,
   formatCurrency,
   formatDate,
-  formatGroupedNumber,
   formatNumber,
   formatPercentage,
   formatSignedNumber,
@@ -21,10 +21,17 @@ describe("digit grouping", () => {
   })
 
   it("preserves default and custom precision for grouped quantities", () => {
-    expect(formatGroupedNumber(1234.56789, "es-ES")).toBe("1.234,568")
+    expect(formatNumber(1234.56789, "es-ES")).toBe("1.234,5679")
     expect(
-      formatGroupedNumber(1234.56789, "es-ES", { maximumFractionDigits: 6 }),
+      formatNumber(1234.56789, "es-ES", { maximumFractionDigits: 3 }),
+    ).toBe("1.234,568")
+    expect(
+      formatNumber(1234.56789, "es-ES", { maximumFractionDigits: 6 }),
     ).toBe("1.234,56789")
+  })
+
+  it("formats compact chart labels without a currency symbol", () => {
+    expect(formatCompactNumber(12500, "en-US")).toBe("12.5K")
   })
 
   it("groups currency and percentages while preserving decimal precision", () => {

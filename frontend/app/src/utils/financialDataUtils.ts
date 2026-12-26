@@ -23,7 +23,7 @@ import {
   formatCurrency,
   formatDate,
   formatGainLoss,
-  formatGroupedNumber,
+  formatNumber,
 } from "@/lib/formatters"
 import {
   ExchangeRates,
@@ -613,7 +613,7 @@ export const getReceivedUnits = (
 ): string | null => {
   const units = Number(tx.currency_amount)
   if (tx.type !== TxType.REWARD || tx.amount !== 0 || !(units > 0)) return null
-  const shown = formatGroupedNumber(units, locale, {
+  const shown = formatNumber(units, locale, {
     maximumFractionDigits: 8,
   })
   return `+${shown} ${tx.symbol ?? ""}`.trim()

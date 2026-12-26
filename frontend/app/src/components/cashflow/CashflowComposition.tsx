@@ -15,9 +15,9 @@ import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
 import { Sensitive } from "@/components/ui/Sensitive"
 import {
   formatCompactCurrency,
+  formatCompactNumber,
   formatCurrency,
   formatDate,
-  formatGroupedNumber,
   formatPercentTick,
 } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
@@ -208,11 +208,7 @@ export function CashflowComposition({
                 width={privateMode ? 8 : width < 480 ? 42 : 55}
                 tickFormatter={value =>
                   width < 480
-                    ? formatGroupedNumber(Number(value), locale, {
-                        notation: "compact",
-                        compactDisplay: "short",
-                        maximumFractionDigits: 1,
-                      })
+                    ? formatCompactNumber(Number(value), locale)
                     : formatCompactCurrency(Number(value), locale, currency)
                 }
               />

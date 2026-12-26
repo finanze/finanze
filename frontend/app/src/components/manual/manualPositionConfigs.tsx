@@ -119,7 +119,7 @@ import type { ApiErrorException } from "@/utils/apiErrors"
 import { cryptoAssetIdentity, cryptoUnitPrice } from "@/utils/cryptoAssets"
 import { Switch } from "@/components/ui/Switch"
 import { cn, getCurrencySymbol } from "@/lib/utils"
-import { formatDate, formatGroupedNumber } from "@/lib/formatters"
+import { formatDate, formatNumber } from "@/lib/formatters"
 import { getIssuerIconPath } from "@/utils/issuerIcons"
 
 const renderBadgeSelector = <FormState extends ManualPositionFormBase>(
@@ -1283,7 +1283,7 @@ const buildInstrumentSecondaryInfo = (
 
 const formatInstrumentPriceLabel = (entry: InstrumentInfo, locale: string) => {
   if (entry.price == null) return null
-  const formatted = formatGroupedNumber(entry.price, locale, {
+  const formatted = formatNumber(entry.price, locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 6,
   })
@@ -3300,7 +3300,7 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
                   :{" "}
                 </span>
                 <span className="font-semibold text-primary">
-                  {formatGroupedNumber(marketValue, locale, {
+                  {formatNumber(marketValue, locale, {
                     style: "currency",
                     currency: quote?.currency ?? defaultCurrency,
                   })}
@@ -7399,7 +7399,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         </div>
         <div className="text-sm text-muted-foreground">
           {draft.amount != null &&
-            formatGroupedNumber(draft.amount, helpers.locale)}{" "}
+            formatNumber(draft.amount, helpers.locale, {
+              maximumFractionDigits: 3,
+            })}{" "}
           {draft.symbol?.toUpperCase()}
         </div>
       </div>

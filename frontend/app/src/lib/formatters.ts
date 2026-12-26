@@ -7,7 +7,7 @@ export const createGroupedNumberFormatter = (
 ): Intl.NumberFormat =>
   new Intl.NumberFormat(locale, { ...options, useGrouping: true })
 
-export const formatGroupedNumber = (
+const formatGroupedNumber = (
   value: number,
   locale: string,
   options?: Omit<Intl.NumberFormatOptions, "useGrouping">,
@@ -96,12 +96,13 @@ export const formatSignedNumber = (
 export const lowercaseLabel = (label: string, locale?: string): string =>
   locale?.startsWith("de") ? label : label.toLowerCase()
 
-export const formatNumber = (value: number, locale: string): string => {
-  return formatGroupedNumber(value, locale, {
-    minimumFractionDigits: 0,
+export const formatNumber = (
+  value: number,
+  locale: string,
+  options: Omit<Intl.NumberFormatOptions, "useGrouping"> = {
     maximumFractionDigits: 4,
-  })
-}
+  },
+): string => formatGroupedNumber(value, locale, options)
 
 export const formatIban = (iban?: string | null, reveal?: boolean) => {
   if (!iban) return null
@@ -164,6 +165,12 @@ export const formatGainLoss = (
   const formatted = formatCurrency(Math.abs(value), locale, currency)
   return value >= 0 ? `+${formatted}` : `-${formatted}`
 }
+
+export const formatCompactNumber = (value: number, locale: string): string =>
+  formatGroupedNumber(value, locale, {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  })
 
 export const formatCompactCurrency = (
   value: number,
