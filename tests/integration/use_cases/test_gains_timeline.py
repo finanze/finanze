@@ -1702,6 +1702,53 @@ class TestGainsTimelineRepositoryIntegration:
         assert len(flows) == 1
         assert flows[0].amount == Dezimal(100)
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("prices", [None, {"2025-01-01": "100"}])
+    @pytest.mark.parametrize("shares", ["10", "0", None])
+    async def test_a_dividend_counts_the_same_without_its_shares(
+        self, setup, shares, prices
+    ):
+        repository, conn = setup
+        entity_id = uuid4()
+
+        def add(tx_type, day, amount, shares, retentions="0"):
+            _investment_tx(
+                conn,
+                entity_id,
+                tx_type,
+                day,
+                amount,
+                shares=shares,
+                retentions=retentions,
+                source="REAL",
+            )
+
+        add("BUY", "2025-01-01", "1000", "10")
+        add("DIVIDEND", "2025-01-10", "50", shares, retentions="10")
+        add("SELL", "2025-01-20", "400", "4")
+        for day, held in (("01", 10), ("05", 10), ("15", 10), ("25", 6)):
+            position_id = _insert_position(conn, entity_id, f"2025-01-{day}")
+            _stock_holding(
+                conn, position_id, str(held), str(held * 100), str(held * 100)
+            )
+        conn.commit()
+
+        result = await _use_case(
+            repository, history_provider=_price_history(prices) if prices else None
+        ).execute(_stock_query([entity_id]))
+
+        by_day = _by_day(result)
+        assert by_day[date(2025, 1, 9)].gain == Dezimal(0)
+        paid = by_day[date(2025, 1, 10)]
+        assert paid.gain == Dezimal(40)
+        assert paid.period_return == Dezimal("0.04")
+        last = by_day[date(2025, 1, 25)]
+        assert last.value == Dezimal(600)
+        assert last.gain == Dezimal(40)
+        assert last.index == Dezimal(104)
+        assert result.quality == GainsQuality.COMPLETE
+        assert result.warnings == []
+
 
 def _stock_query(entity_ids):
     return GainsTimelineQuery(

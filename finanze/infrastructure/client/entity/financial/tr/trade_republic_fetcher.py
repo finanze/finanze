@@ -38,7 +38,6 @@ from domain.instrument_issuer import resolve_issuer
 from domain.native_entities import TRADE_REPUBLIC
 from domain.status import FFStatus
 from domain.transactions import (
-    ACCOUNT_MOVEMENTS_MAX_LOOKBACK_DAYS,
     AccountTx,
     CryptoCurrencyTx,
     FundTx,
@@ -152,6 +151,9 @@ def _as_dezimal(value) -> Dezimal | None:
 DATE_FORMAT = "%Y-%m-%d"
 
 ACCOUNT_TXS_POINTER = "account_txs"
+# Set once the whole history has been read, not only what is newer than the
+# last stored event, to get back what earlier versions left out
+FULL_HISTORY_POINTER = "full_history"
 # Card payments can stay pending for days, so recent history is rescanned
 ACCOUNT_MOVEMENTS_SETTLE_DAYS = 10
 
@@ -640,6 +642,9 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
         "BANK_TRANSACTION_OUTGOING",
         "BANK_TRANSACTION_OUTGOING_DIRECT_DEBIT",
         "CARD_SUCCESSFUL_TRANSACTION",
+        "CARD_TRANSACTION",
+        "CARD_AFT",
+        "CARD_ORDER_FEE",
         "CARD_SUCCESSFUL_ATM_WITHDRAWAL",
         "CARD_ORDER_BILLED",
         "CARD_REFUND",
@@ -659,7 +664,8 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
         self, registered_txs: set[str], options: FetchOptions
     ) -> Transactions:
         raw_txs = await self._client.get_transactions(
-            already_registered_ids=registered_txs
+            already_registered_ids=registered_txs,
+            stop_at_registered=not self._needs_full_history(options),
         )
 
         investment_txs = []
@@ -704,7 +710,9 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
                 )
 
         movements = await self._safe_await(
-            self._fetch_account_movements(registered_txs, options),
+            self._fetch_account_movements(
+                registered_txs, options, {raw_tx.get("id") for raw_tx in raw_txs or []}
+            ),
             "account movements",
         )
         account_txs.extend(movements or [])
@@ -722,19 +730,24 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
         return Transactions(investment=investment_txs, account=account_txs)
 
     async def _fetch_account_movements(
-        self, registered_txs: set[str], options: FetchOptions
+        self,
+        registered_txs: set[str],
+        options: FetchOptions,
+        read_ids: set[str],
     ) -> list[AccountTx]:
         today = date.today()
-        pointer = self._get_pointer(options)
-        if pointer:
-            since = min(pointer.threshold, today) - timedelta(
-                days=ACCOUNT_MOVEMENTS_SETTLE_DAYS
+        full_history = self._needs_full_history(options)
+        pointer = self._get_pointer(options, ACCOUNT_TXS_POINTER)
+        since = None
+        if pointer and not full_history:
+            since = datetime.combine(
+                min(pointer.threshold, today)
+                - timedelta(days=ACCOUNT_MOVEMENTS_SETTLE_DAYS),
+                time.min,
             )
-        else:
-            since = today - timedelta(days=ACCOUNT_MOVEMENTS_MAX_LOOKBACK_DAYS)
 
         raw_events = await self._client.get_transactions(
-            since=datetime.combine(since, time.min), with_details=False
+            since=since, with_details=False
         )
 
         movements = []
@@ -763,7 +776,15 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
                 ", ".join(sorted(unknown_event_types)),
             )
 
-        self._update_pointer(options, today)
+        self._update_pointer(options, ACCOUNT_TXS_POINTER, today)
+        if full_history:
+            listed_ids = {raw_tx.get("id") for raw_tx in raw_events or []}
+            if listed_ids - registered_txs - read_ids:
+                self._log.warning(
+                    "Trade Republic history was cut short, reading it again next time"
+                )
+            else:
+                self._update_pointer(options, FULL_HISTORY_POINTER, today)
         return movements
 
     def map_account_movement(self, raw_tx: dict, date: datetime) -> AccountTx | None:
@@ -799,19 +820,25 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
         )
 
     @staticmethod
-    def _get_pointer(options: FetchOptions | None) -> FetchPointer | None:
+    def _get_pointer(options: FetchOptions | None, key: str) -> FetchPointer | None:
         if not options or not options.pointer_context:
             return None
-        return options.pointer_context.pointers.get(ACCOUNT_TXS_POINTER)
+        return options.pointer_context.pointers.get(key)
 
     @staticmethod
-    def _update_pointer(options: FetchOptions | None, threshold: date):
+    def _needs_full_history(options: FetchOptions | None) -> bool:
+        if not options or not options.pointer_context:
+            return False
+        return FULL_HISTORY_POINTER not in options.pointer_context.pointers
+
+    @staticmethod
+    def _update_pointer(options: FetchOptions | None, key: str, threshold: date):
         if not options or not options.pointer_context:
             return
-        options.pointer_context.pointers[ACCOUNT_TXS_POINTER] = FetchPointer(
+        options.pointer_context.pointers[key] = FetchPointer(
             entity_id=options.pointer_context.entity_id,
             entity_account_id=options.pointer_context.entity_account_id,
-            key=ACCOUNT_TXS_POINTER,
+            key=key,
             threshold=threshold,
         )
 
@@ -1075,7 +1102,10 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
         taxes = taxes or 0
         amount = abs(net_amount_val + fees + taxes)
 
-        if shares is None:
+        if shares is None and not (
+            tx_type == TxType.DIVIDEND
+            and self._is_cash_payout(net_amount_val, detail_sections)
+        ):
             self._log.warning(
                 f"Could not get shares for ISIN {isin} transaction {raw_tx['id']}, skipping"
             )
@@ -1083,7 +1113,9 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
 
         # Provided price sometimes doesn't match with the executed price, or it has another currency
         # In Private Equity we don't have shares
-        if shares != 0:
+        if shares is None:
+            price = Dezimal(0)
+        elif shares != 0:
             price = round(amount / shares, 4)
         else:
             price = amount
@@ -1100,7 +1132,7 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
                 entity=TRADE_REPUBLIC,
                 net_amount=Dezimal(net_amount),
                 isin=isin,
-                shares=Dezimal(shares),
+                shares=shares,
                 price=Dezimal(price),
                 market=None,
                 fees=Dezimal(fees),
@@ -1150,7 +1182,7 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
                 net_amount=Dezimal(net_amount),
                 isin=isin,
                 ticker=None,
-                shares=Dezimal(shares),
+                shares=shares,
                 price=Dezimal(price),
                 market=None,
                 fees=Dezimal(fees),
@@ -1161,6 +1193,19 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
                 linked_tx=None,
                 source=DataSource.REAL,
             )
+
+    @staticmethod
+    def _is_cash_payout(net_amount: Dezimal, sections: list[dict]) -> bool:
+        """Money received for shares that are kept, broken down by the broker."""
+        if net_amount <= 0:
+            return False
+        overview = (get_section(sections, "Overview") or {}).get("data") or []
+        if get_section(overview, "Shares removed") or get_section(
+            overview, "Shares added"
+        ):
+            return False
+        breakdown = (get_section(sections, "Transaction") or {}).get("data") or []
+        return bool(get_section(breakdown, "Total"))
 
     async def _map_corporate_action_tx(
         self,

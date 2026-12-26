@@ -46,6 +46,7 @@ class TRTimeline:
         since: Optional[datetime] = None,
         already_registered_ids: set[str] = None,
         requested_data: list = TIMELINE_DATA_TYPES,
+        stop_at_registered: bool = True,
     ):
         self._tr = tr
         self._since = since
@@ -53,6 +54,7 @@ class TRTimeline:
             already_registered_ids if already_registered_ids else set()
         )
         self._requested_data = requested_data
+        self._stop_at_registered = stop_at_registered
 
         self._log = logging.getLogger(__name__)
 
@@ -85,6 +87,9 @@ class TRTimeline:
                     self._received_detail,
                     self._requested_detail,
                 )
+                if "timelineDetailV2" not in self._requested_data:
+                    # half a list looks the same as a whole one
+                    raise
                 return self.events
             except TradeRepublicError as e:
                 self._log.error(
@@ -144,6 +149,11 @@ class TRTimeline:
         added_last_event = True
         for event in response["items"]:
             event_id = event["id"]
+            if (
+                not self._stop_at_registered
+                and event_id in self._already_registered_ids
+            ):
+                continue
             if event_id not in self._already_registered_ids and (
                 (not self._since)
                 or datetime.fromisoformat(event["timestamp"][:19]) >= self._since
