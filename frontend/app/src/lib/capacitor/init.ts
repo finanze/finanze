@@ -81,5 +81,11 @@ export function isCapacitorNative(): boolean {
 export function hideSplashScreen() {
   if (!isCapacitorNative()) return
 
-  SplashScreen.hide()
+  const hide = () => SplashScreen.hide({ fadeOutDuration: 0 })
+  // Let the page draw first; on Android it only draws once this is hidden
+  if (Capacitor.getPlatform() === "ios") {
+    requestAnimationFrame(() => requestAnimationFrame(hide))
+  } else {
+    hide()
+  }
 }
