@@ -11,12 +11,14 @@ from enum import Enum
 from typing import Iterable, Optional
 from uuid import UUID
 
+from pydantic import Field
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
 from domain.dezimal import Dezimal
+from domain.dividend_withholding import WithholdingEstimate
 from domain.global_position import ManualTransactionChanges, ProductType
 from domain.instrument_history import InstrumentDividend
-from domain.manual_holdings import HoldingHistory
+from domain.manual_holdings import HoldingHistory, ManualHoldingRequest
 from domain.manual_lots import LotTrade, SplitFactor, no_splits
 from domain.money import round_money, round_shares
 from domain.trade_matching import (
@@ -276,7 +278,7 @@ def retention_rate(
 ) -> Optional[Dezimal]:
     """The percentage withheld from a dividend, with no more decimals than what
     was withheld takes to tell."""
-    if not retentions or retentions <= 0 or amount <= 0:
+    if retentions is None or retentions < 0 or amount <= 0:
         return None
     exact = retentions / amount * Dezimal(100)
     for decimals in range(3):
@@ -312,6 +314,8 @@ class DividendSuggestion:
     currency: str
     # said not to have been received, as when it was taken in shares
     discarded: bool = False
+    # more than one when only the user can tell which one it was
+    withholding: list[WithholdingEstimate] = field(default_factory=list)
 
 
 @dataclass
@@ -325,8 +329,16 @@ class ManualDividends:
     searched_since: Optional[dt.date] = None
     # withheld from the last one recorded
     retention_rate: Optional[Dezimal] = None
+    # that one was as estimated, so the next ones are too
+    retention_as_estimated: bool = False
     source: Optional[str] = None
     symbol: Optional[str] = None
+
+
+@pydantic_dataclass
+class FindManualDividendsRequest(ManualHoldingRequest):
+    # used until the user confirms theirs, and only to be confirmed with it
+    assumed_residence: Optional[str] = Field(default=None, pattern=r"^[A-Z]{2}$")
 
 
 @pydantic_dataclass
@@ -336,7 +348,8 @@ class NewManualDividend:
     shares: Dezimal
     amount: Dezimal
     currency: str
-    retentions: Dezimal = ZERO
+    # None when it is not known, zero when nothing was withheld
+    retentions: Optional[Dezimal] = None
     price: Optional[Dezimal] = None
 
 

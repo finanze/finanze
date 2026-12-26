@@ -148,7 +148,7 @@ export function DecimalInput({
         focused.current = false
         if (!isStringMode) {
           const n = parseFloat(local)
-          setLocal(isNaN(n) ? "" : String(n))
+          setLocal(isNaN(n) ? fmt(value) : String(n))
         }
         onBlur?.(e)
       }}

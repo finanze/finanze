@@ -29,7 +29,9 @@ from domain.transactions import (
     AccountTxSelection,
     BaseInvestmentTx,
     BaseTx,
+    FundTx,
     HOLDING_TRADE_TX_TYPES,
+    StockTx,
     Transactions,
     TxClassification,
     UpdateManualTransactionRequest,
@@ -85,6 +87,10 @@ class UpdateManualTransactionImpl(UpdateManualTransaction):
         tx.entity = real_entity
 
         tx = self._helper.update_derived_fields(tx)
+        if isinstance(tx, StockTx) and isinstance(existing, StockTx):
+            tx.equity_type = tx.equity_type or existing.equity_type
+        elif isinstance(tx, FundTx) and isinstance(existing, FundTx):
+            tx.fund_type = tx.fund_type or existing.fund_type
 
         is_account = tx.product_type == tx.product_type.ACCOUNT
         if is_account:

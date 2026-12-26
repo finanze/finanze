@@ -3,6 +3,7 @@ a provider's list, confirmed and applied through the real use cases on a
 migrated database."""
 
 from datetime import date
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -14,6 +15,7 @@ from application.use_cases.find_manual_dividends import FindManualDividendsImpl
 from application.use_cases.find_manual_splits import FindManualSplitsImpl
 from application.use_cases.manual_historic_common import load_manual_position
 from domain.dezimal import Dezimal
+from domain.dividends import FindManualDividendsRequest
 from domain.exception.exceptions import ManualInvestmentNotFound
 from domain.global_position import ProductType, UpdatePositionRequest
 from domain.instrument import InstrumentDataRequest, InstrumentType
@@ -45,8 +47,12 @@ from infrastructure.controller.mappers.manual_position_mapper import (
 from infrastructure.controller.mappers.transaction_mapper import (
     map_manual_transaction,
 )
+from infrastructure.repository.settings.settings_repository import SettingsRepository
 from infrastructure.repository.suggestion.discarded_suggestion_repository import (
     DiscardedSuggestionRepository,
+)
+from infrastructure.tax.bundled_dividend_withholding_rules import (
+    BundledDividendWithholdingRules,
 )
 from tests.integration.use_cases.test_manual_holding_flow import (  # noqa: F401
     ISIN,
@@ -94,7 +100,14 @@ async def splits(env):  # noqa: F811
     )
     discard = DiscardManualSplitImpl(env.holdings, discarded)
     find_dividends = FindManualDividendsImpl(
-        env.holdings, env.transactions, discarded, provider, env.prices, None
+        env.holdings,
+        env.transactions,
+        discarded,
+        provider,
+        env.prices,
+        None,
+        BundledDividendWithholdingRules(),
+        SettingsRepository(env.db, AsyncMock()),
     )
 
     async def search(entity_id):
@@ -117,7 +130,7 @@ async def splits(env):  # noqa: F811
     async def dividends(entity_id):
         entry = await env.entry(entity_id)
         found = await find_dividends.execute(
-            ManualHoldingRequest(entity_id, STOCK, entry.id)
+            FindManualDividendsRequest(entity_id, STOCK, entry.id)
         )
         return [(item.ex_date.isoformat(), item.shares) for item in found.suggestions]
 

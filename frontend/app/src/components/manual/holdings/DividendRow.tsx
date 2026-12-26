@@ -16,6 +16,7 @@ import {
   draftProblem,
   withheldFrom,
   type DividendDraft,
+  type Withholding,
 } from "./dividendDrafts"
 import {
   formatQuantity,
@@ -29,9 +30,8 @@ interface DividendRowProps {
   id: string
   suggestion: DividendSuggestion
   draft: DividendDraft
-  // withheld from the asset, unless this one has its own
-  assetRate: number | null
-  generalRate: number | null
+  withholding: Withholding
+  entityName: string
   productType: HoldingProductType
   words: UnitWords
   disabled: boolean
@@ -44,8 +44,8 @@ export function DividendRow({
   id,
   suggestion,
   draft,
-  assetRate,
-  generalRate,
+  withholding,
+  entityName,
   productType,
   words,
   disabled,
@@ -59,7 +59,7 @@ export function DividendRow({
   const { currency } = suggestion
   const day = formatDate(draft.date, locale)
   const [beforeNet, afterNet] = copy.net.split("{amount}")
-  const withheld = withheldFrom(draft, assetRate, currency)
+  const withheld = withheldFrom(draft.amount, withholding, currency) ?? 0
   const problem = draft.included ? draftProblem(draft) : null
   const problems = {
     date: holdings.errors.IN_FUTURE,
@@ -133,8 +133,11 @@ export function DividendRow({
               <DividendRate
                 id={`${id}-rate`}
                 name={day}
-                rate={draft.rate ?? assetRate}
-                generalRate={generalRate}
+                entityName={entityName}
+                withholding={withholding}
+                isOwn={draft.rate !== undefined}
+                amount={draft.amount}
+                currency={currency}
                 disabled={disabled}
                 onChange={rate => onChange({ rate })}
               />

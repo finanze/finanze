@@ -1,0 +1,281 @@
+from datetime import date, timedelta
+from unittest.mock import AsyncMock
+
+import pytest
+
+from domain.dezimal import Dezimal
+from domain.fetch_result import FetchOptions
+from domain.global_position import ProductType
+from domain.native_entities import IBKR
+from domain.transactions import TxType
+from infrastructure.client.entity.financial.ibkr import ibkr_fetcher
+from infrastructure.client.entity.financial.ibkr.ibkr_fetcher import IBKRFetcher
+
+ISIN = "US0000000019"
+OTHER_ISIN = "GB0000000027"
+
+INSTRUMENTS = f"""\
+Financial Instrument Information,Header,Asset Category,Symbol,Description,Conid,Security ID,Multiplier,Type,Code
+Financial Instrument Information,Data,Stocks,AAA,AAA CORP,1,{ISIN},1,COMMON,
+Financial Instrument Information,Data,Stocks,BBB.RTS 2,BBB PLC,2,{OTHER_ISIN},1,RIGHT,
+"""
+TRADES = """\
+Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,Realized P/L,MTM P/L,Code
+Trades,Data,Order,Stocks,USD,AAA,"2025-03-03, 10:00:00",10,5,5,-50,-1,51,0,0,O
+Trades,SubTotal,,Stocks,USD,AAA,,10,,,-50,-1,51,0,0,
+"""
+INTEREST = """\
+Interest,Header,Currency,Date,Description,Amount
+Interest,Data,EUR,2025-02-05,EUR Credit Interest for Jan-2025,2.5
+Interest,Data,Total,,,2.5
+"""
+DIVIDENDS_HEADER = "Dividends,Header,Currency,Date,Description,Amount\n"
+TAX_HEADER = "Withholding Tax,Header,Currency,Date,Description,Amount,Code\n"
+
+
+@pytest.fixture(autouse=True)
+def today(monkeypatch):
+    class Today(date):
+        @classmethod
+        def today(cls):
+            return date(2025, 12, 1)
+
+    monkeypatch.setattr(ibkr_fetcher, "date", Today)
+
+
+def _dividend(amount, text="Cash Dividend USD 0.94 per Share (Ordinary Dividend)", **k):
+    return _row("Dividends", text, amount, **k)
+
+
+def _tax(amount, text="Cash Dividend USD 0.94 per Share - US Tax", **k):
+    return _row("Withholding Tax", text, amount, **k).rstrip("\n") + ",\n"
+
+
+def _row(section, text, amount, security=f"AAA({ISIN})", day="2025-04-10", cur="USD"):
+    return f'{section},Data,{cur},{day},"{security} {text}","{amount}"\n'
+
+
+def _statement(dividends="", taxes="", rest=INSTRUMENTS + TRADES + INTEREST):
+    return rest + DIVIDENDS_HEADER + dividends + TAX_HEADER + taxes
+
+
+async def _transactions(*statements, registered=frozenset()):
+    fetcher = IBKRFetcher()
+    fetcher._client = AsyncMock()
+    fetcher._client.download_activity_statement.side_effect = [
+        *statements,
+        *[""] * (5 - len(statements)),
+    ]
+    txs = await fetcher.transactions(set(registered), FetchOptions())
+    dividends = [tx for tx in txs.investment if tx.type == TxType.DIVIDEND]
+    rest = [tx for tx in txs.investment if tx.type != TxType.DIVIDEND]
+    return dividends, rest + txs.account, fetcher._client
+
+
+def _amounts(dividends):
+    return [(tx.amount, tx.retentions, tx.net_amount) for tx in dividends]
+
+
+def _d(*values):
+    return tuple(Dezimal(value) for value in values)
+
+
+@pytest.mark.asyncio
+async def test_reads_a_dividend_with_what_was_withheld():
+    [dividend], rest, _ = await _transactions(
+        _statement(_dividend("28.2"), _tax("-4.23"))
+    )
+
+    assert (dividend.name, dividend.ticker, dividend.isin) == ("AAA", "AAA", ISIN)
+    assert _amounts([dividend]) == [_d("28.2", "4.23", "23.97")]
+    assert dividend.currency == "USD"
+    assert dividend.date.date() == date(2025, 4, 10)
+    assert dividend.date.tzinfo is not None
+    assert dividend.entity == IBKR
+    assert dividend.product_type == ProductType.STOCK_ETF
+    assert dividend.shares is None
+    assert [tx.type for tx in rest] == [TxType.BUY, TxType.INTEREST]
+
+
+@pytest.mark.asyncio
+async def test_reads_a_dividend_without_withholding():
+    dividends, _, _ = await _transactions(_statement(_dividend("28.2")))
+
+    assert _amounts(dividends) == [_d("28.2", "0", "28.2")]
+
+
+@pytest.mark.asyncio
+async def test_adds_up_what_a_dividend_paid_in_several_rows():
+    dividends, _, _ = await _transactions(
+        _statement(
+            _dividend("1,310.00")
+            + _dividend("9.4", "Payment in Lieu of Dividend (Ordinary Dividend)")
+            + _dividend("100", day="2025-07-10")
+            + _dividend("50", cur="EUR"),
+            _tax("-196.5")
+            + _tax("-1.41", "Payment in Lieu of Dividend - US Tax")
+            + _tax("-30", day="2025-07-10"),
+        )
+    )
+
+    assert _amounts(dividends) == [
+        _d("1319.4", "197.91", "1121.49"),
+        _d("100", "30", "70"),
+        _d("50", "0", "50"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_applies_corrections_of_dividends_not_registered_yet():
+    corrected = _dividend("-28.2", "Cash Dividend USD 0.94 per Share - Reversal")
+    dividends, _, _ = await _transactions(
+        _statement(
+            corrected + _dividend("30"),
+            _tax("8.46") + _tax("-4.5") + _tax("2", day="2019-01-02"),
+        ),
+        _statement(
+            _dividend("28.2") + _dividend("10", day="2024-04-10"),
+            _tax("-8.46"),
+        ),
+    )
+
+    assert _amounts(dividends) == [_d("30", "4.5", "25.5"), _d("10", "0", "10")]
+
+
+@pytest.mark.asyncio
+async def test_ignores_a_reversed_dividend_totals_and_tax_on_interest():
+    dividends, _, _ = await _transactions(
+        _statement(
+            _dividend("42.25", "Expire Dividend Right (Ordinary Dividend)")
+            + _dividend("-42.25", "Expire Dividend Right - REVERSAL (Ordinary)")
+            + "Dividends,Data,Total,,,0\n"
+            + "Dividends,Data,Total in EUR,,,0\n",
+            "Withholding Tax,Data,EUR,2025-02-05,"
+            "Withholding @ 20% on Credit Interest for Jan-2025,-0.5,\n"
+            "Withholding Tax,Data,Total,,,-0.5,\n",
+        )
+    )
+
+    assert dividends == []
+
+
+@pytest.mark.asyncio
+async def test_reads_statements_of_several_accounts():
+    dividends, _, _ = await _transactions(
+        INSTRUMENTS
+        + "Dividends,Header,Currency,Account,Date,Description,Amount\n"
+        + f"Dividends,Data,USD,U1,2025-04-10,AAA({ISIN}) Cash Dividend,20\n"
+        + f"Dividends,Data,USD,U2,2025-04-10,AAA({ISIN}) Cash Dividend,10\n"
+    )
+
+    assert _amounts(dividends) == [_d("30", "0", "30")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("security", "ticker", "isin"),
+    [
+        (f"AAA ({ISIN})", "AAA", ISIN),
+        ("BBB.RTS 2(574757080)", "BBB.RTS 2", OTHER_ISIN),
+        ("CCC(574757081)", "CCC", None),
+    ],
+)
+async def test_identifies_the_security(security, ticker, isin):
+    [dividend], _, _ = await _transactions(
+        _statement(_dividend("1", security=security))
+    )
+
+    assert (dividend.ticker, dividend.isin) == (ticker, isin)
+
+
+@pytest.mark.asyncio
+async def test_registered_dividends_are_not_read_again():
+    statement = _statement(_dividend("28.2") + _dividend("10", day="2025-07-10"))
+    (first, second), _, _ = await _transactions(statement)
+
+    dividends, _, _ = await _transactions(statement, registered={first.ref})
+
+    assert [tx.ref for tx in dividends] == [second.ref]
+
+
+@pytest.mark.asyncio
+async def test_goes_back_while_there_are_new_dividends_and_never_repeats_a_day():
+    only_dividends = _statement(_dividend("10", day="2024-04-10"), rest="")
+    dividends, _, client = await _transactions(
+        _statement(_dividend("28.2")), only_dividends, _statement(rest="")
+    )
+
+    assert len(dividends) == 2
+    ranges = [call.args for call in client.download_activity_statement.await_args_list]
+    assert len(ranges) == 3
+    assert all((to - since).days < 365 for since, to in ranges)
+    assert [to for _, to in ranges[1:]] == [
+        since - timedelta(days=1) for since, _ in ranges[:-1]
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_dividend_cancelled_a_year_later_is_not_a_reason_to_go_on():
+    cancelled = _dividend("-28.2", "Cash Dividend - Reversal", day="2024-10-10")
+    _, _, client = await _transactions(
+        _statement(cancelled),
+        _statement(_dividend("28.2", day="2024-10-10"), rest=""),
+        _statement(rest=""),
+    )
+
+    assert client.download_activity_statement.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_a_correction_without_its_dividend_is_not_one():
+    old = {"day": "2015-03-10"}
+    dividends, _, _ = await _transactions(
+        _statement(
+            _dividend("-100", "Cash Dividend - Reversal", **old)
+            + _dividend("112", **old)
+            + _dividend("10"),
+            _tax("-1.8", **old),
+        )
+    )
+
+    assert _amounts(dividends) == [_d("10", "0", "10")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("dividends", "taxes"),
+    [
+        (_dividend("n/a"), _tax("-4.23")),
+        (_dividend("28.2"), _tax("n/a")),
+        (_dividend("28.2", day="10 April"), _tax("-4.23", day="10 April")),
+        (_dividend("28.2"), _tax("-40")),
+        (_dividend("28.2"), _tax("4.23")),
+    ],
+    ids=["amount", "tax", "date", "tax over the dividend", "only a refund"],
+)
+async def test_leaves_out_just_the_dividend_it_does_not_understand(dividends, taxes):
+    read, rest, _ = await _transactions(
+        _statement(dividends + _dividend("10", day="2025-07-10"), taxes)
+    )
+
+    assert _amounts(read) == [_d("10", "0", "10")]
+    assert len(rest) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "sections",
+    [
+        "Dividends,Header,Moneda,Fecha,Texto,Importe\nDividends,Data,USD,x,y,1\n",
+        DIVIDENDS_HEADER + _dividend("28.2") + "Withholding Tax,Header,Tax\n",
+        DIVIDENDS_HEADER + _dividend("28.2") + _dividend("NaN"),
+    ],
+    ids=["other columns", "other tax columns", "not a number"],
+)
+async def test_everything_else_is_read_when_dividends_cannot_be(sections):
+    statement = INSTRUMENTS + TRADES + sections + INTEREST
+
+    dividends, rest, _ = await _transactions(statement)
+
+    assert dividends == []
+    assert [tx.type for tx in rest] == [TxType.BUY, TxType.INTEREST]

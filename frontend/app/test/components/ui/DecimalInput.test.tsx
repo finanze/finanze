@@ -163,6 +163,27 @@ describe("DecimalInput", () => {
 
     expect(field().value).toBe("1.5")
   })
+
+  it("shows what stands in for an emptied one once it loses focus", () => {
+    function WithDefault() {
+      const [typed, setTyped] = useState<number>()
+      return (
+        <DecimalInput
+          aria-label="amount"
+          value={typed ?? 19}
+          onValueChange={value => setTyped(value ?? undefined)}
+        />
+      )
+    }
+    render(<WithDefault />)
+    fireEvent.focus(field())
+    typeIn("")
+    expect(field().value).toBe("")
+
+    fireEvent.blur(field())
+
+    expect(field().value).toBe("19")
+  })
 })
 
 describe("DecimalInput with callers that rework the value", () => {

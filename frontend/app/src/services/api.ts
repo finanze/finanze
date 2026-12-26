@@ -851,10 +851,13 @@ export async function findManualDividends(
   entityId: string,
   productType: HoldingProductType,
   entryId: string,
+  // what is withheld is estimated for it while the user has not confirmed any
+  assumedResidence?: string,
 ): Promise<ManualDividends> {
   const params = new URLSearchParams({
     entity_id: entityId,
     product_type: productType,
+    ...(assumedResidence ? { assumed_residence: assumedResidence } : {}),
   })
   return (await getApiClient()).get(
     `/data/manual/holdings/${entryId}/dividends?${params.toString()}`,
