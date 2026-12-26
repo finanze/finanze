@@ -101,7 +101,7 @@ def _valuation_info(model: Optional[ValuationInfoInput]) -> Optional[ValuationIn
 def register(registry: ToolRegistry, ucs: McpUseCases):
     @registry.read("List real estate", category="real_estate")
     async def list_real_estate():
-        """List the user's real estate properties with purchase info, valuations, rental data and linked flows (rent, loans, costs, supplies)."""
+        """List the user's real estate properties with purchase info, valuations, rental data, linked flows (rent, loans, costs, supplies) and their analysis: monthly cash flow, equity and returns, with full occupancy and counting the vacancy rate if there is one."""
         return await ucs.list_real_estate.execute()
 
     @registry.write("Save real estate", category="real_estate")

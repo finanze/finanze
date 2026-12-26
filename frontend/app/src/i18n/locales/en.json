@@ -4666,7 +4666,9 @@
       "annualAppreciation": "Annual appreciation (%)"
     },
     "rent": {
-      "vacancyRate": "Vacancy rate (%)"
+      "vacancyRate": "Vacancy rate (%)",
+      "countVacancy": "Count vacancy",
+      "vacancyShort": "Vacancy {rate}"
     },
     "costs": {
       "percentageOfRent": "% of rent",
@@ -4706,6 +4708,7 @@
       "noAssociatedLoans": "No associated loans",
       "paymentDate": "Payment date",
       "principalOutstanding": "Principal outstanding",
+      "outdatedPrincipal": "Principal outstanding as of {date}, it may be lower by now",
       "principalPaid": "Principal paid",
       "monthlyPayment": "Current installment",
       "installmentFrequencyLabel": "Installment frequency",

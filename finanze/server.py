@@ -14,6 +14,7 @@ from application.use_cases.add_entity_credentials import AddEntityCredentialsImp
 from application.use_cases.cancel_entity_login import CancelEntityLoginImpl
 from application.use_cases.add_manual_transaction import AddManualTransactionImpl
 from application.use_cases.calculate_loan import CalculateLoanImpl
+from application.use_cases.calculate_rental import CalculateRentalImpl
 from application.use_cases.calculate_savings import CalculateSavingsImpl
 from application.use_cases.change_user_password import ChangeUserPasswordImpl
 from application.use_cases.complete_external_entity_connection import (
@@ -416,6 +417,7 @@ from infrastructure.repository.entity.external_entity_repository import (
     ExternalEntityRepository,
 )
 from infrastructure.calculations.loan_calculator import LoanCalculator
+from infrastructure.calculations.rental_calculator import RentalCalculator
 from infrastructure.repository.external_integration.external_integration_repository import (
     ExternalIntegrationRepository,
 )
@@ -1193,10 +1195,15 @@ class FinanzeServer:
             transaction_handler,
             file_storage_repository,
         )
+        rental_calculator = RentalCalculator()
         list_real_estate = ListRealEstateImpl(
-            real_estate_repository, position_repository
+            real_estate_repository,
+            position_repository,
+            rental_calculator,
+            exchange_rate_storage,
         )
         calculate_loan = CalculateLoanImpl(loan_calculator)
+        calculate_rental = CalculateRentalImpl(rental_calculator, exchange_rate_storage)
         calculate_savings = CalculateSavingsImpl()
         get_euribor_rates = GetEuriborRatesImpl(ecb_client)
         get_goals = GetGoalsImpl(
@@ -1657,6 +1664,7 @@ class FinanzeServer:
             delete_real_estate,
             list_real_estate,
             calculate_loan,
+            calculate_rental,
             calculate_savings,
             forecast,
             update_contributions,
@@ -1812,6 +1820,7 @@ class FinanzeServer:
             delete_real_estate=delete_real_estate,
             calculate_savings=calculate_savings,
             calculate_loan=calculate_loan,
+            calculate_rental=calculate_rental,
             forecast=forecast,
             fetch_financial_data=fetch_financial_data,
         )

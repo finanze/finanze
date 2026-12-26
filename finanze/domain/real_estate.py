@@ -7,6 +7,13 @@ from domain.dezimal import Dezimal
 from domain.earnings_expenses import PeriodicFlow
 from domain.file_upload import FileUpload
 from domain.global_position import InterestType, LoanType
+from domain.rental_calculator import (
+    RentalAnalysis,
+    RentalCost,
+    RentalFlow,
+    RentalLoan,
+    RentalParams,
+)
 from pydantic.dataclasses import dataclass
 
 
@@ -56,6 +63,7 @@ class RealEstateFlow:
     description: str
     payload: RealEstateFlowPayload
     linked_loan_hash: Optional[str] = None
+    outdated_since: Optional[date] = None
 
 
 @dataclass
@@ -137,6 +145,55 @@ class RealEstate:
     rental_data: Optional[RentalData]
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    analysis: Optional[RentalAnalysis] = None
+
+    def rental_params(self) -> RentalParams:
+        rents: list[RentalFlow] = []
+        costs: list[RentalCost] = []
+        loans: list[RentalLoan] = []
+        for flow in self.flows:
+            payment = flow.periodic_flow
+            common = (
+                {
+                    "amount": payment.amount,
+                    "frequency": payment.frequency,
+                    "currency": payment.currency,
+                    "enabled": payment.enabled,
+                    "until": payment.until,
+                }
+                if payment
+                else {"amount": Dezimal(0), "enabled": False}
+            )
+            if flow.flow_subtype == RealEstateFlowSubtype.RENT:
+                rents.append(RentalFlow(**common))
+            elif flow.flow_subtype == RealEstateFlowSubtype.LOAN:
+                loans.append(
+                    RentalLoan(
+                        **common,
+                        loan_amount=flow.payload.loan_amount,
+                        principal_outstanding=flow.payload.principal_outstanding,
+                        installment_interests=flow.payload.monthly_interests,
+                    )
+                )
+            else:
+                costs.append(
+                    RentalCost(**common, tax_deductible=flow.payload.tax_deductible)
+                )
+        rental_data = self.rental_data
+        return RentalParams(
+            currency=self.currency,
+            purchase_price=self.purchase_info.price,
+            purchase_expenses=[e.amount for e in self.purchase_info.expenses],
+            market_value=self.valuation_info.estimated_market_value,
+            rents=rents,
+            costs=costs,
+            loans=loans,
+            vacancy_rate=rental_data.vacancy_rate if rental_data else None,
+            annual_amortizations=[a.amount for a in rental_data.amortizations]
+            if rental_data
+            else [],
+            marginal_tax_rate=rental_data.marginal_tax_rate if rental_data else None,
+        )
 
 
 @dataclass

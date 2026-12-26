@@ -429,6 +429,7 @@ class TestMcpTools:
         assert real_estate["basic_info"]["name"] == "Beach flat"
         assert real_estate["purchase_info"]["price"] == 200000
         assert real_estate["valuation_info"]["estimated_market_value"] == 250000
+        assert real_estate["analysis"]["equity"] == 250000
 
     @pytest.mark.asyncio
     async def test_real_estate_requires_market_valuation(self, tools):
@@ -454,6 +455,24 @@ class TestMcpTools:
         )
 
         assert 900 < result["current_installment_payment"] < 1000
+
+    @pytest.mark.asyncio
+    async def test_rental_calculation(self, tools):
+        result = await tools.ok(
+            "calculate_rental",
+            currency="EUR",
+            purchase_price="180000",
+            purchase_expenses="18000",
+            rents=[{"amount": "1000"}],
+            costs=[{"amount": "360", "frequency": "YEARLY", "tax_deductible": True}],
+            loans=[{"amount": "600", "loan_amount": "140000"}],
+            vacancy_rate="0.05",
+        )
+
+        assert result["own_capital"] == 58000
+        assert result["market_value"] == 180000
+        assert result["full_occupancy"]["cashflow"] == 370
+        assert result["with_vacancy"]["cashflow"] == 320
 
     @pytest.mark.asyncio
     async def test_fetch_requests_two_factor_without_leaking_details(

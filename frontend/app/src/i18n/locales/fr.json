@@ -4589,7 +4589,11 @@
       "notes": "Notes",
       "annualAppreciation": "Valorisation annuelle (%)"
     },
-    "rent": { "vacancyRate": "Taux de vacance (%)" },
+    "rent": {
+      "vacancyRate": "Taux de vacance (%)",
+      "countVacancy": "Compter la vacance",
+      "vacancyShort": "Vacance {rate}"
+    },
     "costs": {
       "percentageOfRent": "% du loyer",
       "calculateByRentPercentage": "Calculer en pourcentage du loyer",
@@ -4628,6 +4632,7 @@
       "noAssociatedLoans": "Aucun prêt associé",
       "paymentDate": "Date de paiement",
       "principalOutstanding": "Capital restant dû",
+      "outdatedPrincipal": "Capital restant dû au {date}, il a peut-être baissé depuis",
       "principalPaid": "Capital remboursé",
       "monthlyPayment": "Échéance actuelle",
       "installmentFrequencyLabel": "Fréquence des échéances",

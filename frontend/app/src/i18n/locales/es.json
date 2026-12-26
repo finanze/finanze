@@ -4678,7 +4678,9 @@
       "annualAppreciation": "Apreciación anual (%)"
     },
     "rent": {
-      "vacancyRate": "Tasa de vacancia (%)"
+      "vacancyRate": "Tasa de vacancia (%)",
+      "countVacancy": "Contar vacancia",
+      "vacancyShort": "Vacancia {rate}"
     },
     "costs": {
       "percentageOfRent": "% del alquiler",
@@ -4719,6 +4721,7 @@
       "noAssociatedLoans": "No hay préstamos asociados",
       "paymentDate": "Fecha de pago",
       "principalOutstanding": "Capital pendiente",
+      "outdatedPrincipal": "Capital pendiente a {date}, puede que ya sea menor",
       "principalPaid": "Capital pagado",
       "monthlyPayment": "Cuota actual",
       "installmentFrequencyLabel": "Frecuencia de cuota",

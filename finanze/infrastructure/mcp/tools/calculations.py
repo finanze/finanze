@@ -9,9 +9,11 @@ from domain.calculations import (
     SavingsScenarioRequest,
 )
 from domain.dezimal import Dezimal
+from domain.earnings_expenses import FlowFrequency
 from domain.forecast import ForecastRequest
 from domain.global_position import InstallmentFrequency, InterestType
 from domain.loan_calculator import LoanCalculationParams
+from domain.rental_calculator import RentalParams
 from pydantic import BaseModel, Field
 
 from infrastructure.mcp.registry import ToolRegistry
@@ -40,6 +42,28 @@ class SavingsRetirementInput(BaseModel):
         default=None, gt=0, description="Withdrawal per period."
     )
     withdrawal_years: Optional[int] = Field(default=None, gt=0)
+
+
+class RentalFlowInput(BaseModel):
+    amount: Decimal = Field(ge=0, description="Amount of each payment.")
+    frequency: FlowFrequency = FlowFrequency.MONTHLY
+
+
+class RentalCostInput(RentalFlowInput):
+    tax_deductible: bool = False
+
+
+class RentalLoanInput(RentalFlowInput):
+    amount: Decimal = Field(ge=0, description="Installment.")
+    loan_amount: Optional[Decimal] = Field(
+        default=None, ge=0, description="Initial principal."
+    )
+    principal_outstanding: Optional[Decimal] = Field(
+        default=None, ge=0, description="Current outstanding principal."
+    )
+    installment_interests: Optional[Decimal] = Field(
+        default=None, ge=0, description="Interests within each installment."
+    )
 
 
 def _dezimal(value: Optional[Decimal]) -> Optional[Dezimal]:
@@ -124,6 +148,57 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 principal_outstanding=_dezimal(principal_outstanding),
                 fixed_interest_rate=_dezimal(fixed_interest_rate),
                 installment_frequency=installment_frequency,
+            )
+        )
+
+    @registry.read("Calculate rental", category="calculators")
+    async def calculate_rental(
+        currency: Annotated[str, Field(description="Currency of every amount.")],
+        purchase_price: Annotated[Decimal, Field(ge=0)],
+        rents: list[RentalFlowInput],
+        market_value: Annotated[
+            Optional[Decimal],
+            Field(ge=0, description="Current value. Purchase price if omitted."),
+        ] = None,
+        purchase_expenses: Annotated[
+            Decimal, Field(ge=0, description="Taxes, notary, renovation and so on.")
+        ] = Decimal(0),
+        costs: Annotated[
+            Optional[list[RentalCostInput]],
+            Field(description="Recurring costs other than loans."),
+        ] = None,
+        loans: Annotated[
+            Optional[list[RentalLoanInput]],
+            Field(
+                description="Loans of the property. Use calculate_loan for the installment and its interests."
+            ),
+        ] = None,
+        vacancy_rate: Annotated[
+            Optional[Decimal],
+            Field(ge=0, le=1, description="Fraction of the time without tenant."),
+        ] = None,
+        annual_amortization: Annotated[
+            Decimal, Field(ge=0, description="Tax deductible yearly depreciation.")
+        ] = Decimal(0),
+        marginal_tax_rate: Annotated[
+            Optional[Decimal], Field(ge=0, le=1, description="As a fraction.")
+        ] = None,
+    ):
+        """Rental profitability of a property that does not have to be saved: monthly cash flow, estimated tax, ROI, cash on cash, ROE and payback, with full occupancy and, given a vacancy rate, also counting it. For saved properties, list_real_estate already includes this analysis."""
+        return await ucs.calculate_rental.execute(
+            RentalParams(
+                currency=currency,
+                purchase_price=purchase_price,
+                purchase_expenses=[purchase_expenses],
+                market_value=market_value
+                if market_value is not None
+                else purchase_price,
+                rents=[r.model_dump() for r in rents],
+                costs=[c.model_dump() for c in costs or []],
+                loans=[loan.model_dump() for loan in loans or []],
+                vacancy_rate=vacancy_rate,
+                annual_amortizations=[annual_amortization],
+                marginal_tax_rate=marginal_tax_rate,
             )
         )
 

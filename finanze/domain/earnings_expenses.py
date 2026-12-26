@@ -26,6 +26,20 @@ class FlowFrequency(str, Enum):
     YEARLY = "YEARLY"
 
 
+MONTHLY_MULTIPLIERS = {
+    FlowFrequency.DAILY: Dezimal("30"),
+    FlowFrequency.WEEKLY: Dezimal("4.33"),
+    FlowFrequency.BIWEEKLY: Dezimal(26) / Dezimal(12),
+    FlowFrequency.SEMIMONTHLY: Dezimal("2"),
+    FlowFrequency.MONTHLY: Dezimal("1"),
+    FlowFrequency.EVERY_TWO_MONTHS: Dezimal(1) / Dezimal(2),
+    FlowFrequency.QUARTERLY: Dezimal(1) / Dezimal(3),
+    FlowFrequency.EVERY_FOUR_MONTHS: Dezimal(1) / Dezimal(4),
+    FlowFrequency.SEMIANNUALLY: Dezimal(1) / Dezimal(6),
+    FlowFrequency.YEARLY: Dezimal(1) / Dezimal(12),
+}
+
+
 class FlowType(str, Enum):
     EARNING = "EARNING"
     EXPENSE = "EXPENSE"

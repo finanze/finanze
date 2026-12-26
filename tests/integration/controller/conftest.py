@@ -56,6 +56,9 @@ from infrastructure.controller.routes.create_real_estate import (
 from infrastructure.controller.routes.update_real_estate import (
     update_real_estate as update_real_estate_route,
 )
+from infrastructure.controller.routes.calculate_rental import (
+    calculate_rental as calculate_rental_route,
+)
 from infrastructure.controller.routes.list_real_estate import (
     list_real_estate as list_real_estate_route,
 )
@@ -110,6 +113,7 @@ from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.ports.financial_entity_fetcher import FinancialEntityFetcher
 from application.ports.position_port import PositionPort
 from application.ports.exchange_rate_provider import ExchangeRateProvider
+from application.ports.exchange_rate_storage import ExchangeRateStorage
 from application.ports.auto_contributions_port import AutoContributionsPort
 from application.ports.transaction_port import TransactionPort
 from application.ports.transaction_label_port import TransactionLabelPort
@@ -139,6 +143,7 @@ from application.ports.manual_position_data_port import ManualPositionDataPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
 from application.ports.pending_flow_port import PendingFlowPort
 from application.ports.file_storage_port import FileStoragePort
+from domain.dezimal import Dezimal
 from domain.public_keychain import PublicKeychain
 
 from application.use_cases.register_user import RegisterUserImpl
@@ -182,6 +187,7 @@ from application.use_cases.get_available_entities import GetAvailableEntitiesImp
 from application.use_cases.create_real_estate import CreateRealEstateImpl
 from application.use_cases.update_real_estate import UpdateRealEstateImpl
 from application.use_cases.delete_real_estate import DeleteRealEstateImpl
+from application.use_cases.calculate_rental import CalculateRentalImpl
 from application.use_cases.list_real_estate import ListRealEstateImpl
 from application.use_cases.save_periodic_flow import SavePeriodicFlowImpl
 from application.use_cases.update_periodic_flow import UpdatePeriodicFlowImpl
@@ -195,6 +201,7 @@ from application.use_cases.query_pending_flows import QueryPendingFlowsImpl
 from application.use_cases.get_money_events import GetMoneyEventsImpl
 from application.use_cases.update_tracked_loans import UpdateTrackedLoansImpl
 from infrastructure.calculations.loan_calculator import LoanCalculator
+from infrastructure.calculations.rental_calculator import RentalCalculator
 from application.ports.tracked_updates_port import TrackedUpdatesPort
 
 from domain.entity import Entity
@@ -512,7 +519,13 @@ async def app(tmp_path):
         transaction_handler,
         file_storage_port,
     )
-    list_real_estate_uc = ListRealEstateImpl(real_estate_repo, position_port)
+    exchange_rate_storage = AsyncMock(spec=ExchangeRateStorage)
+    exchange_rate_storage.get.return_value = {"EUR": {"USD": Dezimal("1.25")}}
+    rental_calculator = RentalCalculator()
+    list_real_estate_uc = ListRealEstateImpl(
+        real_estate_repo, position_port, rental_calculator, exchange_rate_storage
+    )
+    calculate_rental_uc = CalculateRentalImpl(rental_calculator, exchange_rate_storage)
 
     save_periodic_flow_uc = SavePeriodicFlowImpl(periodic_flow_repo, label_port)
     update_periodic_flow_uc = UpdatePeriodicFlowImpl(periodic_flow_repo, label_port)
@@ -679,6 +692,10 @@ async def app(tmp_path):
     @test_app.route("/api/v1/real-estate/<real_estate_id>", methods=["DELETE"])
     async def delete_re_route(real_estate_id: str):
         return await delete_real_estate_route(delete_real_estate_uc, real_estate_id)
+
+    @test_app.route("/api/v1/calculations/rental", methods=["POST"])
+    async def calculate_rental_route_handler():
+        return await calculate_rental_route(calculate_rental_uc)
 
     @test_app.route("/api/v1/flows/periodic", methods=["POST"])
     async def save_periodic_flow_route():

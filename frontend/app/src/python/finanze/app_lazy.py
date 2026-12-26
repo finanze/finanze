@@ -308,6 +308,7 @@ class LazyComponents:
         from application.use_cases.update_real_estate import UpdateRealEstateImpl
         from application.use_cases.delete_real_estate import DeleteRealEstateImpl
         from application.use_cases.calculate_loan import CalculateLoanImpl
+        from application.use_cases.calculate_rental import CalculateRentalImpl
         from application.use_cases.calculate_savings import CalculateSavingsImpl
         from application.use_cases.get_goals import GetGoalsImpl
         from application.use_cases.create_goal import CreateGoalImpl
@@ -776,6 +777,7 @@ class LazyComponents:
         )
 
         self.calc_loan = CalculateLoanImpl(d.loan_calculator)
+        self.calc_rental = CalculateRentalImpl(d.rental_calculator, d.ex_storage)
         self.calc_savings = CalculateSavingsImpl()
         self.get_euribor = GetEuriborRatesImpl(ECBClient())
         # gold and the prices of past days read the same metal files

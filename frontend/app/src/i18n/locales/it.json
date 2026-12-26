@@ -4659,7 +4659,9 @@
       "annualAppreciation": "Rivalutazione annua (%)"
     },
     "rent": {
-      "vacancyRate": "Tasso di sfitto (%)"
+      "vacancyRate": "Tasso di sfitto (%)",
+      "countVacancy": "Considera lo sfitto",
+      "vacancyShort": "Sfitto {rate}"
     },
     "costs": {
       "percentageOfRent": "% dell'affitto",
@@ -4699,6 +4701,7 @@
       "noAssociatedLoans": "Nessun prestito associato",
       "paymentDate": "Data di pagamento",
       "principalOutstanding": "Capitale residuo",
+      "outdatedPrincipal": "Capitale residuo al {date}, ora potrebbe essere inferiore",
       "principalPaid": "Capitale pagato",
       "monthlyPayment": "Rata attuale",
       "installmentFrequencyLabel": "Frequenza rata",

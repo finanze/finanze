@@ -18,6 +18,7 @@ from application.ports.position_port import PositionPort
 from application.ports.sheets_initiator import SheetsInitiator
 from application.use_cases.authorize_mcp_access import AuthorizeMcpAccessImpl
 from application.use_cases.calculate_loan import CalculateLoanImpl
+from application.use_cases.calculate_rental import CalculateRentalImpl
 from application.use_cases.create_label import CreateLabelImpl
 from application.use_cases.create_real_estate import CreateRealEstateImpl
 from application.use_cases.delete_label import DeleteLabelImpl
@@ -38,6 +39,7 @@ from application.use_cases.update_periodic_flow import UpdatePeriodicFlowImpl
 from application.use_cases.update_real_estate import UpdateRealEstateImpl
 from domain.user_login import LoginRequest
 from infrastructure.calculations.loan_calculator import LoanCalculator
+from infrastructure.calculations.rental_calculator import RentalCalculator
 from infrastructure.config.file_legacy_config_source import FileLegacyConfigSource
 from infrastructure.controller.config import quart
 from infrastructure.controller.routes.get_mcp_config import get_mcp_config
@@ -159,7 +161,9 @@ async def mcp_env(tmp_path):
         "save_periodic_flow": SavePeriodicFlowImpl(periodic_flow_repo, label_repo),
         "update_periodic_flow": UpdatePeriodicFlowImpl(periodic_flow_repo, label_repo),
         "delete_periodic_flow": DeletePeriodicFlowImpl(periodic_flow_repo),
-        "list_real_estate": ListRealEstateImpl(real_estate_repo, position_port),
+        "list_real_estate": ListRealEstateImpl(
+            real_estate_repo, position_port, RentalCalculator(), exchange_rate_storage
+        ),
         "create_real_estate": CreateRealEstateImpl(
             real_estate_repo, periodic_flow_repo, transaction_handler, file_storage
         ),
@@ -170,6 +174,9 @@ async def mcp_env(tmp_path):
             real_estate_repo, periodic_flow_repo, transaction_handler, file_storage
         ),
         "calculate_loan": CalculateLoanImpl(LoanCalculator()),
+        "calculate_rental": CalculateRentalImpl(
+            RentalCalculator(), exchange_rate_storage
+        ),
         "get_networth_summary": GetNetworthSummaryImpl(
             position_port, entity_port, real_estate_repo, exchange_rate_storage
         ),

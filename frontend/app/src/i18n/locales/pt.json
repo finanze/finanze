@@ -4592,7 +4592,11 @@
       "notes": "Notas",
       "annualAppreciation": "Valorização anual (%)"
     },
-    "rent": { "vacancyRate": "Taxa de desocupação (%)" },
+    "rent": {
+      "vacancyRate": "Taxa de desocupação (%)",
+      "countVacancy": "Contar desocupação",
+      "vacancyShort": "Desocupação {rate}"
+    },
     "costs": {
       "percentageOfRent": "% da renda",
       "calculateByRentPercentage": "Calcular por percentagem da renda",
@@ -4631,6 +4635,7 @@
       "noAssociatedLoans": "Sem empréstimos associados",
       "paymentDate": "Data de pagamento",
       "principalOutstanding": "Capital em dívida",
+      "outdatedPrincipal": "Capital em dívida a {date}, pode já ser menor",
       "principalPaid": "Capital pago",
       "monthlyPayment": "Prestação atual",
       "installmentFrequencyLabel": "Frequência das prestações",

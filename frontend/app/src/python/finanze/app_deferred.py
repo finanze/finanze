@@ -127,6 +127,7 @@ class DeferredComponents:
         )
         from infrastructure.client.http.httpx_patch import apply_httpx_patch
         from infrastructure.calculations.loan_calculator import LoanCalculator
+        from infrastructure.calculations.rental_calculator import RentalCalculator
         from finanze.build_config import INCLUDE_CONNECTIONS
         from finanze.startup_exchange_rates import StartupExchangeRates
         from application.use_cases.get_available_entities import (
@@ -291,6 +292,7 @@ class DeferredComponents:
         self.backup_repository = BackupClient(file_transfer_strategy)
 
         self.loan_calculator = LoanCalculator()
+        self.rental_calculator = RentalCalculator()
 
         self.get_avail_sources = GetAvailableEntitiesImpl(
             self.entity_repo,
@@ -335,7 +337,12 @@ class DeferredComponents:
 
         self.get_periodic = GetPeriodicFlowsImpl(self.period_repo)
 
-        self.list_re = ListRealEstateImpl(self.re_repo, self.position_repo)
+        self.list_re = ListRealEstateImpl(
+            self.re_repo,
+            self.position_repo,
+            self.rental_calculator,
+            self.ex_storage,
+        )
 
         backupable_ports = {
             BackupFileType.DATA: core.db_manager,

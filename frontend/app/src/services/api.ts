@@ -72,6 +72,7 @@ import {
   WalletAddressesResponse,
   UpdateTrackedResult,
 } from "@/types"
+import type { RentalAnalysis, RentalCalculationRequest } from "@/types/rental"
 import {
   EntityContributions,
   ContributionQueryRequest,
@@ -793,6 +794,12 @@ export async function calculateLoan(
   request: LoanCalculationRequest,
 ): Promise<LoanCalculationResult> {
   return (await getApiClient()).post("/calculation/loan", request)
+}
+
+export async function calculateRental(
+  request: RentalCalculationRequest,
+): Promise<RentalAnalysis> {
+  return (await getApiClient()).post("/calculations/rental", request)
 }
 
 export async function getEuriborRates(): Promise<EuriborHistory> {
