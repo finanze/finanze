@@ -4,7 +4,6 @@ import {
   CartesianGrid,
   Line,
   LineChart,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -24,6 +23,9 @@ import { cn } from "@/lib/utils"
 import { DataDisplayMode } from "@/types"
 import type { RentalPeriod } from "@/types/rental"
 import { scenarioColor } from "@/utils/rentalScenario"
+
+const TICK_CHARACTER_WIDTH = 7
+const BASELINE = "baseline"
 
 interface SaleProjectionProps {
   columns: ScenarioColumn[]
@@ -54,6 +56,7 @@ export function SaleProjection({
   const years = Math.max(...lines.map(line => line.periods.length))
   const data = Array.from({ length: years }, (_, index) => ({
     year: index + 1,
+    [BASELINE]: 0,
     ...Object.fromEntries(
       lines.map(({ scenario, periods }) => [
         scenario.id,
@@ -61,6 +64,18 @@ export function SaleProjection({
       ]),
     ),
   }))
+  const formatTick = (value: number) =>
+    mode === DataDisplayMode.PRIVATE
+      ? "••••"
+      : formatCompactCurrency(value, locale, currency)
+  // some languages do not shorten the thousands, and a cut label would be read
+  // as another amount; the axis goes a bit further than the values
+  const profits = lines.flatMap(line => line.periods.map(p => p.profit))
+  const longestTick = Math.max(
+    ...[Math.min(...profits), Math.max(...profits)].map(
+      profit => formatTick(profit * 1.3).length,
+    ),
+  )
   const tick = { fontSize: 12, fill: "hsl(var(--muted-foreground))" }
 
   return (
@@ -90,14 +105,18 @@ export function SaleProjection({
               tick={tick}
               tickLine={false}
               axisLine={false}
-              width={56}
-              tickFormatter={value =>
-                mode === DataDisplayMode.PRIVATE
-                  ? "••••"
-                  : formatCompactCurrency(value, locale, currency)
-              }
+              width={longestTick * TICK_CHARACTER_WIDTH + 12}
+              tickFormatter={formatTick}
             />
-            <ReferenceLine y={0} stroke="hsl(var(--muted-foreground))" />
+            {/* a reference line would be left out when every value is a loss */}
+            <Line
+              dataKey={BASELINE}
+              stroke="hsl(var(--muted-foreground))"
+              strokeWidth={1}
+              dot={false}
+              activeDot={false}
+              isAnimationActive={false}
+            />
             <Tooltip
               cursor={{ stroke: "hsl(var(--muted-foreground))" }}
               content={({ active: shown, payload, label }) =>
@@ -106,31 +125,33 @@ export function SaleProjection({
                     <p className="text-xs text-muted-foreground">
                       {texts.yearly.year} {label}
                     </p>
-                    {payload.map(point => (
-                      <p
-                        key={String(point.dataKey)}
-                        className="flex items-center gap-2"
-                      >
-                        <span
-                          className="h-0.5 w-3 shrink-0 rounded-full"
-                          style={{ backgroundColor: point.color }}
-                        />
-                        <span className="font-medium tabular-nums">
-                          <Sensitive>
-                            {formatCurrency(
-                              Number(point.value),
-                              locale,
-                              currency,
-                            )}
-                          </Sensitive>
-                        </span>
-                        {lines.length > 1 && (
-                          <span className="text-muted-foreground">
-                            {point.name}
+                    {payload
+                      .filter(point => point.dataKey !== BASELINE)
+                      .map(point => (
+                        <p
+                          key={String(point.dataKey)}
+                          className="flex items-center gap-2"
+                        >
+                          <span
+                            className="h-0.5 w-3 shrink-0 rounded-full"
+                            style={{ backgroundColor: point.color }}
+                          />
+                          <span className="font-medium tabular-nums">
+                            <Sensitive>
+                              {formatCurrency(
+                                Number(point.value),
+                                locale,
+                                currency,
+                              )}
+                            </Sensitive>
                           </span>
-                        )}
-                      </p>
-                    ))}
+                          {lines.length > 1 && (
+                            <span className="text-muted-foreground">
+                              {point.name}
+                            </span>
+                          )}
+                        </p>
+                      ))}
                   </div>
                 ) : null
               }
