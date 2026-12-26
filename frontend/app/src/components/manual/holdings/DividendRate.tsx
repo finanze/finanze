@@ -95,7 +95,7 @@ export function DividendRate({
       )}
       onClick={estimate ? undefined : () => setEditing(true)}
       disabled={disabled}
-      aria-label={`${text}. ${
+      aria-label={`${text} · ${
         estimate ? copy.explainWithholding.replace("{name}", name) : change
       }`}
       data-testid={id}
