@@ -12,7 +12,6 @@ const api = vi.hoisted(() => ({
   changePassword: vi.fn(),
 }))
 const mobile = vi.hoisted(() => ({
-  hideSplashScreen: vi.fn(),
   connectBackgroundWorker: vi.fn(),
   disconnectBackgroundWorker: vi.fn(),
   waitForFeatureFlags: vi.fn(),

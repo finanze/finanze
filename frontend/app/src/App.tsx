@@ -151,10 +151,13 @@ function App() {
       return <RestrictedRegionScreen />
     }
     return (
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
+      <>
+        <LoginPage />
+        <Routes>
+          <Route path="/login" element={null} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </>
     )
   }
 
