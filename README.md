@@ -130,6 +130,7 @@ Finanze includes a Model Context Protocol (MCP) server that lets compatible AI c
 | Crypto Exchange | Crypto            | Specific |
 | --------------- | ----------------- | -------- |
 | Binance         | ✅ Spot & Futures | Futures  |
+| Kraken          | ✅ Spot           |          |
 
 #### Enable Banking Integration
 
@@ -175,6 +176,7 @@ Not all entities support the same features, in general we can group data in the 
 | Crypto Exchange | Global Position | Periodic<br>Contributions | Transactions<br>(inv. related) | Investment<br>Historic |
 | --------------- | --------------- | ------------------------- | ------------------------------ | ---------------------- |
 | Binance         | ✅ Spot         | ❌                        | ✅️                             | -                      |
+| Kraken          | ✅ Spot         | ❌                        | ✅ Spot trades and transfers   | -                      |
 
 ### Financial Entity notes
 
@@ -209,9 +211,22 @@ currently the following are supported:
 - **Tron**: TRC20 tokens are supported too.
 - **Binance Smart Chain**: BSC tokens are supported too (requires Etherscan integration setup with an API Key).
 
-At the moment the only available feature for crypto is **Global Position**, transactions are WIP.
+For on-chain wallets, **Global Position** is available and transaction support is a work in progress.
 
 Some financial entities such as Trade Republic support crypto too.
+
+#### Kraken
+
+The Kraken Spot integration syncs fiat and crypto balances, spot trade fills, deposits, withdrawals, and their fees.
+The first sync imports the available history; subsequent syncs fetch recent activity and skip transactions already imported.
+Margin trades, futures, and staking reward history are not included.
+
+1. In [Kraken Pro](https://pro.kraken.com/), go to **Settings → API → Create API key**.
+2. Enable only **Query Funds**, **Query Closed Orders & Trades**, and **Query Ledger Entries**, then generate the key.
+3. In Finanze, go to **Integrations → Entities → Crypto Exchanges → Kraken**, select **Connect**, and enter the API key
+   and private key (the API secret).
+
+See [Kraken’s API key guide](https://support.kraken.com/articles/360000919966-how-to-create-an-api-key) for details.
 
 #### Zerion
 
