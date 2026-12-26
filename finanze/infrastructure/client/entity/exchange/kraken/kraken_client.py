@@ -4,6 +4,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import logging
 import time
 from contextvars import ContextVar
 from decimal import Decimal
@@ -19,7 +20,22 @@ from infrastructure.client.http.http_session import get_http_session
 
 class KrakenClient:
     BASE_URL = "https://api.kraken.com/0"
-    RATE_LIMIT_ERRORS = ("EAPI:Rate limit exceeded", "EService: Throttled")
+    RATE_LIMIT_ERRORS = (
+        "EAPI:Rate limit exceeded",
+        "EAuth:Rate limit exceeded",
+        "EAuth:Too many requests",
+        "EService: Throttled",
+    )
+    # permission each endpoint needs, as named when creating the key
+    PERMISSIONS = {
+        "Balance": "Query Funds",
+        "TradesHistory": "Query Closed Orders & Trades",
+        "Ledgers": "Query Ledger Entries",
+    }
+    PERMISSION_DENIED = "EGeneral:Permission denied"
+    # every key of the IP is refused for about 20 minutes
+    LOCKOUT = "EGeneral:Temporary lockout"
+    LOCKOUT_SECONDS = 20 * 60
 
     def __init__(self):
         self._session = get_http_session()
@@ -29,6 +45,7 @@ class KrakenClient:
         )
         self._request_lock = asyncio.Lock()
         self._nonce = 0
+        self._log = logging.getLogger(__name__)
 
     async def setup(self, api_key: str, secret_key: str) -> EntityLoginResult:
         self._credentials.set(None)
@@ -41,19 +58,52 @@ class KrakenClient:
 
         self._credentials.set((api_key, secret))
         try:
-            await self.get_balances()
+            missing = [
+                permission
+                for endpoint, permission in self.PERMISSIONS.items()
+                if not await self._is_allowed(endpoint)
+            ]
         except (httpx.HTTPError, ValueError, RuntimeError, TooManyRequests) as error:
-            self._credentials.set(None)
-            if str(error) in {
-                "EAPI:Invalid key",
-                "EAPI:Invalid signature",
-                "EGeneral:Permission denied",
-            }:
-                return EntityLoginResult(LoginResultCode.INVALID_CREDENTIALS)
-            if isinstance(error, TooManyRequests):
-                return EntityLoginResult(LoginResultCode.COOLDOWN)
-            return EntityLoginResult(LoginResultCode.UNEXPECTED_ERROR)
-        return EntityLoginResult(LoginResultCode.CREATED)
+            result = self._failed_setup(error)
+        else:
+            if not missing:
+                return EntityLoginResult(LoginResultCode.CREATED)
+            result = EntityLoginResult(
+                LoginResultCode.INVALID_CREDENTIALS,
+                message=f"The API key is missing permissions: {', '.join(missing)}",
+            )
+        self._credentials.set(None)
+        self._log.error("Kraken setup error: %s", result.message)
+        return result
+
+    async def _is_allowed(self, endpoint: str) -> bool:
+        try:
+            await self._private(endpoint)
+        except RuntimeError as error:
+            if str(error) == self.PERMISSION_DENIED:
+                return False
+            raise
+        return True
+
+    @classmethod
+    def _failed_setup(cls, error: Exception) -> EntityLoginResult:
+        message = str(error) or type(error).__name__
+        details = None
+        if isinstance(error, TooManyRequests):
+            code = LoginResultCode.COOLDOWN
+        elif message == cls.LOCKOUT:
+            code = LoginResultCode.COOLDOWN
+            details = {"wait": cls.LOCKOUT_SECONDS}
+        elif message in {"EAPI:Invalid key", "EAPI:Invalid signature"}:
+            code = LoginResultCode.INVALID_CREDENTIALS
+        elif message.startswith(("EService:", "EGeneral:Internal error")) or (
+            isinstance(error, httpx.HTTPStatusError)
+            and error.response.status_code >= 500
+        ):
+            code = LoginResultCode.CURRENTLY_UNAVAILABLE
+        else:
+            code = LoginResultCode.UNEXPECTED_ERROR
+        return EntityLoginResult(code, message=message, details=details)
 
     async def get_balances(self) -> dict:
         return await self._private("Balance")
@@ -68,26 +118,34 @@ class KrakenClient:
         ):
             yield page
 
-    async def get_transfers(self, start: int | None):
+    async def get_ledger(self, start: int | None, types: str, valued_in: str):
+        """Entries come with their value in ``valued_in`` when they were made."""
         async for page in self._history(
-            "Ledgers", "ledger", start, type="deposit,withdrawal"
+            "Ledgers",
+            "ledger",
+            start,
+            type=types,
+            quote={"asset": valued_in, "aclass": "currency"},
         ):
             yield page
 
     @cached(ttl=3600, noself=True)
-    async def get_assets(self) -> dict:
-        return await self._public("Assets")
+    async def get_assets(self, asset_class: str = "currency") -> dict:
+        return await self._public("Assets", aclass=asset_class)
 
     @cached(ttl=3600, noself=True)
-    async def get_pairs(self) -> dict:
-        return await self._public("AssetPairs")
+    async def get_pairs(self, asset_class: str = "currency") -> dict:
+        return await self._public("AssetPairs", aclass_base=asset_class)
 
     @cached(ttl=30, noself=True)
-    async def get_tickers(self) -> dict:
-        return await self._public("Ticker")
+    async def get_tickers(self, asset_class: str | None = None) -> dict:
+        params = {"asset_class": asset_class} if asset_class else {}
+        return await self._public("Ticker", **params)
 
-    async def _public(self, endpoint: str) -> dict:
-        response = await self._session.get(f"{self.BASE_URL}/public/{endpoint}")
+    async def _public(self, endpoint: str, **params) -> dict:
+        response = await self._session.get(
+            f"{self.BASE_URL}/public/{endpoint}", params=params
+        )
         return await self._result(response)
 
     async def _history(self, endpoint: str, entries: str, start: int | None, **filters):

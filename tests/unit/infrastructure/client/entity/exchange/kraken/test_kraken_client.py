@@ -21,7 +21,8 @@ async def test_balance_request_signs_exact_body(monkeypatch):
 
     def handle(request):
         assert request.method == "POST"
-        assert request.url.path == "/0/private/Balance"
+        if request.url.path != "/0/private/Balance":
+            return httpx.Response(200, json={"error": [], "result": {}})
         assert request.headers["API-Key"] == "test key"
         assert request.content == b'{"nonce": 1767225600000}'
         assert request.headers["API-Sign"] == (
@@ -90,5 +91,118 @@ async def test_concurrent_accounts_keep_credentials_separate(monkeypatch):
             {"key": "first"},
             {"key": "second"},
         ]
-    assert len(nonces) == 4
+    assert len(nonces) == 8
     assert nonces == sorted(set(nonces))
+
+
+async def _setup_with(monkeypatch, respond):
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(
+            lambda request: respond(request.url.path.rsplit("/", 1)[-1])
+        )
+    ) as http:
+        monkeypatch.setattr(
+            kraken_client, "get_http_session", lambda: HttpSession(http)
+        )
+        return await KrakenClient().setup("test key", SECRET)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "denied, missing",
+    [
+        ({"Balance"}, "Query Funds"),
+        ({"TradesHistory"}, "Query Closed Orders & Trades"),
+        ({"Ledgers"}, "Query Ledger Entries"),
+        (
+            {"TradesHistory", "Ledgers"},
+            "Query Closed Orders & Trades, Query Ledger Entries",
+        ),
+    ],
+)
+async def test_names_the_permissions_the_key_lacks(
+    monkeypatch, caplog, denied, missing
+):
+    def respond(endpoint):
+        error = ["EGeneral:Permission denied"] if endpoint in denied else []
+        return httpx.Response(200, json={"error": error, "result": {}})
+
+    result = await _setup_with(monkeypatch, respond)
+
+    assert result.code == LoginResultCode.INVALID_CREDENTIALS
+    assert result.message == f"The API key is missing permissions: {missing}"
+    assert result.message in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error, code, details",
+    [
+        ("EAPI:Invalid key", LoginResultCode.INVALID_CREDENTIALS, None),
+        ("EAPI:Invalid signature", LoginResultCode.INVALID_CREDENTIALS, None),
+        ("EGeneral:Temporary lockout", LoginResultCode.COOLDOWN, {"wait": 1200}),
+        ("EService:Unavailable", LoginResultCode.CURRENTLY_UNAVAILABLE, None),
+        ("EGeneral:Internal error:5", LoginResultCode.CURRENTLY_UNAVAILABLE, None),
+        ("EAPI:Invalid nonce", LoginResultCode.UNEXPECTED_ERROR, None),
+        ("EAuth:Account unconfirmed", LoginResultCode.UNEXPECTED_ERROR, None),
+    ],
+)
+async def test_explains_why_it_could_not_connect(
+    monkeypatch, caplog, error, code, details
+):
+    result = await _setup_with(
+        monkeypatch, lambda _: httpx.Response(200, json={"error": [error]})
+    )
+
+    assert (result.code, result.message, result.details) == (code, error, details)
+    assert error in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status, code",
+    [
+        (503, LoginResultCode.CURRENTLY_UNAVAILABLE),
+        (403, LoginResultCode.UNEXPECTED_ERROR),
+    ],
+)
+async def test_tells_an_outage_from_a_rejected_request(monkeypatch, status, code):
+    result = await _setup_with(monkeypatch, lambda _: httpx.Response(status))
+
+    assert result.code == code
+    assert str(status) in result.message
+
+
+@pytest.mark.asyncio
+async def test_reports_a_connection_failure(monkeypatch):
+    def respond(_):
+        raise httpx.ConnectError("no route to host")
+
+    result = await _setup_with(monkeypatch, respond)
+
+    assert result.code == LoginResultCode.UNEXPECTED_ERROR
+    assert result.message == "no route to host"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error", ["EAPI:Rate limit exceeded", "EAuth:Too many requests"]
+)
+async def test_waits_and_retries_when_asked_to_slow_down(monkeypatch, error):
+    waits = []
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(kraken_client.asyncio, "sleep", sleep)
+    refused = httpx.Response(200, json={"error": [error]})
+    answers = [refused, httpx.Response(200, json={"error": [], "result": {}})]
+    result = await _setup_with(
+        monkeypatch, lambda _: answers.pop(0) if len(answers) > 1 else answers[0]
+    )
+    assert result.code == LoginResultCode.CREATED
+    assert waits == [15]
+
+    result = await _setup_with(monkeypatch, lambda _: refused)
+    assert result.code == LoginResultCode.COOLDOWN
+    assert waits == [15, 15, 30]

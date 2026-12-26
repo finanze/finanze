@@ -9,6 +9,7 @@ from infrastructure.repository.db import manager as manager_module
 from infrastructure.repository.db.client import DBClient
 from infrastructure.repository.db.manager import DBManager
 from infrastructure.repository.db.version_registry import versions
+from infrastructure.repository.db.versions.v0.v13.v0130_7_kraken import V01307Kraken
 from infrastructure.repository.entity.entity_repository import EntitySQLRepository
 
 
@@ -24,8 +25,9 @@ async def test_kraken_is_registered_in_new_and_upgraded_databases(
     repo = EntitySQLRepository(client)
 
     if existing:
+        added_in = [type(version) for version in versions].index(V01307Kraken)
         with monkeypatch.context() as patch:
-            patch.setattr(manager_module, "versions", versions[:-1])
+            patch.setattr(manager_module, "versions", versions[:added_in])
             await manager.initialize(params)
             assert await repo.get_by_id(KRAKEN.id) is None
             await manager.lock()
