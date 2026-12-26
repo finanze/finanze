@@ -2310,6 +2310,7 @@ export default function DashboardPage() {
                                               {item.amount?.toLocaleString(
                                                 locale,
                                                 {
+                                                  useGrouping: true,
                                                   minimumFractionDigits:
                                                     item.amount < 1 ? 6 : 2,
                                                   maximumFractionDigits:
@@ -2403,6 +2404,7 @@ export default function DashboardPage() {
                                             {item.amount?.toLocaleString(
                                               locale,
                                               {
+                                                useGrouping: true,
                                                 minimumFractionDigits: 0,
                                                 maximumFractionDigits: 1,
                                               },
@@ -2872,6 +2874,7 @@ export default function DashboardPage() {
                                                     {item.amount?.toLocaleString(
                                                       locale,
                                                       {
+                                                        useGrouping: true,
                                                         minimumFractionDigits:
                                                           item.amount < 1
                                                             ? 6
@@ -3077,6 +3080,7 @@ export default function DashboardPage() {
                                                     {item.amount?.toLocaleString(
                                                       locale,
                                                       {
+                                                        useGrouping: true,
                                                         minimumFractionDigits: 0,
                                                         maximumFractionDigits: 1,
                                                       },

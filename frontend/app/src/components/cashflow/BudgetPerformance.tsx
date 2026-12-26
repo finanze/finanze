@@ -61,6 +61,7 @@ export function BudgetPerformance({
     new Intl.NumberFormat(locale, {
       style: "percent",
       maximumFractionDigits: 1,
+      useGrouping: true,
     }).format(ratio)
   const month = (value: string) =>
     formatDate(new Date(`${value}T00:00:00`), locale, {

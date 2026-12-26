@@ -19,6 +19,7 @@ export const formatCurrency = (
       currency,
       minimumFractionDigits: options?.minimumFractionDigits ?? 2,
       maximumFractionDigits: options?.maximumFractionDigits ?? 2,
+      useGrouping: true,
       ...(options?.narrowSymbol && { currencyDisplay: "narrowSymbol" }),
     }).format(value)
 
@@ -35,6 +36,7 @@ export const formatCurrency = (
   const formattedNumber = new Intl.NumberFormat(locale, {
     minimumFractionDigits: options?.minimumFractionDigits ?? 2,
     maximumFractionDigits: options?.maximumFractionDigits ?? 2,
+    useGrouping: true,
   }).format(value)
 
   return displayCurrency
@@ -45,6 +47,7 @@ export const formatCurrency = (
 export const formatPercentage = (value: number, locale: string): string => {
   return new Intl.NumberFormat(locale, {
     style: "percent",
+    useGrouping: true,
     minimumFractionDigits: 1,
     maximumFractionDigits: 2,
   }).format(value / 100)
@@ -57,6 +60,7 @@ export const formatSignedPercent = (
 ): string =>
   new Intl.NumberFormat(locale, {
     style: "percent",
+    useGrouping: true,
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
     signDisplay: "exceptZero",
@@ -65,6 +69,7 @@ export const formatSignedPercent = (
 export const formatPercentTick = (fraction: number, locale: string): string =>
   new Intl.NumberFormat(locale, {
     style: "percent",
+    useGrouping: true,
     maximumFractionDigits: 1,
   }).format(fraction)
 
@@ -77,6 +82,7 @@ export const formatSignedNumber = (
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
     signDisplay: "exceptZero",
+    useGrouping: true,
   }).format(value)
 
 // Lowercases a label so it can be used mid-sentence. German capitalizes nouns,
@@ -88,6 +94,7 @@ export const formatNumber = (value: number, locale: string): string => {
   return new Intl.NumberFormat(locale, {
     minimumFractionDigits: 0,
     maximumFractionDigits: 4,
+    useGrouping: true,
   }).format(value)
 }
 
@@ -165,6 +172,7 @@ export const formatCompactCurrency = (
     compactDisplay: "short",
     minimumFractionDigits: 0,
     maximumFractionDigits: 1,
+    useGrouping: true,
   })
   return formatter.format(value)
 }

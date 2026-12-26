@@ -899,6 +899,7 @@ function ExtraFieldsGrid({
                   "{shares}",
                   splitRatioValue.toLocaleString(locale, {
                     maximumFractionDigits: 6,
+                    useGrouping: true,
                   }),
                 )
             : null
@@ -1579,6 +1580,7 @@ export function ManualTransactionDialog({
       return new Intl.NumberFormat(locale ?? "en", {
         style: "currency",
         currency,
+        useGrouping: true,
       }).format(netAmount)
     } catch {
       return `${netAmount.toFixed(2)} ${currency}`
@@ -3868,6 +3870,7 @@ export function ManualTransactionDialog({
                                     `${holdingShareChange > 0 ? "+" : "−"}${Math.abs(
                                       holdingShareChange,
                                     ).toLocaleString(locale, {
+                                      useGrouping: true,
                                       maximumFractionDigits: quantityDecimals(
                                         formState.productType,
                                       ),

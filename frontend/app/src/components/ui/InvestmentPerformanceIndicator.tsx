@@ -26,6 +26,7 @@ export function InvestmentPerformanceIndicator({
           {Math.abs(value).toLocaleString(locale, {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
+            useGrouping: true,
           })}
           %
         </span>

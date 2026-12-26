@@ -1002,7 +1002,7 @@ export default function TransactionsPage() {
                 string
               >,
               locale,
-              value => value.toLocaleString(locale),
+              value => value.toLocaleString(locale, { useGrouping: true }),
               unitWords(
                 t.management.manualPositions.holdings.units,
                 (Array.isArray(result.payload)
@@ -1181,6 +1181,7 @@ export default function TransactionsPage() {
                 <Sensitive>
                   {stockTx.split_ratio.toLocaleString(locale, {
                     maximumFractionDigits: 6,
+                    useGrouping: true,
                   })}
                 </Sensitive>
               </div>
@@ -1190,7 +1191,9 @@ export default function TransactionsPage() {
                 <span className={detailLabelClass}>
                   {t.transactions.shares}:
                 </span>{" "}
-                <Sensitive>{stockTx.shares.toLocaleString(locale)}</Sensitive>
+                <Sensitive>
+                  {stockTx.shares.toLocaleString(locale, { useGrouping: true })}
+                </Sensitive>
               </div>
             )}
             {Number(stockTx.price || 0) !== 0 && (
@@ -1268,7 +1271,9 @@ export default function TransactionsPage() {
                   {t.transactions.currencyAmount}:
                 </span>{" "}
                 <Sensitive>
-                  {cryptoTx.currency_amount.toLocaleString(locale)}
+                  {cryptoTx.currency_amount.toLocaleString(locale, {
+                    useGrouping: true,
+                  })}
                 </Sensitive>
               </div>
             )}
@@ -1337,7 +1342,9 @@ export default function TransactionsPage() {
               <div className={detailRowClass}>
                 <span className={detailLabelClass}>{t.transactions.size}:</span>{" "}
                 <Sensitive>
-                  {marketForecastTx.size.toLocaleString(locale)}
+                  {marketForecastTx.size.toLocaleString(locale, {
+                    useGrouping: true,
+                  })}
                 </Sensitive>
               </div>
             )}
@@ -1394,6 +1401,7 @@ export default function TransactionsPage() {
                 <Sensitive>
                   {fundTx.split_ratio.toLocaleString(locale, {
                     maximumFractionDigits: 6,
+                    useGrouping: true,
                   })}
                 </Sensitive>
               </div>
@@ -1403,7 +1411,9 @@ export default function TransactionsPage() {
                 <span className={detailLabelClass}>
                   {t.transactions.shares}:
                 </span>{" "}
-                <Sensitive>{fundTx.shares.toLocaleString(locale)}</Sensitive>
+                <Sensitive>
+                  {fundTx.shares.toLocaleString(locale, { useGrouping: true })}
+                </Sensitive>
               </div>
             )}
             {Number(fundTx.price || 0) !== 0 && (

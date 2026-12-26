@@ -336,7 +336,10 @@ function HoldingPurchases<Form extends HoldingForm>({
   const formatAmount = (value: number | null | undefined) =>
     form.currency
       ? formatCurrency(value ?? 0, locale, form.currency)
-      : (value ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })
+      : (value ?? 0).toLocaleString(locale, {
+          maximumFractionDigits: 2,
+          useGrouping: true,
+        })
   const formatShares = (value: number) =>
     formatQuantity(value, locale, productType)
 
@@ -634,7 +637,10 @@ function HoldingShareChange<Form extends HoldingForm>({
   const formatAmount = (value: number | null | undefined) =>
     form.currency
       ? formatCurrency(value ?? 0, locale, form.currency)
-      : (value ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })
+      : (value ?? 0).toLocaleString(locale, {
+          maximumFractionDigits: 2,
+          useGrouping: true,
+        })
   const formatShares = (value: number) =>
     formatQuantity(value, locale, productType)
   const [showFees, setShowFees] = useState(false)

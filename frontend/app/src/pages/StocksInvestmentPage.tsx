@@ -801,7 +801,7 @@ function StocksViewContent({
                     : null
                 const formattedShares =
                   numericShares !== null && !Number.isNaN(numericShares)
-                    ? numericShares.toLocaleString(locale)
+                    ? numericShares.toLocaleString(locale, { useGrouping: true })
                     : null
                 const sharesLabelSource = t.investments.shares || ""
                 const sharesLabel = sharesLabelSource

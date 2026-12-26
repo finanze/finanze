@@ -31,6 +31,7 @@ export function DividendRate({
   const text = new Intl.NumberFormat(locale, {
     style: "percent",
     maximumFractionDigits: 3,
+    useGrouping: true,
   }).format((rate ?? 0) / 100)
   const label =
     t.management.manualPositions.holdings.dividends.changeWithholding.replace(

@@ -672,6 +672,7 @@ function DayDetailModal({
                 </span>{" "}
                 {stockTx.split_ratio.toLocaleString(locale, {
                   maximumFractionDigits: 6,
+                  useGrouping: true,
                 })}
               </div>
             )}
@@ -680,7 +681,7 @@ function DayDetailModal({
                 <span className={detailLabelClass}>
                   {t.transactions.shares}:
                 </span>{" "}
-                {stockTx.shares.toLocaleString(locale)}
+                {stockTx.shares.toLocaleString(locale, { useGrouping: true })}
               </div>
             )}
             {Number(stockTx.price || 0) !== 0 && (
@@ -756,6 +757,7 @@ function DayDetailModal({
                 </span>{" "}
                 {fundTx.split_ratio.toLocaleString(locale, {
                   maximumFractionDigits: 6,
+                  useGrouping: true,
                 })}
               </div>
             )}
@@ -764,7 +766,7 @@ function DayDetailModal({
                 <span className={detailLabelClass}>
                   {t.transactions.shares}:
                 </span>{" "}
-                {fundTx.shares.toLocaleString(locale)}
+                {fundTx.shares.toLocaleString(locale, { useGrouping: true })}
               </div>
             )}
             {Number(fundTx.price || 0) !== 0 && (
@@ -1014,7 +1016,9 @@ function DayDetailModal({
                 <span className={detailLabelClass}>
                   {t.transactions.currencyAmount}:
                 </span>{" "}
-                {cryptoTx.currency_amount.toLocaleString(locale)}
+                {cryptoTx.currency_amount.toLocaleString(locale, {
+                  useGrouping: true,
+                })}
               </div>
             )}
             {Number(cryptoTx.price || 0) !== 0 && (
@@ -1083,7 +1087,9 @@ function DayDetailModal({
                   <span className={detailLabelClass}>
                     {t.transactions.size}:
                   </span>{" "}
-                  {marketForecastTx.size.toLocaleString(locale)}
+                  {marketForecastTx.size.toLocaleString(locale, {
+                    useGrouping: true,
+                  })}
                 </div>
               )}
             {Number(marketForecastTx.price || 0) !== 0 && (

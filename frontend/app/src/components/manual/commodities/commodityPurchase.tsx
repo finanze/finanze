@@ -339,6 +339,7 @@ export function SpotValueHint({
     const pct = new Intl.NumberFormat(locale, {
       style: "percent",
       maximumFractionDigits: Math.abs(premium) < 0.1 ? 1 : 0,
+      useGrouping: true,
     }).format(Math.abs(premium))
     text = (premium > 0 ? copy.overSpot : copy.underSpot)
       .replace("{pct}", pct)

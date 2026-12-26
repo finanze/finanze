@@ -1286,6 +1286,7 @@ const formatInstrumentPriceLabel = (entry: InstrumentInfo, locale: string) => {
   const formatted = entry.price.toLocaleString(locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 6,
+    useGrouping: true,
   })
   return formatted
 }
@@ -3303,6 +3304,7 @@ function CryptoAssetSearchField({ formProps }: CryptoAssetSearchFieldProps) {
                   {marketValue.toLocaleString(locale, {
                     style: "currency",
                     currency: quote?.currency ?? defaultCurrency,
+                    useGrouping: true,
                   })}
                 </span>
               </div>
@@ -7398,7 +7400,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
           )}
         </div>
         <div className="text-sm text-muted-foreground">
-          {draft.amount?.toLocaleString(helpers.locale)}{" "}
+          {draft.amount?.toLocaleString(helpers.locale, { useGrouping: true })}{" "}
           {draft.symbol?.toUpperCase()}
         </div>
       </div>

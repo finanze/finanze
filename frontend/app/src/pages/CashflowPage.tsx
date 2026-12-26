@@ -822,6 +822,7 @@ function CashflowAnalysis() {
               <ChangeIcon className="h-3 w-3" />
               {Math.abs(change * 100).toLocaleString(locale, {
                 maximumFractionDigits: 1,
+                useGrouping: true,
               })}
               %
             </span>
@@ -849,6 +850,7 @@ function CashflowAnalysis() {
             <Sensitive>
               {(rate * 100).toLocaleString(locale, {
                 maximumFractionDigits: 1,
+                useGrouping: true,
               })}
               %
             </Sensitive>
@@ -861,6 +863,7 @@ function CashflowAnalysis() {
                 {t.cashflow.targetShort}{" "}
                 {(savingsTargetRate * 100).toLocaleString(locale, {
                   maximumFractionDigits: 1,
+                  useGrouping: true,
                 })}
                 %
               </Sensitive>
@@ -945,6 +948,7 @@ function CashflowAnalysis() {
           <span className="w-12 text-right text-xs text-muted-foreground">
             {(share * 100).toLocaleString(locale, {
               maximumFractionDigits: 1,
+              useGrouping: true,
             })}
             %
           </span>
@@ -1291,6 +1295,7 @@ function CashflowAnalysis() {
                                     notation: "compact",
                                     compactDisplay: "short",
                                     maximumFractionDigits: 1,
+                                    useGrouping: true,
                                   }).format(Number(value))
                                 : formatCompactCurrency(
                                     Number(value),
@@ -1330,6 +1335,7 @@ function CashflowAnalysis() {
                                           {new Intl.NumberFormat(locale, {
                                             style: "percent",
                                             maximumFractionDigits: 1,
+                                            useGrouping: true,
                                           }).format(row.expenses / row.income)}
                                         </Sensitive>
                                       </p>

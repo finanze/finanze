@@ -143,6 +143,7 @@ export const formatQuantity = (
 ): string =>
   value.toLocaleString(locale, {
     maximumFractionDigits: quantityDecimals(productType),
+    useGrouping: true,
   })
 
 /** A count as the forms keep it. */

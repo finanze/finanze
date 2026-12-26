@@ -1,5 +1,30 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { formatDate, lowercaseLabel } from "@/lib/formatters"
+import {
+  formatCurrency,
+  formatDate,
+  formatNumber,
+  formatPercentage,
+  formatSignedNumber,
+  lowercaseLabel,
+} from "@/lib/formatters"
+
+describe("digit grouping", () => {
+  it.each([
+    ["es-ES", "1.234,5"],
+    ["it-IT", "1.234,5"],
+    ["pt-PT", "1\u00a0234,5"],
+    ["en-US", "1,234.5"],
+  ])("groups four-digit numbers in %s", (locale, grouped) => {
+    expect(formatNumber(1234.5, locale)).toBe(grouped)
+    expect(formatSignedNumber(1234.5, locale)).toBe(`+${grouped}`)
+  })
+
+  it("groups currency and percentages while preserving decimal precision", () => {
+    expect(formatCurrency(1234.5, "es-ES", "EUR")).toContain("1.234,50")
+    expect(formatCurrency(1234.5, "es-ES", "USDT")).toBe("1.234,50 USDT")
+    expect(formatPercentage(1234.5, "es-ES")).toContain("1.234,5")
+  })
+})
 
 describe("formatDate", () => {
   const date = "2024-02-05T12:00:00"

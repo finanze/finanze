@@ -69,6 +69,7 @@ function Slider({
       new Intl.NumberFormat(locale, {
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
+        useGrouping: true,
       }),
     [locale, decimals],
   )

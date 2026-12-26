@@ -210,6 +210,7 @@ export function CashflowComposition({
                         notation: "compact",
                         compactDisplay: "short",
                         maximumFractionDigits: 1,
+                        useGrouping: true,
                       }).format(Number(value))
                     : formatCompactCurrency(Number(value), locale, currency)
                 }
@@ -245,6 +246,7 @@ export function CashflowComposition({
                             ? new Intl.NumberFormat(locale, {
                                 style: "percent",
                                 maximumFractionDigits: 1,
+                                useGrouping: true,
                               }).format(value / total)
                             : null
                         return (
