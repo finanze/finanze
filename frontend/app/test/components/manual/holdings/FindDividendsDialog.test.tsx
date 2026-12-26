@@ -17,6 +17,8 @@ import {
   type DividendSuggestion,
   type ManualDividends,
   type SplitSuggestion,
+  type WithheldTax,
+  type WithholdingEstimate,
 } from "@/types/position"
 
 const api = vi.hoisted(() => ({
@@ -28,6 +30,14 @@ const api = vi.hoisted(() => ({
   recordManualDividends: vi.fn(),
 }))
 const showToast = vi.hoisted(() => vi.fn())
+const saveSettings = vi.hoisted(() => vi.fn())
+const general = vi.hoisted(
+  (): { defaultCurrency: string; taxResidenceCountry: string | null } => ({
+    defaultCurrency: "EUR",
+    taxResidenceCountry: "ES",
+  }),
+)
+const detectCountry = vi.hoisted(() => vi.fn())
 
 vi.mock("@/services/api", () => api)
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: en, locale: "en-US" }) }))
@@ -35,8 +45,9 @@ vi.mock("@/hooks/useModalBackHandler", () => ({
   useModalBackHandler: () => {},
 }))
 vi.mock("@/context/AppContext", () => ({
-  useAppContext: () => ({ showToast }),
+  useAppContext: () => ({ showToast, saveSettings, settings: { general } }),
 }))
+vi.mock("@/lib/deviceCountry", () => ({ detectCountry }))
 vi.mock("@/components/ui/Sensitive", () => ({
   Sensitive: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
@@ -71,6 +82,7 @@ const suggestion = (
   price: 0.25,
   currency: "EUR",
   discarded: false,
+  withholding: [],
   ...overrides,
 })
 
@@ -90,10 +102,39 @@ const result = (overrides: Partial<ManualDividends> = {}): ManualDividends => ({
   first_recorded: "2025-03-01",
   searched_since: "2025-03-01",
   retention_rate: null,
+  retention_as_estimated: false,
   source: "yfinance",
   symbol: "BIG.MC",
   ...overrides,
 })
+
+const tax = (
+  country: string,
+  rate: number,
+  overrides: Partial<WithheldTax> = {},
+): WithheldTax => ({
+  country,
+  rate,
+  evidence: "ENTITY",
+  source: null,
+  note: null,
+  ...overrides,
+})
+
+const estimate = (
+  rate: number,
+  origin: WithheldTax,
+  residence: WithheldTax | null = null,
+): WithholdingEstimate => ({
+  rate,
+  origin,
+  residence,
+  checked_on: "2025-12-26",
+})
+
+const US = tax("US", 15, { source: "https://example.com/us", note: "W8BEN" })
+const US_AND_ES = estimate(31.15, US, tax("ES", 19, { evidence: "USUAL" }))
+const ONLY_US = estimate(15, US, tax("ES", 0))
 
 const split = (overrides: Partial<SplitSuggestion> = {}): SplitSuggestion => ({
   date: "2024-06-10",
@@ -162,6 +203,9 @@ describe("FindDividendsDialog", () => {
     api.discardManualSplit.mockResolvedValue(undefined)
     api.recordManualDividends.mockResolvedValue(saved("tx-1", "tx-2"))
     api.discardManualDividend.mockResolvedValue(undefined)
+    general.taxResidenceCountry = "ES"
+    detectCountry.mockResolvedValue({ code: "ES", isFallback: false })
+    saveSettings.mockResolvedValue(true)
   })
 
   afterEach(() => {
@@ -183,10 +227,10 @@ describe("FindDividendsDialog", () => {
     expect(screen.getByTestId("dividends-0-2025-04-10")).toHaveTextContent(
       "Apr 24, 2025100 shares × €0.25€25.00",
     )
-    // nothing is taken as withheld until it is said
+    // not knowing what was withheld is not taken as nothing
     expect(screen.getByTestId("dividends-rate")).toHaveValue("")
     expect(screen.getByTestId("dividends-0-2025-04-10-rate")).toHaveTextContent(
-      /^0%$/,
+      copy.withholdingUnknown,
     )
     expect(screen.getByTestId("dividends-0-totals")).toHaveTextContent(
       "€55.00 gross",
@@ -206,7 +250,7 @@ describe("FindDividendsDialog", () => {
           shares: 100,
           amount: 30,
           currency: "EUR",
-          retentions: 0,
+          retentions: null,
           price: 0.3,
         },
         {
@@ -215,7 +259,7 @@ describe("FindDividendsDialog", () => {
           shares: 100,
           amount: 25,
           currency: "EUR",
-          retentions: 0,
+          retentions: null,
           price: 0.25,
         },
       ],
@@ -446,6 +490,7 @@ describe("FindDividendsDialog", () => {
       "entity-1",
       ProductType.STOCK_ETF,
       "entry-2",
+      "ES",
     )
     fireEvent.click(confirmButton())
     await waitFor(() =>
@@ -522,6 +567,225 @@ describe("FindDividendsDialog", () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  describe("with what is expected to be withheld", () => {
+    const APRIL_RATE = "dividends-0-2025-04-10-rate"
+    const estimated = (...withholding: WithholdingEstimate[]) =>
+      result({ suggestions: [suggestion({ withholding })] })
+    const recorded = () =>
+      api.recordManualDividends.mock.calls.map(([request]) =>
+        request.dividends.map(
+          (dividend: { retentions: number | null }) => dividend.retentions,
+        ),
+      )
+
+    it("fills it in and explains where it comes from", async () => {
+      api.findManualDividends.mockResolvedValue(estimated(US_AND_ES))
+      renderDialog()
+
+      const rate = await screen.findByTestId(APRIL_RATE)
+      expect(rate).toHaveTextContent(/^31.15% est.$/)
+      expect(screen.getByTestId("dividends-rate")).toHaveValue("31.15")
+      expect(screen.getByTestId("dividends-0-totals")).toHaveTextContent(
+        // 3.75 and then 4.04 of what is left
+        "€25.00 gross · €7.79 withheld · €17.21 net",
+      )
+
+      fireEvent.click(rate)
+      const details = await screen.findByTestId(`${APRIL_RATE}-details`)
+      const [origin, residence] = within(details).getAllByRole("listitem")
+      expect(origin).toHaveTextContent(
+        "United States€3.7515% of the dividendWithout a signed W-8BEN form it is 30%.Stated by My broker. Source",
+      )
+      expect(within(origin).getByRole("link")).toHaveAttribute(
+        "href",
+        "https://example.com/us",
+      )
+      expect(residence).toHaveTextContent(
+        "Spain€4.0419% of what is leftThis is the usual rate, but we have not confirmed it with My broker.",
+      )
+      expect(details).toHaveTextContent("Checked on Dec 26, 2025")
+
+      fireEvent.click(screen.getByTestId(`${APRIL_RATE}-details-change`))
+      type(APRIL_RATE, "30")
+      expect(screen.getByTestId(APRIL_RATE)).toHaveTextContent(/^30%$/)
+      expect(screen.queryByTestId(`${APRIL_RATE}-details`)).toBeNull()
+      fireEvent.click(confirmButton())
+
+      await waitFor(() => expect(recorded()).toEqual([[7.5]]))
+    })
+
+    it("says what the entity does not withhold", async () => {
+      api.findManualDividends.mockResolvedValue(
+        estimated(estimate(0, tax("GB", 0), tax("ES", 0))),
+      )
+      renderDialog()
+
+      fireEvent.click(await screen.findByTestId(APRIL_RATE))
+      const details = await screen.findByTestId(`${APRIL_RATE}-details`)
+      expect(details).toHaveTextContent(copy.notWithheld)
+      expect(details).toHaveTextContent("My broker does not withhold this tax")
+      fireEvent.click(confirmButton())
+
+      // it is known to be nothing
+      await waitFor(() => expect(recorded()).toEqual([[0]]))
+    })
+
+    it.each([
+      ["another one", 30, false, /^30%$/],
+      ["the same", 31.15, true, /^31.15% est.$/],
+    ])(
+      "goes after the last one recorded, which was %s",
+      async (_, retention_rate, retention_as_estimated, text) => {
+        api.findManualDividends.mockResolvedValue({
+          ...estimated(US_AND_ES),
+          retention_rate,
+          retention_as_estimated,
+        })
+        renderDialog()
+
+        expect(await screen.findByTestId(APRIL_RATE)).toHaveTextContent(text)
+      },
+    )
+
+    it("leaves it unsaid when the general one is emptied", async () => {
+      api.findManualDividends.mockResolvedValue(estimated(US_AND_ES))
+      renderDialog()
+      await screen.findByTestId(APRIL_RATE)
+
+      type("dividends-rate", "")
+
+      expect(screen.getByTestId(APRIL_RATE)).toHaveTextContent(
+        copy.withholdingUnknown,
+      )
+      fireEvent.click(confirmButton())
+      await waitFor(() => expect(recorded()).toEqual([[null]]))
+    })
+
+    it("asks what an entity does once for everything it holds", async () => {
+      const british = [
+        estimate(0, tax("GB", 0), tax("ES", 0)),
+        estimate(19, tax("GB", 0), tax("ES", 19)),
+      ]
+      api.findManualDividends.mockImplementation(
+        async (_entity: string, _type: string, entryId: string) =>
+          entryId === "entry-uk"
+            ? estimated(...british)
+            : estimated(ONLY_US, US_AND_ES),
+      )
+      renderDialog([
+        target(),
+        target({ entryId: "entry-uk", name: "Oil", isin: "GB02" }),
+        target({
+          entityId: "entity-2",
+          entityName: "Another",
+          entryId: "entry-3",
+        }),
+      ])
+      await waitFor(() => expect(confirmButton()).toBeEnabled())
+
+      const question = screen.getByTestId("dividends-0-ways")
+      expect(question).toHaveTextContent("How much does My broker withhold?")
+      expect(
+        within(question)
+          .getAllByRole("button")
+          .map(button => button.textContent),
+      ).toEqual(["15% · United States", "31.15% · United States and Spain"])
+      expect(screen.queryByTestId("dividends-1-ways")).toBeNull()
+      expect(screen.getByTestId("dividends-2-ways")).toHaveTextContent(
+        "How much does Another withhold?",
+      )
+      const rate = (index: number) =>
+        screen.getByTestId(`dividends-${index}-rate`)
+      expect(rate(0)).toHaveTextContent(copy.withholdingUnknown)
+
+      fireEvent.click(screen.getByTestId("dividends-0-ways-1"))
+
+      expect(screen.getByTestId("dividends-0-ways-1")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      )
+      expect(rate(0)).toHaveTextContent(/^31.15% est.$/)
+      expect(rate(1)).toHaveTextContent(/^19% est.$/)
+      expect(rate(2)).toHaveTextContent(copy.withholdingUnknown)
+
+      fireEvent.click(screen.getByTestId("dividends-0-ways-0"))
+      expect(rate(1)).toHaveTextContent(/^0% est.$/)
+      fireEvent.click(confirmButton())
+      await waitFor(() => expect(recorded()).toEqual([[3.75], [0], [null]]))
+    })
+
+    it("names the way in which nothing is withheld", async () => {
+      api.findManualDividends.mockResolvedValue(
+        estimated(
+          estimate(0, tax("GB", 0), tax("ES", 0)),
+          estimate(19, tax("GB", 0), tax("ES", 19)),
+        ),
+      )
+      renderDialog()
+
+      expect(await screen.findByTestId("dividends-0-ways-0")).toHaveTextContent(
+        "0% · nothing withheld",
+      )
+      // typing one leaves nothing to ask
+      type("dividends-rate", "10")
+      expect(screen.queryByTestId("dividends-0-ways")).toBeNull()
+    })
+
+    it("needs the residence to be confirmed", async () => {
+      general.taxResidenceCountry = null
+      api.findManualDividends.mockResolvedValue(estimated(US_AND_ES))
+      saveSettings.mockImplementation(async settings => {
+        Object.assign(general, settings.general)
+        return true
+      })
+      renderDialog()
+
+      expect(
+        await screen.findByTestId("dividends-residence"),
+      ).toHaveTextContent("Detected tax residence: Spain.")
+      expect(api.findManualDividends).toHaveBeenCalledExactlyOnceWith(
+        "entity-1",
+        "STOCK_ETF",
+        "entry-1",
+        "ES",
+      )
+      expect(screen.getByTestId(APRIL_RATE)).toHaveTextContent(
+        copy.withholdingUnknown,
+      )
+
+      fireEvent.click(screen.getByTestId("dividends-residence-confirm"))
+
+      await waitFor(() =>
+        expect(screen.getByTestId(APRIL_RATE)).toHaveTextContent(
+          /^31.15% est.$/,
+        ),
+      )
+      expect(saveSettings).toHaveBeenCalledExactlyOnceWith(
+        { general: { defaultCurrency: "EUR", taxResidenceCountry: "ES" } },
+        { silent: true },
+      )
+      expect(screen.queryByTestId("dividends-residence")).toBeNull()
+      expect(api.findManualDividends).toHaveBeenCalledOnce()
+    })
+
+    it.each([
+      ["it is a guess", { code: "ES", isFallback: true }, [], undefined],
+      ["it changes nothing", { code: "ES", isFallback: false }, [], "ES"],
+    ])(
+      "does not ask for the residence when %s",
+      async (_, country, withholding, assumed) => {
+        general.taxResidenceCountry = null
+        detectCountry.mockResolvedValue(country)
+        api.findManualDividends.mockResolvedValue(estimated(...withholding))
+        renderDialog()
+
+        await screen.findByTestId(APRIL_RATE)
+        expect(screen.queryByTestId("dividends-residence")).toBeNull()
+        expect(api.findManualDividends.mock.calls[0][3]).toBe(assumed)
+      },
+    )
+  })
+
   describe("with splits its shares do not show", () => {
     const splits = (...suggestions: SplitSuggestion[]) => ({ suggestions })
 
@@ -575,6 +839,7 @@ describe("FindDividendsDialog", () => {
         "entity-1",
         "STOCK_ETF",
         "entry-1b",
+        "ES",
       )
       expect(screen.queryByTestId("dividends-0-split")).toBeNull()
       expect(screen.getByTestId("dividends-close")).toHaveTextContent("Close")
@@ -829,7 +1094,7 @@ describe("FindDividendsDialog", () => {
       expect(onClose).not.toHaveBeenCalled()
     })
 
-    it("starts from what each had withheld and applies the general one to all", async () => {
+    it("starts from what each had withheld and applies what is typed to all", async () => {
       byEntry["entry-oil"] = result({ retention_rate: 15 })
       byEntry["entry-g"] = result({ suggestions: [suggestion({ amount: 40 })] })
       byEntry["entry-n"] = result({ retention_rate: 15 })
@@ -838,10 +1103,14 @@ describe("FindDividendsDialog", () => {
       const rate = (index: number) =>
         screen.getByTestId(`dividends-${index}-rate`)
 
-      // the one most of them had stands in for the one nobody knows
-      expect(screen.getByTestId("dividends-rate")).toHaveValue("15")
+      expect(screen.getByTestId("dividends-rate")).toHaveValue("")
+      expect(screen.getByTestId("dividends-rate")).toHaveAttribute(
+        "placeholder",
+        copy.withholdingVaries,
+      )
       expect(rate(0)).toHaveTextContent(/^19%$/)
-      expect(rate(2)).toHaveTextContent(/^15%$/)
+      // the others say nothing of the one nobody knows
+      expect(rate(2)).toHaveTextContent(copy.withholdingUnknown)
 
       typeRate("dividends-1-rate", "26.375")
       type("dividends-rate", "10")

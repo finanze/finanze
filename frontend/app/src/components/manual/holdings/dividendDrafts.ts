@@ -2,6 +2,8 @@ import type {
   DividendSuggestion,
   ManualDividends,
   NewManualDividend,
+  WithheldTax,
+  WithholdingEstimate,
 } from "@/types/position"
 import { localDay } from "../depositDates"
 import { holdingAssetKey, roundMoney } from "./holdingUtils"
@@ -63,24 +65,102 @@ export function draftProblem(draft: DividendDraft): DraftProblem | null {
 export const isRate = (rate: number | null): boolean =>
   rate == null || (rate >= 0 && rate <= 100)
 
-/** The rate most of the assets are known to have withheld. */
-export function usualRate(rates: (number | null | undefined)[]): number | null {
-  const times = new Map<number, number>()
-  for (const rate of rates) {
-    if (rate != null) times.set(rate, (times.get(rate) ?? 0) + 1)
-  }
-  return [...times].sort(([, a], [, b]) => b - a)[0]?.[0] ?? null
+export const formatRate = (rate: number, locale: string): string =>
+  new Intl.NumberFormat(locale, {
+    style: "percent",
+    maximumFractionDigits: 3,
+  }).format(rate / 100)
+
+/** What is withheld from a dividend. */
+export interface Withholding {
+  // null when nobody knows it, which is not the same as nothing
+  rate: number | null
+  // where it comes from, when nobody has said it
+  estimate?: WithholdingEstimate
 }
 
-export const withheldFrom = (
-  draft: DividendDraft,
-  assetRate: number | null,
+/** What is known of the withholding of an asset. */
+export interface AssetWithholding {
+  // typed for it or for all of them, null to leave it unsaid
+  typed?: number | null
+  // from the last dividend recorded, which may have been as estimated
+  last: number | null
+  lastAsEstimated: boolean
+  // which of the ways its entity may withhold is its own
+  way?: number
+  // nothing is estimated for a residence the user has not confirmed
+  hasResidence: boolean
+}
+
+/** The ways it may have been withheld when only the user can tell which one. */
+export const withholdingWays = (
+  suggestion: DividendSuggestion,
+  asset: AssetWithholding,
+): WithholdingEstimate[] =>
+  asset.hasResidence &&
+  asset.typed === undefined &&
+  (asset.last == null || asset.lastAsEstimated) &&
+  suggestion.withholding.length > 1
+    ? suggestion.withholding
+    : []
+
+/** What was typed, or else what was withheld the last time, or else what the
+ * entity is expected to withhold. */
+export function withholdingOf(
+  suggestion: DividendSuggestion,
+  draft: DividendDraft | undefined,
+  asset: AssetWithholding,
+): Withholding {
+  const typed = draft?.rate ?? asset.typed
+  if (typed !== undefined) return { rate: typed }
+  const isEstimated =
+    asset.hasResidence && (asset.last == null || asset.lastAsEstimated)
+  const { withholding } = suggestion
+  const estimate = isEstimated
+    ? withholding[withholding.length > 1 ? (asset.way ?? -1) : 0]
+    : undefined
+  return estimate ? { rate: estimate.rate, estimate } : { rate: asset.last }
+}
+
+/** The one they all have, or null when they differ. */
+export const commonWithholding = (list: Withholding[]): Withholding | null =>
+  new Set(list.map(({ rate }) => rate)).size === 1 ? list[0] : null
+
+/** What each country withholds, the residence one from what the other left. */
+export function withheldTaxes(
+  amount: number,
+  { origin, residence }: WithholdingEstimate,
   currency: string,
-): number => {
-  const rate = draft.rate ?? assetRate
-  return draft.amount != null && rate != null && isRate(rate)
-    ? roundMoney((draft.amount * rate) / 100, currency)
-    : 0
+): { tax: WithheldTax; amount: number }[] {
+  const atOrigin = roundMoney((amount * origin.rate) / 100, currency)
+  const left = amount - atOrigin
+  return [
+    { tax: origin, amount: atOrigin },
+    ...(residence
+      ? [
+          {
+            tax: residence,
+            amount: roundMoney((left * residence.rate) / 100, currency),
+          },
+        ]
+      : []),
+  ]
+}
+
+export function withheldFrom(
+  amount: number | null,
+  { rate, estimate }: Withholding,
+  currency: string,
+): number | null {
+  if (amount == null || rate == null || !isRate(rate)) return null
+  if (!estimate) return roundMoney((amount * rate) / 100, currency)
+  return roundMoney(
+    withheldTaxes(amount, estimate, currency).reduce(
+      (sum, tax) => sum + tax.amount,
+      0,
+    ),
+    currency,
+  )
 }
 
 export interface DividendTotals {
@@ -93,10 +173,11 @@ export interface DividendTotals {
 export function dividendTotals(
   suggestions: DividendSuggestion[],
   drafts: DividendDrafts,
-  assetRate: number | null,
+  asset: AssetWithholding,
 ): DividendTotals[] {
   const totals = new Map<string, DividendTotals>()
-  for (const { ex_date, currency } of suggestions) {
+  for (const suggestion of suggestions) {
+    const { ex_date, currency } = suggestion
     const draft = drafts[ex_date]
     if (!draft?.included) continue
     const total = totals.get(currency) ?? { currency, gross: 0, withheld: 0 }
@@ -104,7 +185,12 @@ export function dividendTotals(
       currency,
       gross: roundMoney(total.gross + (draft.amount ?? 0), currency),
       withheld: roundMoney(
-        total.withheld + withheldFrom(draft, assetRate, currency),
+        total.withheld +
+          (withheldFrom(
+            draft.amount,
+            withholdingOf(suggestion, draft, asset),
+            currency,
+          ) ?? 0),
         currency,
       ),
     })
@@ -115,14 +201,18 @@ export function dividendTotals(
 export const newDividendOf = (
   suggestion: DividendSuggestion,
   draft: DividendDraft,
-  assetRate: number | null,
+  asset: AssetWithholding,
 ): NewManualDividend => ({
   ex_date: suggestion.ex_date,
   date: draft.date,
   shares: draft.shares ?? 0,
   amount: draft.amount ?? 0,
   currency: suggestion.currency,
-  retentions: withheldFrom(draft, assetRate, suggestion.currency),
+  retentions: withheldFrom(
+    draft.amount,
+    withholdingOf(suggestion, draft, asset),
+    suggestion.currency,
+  ),
   price: suggestion.price,
 })
 

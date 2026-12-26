@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
@@ -431,13 +432,14 @@ describe("FundsInvestmentPage dividends", () => {
     market_value: 1000,
     initial_investment: 900,
   })
-  const searched = () => api.findManualDividends.mock.calls
+  const searched = () =>
+    api.findManualDividends.mock.calls.map(call => call.slice(0, 3))
 
   beforeEach(() => {
     api.findManualDividends.mockReset().mockReturnValue(new Promise(() => {}))
   })
 
-  it("looks for those of one or of all the hand-kept ones", () => {
+  it("looks for those of one or of all the hand-kept ones", async () => {
     setFunds([
       makeFund({
         id: "hand-1",
@@ -467,17 +469,21 @@ describe("FundsInvestmentPage dividends", () => {
         "holding-dividends",
       ),
     )
-    expect(searched()).toEqual([["entity-a", ProductType.FUND, "hand-1"]])
+    await waitFor(() =>
+      expect(searched()).toEqual([["entity-a", ProductType.FUND, "hand-1"]]),
+    )
 
     fireEvent.click(
       screen.getAllByRole("button", { name: en.common.cancel })[0],
     )
     api.findManualDividends.mockClear()
     fireEvent.click(screen.getByTestId("find-all-dividends"))
-    expect(searched().map(([, , entryId]) => entryId)).toEqual([
-      "hand-1",
-      "hand-2",
-    ])
+    await waitFor(() =>
+      expect(searched().map(([, , entryId]) => entryId)).toEqual([
+        "hand-1",
+        "hand-2",
+      ]),
+    )
   })
 
   it("offers nothing when none is kept by hand", () => {

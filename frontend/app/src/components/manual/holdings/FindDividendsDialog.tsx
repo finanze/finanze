@@ -4,6 +4,8 @@ import { History, Loader2, X } from "lucide-react"
 import { useI18n } from "@/i18n"
 import { BADGE_BUTTON_CLASS } from "@/components/ui/badgeButton"
 import { useAppContext } from "@/context/AppContext"
+import { useCountryName } from "@/hooks/useCountryName"
+import { useDetectedCountry } from "@/hooks/useDetectedCountry"
 import { useModalBackLock } from "@/hooks/useModalBackLock"
 import {
   Card,
@@ -17,6 +19,7 @@ import { Checkbox } from "@/components/ui/Checkbox"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
 import { Sensitive } from "@/components/ui/Sensitive"
+import { detectCountry } from "@/lib/deviceCountry"
 import { formatCurrency, formatDate } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import {
@@ -33,6 +36,7 @@ import type {
   ManualDividends,
   ManualTransactionChanges,
   SplitSuggestion,
+  WithholdingEstimate,
 } from "@/types/position"
 import {
   DIALOG_BODY_CLASS,
@@ -44,7 +48,9 @@ import { DiscardedSuggestions } from "./DiscardedSuggestions"
 import { DividendRate } from "./DividendRate"
 import { DividendRow } from "./DividendRow"
 import { SplitNotice } from "./SplitNotice"
+import { WithholdingChoice } from "./WithholdingChoice"
 import {
+  commonWithholding,
   dividendTargetKey,
   dividendTotals,
   draftOf,
@@ -54,7 +60,9 @@ import {
   isRate,
   newDividendOf,
   uniqueDividendTargets,
-  usualRate,
+  withholdingOf,
+  withholdingWays,
+  type AssetWithholding,
   type DividendDraft,
   type DividendDrafts,
 } from "./dividendDrafts"
@@ -84,7 +92,7 @@ interface Search {
   // many shares were paid dividends depends on it
   result: ManualDividends | null
   drafts: DividendDrafts
-  // withheld from this asset alone, when it is not what the rest have
+  // withheld from this asset alone, when it is said
   rate?: number
   // one was just said not to have been received, which can be taken back
   touched?: boolean
@@ -101,6 +109,7 @@ const UNAVAILABLE: ManualDividends = {
   first_recorded: null,
   searched_since: null,
   retention_rate: null,
+  retention_as_estimated: false,
   source: null,
   symbol: null,
 }
@@ -153,7 +162,9 @@ function FindDividendsForm({
   onCompleteHistory,
 }: FindDividendsDialogProps & { targets: HoldingTarget[] }) {
   const { t, locale } = useI18n()
-  const { showToast } = useAppContext()
+  const { settings, saveSettings, showToast } = useAppContext()
+  const countryName = useCountryName()
+  const detected = useDetectedCountry()
   const holdings = t.management.manualPositions.holdings
   const copy = holdings.dividends
   const assets = useMemo(
@@ -171,8 +182,10 @@ function FindDividendsForm({
     : copy
 
   const [searches, setSearches] = useState<Record<string, Search>>({})
-  // undefined until typed: what was withheld the last time stands in for it
+  // undefined until typed: each one has what is known of it
   const [typedRate, setTypedRate] = useState<number | null>()
+  // which of the ways each entity may withhold is its own
+  const [ways, setWays] = useState<Record<string, number>>({})
   const [isSaving, setIsSaving] = useState(false)
   useModalBackLock(isSaving)
   // closing it does not undo what was already saved
@@ -205,7 +218,13 @@ function FindDividendsForm({
           patch(key, () => ({ splits }))
           if (splits.some(split => !split.discarded)) return
         }
-        result = await findManualDividends(entityId, productType, entryId)
+        const { code, isFallback } = await detectCountry()
+        result = await findManualDividends(
+          entityId,
+          productType,
+          entryId,
+          isFallback ? undefined : code,
+        )
       } catch (error) {
         console.error("Finding manual dividends failed", error)
       }
@@ -239,20 +258,13 @@ function FindDividendsForm({
     if (changed) void search(changed)
   }, [changed, search])
 
-  const generalRate =
-    typedRate !== undefined
-      ? typedRate
-      : usualRate(
-          assets.map(({ key }) => searches[key]?.result?.retention_rate),
-        )
-
+  const residence = settings.general.taxResidenceCountry
   const found = assets.map(({ key, target }) => {
     const { splits, drafts, rate, touched, error, ...searched } =
       searches[key] ?? SEARCHING
     // one at a time, as each changes the shares the next one finds
     const split = splits.find(({ discarded }) => !discarded)
     const result = split ? null : searched.result
-    const remembered = typedRate === undefined ? result?.retention_rate : null
     const suggestions = [...(result?.suggestions ?? [])].sort((a, b) =>
       b.ex_date.localeCompare(a.ex_date),
     )
@@ -271,10 +283,60 @@ function FindDividendsForm({
       included: pending.filter(
         suggestion => drafts[suggestion.ex_date]?.included,
       ),
-      rate: rate ?? remembered ?? generalRate,
+      hasOwnRate: rate !== undefined,
+      withholding: {
+        typed: rate ?? typedRate,
+        last: result?.retention_rate ?? null,
+        lastAsEstimated: result?.retention_as_estimated ?? false,
+        way: ways[target.entityId],
+        hasResidence: !!residence,
+      } satisfies AssetWithholding,
     }
   })
   type Found = (typeof found)[number]
+
+  const untyped = found.flatMap(({ pending, withholding }) =>
+    pending.map(suggestion =>
+      withholdingOf(suggestion, undefined, {
+        ...withholding,
+        typed: undefined,
+      }),
+    ),
+  )
+  const common = commonWithholding(untyped)?.rate
+  const generalRate =
+    typedRate !== undefined
+      ? typedRate
+      : common != null
+        ? Number(common.toFixed(3))
+        : null
+  // asked once for each entity, in the first of its assets that needs it
+  const waysToAsk = new Map<
+    string,
+    { key: string; ways: WithholdingEstimate[] }
+  >()
+  for (const { key, target, pending, withholding } of found) {
+    const options = pending
+      .map(suggestion => withholdingWays(suggestion, withholding))
+      .find(({ length }) => length > 0)
+    if (options && !waysToAsk.has(target.entityId)) {
+      waysToAsk.set(target.entityId, { key, ways: options })
+    }
+  }
+  const residenceToConfirm =
+    !residence &&
+    typedRate === undefined &&
+    detected &&
+    !detected.isFallback &&
+    found.some(({ pending, withholding }) =>
+      pending.some(
+        suggestion =>
+          suggestion.withholding.length > 0 &&
+          (withholding.last == null || withholding.lastAsEstimated),
+      ),
+    )
+      ? detected.code
+      : null
 
   const finished = found.filter(asset => asset.split || asset.result !== null)
   const searching = finished.length < found.length
@@ -300,12 +362,14 @@ function FindDividendsForm({
     count > 0 &&
     !searching &&
     !isSaving &&
-    found.every(({ included, drafts, rate }) =>
-      included.every(
-        ({ ex_date }) =>
-          !draftProblem(drafts[ex_date]) &&
-          isRate(drafts[ex_date].rate ?? rate),
-      ),
+    found.every(({ included, drafts, withholding }) =>
+      included.every(suggestion => {
+        const draft = drafts[suggestion.ex_date]
+        return (
+          !draftProblem(draft) &&
+          isRate(withholdingOf(suggestion, draft, withholding).rate)
+        )
+      }),
     )
 
   const changeDraft = (
@@ -424,13 +488,22 @@ function FindDividendsForm({
     }
   }
 
-  const record = async ({ target, drafts, included, rate }: Found) => {
+  const confirmResidence = async (taxResidenceCountry: string) => {
+    setIsSaving(true)
+    await saveSettings(
+      { general: { ...settings.general, taxResidenceCountry } },
+      { silent: true },
+    )
+    setIsSaving(false)
+  }
+
+  const record = async ({ target, drafts, included, withholding }: Found) => {
     const { transactions } = await recordManualDividends({
       entity_id: target.entityId,
       product_type: target.productType,
       entry_id: target.entryId,
       dividends: included.map(suggestion =>
-        newDividendOf(suggestion, drafts[suggestion.ex_date], rate),
+        newDividendOf(suggestion, drafts[suggestion.ex_date], withholding),
       ),
     })
     return transactions
@@ -541,7 +614,8 @@ function FindDividendsForm({
       pending,
       discarded,
       included,
-      rate,
+      hasOwnRate,
+      withholding,
     } = asset
     const id = `dividends-${index}`
     const words = unitWords(holdings.units, target.productType)
@@ -549,7 +623,8 @@ function FindDividendsForm({
       result?.source && (SOURCE_NAMES[result.source] ?? result.source),
       result?.symbol,
     ].filter(Boolean)
-    const totals = dividendTotals(pending, drafts, rate)
+    const totals = dividendTotals(pending, drafts, withholding)
+    const question = waysToAsk.get(target.entityId)
     return (
       <section
         key={key}
@@ -613,8 +688,14 @@ function FindDividendsForm({
               <DividendRate
                 id={`${id}-rate`}
                 name={target.name}
-                rate={rate}
-                generalRate={generalRate}
+                entityName={target.entityName}
+                withholding={commonWithholding(
+                  pending.map(suggestion =>
+                    withholdingOf(suggestion, undefined, withholding),
+                  ),
+                )}
+                isOwn={hasOwnRate}
+                currency={target.currency}
                 disabled={isSaving}
                 onChange={value => patch(key, () => ({ rate: value }))}
               />
@@ -656,6 +737,19 @@ function FindDividendsForm({
           </div>
         )}
 
+        {question?.key === key && (
+          <WithholdingChoice
+            id={`${id}-ways`}
+            entityName={target.entityName}
+            ways={question.ways}
+            way={withholding.way}
+            disabled={isSaving}
+            onChange={way =>
+              setWays(all => ({ ...all, [target.entityId]: way }))
+            }
+          />
+        )}
+
         {pending.length > 0 ? (
           <>
             <ul className="divide-y divide-border/60">
@@ -665,8 +759,12 @@ function FindDividendsForm({
                   id={`${id}-${suggestion.ex_date}`}
                   suggestion={suggestion}
                   draft={drafts[suggestion.ex_date] ?? draftOf(suggestion)}
-                  assetRate={rate}
-                  generalRate={generalRate}
+                  withholding={withholdingOf(
+                    suggestion,
+                    drafts[suggestion.ex_date],
+                    withholding,
+                  )}
+                  entityName={target.entityName}
                   productType={target.productType}
                   words={words}
                   disabled={isSaving}
@@ -813,12 +911,39 @@ function FindDividendsForm({
                   !isRate(generalRate) && "border-red-600 dark:border-red-400",
                 )}
                 value={generalRate}
+                placeholder={
+                  typedRate === undefined && common === undefined
+                    ? copy.withholdingVaries
+                    : undefined
+                }
                 suffix="%"
                 aria-invalid={!isRate(generalRate)}
                 disabled={isSaving}
                 onValueChange={setTypedRate}
               />
             </div>
+          </div>
+        )}
+        {residenceToConfirm && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm"
+            data-testid="dividends-residence"
+          >
+            <p className="min-w-48 flex-1 text-muted-foreground">
+              {copy.confirmResidence.replace(
+                "{country}",
+                countryName(residenceToConfirm),
+              )}
+            </p>
+            <button
+              type="button"
+              className={BADGE_BUTTON_CLASS}
+              onClick={() => void confirmResidence(residenceToConfirm)}
+              disabled={isSaving}
+              data-testid="dividends-residence-confirm"
+            >
+              {t.common.confirm}
+            </button>
           </div>
         )}
         {shown.length > 0 && (

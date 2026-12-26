@@ -752,6 +752,30 @@ export type DividendSearchStatus = "DONE" | "NOT_IDENTIFIED" | "UNAVAILABLE"
 export type SharesCertainty =
   "KNOWN" | "PARTIAL_HISTORY" | "CHANGED_BETWEEN_SAVES"
 
+export type WithholdingEvidence =
+  "ENTITY" | "ISSUER" | "CLIENTS" | "PRESS" | "USUAL"
+
+export type WithholdingNote = "W8BEN" | "LOCAL_IBAN"
+
+/** What is withheld for a country, and how that is known. */
+export interface WithheldTax {
+  country: string
+  rate: number
+  evidence: WithholdingEvidence
+  source: string | null
+  note: WithholdingNote | null
+}
+
+/** What is expected to be withheld from a dividend: the country of the issuer
+ * takes its part first, and the one of the user from what is left. */
+export interface WithholdingEstimate {
+  rate: number
+  origin: WithheldTax
+  // null when both are the same country
+  residence: WithheldTax | null
+  checked_on: string
+}
+
 /** A dividend a hand-kept holding was paid that nobody recorded. */
 export interface DividendSuggestion {
   ex_date: string
@@ -768,6 +792,8 @@ export interface DividendSuggestion {
   price: number
   currency: string
   discarded: boolean
+  // more than one when only the user can tell which one it was
+  withholding: WithholdingEstimate[]
 }
 
 export interface ManualDividends {
@@ -780,6 +806,8 @@ export interface ManualDividends {
   searched_since: string | null
   // the percentage withheld from the last one recorded
   retention_rate: number | null
+  // that one was as estimated, so the next ones are too
+  retention_as_estimated: boolean
   source: string | null
   symbol: string | null
 }
@@ -790,7 +818,8 @@ export interface NewManualDividend {
   shares: number
   amount: number
   currency: string
-  retentions: number
+  // null when it is not known
+  retentions: number | null
   price?: number
 }
 
