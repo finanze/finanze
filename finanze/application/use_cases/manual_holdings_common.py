@@ -551,7 +551,11 @@ class ManualHoldingLedger:
             shares=dividend.shares,
             price=price,
             fees=Dezimal(0),
-            retentions=round_money(dividend.retentions, dividend.currency),
+            retentions=(
+                round_money(dividend.retentions, dividend.currency)
+                if dividend.retentions is not None
+                else None
+            ),
             isin=entry.isin or None,
             market=entry.market or None,
         )
