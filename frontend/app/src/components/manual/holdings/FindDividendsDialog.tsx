@@ -183,7 +183,7 @@ function FindDividendsForm({
 
   const [searches, setSearches] = useState<Record<string, Search>>({})
   // undefined until typed: each one has what is known of it
-  const [typedRate, setTypedRate] = useState<number | null>()
+  const [typedRate, setTypedRate] = useState<number>()
   // which of the ways each entity may withhold is its own
   const [ways, setWays] = useState<Record<string, number>>({})
   const [isSaving, setIsSaving] = useState(false)
@@ -919,7 +919,7 @@ function FindDividendsForm({
                 suffix="%"
                 aria-invalid={!isRate(generalRate)}
                 disabled={isSaving}
-                onValueChange={setTypedRate}
+                onValueChange={value => setTypedRate(value ?? undefined)}
               />
             </div>
           </div>

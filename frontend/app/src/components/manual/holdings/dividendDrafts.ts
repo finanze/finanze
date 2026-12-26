@@ -82,8 +82,8 @@ export interface Withholding {
 
 /** What is known of the withholding of an asset. */
 export interface AssetWithholding {
-  // typed for it or for all of them, null to leave it unsaid
-  typed?: number | null
+  // typed for it or for all of them
+  typed?: number
   // from the last dividend recorded, which may have been as estimated
   last: number | null
   lastAsEstimated: boolean

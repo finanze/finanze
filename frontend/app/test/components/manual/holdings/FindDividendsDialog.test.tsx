@@ -308,7 +308,7 @@ describe("FindDividendsDialog", () => {
     expect(confirmButton()).toBeDisabled()
     type("dividends-rate", "")
     expect(screen.getByTestId("dividends-0-totals")).toHaveTextContent(
-      /^€55.00 gross$/,
+      "€55.00 gross · €10.45 withheld · €44.55 net",
     )
     type("dividends-rate", "15")
     fireEvent.click(confirmButton())
@@ -709,18 +709,26 @@ describe("FindDividendsDialog", () => {
       )
     })
 
-    it("leaves it unsaid when the general one is emptied", async () => {
+    it("comes back when the general one is emptied", async () => {
       api.findManualDividends.mockResolvedValue(estimated(US_AND_ES))
       renderDialog()
       await screen.findByTestId(APRIL_RATE)
+      const rate = () => screen.getByTestId(APRIL_RATE)
+      const general = screen.getByTestId("dividends-rate")
 
-      type("dividends-rate", "")
+      type("dividends-rate", "10")
+      expect(rate()).toHaveTextContent(/^10%$/)
 
-      expect(screen.getByTestId(APRIL_RATE)).toHaveTextContent(
-        copy.withholdingUnknown,
-      )
+      fireEvent.focus(general)
+      fireEvent.change(general, { target: { value: "" } })
+      expect(rate()).toHaveTextContent(/^31.15% est.$/)
+      // not while another one may be about to be typed
+      expect(general).toHaveValue("")
+      fireEvent.blur(general)
+      expect(general).toHaveValue("31.15")
+
       fireEvent.click(confirmButton())
-      await waitFor(() => expect(recorded()).toEqual([[null]]))
+      await waitFor(() => expect(recorded()).toEqual([[7.79]]))
     })
 
     it("asks what an entity does once for everything it holds", async () => {
