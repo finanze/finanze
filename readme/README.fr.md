@@ -130,6 +130,7 @@ Finanze comprend un serveur Model Context Protocol (MCP) qui permet aux clients 
 | Plateforme d’échange crypto | Crypto | Spécificités |
 | --------------------------- | ------ | ------------ |
 | Binance | ✅ Spot & Futures | Futures |
+| Kraken | ✅ Spot | |
 
 #### Intégration Enable Banking
 
@@ -171,6 +172,7 @@ Les fonctionnalités varient selon les établissements. En général, les donné
 | Plateforme d’échange crypto | Position globale | Versements<br>périodiques | Transactions<br>(liées aux investissements) | Historique des<br>investissements |
 | --------------------------- | ---------------- | ------------------------- | ------------------------------------------ | -------------------------------- |
 | Binance | ✅ Spot | ❌ | ✅️ | - |
+| Kraken | ✅ Spot | ❌ | ✅ Transactions spot et transferts | - |
 
 ### Remarques sur les établissements financiers
 
@@ -201,7 +203,7 @@ Les cryptomonnaies sont des produits financiers, pas des établissements financi
 - **Tron** : les tokens TRC20 sont également pris en charge.
 - **Binance Smart Chain** : les tokens BSC sont également pris en charge (nécessite la configuration d’une intégration Etherscan avec une clé API).
 
-Pour les cryptomonnaies, seule la **Position globale** est actuellement disponible ; les transactions sont en cours de développement.
+Pour les portefeuilles on-chain, la **Position globale** est disponible ; les transactions sont en cours de développement.
 
 Certains établissements financiers, comme Trade Republic, prennent également en charge les cryptomonnaies.
 

@@ -92,6 +92,9 @@ class LazyComponents:
             from finanze.infrastructure.client.entity.exchange.binance.binance_fetcher import (
                 BinanceFetcher,
             )
+            from finanze.infrastructure.client.entity.exchange.kraken.kraken_fetcher import (
+                KrakenFetcher,
+            )
             from infrastructure.client.entity.exchange.polymarket.polymarket_fetcher import (
                 PolymarketFetcher,
             )
@@ -475,6 +478,7 @@ class LazyComponents:
                 domain.native_entities.CRESCENTA: CrescentaFetcher(),
                 domain.native_entities.TRADING212: Trading212Fetcher(),
                 domain.native_entities.BINANCE: BinanceFetcher(),
+                domain.native_entities.KRAKEN: KrakenFetcher(),
                 domain.native_entities.POLYMARKET: polymarket_fetcher,
             }
 

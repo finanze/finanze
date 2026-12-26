@@ -40,7 +40,7 @@ import {
 import { EntitySelector } from "@/components/EntitySelector"
 import { Badge } from "@/components/ui/Badge"
 import { DatePicker } from "@/components/ui/DatePicker"
-import { formatCurrency, formatIban } from "@/lib/formatters"
+import { formatCurrency, formatNumber, formatIban } from "@/lib/formatters"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { cn } from "@/lib/utils"
 import { triggerHaptic } from "@/lib/capacitor/haptics"
@@ -1002,7 +1002,8 @@ export default function TransactionsPage() {
                 string
               >,
               locale,
-              value => value.toLocaleString(locale),
+              value =>
+                formatNumber(value, locale, { maximumFractionDigits: 3 }),
               unitWords(
                 t.management.manualPositions.holdings.units,
                 (Array.isArray(result.payload)
@@ -1179,7 +1180,7 @@ export default function TransactionsPage() {
                   {t.transactions.form.splitRatio}:
                 </span>{" "}
                 <Sensitive>
-                  {stockTx.split_ratio.toLocaleString(locale, {
+                  {formatNumber(stockTx.split_ratio, locale, {
                     maximumFractionDigits: 6,
                   })}
                 </Sensitive>
@@ -1190,7 +1191,11 @@ export default function TransactionsPage() {
                 <span className={detailLabelClass}>
                   {t.transactions.shares}:
                 </span>{" "}
-                <Sensitive>{stockTx.shares.toLocaleString(locale)}</Sensitive>
+                <Sensitive>
+                  {formatNumber(stockTx.shares, locale, {
+                    maximumFractionDigits: 3,
+                  })}
+                </Sensitive>
               </div>
             )}
             {Number(stockTx.price || 0) !== 0 && (
@@ -1268,7 +1273,9 @@ export default function TransactionsPage() {
                   {t.transactions.currencyAmount}:
                 </span>{" "}
                 <Sensitive>
-                  {cryptoTx.currency_amount.toLocaleString(locale)}
+                  {formatNumber(cryptoTx.currency_amount, locale, {
+                    maximumFractionDigits: 3,
+                  })}
                 </Sensitive>
               </div>
             )}
@@ -1337,7 +1344,9 @@ export default function TransactionsPage() {
               <div className={detailRowClass}>
                 <span className={detailLabelClass}>{t.transactions.size}:</span>{" "}
                 <Sensitive>
-                  {marketForecastTx.size.toLocaleString(locale)}
+                  {formatNumber(marketForecastTx.size, locale, {
+                    maximumFractionDigits: 3,
+                  })}
                 </Sensitive>
               </div>
             )}
@@ -1392,7 +1401,7 @@ export default function TransactionsPage() {
                   {t.transactions.form.splitRatio}:
                 </span>{" "}
                 <Sensitive>
-                  {fundTx.split_ratio.toLocaleString(locale, {
+                  {formatNumber(fundTx.split_ratio, locale, {
                     maximumFractionDigits: 6,
                   })}
                 </Sensitive>
@@ -1403,7 +1412,11 @@ export default function TransactionsPage() {
                 <span className={detailLabelClass}>
                   {t.transactions.shares}:
                 </span>{" "}
-                <Sensitive>{fundTx.shares.toLocaleString(locale)}</Sensitive>
+                <Sensitive>
+                  {formatNumber(fundTx.shares, locale, {
+                    maximumFractionDigits: 3,
+                  })}
+                </Sensitive>
               </div>
             )}
             {Number(fundTx.price || 0) !== 0 && (

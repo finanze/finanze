@@ -1,6 +1,18 @@
 import { ExchangeRates } from "@/types"
 import { convertCurrency } from "@/utils/financialDataUtils"
 
+export const createGroupedNumberFormatter = (
+  locale: string,
+  options?: Omit<Intl.NumberFormatOptions, "useGrouping">,
+): Intl.NumberFormat =>
+  new Intl.NumberFormat(locale, { ...options, useGrouping: true })
+
+const formatGroupedNumber = (
+  value: number,
+  locale: string,
+  options?: Omit<Intl.NumberFormatOptions, "useGrouping">,
+): string => createGroupedNumberFormatter(locale, options).format(value)
+
 export const formatCurrency = (
   value: number,
   locale: string,
@@ -14,13 +26,13 @@ export const formatCurrency = (
 ): string => {
   const displayCurrency = (currencyCode || defaultCurrency)?.toUpperCase()
   const formatCurrencyValue = (currency: string) =>
-    new Intl.NumberFormat(locale, {
+    formatGroupedNumber(value, locale, {
       style: "currency",
       currency,
       minimumFractionDigits: options?.minimumFractionDigits ?? 2,
       maximumFractionDigits: options?.maximumFractionDigits ?? 2,
       ...(options?.narrowSymbol && { currencyDisplay: "narrowSymbol" }),
-    }).format(value)
+    })
 
   try {
     if (displayCurrency) {
@@ -32,10 +44,10 @@ export const formatCurrency = (
     }
   }
 
-  const formattedNumber = new Intl.NumberFormat(locale, {
+  const formattedNumber = formatGroupedNumber(value, locale, {
     minimumFractionDigits: options?.minimumFractionDigits ?? 2,
     maximumFractionDigits: options?.maximumFractionDigits ?? 2,
-  }).format(value)
+  })
 
   return displayCurrency
     ? `${formattedNumber} ${displayCurrency}`
@@ -43,11 +55,11 @@ export const formatCurrency = (
 }
 
 export const formatPercentage = (value: number, locale: string): string => {
-  return new Intl.NumberFormat(locale, {
+  return formatGroupedNumber(value / 100, locale, {
     style: "percent",
     minimumFractionDigits: 1,
     maximumFractionDigits: 2,
-  }).format(value / 100)
+  })
 }
 
 export const formatSignedPercent = (
@@ -55,41 +67,42 @@ export const formatSignedPercent = (
   locale: string,
   fractionDigits = 1,
 ): string =>
-  new Intl.NumberFormat(locale, {
+  formatGroupedNumber(fraction, locale, {
     style: "percent",
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
     signDisplay: "exceptZero",
-  }).format(fraction)
+  })
 
 export const formatPercentTick = (fraction: number, locale: string): string =>
-  new Intl.NumberFormat(locale, {
+  formatGroupedNumber(fraction, locale, {
     style: "percent",
     maximumFractionDigits: 1,
-  }).format(fraction)
+  })
 
 export const formatSignedNumber = (
   value: number,
   locale: string,
   fractionDigits = 1,
 ): string =>
-  new Intl.NumberFormat(locale, {
+  formatGroupedNumber(value, locale, {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
     signDisplay: "exceptZero",
-  }).format(value)
+  })
 
 // Lowercases a label so it can be used mid-sentence. German capitalizes nouns,
 // so labels keep their casing there.
 export const lowercaseLabel = (label: string, locale?: string): string =>
   locale?.startsWith("de") ? label : label.toLowerCase()
 
-export const formatNumber = (value: number, locale: string): string => {
-  return new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 0,
+export const formatNumber = (
+  value: number,
+  locale: string,
+  options: Omit<Intl.NumberFormatOptions, "useGrouping"> = {
     maximumFractionDigits: 4,
-  }).format(value)
-}
+  },
+): string => formatGroupedNumber(value, locale, options)
 
 export const formatIban = (iban?: string | null, reveal?: boolean) => {
   if (!iban) return null
@@ -153,12 +166,18 @@ export const formatGainLoss = (
   return value >= 0 ? `+${formatted}` : `-${formatted}`
 }
 
+export const formatCompactNumber = (value: number, locale: string): string =>
+  formatGroupedNumber(value, locale, {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  })
+
 export const formatCompactCurrency = (
   value: number,
   locale: string,
   currency: string,
 ): string => {
-  const formatter = new Intl.NumberFormat(locale, {
+  return formatGroupedNumber(value, locale, {
     style: "currency",
     currency,
     notation: "compact",
@@ -166,7 +185,6 @@ export const formatCompactCurrency = (
     minimumFractionDigits: 0,
     maximumFractionDigits: 1,
   })
-  return formatter.format(value)
 }
 
 export const formatConvertedCurrency = (

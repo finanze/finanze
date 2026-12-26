@@ -2023,7 +2023,7 @@ function CryptoInvestmentContent({
                                 assetView.symbol || assetView.displayName || ""
                               const amountText =
                                 assetView.asset.amount != null
-                                  ? `${assetView.asset.amount.toLocaleString(locale)} ${assetSymbol}`
+                                  ? `${formatNumber(assetView.asset.amount, locale, { maximumFractionDigits: 3 })} ${assetSymbol}`
                                   : assetSymbol
                               const color =
                                 chartColorMap.get(assetView.groupingKey) ??
@@ -2162,7 +2162,7 @@ function CryptoInvestmentContent({
                                   ""
                                 const amountText =
                                   assetView.asset.amount != null
-                                    ? `${assetView.asset.amount.toLocaleString(locale)} ${assetSymbol}`
+                                    ? `${formatNumber(assetView.asset.amount, locale, { maximumFractionDigits: 3 })} ${assetSymbol}`
                                     : assetSymbol
                                 const color =
                                   chartColorMap.get(assetView.groupingKey) ??
@@ -2302,7 +2302,7 @@ function CryptoInvestmentContent({
                                         ""
                                       const amountText =
                                         assetView.asset.amount != null
-                                          ? `${assetView.asset.amount.toLocaleString(locale)} ${assetSymbol}`
+                                          ? `${formatNumber(assetView.asset.amount, locale, { maximumFractionDigits: 3 })} ${assetSymbol}`
                                           : assetSymbol
                                       const color =
                                         chartColorMap.get(
