@@ -4,7 +4,7 @@ import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
 import { Sensitive } from "@/components/ui/Sensitive"
 import { useI18n, type Translations } from "@/i18n"
-import { formatCurrency } from "@/lib/formatters"
+import { formatCurrency, formatNumber } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import type { RentalAnalysis } from "@/types/rental"
 import { pickRentalReturns } from "@/utils/rental"
@@ -440,12 +440,12 @@ export function FigureValue({
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
     })
-  const number = (options?: Intl.NumberFormatOptions) =>
-    new Intl.NumberFormat(locale, {
+  const number = (options?: Parameters<typeof formatNumber>[2]) =>
+    formatNumber(value, locale, {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
       ...options,
-    }).format(value)
+    })
   const texts: Record<Format, () => string> = {
     monthly: () => money(2),
     total: () => money(0),

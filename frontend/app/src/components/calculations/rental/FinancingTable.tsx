@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/Label"
 import { Switch } from "@/components/ui/Switch"
 import { useRentalAnalyses } from "@/hooks/useRentalAnalysis"
 import { useI18n } from "@/i18n"
-import { formatCurrency } from "@/lib/formatters"
+import { formatCurrency, formatNumber } from "@/lib/formatters"
 import { cn, getCurrencySymbol } from "@/lib/utils"
 import type { RentalAnalysis } from "@/types/rental"
 import {
@@ -160,10 +160,10 @@ export function FinancingTable({
     })
 
   const percent = (text: string) =>
-    new Intl.NumberFormat(locale, {
+    formatNumber(Number(text) / 100, locale, {
       style: "percent",
       maximumFractionDigits: 2,
-    }).format(Number(text) / 100)
+    })
   const describe = ({ inputs: option }: Row) => ({
     mortgage: texts.financings.option
       .replace("{financed}", percent(option.financed))
