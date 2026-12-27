@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { describe, it, expect, beforeEach, vi } from "vitest"
 
 // Keep the REAL ../sqlite/webDev (it only needs @capacitor/core, which we mock
@@ -5,8 +7,10 @@ import { describe, it, expect, beforeEach, vi } from "vitest"
 // Everything touching the native plugin is faked so these tests exercise ONLY
 // the cross-worker transaction-span mutex + shared-connection logic.
 
+const platform = vi.hoisted(() => ({ current: "android" }))
+
 vi.mock("@capacitor/core", () => ({
-  Capacitor: { getPlatform: () => "android" },
+  Capacitor: { getPlatform: () => platform.current },
 }))
 
 vi.mock("@/lib/capacitor/appConsole", () => ({
@@ -78,6 +82,7 @@ let bridge: Bridge
 beforeEach(async () => {
   // Fresh module state per test: txOwner / readyDbName / waiters /
   // opLock / currentDb all reset.
+  platform.current = "android"
   for (const mock of Object.values(sqliteMocks)) mock.mockReset()
   sqliteMocks.isConnection.mockResolvedValue({ result: false })
   sqliteMocks.isSecretStored.mockResolvedValue({ result: true })
@@ -167,6 +172,56 @@ describe("sqliteBridge encryption secret", () => {
       main.openDatabase("testdb.db", true, "secret", 1, false, "wrong"),
     ).rejects.toBe(nativeError)
     expect(sqliteMocks.createConnection).not.toHaveBeenCalled()
+  })
+})
+
+describe("sqliteBridge secret quoting", () => {
+  const open = (key: string) =>
+    bridge
+      .getSqliteBridge("main")
+      .openDatabase("testdb.db", true, "secret", 1, false, key)
+
+  it.each([
+    ["it's-a-key", "it''s-a-key"],
+    ["Password1';--", "Password1'';--"],
+    ["Password1''", "Password1''''"],
+    ['®h-R-:Ç9>"µËr#»]', '®h-R-:Ç9>"µËr#»]'],
+  ])("escapes %s for the iOS plugin", async (key, escaped) => {
+    platform.current = "ios"
+
+    await open(key)
+
+    expect(sqliteMocks.checkEncryptionSecret).toHaveBeenCalledWith(escaped)
+    expect(sqliteMocks.setEncryptionSecret).toHaveBeenCalledWith(escaped)
+  })
+
+  it("escapes the first secret stored on iOS", async () => {
+    platform.current = "ios"
+    sqliteMocks.isSecretStored.mockResolvedValue({ result: false })
+
+    await open("it's-a-key")
+
+    expect(sqliteMocks.setEncryptionSecret).toHaveBeenCalledWith("it''s-a-key")
+  })
+
+  it("passes the key as it is on Android, which does not build SQL", async () => {
+    await open("it's-a-key")
+
+    expect(sqliteMocks.checkEncryptionSecret).toHaveBeenCalledWith("it's-a-key")
+    expect(sqliteMocks.setEncryptionSecret).toHaveBeenCalledWith("it's-a-key")
+  })
+
+  it("is still needed by the installed iOS plugin", () => {
+    const source = readFileSync(
+      resolve(
+        "node_modules/@capacitor-community/sqlite/ios/Plugin/Utils/UtilsSQLCipher.swift",
+      ),
+      "utf-8",
+    )
+
+    // If this fails, the plugin may already escape the key: escaping it twice
+    // would lock out everyone with an apostrophe in it.
+    expect(source).toContain("PRAGMA key = '\\(password)';")
   })
 })
 
