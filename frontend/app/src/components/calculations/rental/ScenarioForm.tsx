@@ -304,9 +304,12 @@ function Section({ title, children, collapsible, forceOpen }: SectionProps) {
           />
         </button>
       </h3>
-      <Collapse open={isOpen} id={contentId}>
-        {fields}
-      </Collapse>
+      {/* collapsing clips, and would cut the focus ring of the fields */}
+      <div className="-mx-1 !mt-0">
+        <Collapse open={isOpen} id={contentId}>
+          <div className="px-1 pb-1">{fields}</div>
+        </Collapse>
+      </div>
     </section>
   )
 }
