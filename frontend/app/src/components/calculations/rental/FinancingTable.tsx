@@ -1,5 +1,22 @@
-import { useEffect, useId, useMemo, useState } from "react"
-import { ArrowDown, ArrowUp, ArrowUpRight, ChevronDown, X } from "lucide-react"
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import { createPortal } from "react-dom"
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  ChevronDown,
+  Maximize2,
+  Minimize2,
+  SlidersHorizontal,
+  X,
+} from "lucide-react"
 
 import {
   ExtraLoans,
@@ -10,6 +27,8 @@ import {
   FIGURES,
   FigureValue,
 } from "@/components/calculations/rental/ScenarioComparison"
+import { BackButtonClose } from "@/components/ui/BackButtonClose"
+import { Button } from "@/components/ui/Button"
 import { Collapse } from "@/components/ui/Collapse"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
@@ -85,6 +104,11 @@ export function FinancingTable({
   const [sort, setSort] = useState<{ key: ColumnKey; lowFirst: boolean }>()
   const [onlyWithinLimits, setOnlyWithinLimits] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
+  // what it takes in the page while it fills the screen, so nothing moves below
+  const [inlineHeight, setInlineHeight] = useState<number | null>(null)
+  const isFullScreen = inlineHeight !== null
+  const contentRef = useRef<HTMLDivElement>(null)
+  const expandRef = useRef<HTMLButtonElement>(null)
 
   const combined = useMemo(
     () => (isOpen && options ? combineFinancings(inputs, options) : []),
@@ -117,6 +141,16 @@ export function FinancingTable({
   const toggle = () => {
     if (!options) setOptions(financingOptionsFrom(inputs))
     setIsOpen(!isOpen)
+  }
+
+  const closeFullScreen = () => {
+    setInlineHeight(null)
+    expandRef.current?.focus({ preventScroll: true })
+  }
+
+  const open = (row: Row, optionName: string) => {
+    setInlineHeight(null)
+    onOpen(row.inputs, optionName)
   }
 
   const analyses = rows.map(row => row.analysis)
@@ -199,186 +233,327 @@ export function FinancingTable({
       </td>
     ))
 
+  const description = texts.financings.description.replace("{name}", name)
+  const headerCell = cn(
+    "bg-card",
+    isFullScreen && "sticky top-0 shadow-[inset_0_-1px_0_hsl(var(--border))]",
+  )
+  const limits = hasLimits && (
+    <Label className="flex items-center gap-2 text-sm font-normal">
+      <Switch
+        size="sm"
+        checked={onlyWithinLimits}
+        onCheckedChange={setOnlyWithinLimits}
+      />
+      {texts.financings.onlyWithinLimits}
+    </Label>
+  )
+  const warning = isTooMany && (
+    <p className="text-sm text-amber-600 dark:text-amber-400">
+      {texts.financings.tooMany
+        .replace("{count}", String(combined.length))
+        .replace("{max}", String(MAX_FINANCINGS))}
+    </p>
+  )
+  const note = (
+    <p className="text-xs text-muted-foreground">{texts.financings.note}</p>
+  )
+  const table = !isTooMany && withoutLoan && (
+    <>
+      <table
+        className={cn(
+          "w-full text-sm",
+          fade({ isUpdating: all?.isUpdating ?? false }),
+        )}
+        aria-busy={all?.isUpdating}
+      >
+        <thead>
+          <tr>
+            <th
+              scope="col"
+              className={cn(
+                headerCell,
+                "sticky left-0 z-20 py-2 pl-4 pr-3 text-left text-xs font-normal text-muted-foreground sm:pl-5",
+              )}
+            >
+              {texts.financings.columns.option}
+            </th>
+            {columns.map(column => {
+              const isSorted = column.key === sortedBy?.key
+              const Arrow = lowFirst ? ArrowUp : ArrowDown
+              return (
+                <th
+                  key={column.key}
+                  scope="col"
+                  aria-sort={
+                    isSorted
+                      ? lowFirst
+                        ? "ascending"
+                        : "descending"
+                      : undefined
+                  }
+                  className={cn(
+                    headerCell,
+                    "z-10 px-3 py-2 text-right text-xs font-normal last:pr-4 sm:last:pr-5",
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSort({
+                        key: column.key,
+                        lowFirst: isSorted ? !lowFirst : column.lowFirst,
+                      })
+                    }
+                    className={cn(
+                      "inline-flex items-center gap-1 whitespace-nowrap",
+                      QUIET_BUTTON,
+                      isSorted && "font-medium text-foreground",
+                    )}
+                  >
+                    {isSorted && <Arrow className="h-3 w-3" />}
+                    {column.label}
+                  </button>
+                </th>
+              )
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="border-y">
+            <th
+              scope="row"
+              className="sticky left-0 z-10 bg-card py-2 pl-4 pr-3 text-left font-medium sm:pl-5"
+            >
+              {texts.financings.withoutLoan}
+            </th>
+            {cells(withoutLoan)}
+          </tr>
+          {visible.map(row => {
+            const { mortgage, extra } = describe(row)
+            return (
+              <tr
+                key={`${mortgage}${row.inputs.extraLoans.map(l => l.id)}`}
+                className="border-t border-border/60"
+              >
+                <th
+                  scope="row"
+                  className="sticky left-0 z-10 bg-card py-2 pl-4 pr-3 text-left font-normal sm:whitespace-nowrap sm:pl-5"
+                >
+                  <button
+                    type="button"
+                    disabled={!canOpen}
+                    onClick={() => open(row, mortgage)}
+                    title={texts.financings.open}
+                    className="group inline-flex items-start gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span>
+                      <span className="whitespace-nowrap">{mortgage}</span>
+                      {extra && (
+                        <span className="block text-xs text-muted-foreground">
+                          {extra}
+                        </span>
+                      )}
+                    </span>
+                    {canOpen && (
+                      <ArrowUpRight className="mt-0.5 hidden h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-foreground sm:block" />
+                    )}
+                  </button>
+                  {!isWithinLimits(row) && (
+                    <span className="block text-xs text-amber-600 dark:text-amber-400">
+                      {texts.financings.outsideLimits}
+                    </span>
+                  )}
+                </th>
+                {cells(row)}
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {visible.length === 0 && withLoans.length > 0 && (
+        <p className="border-t border-border/60 px-4 py-3 text-sm text-muted-foreground sm:px-5">
+          {texts.financings.noneWithinLimits}
+        </p>
+      )}
+    </>
+  )
+
   return (
     <section>
-      <h3>
-        <button
-          type="button"
-          onClick={toggle}
-          aria-expanded={isOpen}
-          aria-controls={contentId}
-          className="flex w-full items-center justify-between gap-4 text-left"
-        >
-          <span>
-            <span className="block text-sm font-medium">
-              {texts.financings.title}
+      <div className="relative">
+        <h3>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={isOpen}
+            aria-controls={contentId}
+            className="flex w-full items-center justify-between gap-4 text-left"
+          >
+            <span className={cn(isOpen && "pr-9")}>
+              <span className="block text-sm font-medium">
+                {texts.financings.title}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {description}
+              </span>
             </span>
-            <span className="block text-xs text-muted-foreground">
-              {texts.financings.description.replace("{name}", name)}
-            </span>
-          </span>
-          <ChevronDown
-            className={cn(
-              "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
-              isOpen && "rotate-180",
-            )}
-          />
-        </button>
-      </h3>
+            <ChevronDown
+              className={cn(
+                "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+                isOpen && "rotate-180",
+              )}
+            />
+          </button>
+        </h3>
+        {isOpen && (
+          <Button
+            ref={expandRef}
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setInlineHeight(contentRef.current?.offsetHeight ?? 0)
+            }
+            aria-label={t.netWorthTimeline.expand}
+            title={t.netWorthTimeline.expand}
+            className="absolute right-7 top-1/2 h-8 w-8 -translate-y-1/2 p-0"
+          >
+            <Maximize2 className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
       {/* the table goes from side to side of the card, and collapsing clips */}
       <div className="-mx-4 sm:-mx-5">
         <Collapse open={isOpen} id={contentId}>
-          {options && (
-            <div className="space-y-5 [&>:not(.overflow-x-auto)]:mx-4 sm:[&>:not(.overflow-x-auto)]:mx-5">
+          {isFullScreen ? (
+            <div style={{ height: inlineHeight }} />
+          ) : (
+            options && (
+              <div
+                ref={contentRef}
+                className="space-y-5 [&>:not(.overflow-x-auto)]:mx-4 sm:[&>:not(.overflow-x-auto)]:mx-5"
+              >
+                <Options
+                  options={options}
+                  onChange={setOptions}
+                  symbol={symbol}
+                />
+                {limits}
+                {warning}
+                {table && <div className="overflow-x-auto">{table}</div>}
+                {note}
+              </div>
+            )
+          )}
+        </Collapse>
+      </div>
+      {isFullScreen &&
+        options &&
+        createPortal(
+          <FullScreen
+            title={texts.financings.title}
+            description={description}
+            onClose={closeFullScreen}
+            options={
               <Options
                 options={options}
                 onChange={setOptions}
                 symbol={symbol}
+                className="lg:grid-cols-1"
               />
-              {hasLimits && (
-                <Label className="flex items-center gap-2 text-sm font-normal">
-                  <Switch
-                    size="sm"
-                    checked={onlyWithinLimits}
-                    onCheckedChange={setOnlyWithinLimits}
-                  />
-                  {texts.financings.onlyWithinLimits}
-                </Label>
-              )}
-              {isTooMany ? (
-                <p className="text-sm text-amber-600 dark:text-amber-400">
-                  {texts.financings.tooMany
-                    .replace("{count}", String(combined.length))
-                    .replace("{max}", String(MAX_FINANCINGS))}
-                </p>
-              ) : (
-                withoutLoan && (
-                  <div className="overflow-x-auto">
-                    <table
-                      className={cn(
-                        "w-full text-sm",
-                        fade({ isUpdating: all?.isUpdating ?? false }),
-                      )}
-                      aria-busy={all?.isUpdating}
-                    >
-                      <thead>
-                        <tr>
-                          <th
-                            scope="col"
-                            className="sticky left-0 z-10 bg-card py-2 pl-4 pr-3 text-left text-xs font-normal text-muted-foreground sm:pl-5"
-                          >
-                            {texts.financings.columns.option}
-                          </th>
-                          {columns.map(column => {
-                            const isSorted = column.key === sortedBy?.key
-                            const Arrow = lowFirst ? ArrowUp : ArrowDown
-                            return (
-                              <th
-                                key={column.key}
-                                scope="col"
-                                aria-sort={
-                                  isSorted
-                                    ? lowFirst
-                                      ? "ascending"
-                                      : "descending"
-                                    : undefined
-                                }
-                                className="px-3 py-2 text-right text-xs font-normal last:pr-4 sm:last:pr-5"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setSort({
-                                      key: column.key,
-                                      lowFirst: isSorted
-                                        ? !lowFirst
-                                        : column.lowFirst,
-                                    })
-                                  }
-                                  className={cn(
-                                    "inline-flex items-center gap-1 whitespace-nowrap",
-                                    QUIET_BUTTON,
-                                    isSorted && "font-medium text-foreground",
-                                  )}
-                                >
-                                  {isSorted && <Arrow className="h-3 w-3" />}
-                                  {column.label}
-                                </button>
-                              </th>
-                            )
-                          })}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr className="border-y">
-                          <th
-                            scope="row"
-                            className="sticky left-0 z-10 bg-card py-2 pl-4 pr-3 text-left font-medium sm:pl-5"
-                          >
-                            {texts.financings.withoutLoan}
-                          </th>
-                          {cells(withoutLoan)}
-                        </tr>
-                        {visible.map(row => {
-                          const { mortgage, extra } = describe(row)
-                          return (
-                            <tr
-                              key={`${mortgage}${row.inputs.extraLoans.map(l => l.id)}`}
-                              className="border-t border-border/60"
-                            >
-                              <th
-                                scope="row"
-                                className="sticky left-0 z-10 bg-card py-2 pl-4 pr-3 text-left font-normal sm:whitespace-nowrap sm:pl-5"
-                              >
-                                <button
-                                  type="button"
-                                  disabled={!canOpen}
-                                  onClick={() => onOpen(row.inputs, mortgage)}
-                                  title={texts.financings.open}
-                                  className="group inline-flex items-start gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                  <span>
-                                    <span className="whitespace-nowrap">
-                                      {mortgage}
-                                    </span>
-                                    {extra && (
-                                      <span className="block text-xs text-muted-foreground">
-                                        {extra}
-                                      </span>
-                                    )}
-                                  </span>
-                                  {canOpen && (
-                                    <ArrowUpRight className="mt-0.5 hidden h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-foreground sm:block" />
-                                  )}
-                                </button>
-                                {!isWithinLimits(row) && (
-                                  <span className="block text-xs text-amber-600 dark:text-amber-400">
-                                    {texts.financings.outsideLimits}
-                                  </span>
-                                )}
-                              </th>
-                              {cells(row)}
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                    {visible.length === 0 && withLoans.length > 0 && (
-                      <p className="border-t border-border/60 px-4 py-3 text-sm text-muted-foreground sm:px-5">
-                        {texts.financings.noneWithinLimits}
-                      </p>
-                    )}
-                  </div>
-                )
-              )}
-              <p className="text-xs text-muted-foreground">
-                {texts.financings.note}
-              </p>
-            </div>
-          )}
-        </Collapse>
-      </div>
+            }
+            toolbar={
+              <>
+                {limits}
+                {warning}
+              </>
+            }
+          >
+            {table}
+            <div className="sticky left-0 p-4 sm:px-5">{note}</div>
+          </FullScreen>,
+          document.body,
+        )}
     </section>
+  )
+}
+
+interface FullScreenProps {
+  title: string
+  description: string
+  onClose: () => void
+  options: ReactNode
+  toolbar: ReactNode
+  children: ReactNode
+}
+
+/** The table on all the screen, with what is combined only when asked for. */
+function FullScreen({
+  title,
+  description,
+  onClose,
+  options,
+  toolbar,
+  children,
+}: FullScreenProps) {
+  const { t } = useI18n()
+  const optionsId = useId()
+  const [showOptions, setShowOptions] = useState(false)
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      tabIndex={-1}
+      onKeyDown={event => event.key === "Escape" && onClose()}
+      className="fixed inset-0 z-[18000] flex flex-col bg-card pb-[var(--safe-area-inset-bottom,0px)] pt-[max(1rem,var(--safe-area-inset-top,0px))] outline-none"
+    >
+      <BackButtonClose onClose={onClose} />
+      <div className="flex items-start justify-between gap-4 px-4 sm:px-5">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold">{title}</h2>
+          <p className="text-xs text-muted-foreground">{description}</p>
+        </div>
+        <Button
+          autoFocus
+          variant="outline"
+          size="sm"
+          onClick={onClose}
+          aria-label={t.netWorthTimeline.collapse}
+          title={t.netWorthTimeline.collapse}
+          className="h-8 w-8 shrink-0 p-0"
+        >
+          <Minimize2 className="h-4 w-4" />
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b px-4 py-3 sm:px-5">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setShowOptions(!showOptions)}
+          aria-expanded={showOptions}
+          aria-controls={optionsId}
+        >
+          <SlidersHorizontal className="mr-1.5 h-4 w-4" />
+          {t.calculations.rental.financings.options}
+        </Button>
+        {toolbar}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        {showOptions && (
+          <div
+            id={optionsId}
+            className="max-h-[60%] shrink-0 overflow-y-auto overscroll-contain border-b p-4 sm:px-5 lg:max-h-none lg:w-96 lg:border-b-0 lg:border-r"
+          >
+            {options}
+          </div>
+        )}
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain">
+          {children}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -386,9 +561,10 @@ interface OptionsProps {
   options: FinancingOptions
   onChange: (options: FinancingOptions) => void
   symbol: string
+  className?: string
 }
 
-function Options({ options, onChange, symbol }: OptionsProps) {
+function Options({ options, onChange, symbol, className }: OptionsProps) {
   const { t } = useI18n()
   const texts = t.calculations.rental
   const { mortgages, years, extraLoans } = options
@@ -407,7 +583,7 @@ function Options({ options, onChange, symbol }: OptionsProps) {
   }
 
   return (
-    <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+    <div className={cn("grid gap-x-8 gap-y-5 md:grid-cols-2", className)}>
       <div className="space-y-2">
         <p className="text-sm font-medium">{texts.financings.mortgages}</p>
         {mortgages.map(mortgage => (

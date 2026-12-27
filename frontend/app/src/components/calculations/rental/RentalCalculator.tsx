@@ -54,7 +54,8 @@ const newScenario = (
 
 /**
  * Rental profitability of properties that do not have to be saved, with up to
- * four options side by side. Each option is a full copy, so anything can differ.
+ * four options side by side. Each option has all its figures, so anything can
+ * differ.
  */
 export function RentalCalculator() {
   const { t } = useI18n()
@@ -116,6 +117,13 @@ export function RentalCalculator() {
     setSelectedId(added.id)
   }
 
+  // as a new one in the same place, so its fields and figures start over
+  const clearActive = () => {
+    const cleared = newScenario(active.slot)
+    setScenarios(scenarios.map(s => (s === active ? cleared : s)))
+    setSelectedId(cleared.id)
+  }
+
   const removeActive = () => {
     const index = scenarios.indexOf(active)
     const rest = scenarios.filter(s => s !== active)
@@ -160,11 +168,11 @@ export function RentalCalculator() {
               variant="outline"
               size="sm"
               disabled={!isPriced(active.inputs)}
-              onClick={() => addScenario(active.inputs)}
+              onClick={() => addScenario(DEFAULT_INPUTS)}
               className="rounded-full"
             >
               <Plus className="mr-1.5 h-4 w-4" />
-              {texts.compare}
+              {t.calculations.savings.addScenario}
             </Button>
           )}
           {realEstateList.length > 0 && (
@@ -208,6 +216,16 @@ export function RentalCalculator() {
             onChange={updateActive}
             buyer={buyer}
             onBuyerChange={setBuyer}
+            onDuplicate={
+              isFull || !isPriced(active.inputs)
+                ? undefined
+                : () => addScenario(active.inputs)
+            }
+            onClear={
+              active.inputs === DEFAULT_INPUTS && !active.name
+                ? undefined
+                : clearActive
+            }
             onRemove={scenarios.length > 1 ? removeActive : undefined}
             summary={
               <ScenarioSummary column={activeColumn} currency={currency} />

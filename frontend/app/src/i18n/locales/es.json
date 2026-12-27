@@ -4545,7 +4545,8 @@
       "rental": "Alquiler"
     },
     "rental": {
-      "compare": "Comparar otra opción",
+      "duplicate": "Duplicar escenario",
+      "clear": "Vaciar escenario",
       "loadProperty": "Cargar un inmueble",
       "createProperty": "Crear inmueble",
       "scenarioName": "Nombre del escenario",
@@ -4684,6 +4685,7 @@
       "financings": {
         "title": "Combinar financiaciones",
         "description": "Cruza hipotecas, plazos y otros préstamos con los datos de {name}.",
+        "options": "Opciones",
         "mortgages": "Hipoteca",
         "mortgagesHint": "Cada porcentaje con su interés: el banco cobra más cuanto más presta.",
         "addMortgage": "Añadir hipoteca",

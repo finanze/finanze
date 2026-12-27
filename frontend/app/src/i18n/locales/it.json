@@ -4526,7 +4526,8 @@
       "rental": "Affitto"
     },
     "rental": {
-      "compare": "Confronta un'altra opzione",
+      "duplicate": "Duplica scenario",
+      "clear": "Svuota scenario",
       "loadProperty": "Carica un immobile",
       "createProperty": "Crea immobile",
       "scenarioName": "Nome dello scenario",
@@ -4665,6 +4666,7 @@
       "financings": {
         "title": "Combina finanziamenti",
         "description": "Incrocia mutui, durate e altri prestiti con i dati di {name}.",
+        "options": "Opzioni",
         "mortgages": "Mutuo",
         "mortgagesHint": "Ogni percentuale con il suo tasso: la banca chiede di più se presta di più.",
         "addMortgage": "Aggiungi mutuo",

@@ -4533,7 +4533,8 @@
       "rental": "Rental"
     },
     "rental": {
-      "compare": "Compare another option",
+      "duplicate": "Duplicate scenario",
+      "clear": "Clear scenario",
       "loadProperty": "Load a property",
       "createProperty": "Create property",
       "scenarioName": "Scenario name",
@@ -4672,6 +4673,7 @@
       "financings": {
         "title": "Combine financing options",
         "description": "Crosses mortgages, terms and other loans with the data of {name}.",
+        "options": "Options",
         "mortgages": "Mortgage",
         "mortgagesHint": "Each percentage with its own rate: banks charge more the more they lend.",
         "addMortgage": "Add mortgage",

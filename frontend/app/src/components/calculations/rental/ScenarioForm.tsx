@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react"
-import { ChevronDown, Trash2 } from "lucide-react"
+import { ChevronDown, Copy, Eraser, Trash2 } from "lucide-react"
 
 import {
   ExtraLoans,
@@ -35,6 +35,9 @@ interface ScenarioFormProps {
   /** The same for every scenario. */
   buyer: BuyerInputs
   onBuyerChange: (buyer: BuyerInputs) => void
+  /** The ones that cannot be used now are left out. */
+  onDuplicate?: () => void
+  onClear?: () => void
   onRemove?: () => void
   /** Kept in sight on small screens, where the results are below the form. */
   summary: ReactNode
@@ -66,6 +69,8 @@ export function ScenarioForm({
   onChange,
   buyer,
   onBuyerChange,
+  onDuplicate,
+  onClear,
   onRemove,
   summary,
   footer,
@@ -137,6 +142,15 @@ export function ScenarioForm({
   )
 
   const hasLoan = (parseNumberInput(inputs.financed) ?? 0) > 0
+  const actions = [
+    { label: texts.duplicate, Icon: Copy, onClick: onDuplicate },
+    { label: texts.clear, Icon: Eraser, onClick: onClear },
+    {
+      label: t.calculations.savings.removeScenario,
+      Icon: Trash2,
+      onClick: onRemove,
+    },
+  ].filter(action => action.onClick)
 
   return (
     <Card className="-mx-6 rounded-none border-x-0 md:mx-0 md:rounded-lg md:border-x">
@@ -152,16 +166,22 @@ export function ScenarioForm({
             className="h-9 min-w-0 border-transparent bg-transparent px-2 text-base font-semibold placeholder:text-foreground hover:border-input"
           />
           <div className="shrink-0 lg:hidden">{summary}</div>
-          {onRemove && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onRemove}
-              aria-label={t.calculations.savings.removeScenario}
-              className="h-9 w-9 shrink-0 p-0 text-muted-foreground"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+          {actions.length > 0 && (
+            <div className="flex shrink-0">
+              {actions.map(({ label, Icon, onClick }) => (
+                <Button
+                  key={label}
+                  variant="ghost"
+                  size="sm"
+                  onClick={onClick}
+                  aria-label={label}
+                  title={label}
+                  className="h-9 w-8 p-0 text-muted-foreground"
+                >
+                  <Icon className="h-4 w-4" />
+                </Button>
+              ))}
+            </div>
           )}
         </div>
 

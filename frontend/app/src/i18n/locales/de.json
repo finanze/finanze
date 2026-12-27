@@ -4533,7 +4533,8 @@
       "rental": "Vermietung"
     },
     "rental": {
-      "compare": "Weitere Option vergleichen",
+      "duplicate": "Szenario duplizieren",
+      "clear": "Szenario leeren",
       "loadProperty": "Immobilie laden",
       "createProperty": "Immobilie anlegen",
       "scenarioName": "Name des Szenarios",
@@ -4672,6 +4673,7 @@
       "financings": {
         "title": "Finanzierungen kombinieren",
         "description": "Kombiniert Hypotheken, Laufzeiten und weitere Kredite mit den Daten von {name}.",
+        "options": "Optionen",
         "mortgages": "Hypothek",
         "mortgagesHint": "Jeder Anteil mit eigenem Zins: Banken verlangen mehr, je mehr sie leihen.",
         "addMortgage": "Hypothek hinzufügen",

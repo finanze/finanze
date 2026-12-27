@@ -4460,7 +4460,8 @@
       "rental": "Arrendamento"
     },
     "rental": {
-      "compare": "Comparar outra opção",
+      "duplicate": "Duplicar cenário",
+      "clear": "Limpar cenário",
       "loadProperty": "Carregar um imóvel",
       "createProperty": "Criar imóvel",
       "scenarioName": "Nome do cenário",
@@ -4599,6 +4600,7 @@
       "financings": {
         "title": "Combinar financiamentos",
         "description": "Cruza hipotecas, prazos e outros empréstimos com os dados de {name}.",
+        "options": "Opções",
         "mortgages": "Hipoteca",
         "mortgagesHint": "Cada percentagem com a sua taxa: o banco cobra mais quanto mais empresta.",
         "addMortgage": "Adicionar hipoteca",

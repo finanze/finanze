@@ -75,10 +75,23 @@ test.describe('Rental calculator', () => {
         await field(page, 'Price').fill('150000')
         await expect(figure(page, 'Monthly cashflow')).toContainText('€294.08')
 
-        // a second option starts as a copy, and changing it leaves the first
-        await page
-            .getByRole('button', { name: 'Compare another option' })
-            .click()
+        // a new option starts empty, and once filled it can be emptied again
+        await page.getByRole('button', { name: 'Add scenario' }).click()
+        await expect(field(page, 'Price')).toHaveValue('')
+        await expect(
+            page.getByRole('button', { name: 'Duplicate scenario' }),
+        ).toHaveCount(0)
+        await field(page, 'Price').fill('90000')
+        await field(page, 'Scenario name').fill('Another flat')
+        await page.getByRole('button', { name: 'Clear scenario' }).click()
+        await expect(field(page, 'Price')).toHaveValue('')
+        await expect(field(page, 'Scenario name')).toHaveValue('')
+        await expect(row(page, 'Loan installment')).toContainText('€505.92')
+        await page.getByRole('button', { name: 'Remove scenario' }).click()
+        await expect(field(page, 'Price')).toHaveValue('150000')
+
+        // a duplicate has the same figures, and changing it leaves the first
+        await page.getByRole('button', { name: 'Duplicate scenario' }).click()
         await field(page, 'Fixed interest rate').fill('4')
         await expect(row(page, 'Loan installment')).toContainText(
             /€505\.92.*€572\.90/,
@@ -194,10 +207,37 @@ test.describe('Rental calculator', () => {
             .click()
         await expect(page.getByText('Outside your limits')).toHaveCount(0)
 
-        await page
+        // the same table on all the screen, with its order and its options
+        const within = await rows.count()
+        const fullScreen = page.getByRole('dialog', {
+            name: 'Combine financing options',
+        })
+        await page.getByRole('button', { name: 'Expand', exact: true }).click()
+        const fullRows = fullScreen.locator('tbody tr')
+        await expect(fullRows).toHaveCount(within)
+        await expect(fullRows.nth(1)).toContainText('80% at 3%')
+        await fullScreen.getByRole('button', { name: 'Options' }).click()
+        await fullScreen
+            .getByRole('button', { name: '20', exact: true })
+            .click()
+        await expect(
+            fullScreen.getByRole('button', { name: /at 3%, 20 years/ }),
+        ).toHaveCount(0)
+        await page.keyboard.press('Escape')
+        await expect(fullScreen).toHaveCount(0)
+        await expect(
+            page.getByRole('button', { name: /at 3%, 20 years/ }),
+        ).toHaveCount(0)
+        await expect(
+            page.getByRole('button', { name: '70% at 3%, 30 years' }).first(),
+        ).toBeVisible()
+
+        await page.getByRole('button', { name: 'Expand', exact: true }).click()
+        await fullScreen
             .getByRole('button', { name: '70% at 3%, 30 years' })
             .first()
             .click()
+        await expect(fullScreen).toHaveCount(0)
         await expect(
             page.getByRole('columnheader', { name: '70% at 3%, 30 years' }),
         ).toBeVisible()

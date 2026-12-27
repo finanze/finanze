@@ -4457,7 +4457,8 @@
       "rental": "Location"
     },
     "rental": {
-      "compare": "Comparer une autre option",
+      "duplicate": "Dupliquer le scénario",
+      "clear": "Vider le scénario",
       "loadProperty": "Charger un bien",
       "createProperty": "Créer le bien",
       "scenarioName": "Nom du scénario",
@@ -4596,6 +4597,7 @@
       "financings": {
         "title": "Combiner les financements",
         "description": "Croise prêts immobiliers, durées et autres prêts avec les données de {name}.",
+        "options": "Options",
         "mortgages": "Prêt immobilier",
         "mortgagesHint": "Chaque pourcentage avec son taux : la banque demande plus quand elle prête plus.",
         "addMortgage": "Ajouter un prêt immobilier",
