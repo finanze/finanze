@@ -1,6 +1,8 @@
 import { expect } from '@playwright/test'
 import { test } from '../../fixtures/auth'
-import { TEST_PASSWORD, TEST_NEW_PASSWORD } from '../../helpers/constants'
+import { TEST_PASSWORD } from '../../helpers/constants'
+
+const NEW_KEY = `®h-R-:Ç9>"µËr'#»]`
 
 test.describe('Change Encryption Key', () => {
     test('change encryption key flow works end-to-end', async ({
@@ -20,8 +22,8 @@ test.describe('Change Encryption Key', () => {
 
         // Fill change password form
         await page.fill('#oldPassword', TEST_PASSWORD)
-        await page.fill('#password', TEST_NEW_PASSWORD)
-        await page.fill('#repeatPassword', TEST_NEW_PASSWORD)
+        await page.fill('#password', NEW_KEY)
+        await page.fill('#repeatPassword', NEW_KEY)
         await page.locator('button[type="submit"]').click()
 
         // After success, login page appears for normal login
@@ -31,7 +33,7 @@ test.describe('Change Encryption Key', () => {
         await page.locator('#password').waitFor({ timeout: 10_000 })
 
         // Login with new password
-        await page.fill('#password', TEST_NEW_PASSWORD)
+        await page.fill('#password', NEW_KEY)
         await page.locator('button[type="submit"]').click()
 
         // Should be back on dashboard
@@ -50,7 +52,7 @@ test.describe('Change Encryption Key', () => {
             .click()
 
         await page.locator('#oldPassword').waitFor({ timeout: 10_000 })
-        await page.fill('#oldPassword', TEST_NEW_PASSWORD)
+        await page.fill('#oldPassword', NEW_KEY)
         await page.fill('#password', TEST_PASSWORD)
         await page.fill('#repeatPassword', TEST_PASSWORD)
         await page.locator('button[type="submit"]').click()

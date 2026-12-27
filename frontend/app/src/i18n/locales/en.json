@@ -483,6 +483,7 @@
     "usernameInfoTooltip": "This is not an email or cloud account. Just a local name like a nickname or your name.",
     "invalidUsername": "Username must be at least 2 characters and can only contain letters, numbers, and _ - . $ € #",
     "invalidPasswordFormat": "Encryption key must be at least 8 characters",
+    "invalidPasswordCharacters": "Encryption key can't contain spaces or invisible characters",
     "inAppConfirmationTitle": "Confirm login in",
     "inAppConfirmationMessage": "Open the financial institution app on your phone and confirm the login request.",
     "inAppOldTxsConfirmationMessage": "Open the financial institution app on your phone and confirm the request to access older transactions.",

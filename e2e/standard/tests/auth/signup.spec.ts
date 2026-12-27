@@ -80,6 +80,30 @@ test.describe('Initial Setup - Signup', () => {
         ).toBeVisible({ timeout: 5_000 })
     })
 
+    test('signup with spaces in the encryption key explains the reason', async ({
+        page,
+        backend,
+    }) => {
+        await lockBackend(backend.backendUrl)
+
+        await page.goto('/')
+        await page.locator('#username').waitFor({ timeout: 20_000 })
+
+        await page.fill('#username', TEST_USER)
+        await page.fill('#password', 'correct horse battery')
+        await page.fill('#repeatPassword', 'correct horse battery')
+        await page.locator('button[type="submit"]').click()
+
+        await expect(
+            page.getByText(
+                "Encryption key can't contain spaces or invisible characters",
+            ),
+        ).toBeVisible({ timeout: 5_000 })
+        await expect(
+            page.getByText('Encryption key must be at least 8 characters'),
+        ).not.toBeVisible()
+    })
+
     test('signup with valid credentials transitions to dashboard', async ({
         page,
         backend,
