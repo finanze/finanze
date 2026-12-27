@@ -548,6 +548,7 @@ describe("propertyFromScenario", () => {
   const scenario = (changes: Partial<RentalScenarioInputs> = {}) => ({
     id: "a",
     slot: 0,
+    mixId: "a",
     name: " Flat ",
     inputs: inputs(changes),
   })

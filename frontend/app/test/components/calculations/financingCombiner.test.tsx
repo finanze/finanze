@@ -67,26 +67,32 @@ const analyze = (
   }
 }
 
-const show = async (
-  props: Partial<React.ComponentProps<typeof FinancingCombiner>> = {},
-) => {
-  render(
-    <I18nProvider>
-      <FinancingCombiner
-        name="Flat"
-        inputs={{ ...DEFAULT_INPUTS, price: String(PRICE), rent: "1000" }}
-        buyer={DEFAULT_BUYER}
-        currency="EUR"
-        canOpen
-        onOpen={vi.fn()}
-        {...props}
-      />
-    </I18nProvider>,
-  )
+const INPUTS = { ...DEFAULT_INPUTS, price: String(PRICE), rent: "1000" }
+
+const combiner = (
+  props: Partial<React.ComponentProps<typeof FinancingCombiner>>,
+) => (
+  <I18nProvider>
+    <FinancingCombiner
+      mixId="flat"
+      name="Flat"
+      inputs={INPUTS}
+      buyer={DEFAULT_BUYER}
+      currency="EUR"
+      canOpen
+      onOpen={vi.fn()}
+      {...props}
+    />
+  </I18nProvider>
+)
+
+const show = async (props: Parameters<typeof combiner>[0] = {}) => {
+  const { rerender } = render(combiner(props))
   fireEvent.click(
     screen.getByRole("button", { name: /^Combine financing options/ }),
   )
   await screen.findByRole("tab", { name: "Grid" })
+  return (changes: typeof props) => rerender(combiner(changes))
 }
 
 // its box or its point, which come before the table with the chosen ones
@@ -138,6 +144,34 @@ describe("FinancingCombiner", () => {
     ])
     choose("80% at 3%, 20 years")
     expect(rowsOfTable()[1]).toBe("180% at 3%, 20 years")
+  })
+
+  it("keeps the options of each property apart", async () => {
+    const change = await show()
+    choose("60% at 3%, 20 years")
+
+    const house = {
+      ...INPUTS,
+      financed: "90",
+      interestRate: "2.35",
+      loanYears: "30",
+    }
+    change({ mixId: "house", name: "House", inputs: house })
+    await waitFor(() =>
+      expect(rowsOfTable()).toEqual([
+        "Without a loan",
+        "190% at 2.35%, 30 years",
+      ]),
+    )
+
+    change({})
+    await waitFor(() =>
+      expect(rowsOfTable()).toEqual([
+        "Without a loan",
+        "170% at 3%, 25 years",
+        "260% at 3%, 20 years",
+      ]),
+    )
   })
 
   it("points at the best one of each figure", async () => {

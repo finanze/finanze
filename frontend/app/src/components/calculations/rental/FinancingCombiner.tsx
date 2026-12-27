@@ -78,7 +78,22 @@ const LEVERAGED: Metric[] = ["irr", "coc"]
 const EDGES =
   "space-y-5 [&>:not(.overflow-x-auto)]:mx-4 sm:[&>:not(.overflow-x-auto)]:mx-5"
 
+interface Mix {
+  options: FinancingOptions
+  chosen: (string | null)[]
+}
+
+const mixFrom = (inputs: RentalScenarioInputs): Mix => ({
+  options: financingOptionsFrom(inputs),
+  chosen: [
+    currentFinancingKey(inputs),
+    ...Array.from({ length: MAX_CHOSEN - 1 }, () => null),
+  ],
+})
+
 interface FinancingCombinerProps {
+  /** The options and the chosen ones are kept for each of them. */
+  mixId: string
   name: string
   inputs: RentalScenarioInputs
   buyer: BuyerInputs
@@ -89,6 +104,7 @@ interface FinancingCombinerProps {
 
 /** Every mix of mortgages, terms and other loans for the same property. */
 export function FinancingCombiner({
+  mixId,
   name,
   inputs,
   buyer,
@@ -101,10 +117,9 @@ export function FinancingCombiner({
   const contentId = useId()
 
   const [isOpen, setIsOpen] = useState(false)
-  const [options, setOptions] = useState<FinancingOptions | null>(null)
+  const [mixes, setMixes] = useState<Record<string, Mix>>({})
   const [selectedView, setSelectedView] = useState<View>("grid")
   const [selectedMetric, setSelectedMetric] = useState<Metric>("cashflow")
-  const [chosen, setChosen] = useState<(string | null)[]>([])
   const [sort, setSort] = useState<FinancingSort>()
   const [onlyWithinLimits, setOnlyWithinLimits] = useState(false)
   const [rows, setRows] = useState<FinancingRow[]>([])
@@ -113,6 +128,16 @@ export function FinancingCombiner({
   const isFullScreen = inlineHeight !== null
   const contentRef = useRef<HTMLDivElement>(null)
   const expandRef = useRef<HTMLButtonElement>(null)
+
+  if (isOpen && !mixes[mixId]) {
+    setMixes({ ...mixes, [mixId]: mixFrom(inputs) })
+  }
+  const { options, chosen } = mixes[mixId] ?? { options: null, chosen: [] }
+  const updateMix = (changes: Partial<Mix>) =>
+    setMixes(previous => ({
+      ...previous,
+      [mixId]: { ...previous[mixId], ...changes },
+    }))
 
   const combined = useMemo(
     () => (isOpen && options ? combineFinancings(inputs, options) : []),
@@ -188,17 +213,6 @@ export function FinancingCombiner({
     return order.lowFirst ? first - second : second - first
   })
 
-  const toggle = () => {
-    if (!options) {
-      setOptions(financingOptionsFrom(inputs))
-      setChosen([
-        currentFinancingKey(inputs),
-        ...Array.from({ length: MAX_CHOSEN - 1 }, () => null),
-      ])
-    }
-    setIsOpen(!isOpen)
-  }
-
   /** Each one keeps its place, and with no more left the last one changes. */
   const toggleChosen = (key: string) => {
     const free = chosenRows.indexOf(null)
@@ -207,7 +221,9 @@ export function FinancingCombiner({
       : free >= 0
         ? free
         : MAX_CHOSEN - 1
-    setChosen(chosen.map((k, i) => (i === slot ? (k === key ? null : key) : k)))
+    updateMix({
+      chosen: chosen.map((k, i) => (i === slot ? (k === key ? null : key) : k)),
+    })
   }
 
   const closeFullScreen = () => {
@@ -244,7 +260,7 @@ export function FinancingCombiner({
     options && (
       <FinancingForm
         options={options}
-        onChange={setOptions}
+        onChange={changed => updateMix({ options: changed })}
         symbol={getCurrencySymbol(currency)}
         className={className}
       />
@@ -366,7 +382,7 @@ export function FinancingCombiner({
         <h3>
           <button
             type="button"
-            onClick={toggle}
+            onClick={() => setIsOpen(!isOpen)}
             aria-expanded={isOpen}
             aria-controls={contentId}
             className="flex w-full items-center justify-between gap-4 text-left"
@@ -507,7 +523,7 @@ function FullScreen({
   const { t } = useI18n()
   const formId = useId()
   const [showForm, setShowForm] = useState(false)
-  useCoverScreen()
+  useCoverScreen(true)
 
   return (
     <div

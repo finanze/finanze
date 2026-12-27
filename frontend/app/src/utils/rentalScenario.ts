@@ -82,6 +82,8 @@ export interface RentalScenario {
   id: string
   /** Its place among the free ones, for the colour and the default name. */
   slot: number
+  /** The same in the ones that come from each other. */
+  mixId: string
   name: string
   inputs: RentalScenarioInputs
 }

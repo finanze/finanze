@@ -50,7 +50,11 @@ const newScenario = (
   slot: number,
   inputs: RentalScenarioInputs = DEFAULT_INPUTS,
   name = "",
-): RentalScenario => ({ id: `${slot}-${Date.now()}`, slot, name, inputs })
+  mixId?: string,
+): RentalScenario => {
+  const id = `${slot}-${Date.now()}`
+  return { id, slot, mixId: mixId ?? id, name, inputs }
+}
 
 /**
  * Rental profitability of properties that do not have to be saved, with up to
@@ -107,12 +111,16 @@ export function RentalCalculator() {
       previous.map(s => (s.id === active.id ? { ...s, ...changes } : s)),
     )
 
-  const addScenario = (inputs: RentalScenarioInputs, name?: string) => {
+  const addScenario = (
+    inputs: RentalScenarioInputs,
+    name?: string,
+    mixId?: string,
+  ) => {
     const slot = Array.from({ length: MAX_SCENARIOS }, (_, i) => i).find(
       i => !scenarios.some(s => s.slot === i),
     )
     if (slot === undefined) return
-    const added = newScenario(slot, inputs, name)
+    const added = newScenario(slot, inputs, name, mixId)
     setScenarios([...scenarios, added])
     setSelectedId(added.id)
   }
@@ -219,7 +227,7 @@ export function RentalCalculator() {
             onDuplicate={
               isFull || !isPriced(active.inputs)
                 ? undefined
-                : () => addScenario(active.inputs)
+                : () => addScenario(active.inputs, undefined, active.mixId)
             }
             onClear={
               active.inputs === DEFAULT_INPUTS && !active.name
@@ -274,13 +282,14 @@ export function RentalCalculator() {
                 {isPriced(active.inputs) && (
                   <Card className={CARD_CLASS}>
                     <FinancingCombiner
+                      mixId={active.mixId}
                       name={activeColumn.label}
                       inputs={active.inputs}
                       buyer={buyer}
                       currency={currency}
                       canOpen={!isFull}
                       onOpen={(inputs, name) => {
-                        addScenario(inputs, name)
+                        addScenario(inputs, name, active.mixId)
                         resultsRef.current?.scrollIntoView({
                           behavior: "smooth",
                         })

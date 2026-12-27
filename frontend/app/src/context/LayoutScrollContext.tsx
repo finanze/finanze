@@ -143,12 +143,13 @@ export function useLayoutScroll() {
   return context
 }
 
-/** For the views that cover the whole screen, while they are mounted. */
-export function useCoverScreen() {
+/** For the views that cover the whole screen, while they are open. */
+export function useCoverScreen(isOpen: boolean) {
   const setCovered = useContext(LayoutScrollContext)?.setCovered
 
   useEffect(() => {
+    if (!isOpen) return
     setCovered?.(true)
     return () => setCovered?.(false)
-  }, [setCovered])
+  }, [isOpen, setCovered])
 }

@@ -24,17 +24,12 @@ import {
   useLayoutScroll,
 } from "@/context/LayoutScrollContext"
 
-function FullScreen() {
-  useCoverScreen()
-  return null
-}
-
 function Page({ isFullScreen }: { isFullScreen: boolean }) {
   const { handleScroll } = useLayoutScroll()
+  useCoverScreen(isFullScreen)
   return (
     <>
       <div data-testid="page" onScroll={handleScroll} />
-      {isFullScreen && <FullScreen />}
       <StatusBarBlur />
     </>
   )
