@@ -46,7 +46,10 @@ vi.mock("@/hooks/useModalBackHandler", () => ({
   useModalBackHandler: () => {},
 }))
 vi.mock("@/context/AppContext", () => ({
-  useAppContext: () => ({ showToast: state.showToast }),
+  useAppContext: () => ({
+    showToast: state.showToast,
+    settings: { general: {} },
+  }),
 }))
 vi.mock("@/context/FinancialDataContext", () => ({
   useFinancialData: () => ({
@@ -87,6 +90,7 @@ const found = (overrides = {}) => ({
       price: 0.25,
       currency: "EUR",
       discarded: false,
+      withholding: [],
     },
   ],
   already_recorded: 0,
@@ -94,6 +98,7 @@ const found = (overrides = {}) => ({
   first_recorded: "2025-03-01",
   searched_since: "2025-03-01",
   retention_rate: null,
+  retention_as_estimated: false,
   source: "extraetf",
   symbol: null,
   ...overrides,

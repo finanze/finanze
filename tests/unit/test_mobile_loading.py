@@ -197,6 +197,8 @@ async def test_feature_services_are_created_only_in_lazy(
         components.constructors["InstrumentProviderAdapter"].return_value,
         components.constructors["InstrumentPriceHistorySQLRepository"].return_value,
         components.constructors["HistoricExchangeRateClient"].return_value,
+        components.constructors["BundledDividendWithholdingRules"].return_value,
+        deferred.settings_repository,
     )
     components.constructors["RecordManualDividendsImpl"].assert_called_once_with(
         ledger,

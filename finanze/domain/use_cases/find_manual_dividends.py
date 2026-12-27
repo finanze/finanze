@@ -1,10 +1,9 @@
 import abc
 
-from domain.dividends import ManualDividends
-from domain.manual_holdings import ManualHoldingRequest
+from domain.dividends import FindManualDividendsRequest, ManualDividends
 
 
 class FindManualDividends(metaclass=abc.ABCMeta):
     @abc.abstractmethod
-    async def execute(self, request: ManualHoldingRequest) -> ManualDividends:
+    async def execute(self, request: FindManualDividendsRequest) -> ManualDividends:
         raise NotImplementedError
