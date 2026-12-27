@@ -12,13 +12,12 @@ from application.ports.datasource_initiator import DatasourceInitiator
 from application.ports.error_reporter_port import ErrorReporterPort
 from application.ports.sheets_initiator import SheetsInitiator
 from domain.data_init import DatasourceInitContext, DatasourceInitParams
-from domain.exception.exceptions import InvalidPassword, InvalidUsername
+from domain.exception.exceptions import InvalidUsername
 from domain.use_cases.register_user import RegisterUser
 from domain.user import UserRegistration
-from domain.user_login import LoginRequest, LoginResult
+from domain.user_login import LoginRequest, LoginResult, validate_new_password
 
 USERNAME_PATTERN = re.compile(r"^[a-zA-Z0-9_\-.$€#]{2,}$")
-PASSWORD_PATTERN = re.compile(r"^[\x21-\x7e]{8,}$")
 
 
 class RegisterUserImpl(RegisterUser):
@@ -51,10 +50,7 @@ class RegisterUserImpl(RegisterUser):
         )
 
         if not is_guest_flow:
-            if not login_request.password or not PASSWORD_PATTERN.match(
-                login_request.password
-            ):
-                raise InvalidPassword()
+            validate_new_password(login_request.password)
 
         if self._source_initiator.unlocked:
             raise ValueError("Cannot register users while logged in")

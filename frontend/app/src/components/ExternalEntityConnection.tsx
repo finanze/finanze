@@ -56,6 +56,16 @@ import { getIntegrationName } from "@/lib/integrations"
 export const ENABLE_BANKING_PROVIDER = "ENABLE_BANKING"
 
 const NO_ACCOUNTS_CODE = "EXTERNAL_ENTITY_NO_ACCOUNTS"
+const MAX_REASON_LENGTH = 200
+const REASON_TOAST_DURATION_MS = 12000
+
+function shortenReason(reason: string | null): string | null {
+  const text = reason?.trim()
+  if (!text) return null
+  return text.length > MAX_REASON_LENGTH
+    ? `${text.slice(0, MAX_REASON_LENGTH)}…`
+    : text
+}
 
 function buildWebCompletionUrl(): string | undefined {
   if (!isWeb()) return undefined
@@ -290,7 +300,7 @@ export function useExternalEntityConnection() {
         await openCompletion(result.id, result.link, selectedProvider)
       }
     } catch {
-      // ignore errors
+      showToast(t.entities.externalLinkError, "error")
     } finally {
       setConnectingInstitutionId(null)
     }
@@ -341,7 +351,7 @@ export function useExternalEntityConnection() {
         entity.provider ?? null,
       )
     } catch {
-      // ignore
+      showToast(t.entities.externalLinkError, "error")
     } finally {
       setLinkingExternalEntityId(null)
     }
@@ -367,7 +377,7 @@ export function useExternalEntityConnection() {
         true,
       )
     } catch {
-      // ignore
+      showToast(t.entities.externalLinkError, "error")
     } finally {
       setLinkingExternalEntityId(null)
     }
@@ -428,11 +438,13 @@ export function useExternalEntityConnection() {
       let code: string | null
       let state: string | null
       let error: string | null
+      let reason: string | null
       try {
         const urlObj = new URL(url)
         code = urlObj.searchParams.get("code")
         state = urlObj.searchParams.get("state")
         error = urlObj.searchParams.get("error")
+        reason = shortenReason(urlObj.searchParams.get("error_description"))
       } catch {
         return
       }
@@ -441,7 +453,19 @@ export function useExternalEntityConnection() {
       if (error || !entityId) {
         await closeExternalAuthBrowser()
         setShowCompleteExternalModal(false)
-        showToast(t.entities.externalLinkError, "error", { reportable: false })
+        showToast(
+          reason
+            ? t.entities.externalLinkErrorReason.replace(
+                "{reason}",
+                () => reason,
+              )
+            : t.entities.externalLinkError,
+          "error",
+          {
+            reportable: false,
+            ...(reason ? { duration: REASON_TOAST_DURATION_MS } : {}),
+          },
+        )
         return
       }
 
@@ -515,12 +539,14 @@ export function useExternalEntityConnection() {
     const code = params.get("code")
     const state = params.get("state")
     const error = params.get("error")
+    const reason = params.get("error_description")
     if (!code && !state && !error) return
 
     const out = new URLSearchParams()
     if (code) out.set("code", code)
     if (state) out.set("state", state)
     if (error) out.set("error", error)
+    if (reason) out.set("error_description", reason)
     void handleExternalCompleteUrl(
       `finanze://external/complete?${out.toString()}`,
     )

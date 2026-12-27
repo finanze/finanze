@@ -483,6 +483,7 @@
     "usernameInfoTooltip": "Ce n'est ni une adresse e-mail ni un compte cloud. C'est simplement un nom local, comme un pseudonyme ou votre nom.",
     "invalidUsername": "Le nom d'utilisateur doit comporter au moins 2 caractères et ne peut contenir que des lettres, des chiffres et _ - . $ € #",
     "invalidPasswordFormat": "La clé de chiffrement doit comporter au moins 8 caractères",
+    "invalidPasswordCharacters": "La clé de chiffrement ne peut pas contenir d'espaces ni de caractères invisibles",
     "inAppConfirmationTitle": "Confirmez la connexion dans",
     "inAppConfirmationMessage": "Ouvrez l'application de l'établissement financier sur votre téléphone et confirmez la demande de connexion.",
     "inAppOldTxsConfirmationMessage": "Ouvrez l'application de l'établissement financier sur votre téléphone et confirmez la demande d'accès aux transactions plus anciennes.",
@@ -696,7 +697,8 @@
     "confirmRelinkMessage": "La nouvelle association actualisera la connexion externe de {entity}. Continuer ?",
     "sessionExpiredHint": "La session a expiré. Reconnectez-vous pour activer les mises à jour automatiques.",
     "externalLinkSuccess": "Connexion bancaire effectuée avec succès.",
-    "externalLinkError": "Impossible de finaliser la connexion bancaire. Veuillez réessayer."
+    "externalLinkError": "Impossible de finaliser la connexion bancaire. Veuillez réessayer.",
+    "externalLinkErrorReason": "Impossible de finaliser la connexion bancaire. Message de la banque ou du fournisseur : « {reason} »"
   },
   "features": {
     "POSITION": "Positions",

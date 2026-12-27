@@ -63,7 +63,7 @@ const Toast = React.forwardRef<HTMLDivElement, ToastProps>(
         {...props}
       >
         <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", iconClass)} />
-        <div className="flex-1 text-sm text-foreground leading-snug">
+        <div className="min-w-0 flex-1 break-words text-sm text-foreground leading-snug">
           {children}
         </div>
         {action}

@@ -1,19 +1,12 @@
 import logging
-import re
 
 from application.ports.config_port import ConfigPort
 from application.ports.data_manager import DataManager
 from application.ports.datasource_initiator import DatasourceInitiator
 from domain.data_init import DatasourceInitContext, DatasourceInitParams
-from domain.exception.exceptions import (
-    InvalidPassword,
-    UserAlreadyLoggedIn,
-    UserNotFound,
-)
+from domain.exception.exceptions import UserAlreadyLoggedIn, UserNotFound
 from domain.use_cases.change_user_password import ChangeUserPassword
-from domain.user_login import ChangePasswordRequest
-
-PASSWORD_PATTERN = re.compile(r"^[\x21-\x7e]{8,}$")
+from domain.user_login import ChangePasswordRequest, validate_new_password
 
 
 class ChangeUserPasswordImpl(ChangeUserPassword):
@@ -35,8 +28,7 @@ class ChangeUserPasswordImpl(ChangeUserPassword):
         if change_password_request.old_password == change_password_request.new_password:
             raise ValueError("New password must be different from the old password.")
 
-        if not PASSWORD_PATTERN.match(change_password_request.new_password):
-            raise InvalidPassword()
+        validate_new_password(change_password_request.new_password)
 
         user = await self._data_manager.get_user(change_password_request.username)
         if not user:

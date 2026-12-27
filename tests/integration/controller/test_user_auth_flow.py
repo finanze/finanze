@@ -415,3 +415,90 @@ class TestGuestSignup:
         await _logout(client)
         response = await _login(client, username=GUEST_USERNAME, password=PASSWORD)
         assert response.status_code == 204
+
+
+UNUSUAL_PASSWORDS = [
+    pytest.param('®h-R-:Ç9>"µËr#»]', id="extended-latin"),
+    pytest.param("🔑🔑🔑🔑🔑🔑🔑🔑", id="emoji"),
+    pytest.param("Password1''", id="double-quote-escape"),
+    pytest.param("Password1';--", id="closes-literal"),
+    pytest.param("Password1\\';--", id="backslash-escape"),
+]
+
+
+class TestUnusualPasswords:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("password", UNUSUAL_PASSWORDS)
+    async def test_signup_opens_only_with_the_exact_password(self, client, password):
+        assert (await _signup(client, password=password)).status_code == 204
+        await _logout(client)
+
+        assert (await _login(client, password=password + "x")).status_code == 401
+        assert (await _login(client, password=password[:-1])).status_code == 401
+        assert (await _login(client, password=password)).status_code == 204
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("password", UNUSUAL_PASSWORDS)
+    async def test_password_can_be_changed_to_and_from(self, client, password):
+        await _signup(client)
+        await _logout(client)
+
+        assert (
+            await _change_password(client, new_password=password)
+        ).status_code == 204
+        assert (await _login(client)).status_code == 401
+        assert (await _login(client, password=password)).status_code == 204
+        await _logout(client)
+
+        response = await _change_password(
+            client, old_password=password, new_password=NEW_PASSWORD
+        )
+        assert response.status_code == 204
+        assert (await _login(client, password=NEW_PASSWORD)).status_code == 204
+
+    @pytest.mark.asyncio
+    async def test_password_cannot_run_sql(self, client, tmp_path):
+        injected = tmp_path / "injected.db"
+        password = f"x';ATTACH/**/DATABASE/**/'{injected}'/**/AS/**/p/**/KEY/**/'';--"
+
+        await _signup(client)
+        await _logout(client)
+        assert (await _login(client, password=password)).status_code == 401
+        assert (
+            await _change_password(client, new_password=password)
+        ).status_code == 204
+        assert (await _login(client, password=password)).status_code == 204
+
+        assert not injected.exists()
+
+
+class TestRejectedPasswords:
+    CASES = [
+        pytest.param("short", "at least 8 characters", id="short"),
+        pytest.param("correct horse battery", "spaces or invisible", id="space"),
+        pytest.param("pass\u200bword123", "spaces or invisible", id="zero-width"),
+        pytest.param("pass\x00word123", "spaces or invisible", id="null"),
+    ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("password,message", CASES)
+    async def test_signup_explains_the_reason(self, client, password, message):
+        response = await _signup(client, password=password)
+
+        assert response.status_code == 400
+        assert message in (await response.get_json())["message"]
+        assert (await _status(client))["status"] == "LOCKED"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("password,message", CASES)
+    async def test_change_explains_the_reason_and_keeps_the_old_one(
+        self, client, password, message
+    ):
+        await _signup(client)
+        await _logout(client)
+
+        response = await _change_password(client, new_password=password)
+
+        assert response.status_code == 400
+        assert message in (await response.get_json())["message"]
+        assert (await _login(client)).status_code == 204
