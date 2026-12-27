@@ -696,7 +696,8 @@
     "confirmRelinkMessage": "Ricollegare aggiornerà la connessione esterna per {entity}. Continuare?",
     "sessionExpiredHint": "Sessione scaduta. Effettua di nuovo l'accesso per abilitare gli aggiornamenti automatici.",
     "externalLinkSuccess": "Connessione bancaria completata con successo.",
-    "externalLinkError": "Impossibile completare la connessione bancaria. Riprova."
+    "externalLinkError": "Impossibile completare la connessione bancaria. Riprova.",
+    "externalLinkErrorReason": "Impossibile completare la connessione bancaria. Messaggio della banca o del provider: “{reason}”"
   },
   "features": {
     "POSITION": "Posizioni",

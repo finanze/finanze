@@ -697,7 +697,8 @@
     "confirmRelinkMessage": "A nova associação irá atualizar a ligação externa de {entity}. Continuar?",
     "sessionExpiredHint": "A sessão expirou. Inicie sessão novamente para ativar as atualizações automáticas.",
     "externalLinkSuccess": "Ligação ao banco concluída com sucesso.",
-    "externalLinkError": "Não foi possível concluir a ligação ao banco. Tente novamente."
+    "externalLinkError": "Não foi possível concluir a ligação ao banco. Tente novamente.",
+    "externalLinkErrorReason": "Não foi possível concluir a ligação ao banco. Mensagem do banco ou do fornecedor: “{reason}”"
   },
   "features": {
     "POSITION": "Posições",
