@@ -45,6 +45,7 @@ import { Label } from "@/components/ui/Label"
 import { Switch } from "@/components/ui/Switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { useCoverScreen } from "@/context/LayoutScrollContext"
 import { useRentalAnalyses } from "@/hooks/useRentalAnalysis"
 import { useI18n } from "@/i18n"
 import { cn, getCurrencySymbol } from "@/lib/utils"
@@ -506,6 +507,7 @@ function FullScreen({
   const { t } = useI18n()
   const formId = useId()
   const [showForm, setShowForm] = useState(false)
+  useCoverScreen()
 
   return (
     <div

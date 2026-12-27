@@ -3,6 +3,7 @@ import {
   useContext,
   useState,
   useCallback,
+  useEffect,
   useRef,
   type ReactNode,
   type RefObject,
@@ -12,6 +13,9 @@ interface LayoutScrollContextType {
   scrolling: boolean
   atTop: boolean
   atBottom: boolean
+  /** Whether a full screen view hides the page and its scroll */
+  covered: boolean
+  setCovered: (covered: boolean) => void
   scrollRootRef: RefObject<HTMLElement | null>
   handleScroll: (event: React.UIEvent<HTMLElement>) => void
   resetScroll: () => void
@@ -29,6 +33,7 @@ export function LayoutScrollProvider({ children }: { children: ReactNode }) {
   const [scrolling, setScrolling] = useState(false)
   const [atTop, setAtTop] = useState(true)
   const [atBottom, setAtBottom] = useState(false)
+  const [covered, setCovered] = useState(false)
   const scrollRootRef = useRef<HTMLElement | null>(null)
 
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -116,6 +121,8 @@ export function LayoutScrollProvider({ children }: { children: ReactNode }) {
         scrolling,
         atTop,
         atBottom,
+        covered,
+        setCovered,
         scrollRootRef,
         handleScroll,
         resetScroll,
@@ -134,4 +141,14 @@ export function useLayoutScroll() {
     )
   }
   return context
+}
+
+/** For the views that cover the whole screen, while they are mounted. */
+export function useCoverScreen() {
+  const setCovered = useContext(LayoutScrollContext)?.setCovered
+
+  useEffect(() => {
+    setCovered?.(true)
+    return () => setCovered?.(false)
+  }, [setCovered])
 }

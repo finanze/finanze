@@ -280,7 +280,7 @@ export function FinancingMap({
                 </div>
               ))}
             </div>
-            <p className="pt-1 text-right">
+            <p className="py-1 text-right">
               {t.calculations.rental.figures.ownCapital}
             </p>
           </div>
