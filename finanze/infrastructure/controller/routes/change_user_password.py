@@ -40,8 +40,8 @@ async def change_user_password(change_user_password_uc: ChangeUserPassword):
     except UserAlreadyLoggedIn as e:
         return jsonify({"message": str(e)}), 400
 
-    except InvalidPassword:
-        return jsonify({"message": "Invalid password"}), 400
+    except InvalidPassword as e:
+        return jsonify({"message": str(e)}), 400
 
     except MigrationAheadOfTime as e:
         return jsonify({"message": str(e)}), 503

@@ -6,6 +6,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, PropertyMock
 
 from application.use_cases.register_user import RegisterUserImpl
+from domain.exception.exceptions import InvalidPassword
 from domain.user import User
 from domain.user_login import LoginRequest
 
@@ -52,6 +53,17 @@ def _create_mocks(unlocked=False, users=None, existing_user=None):
 
 
 class TestRegisterUserRejection:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("password", [None, "short", "pass word 1234"])
+    async def test_raises_on_invalid_password_without_creating_user(self, password):
+        source_initiator, data_manager, *ports = _create_mocks()
+        use_case = RegisterUserImpl(source_initiator, data_manager, *ports)
+
+        with pytest.raises(InvalidPassword):
+            await use_case.execute(LoginRequest(username="alice", password=password))
+        data_manager.create_user.assert_not_called()
+        source_initiator.initialize.assert_not_called()
+
     @pytest.mark.asyncio
     async def test_raises_when_source_initiator_is_unlocked(self):
         (

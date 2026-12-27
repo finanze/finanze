@@ -481,6 +481,7 @@
     "usernameInfoTooltip": "Esto no es un email ni una cuenta en la nube. Solo un nombre local como un apodo o tu nombre.",
     "invalidUsername": "El nombre de usuario debe tener al menos 2 caracteres y solo puede contener letras, números y _ - . $ € #",
     "invalidPasswordFormat": "La clave de cifrado debe tener al menos 8 caracteres",
+    "invalidPasswordCharacters": "La clave de cifrado no puede contener espacios ni caracteres invisibles",
     "inAppConfirmationTitle": "Confirma el inicio de sesión en",
     "inAppConfirmationMessage": "Abre la app de la institución en tu teléfono y confirma la solicitud de inicio de sesión.",
     "inAppOldTxsConfirmationMessage": "Abre la app de la institución en tu teléfono y confirma la solicitud para acceder a los movimientos antiguos.",

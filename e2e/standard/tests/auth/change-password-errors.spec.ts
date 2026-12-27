@@ -56,6 +56,23 @@ test.describe('Change Encryption Key - Error Cases', () => {
         ).toBeVisible({ timeout: 5_000 })
     })
 
+    test('new key with spaces explains the reason', async ({
+        authenticatedPage: page,
+    }) => {
+        await openChangePassword(page)
+
+        await page.fill('#oldPassword', TEST_PASSWORD)
+        await page.fill('#password', 'correct horse battery')
+        await page.fill('#repeatPassword', 'correct horse battery')
+        await page.locator('button[type="submit"]').click()
+
+        await expect(
+            page.getByText(
+                "Encryption key can't contain spaces or invisible characters",
+            ),
+        ).toBeVisible({ timeout: 5_000 })
+    })
+
     test('cancel change key returns to login page', async ({
         authenticatedPage: page,
     }) => {

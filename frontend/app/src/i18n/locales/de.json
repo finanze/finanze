@@ -483,6 +483,7 @@
     "usernameInfoTooltip": "Dies ist keine E-Mail-Adresse und kein Cloud-Konto. Nur ein lokaler Name, etwa ein Spitzname oder dein Name.",
     "invalidUsername": "Der Benutzername muss mindestens 2 Zeichen lang sein und darf nur Buchstaben, Ziffern und _ - . $ € # enthalten",
     "invalidPasswordFormat": "Der Verschlüsselungsschlüssel muss mindestens 8 Zeichen lang sein",
+    "invalidPasswordCharacters": "Der Verschlüsselungsschlüssel darf keine Leerzeichen oder unsichtbaren Zeichen enthalten",
     "inAppConfirmationTitle": "Anmeldung bestätigen in",
     "inAppConfirmationMessage": "Öffne die App des Finanzinstituts auf deinem Smartphone und bestätige die Anmeldeanfrage.",
     "inAppOldTxsConfirmationMessage": "Öffne die App des Finanzinstituts auf deinem Smartphone und bestätige die Anfrage für den Zugriff auf ältere Transaktionen.",
