@@ -3,6 +3,7 @@ a provider's list, confirmed and saved through the real use cases on a migrated
 database."""
 
 from datetime import date
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -15,6 +16,7 @@ from domain.dezimal import Dezimal
 from domain.dividends import (
     DiscardManualDividendRequest,
     DividendSearchStatus,
+    FindManualDividendsRequest,
     NewManualDividend,
     RecordManualDividendsRequest,
     SharesCertainty,
@@ -36,17 +38,26 @@ from domain.manual_holdings import (
     CompleteManualHistoryRequest,
     InvalidManualTrade,
     InvalidManualTradeReason,
-    ManualHoldingRequest,
 )
-from domain.transactions import AddManualTransactionRequest, TxType
+from domain.native_entities import MY_INVESTOR, TRADE_REPUBLIC
+from domain.settings import GeneralConfig, PartialSettings
+from domain.transactions import (
+    AddManualTransactionRequest,
+    TxType,
+    UpdateManualTransactionRequest,
+)
 from infrastructure.controller.mappers.transaction_mapper import (
     map_manual_transaction,
 )
+from infrastructure.repository.settings.settings_repository import SettingsRepository
 from infrastructure.repository.suggestion.discarded_suggestion_repository import (
     DiscardedSuggestionRepository,
 )
 from infrastructure.repository.instrument_history.instrument_price_history_repository import (
     InstrumentPriceHistorySQLRepository,
+)
+from infrastructure.tax.bundled_dividend_withholding_rules import (
+    BundledDividendWithholdingRules,
 )
 from tests.integration.use_cases.test_manual_holding_flow import (  # noqa: F401
     ISIN,
@@ -116,19 +127,32 @@ async def dividends(env):  # noqa: F811
     provider = _Provider()
     discarded = DiscardedSuggestionRepository(env.db)
     prices = InstrumentPriceHistorySQLRepository(env.db)
+    settings = SettingsRepository(env.db, AsyncMock())
 
-    async def request_of(entity_id, product_type=ProductType.STOCK_ETF):
+    async def request_of(entity_id, product_type=ProductType.STOCK_ETF, assumed=None):
         entry = await env.entry(entity_id, product_type)
-        return ManualHoldingRequest(entity_id, product_type, entry.id)
+        return FindManualDividendsRequest(entity_id, product_type, entry.id, assumed)
+
+    async def resident(country):
+        await settings.save(
+            PartialSettings(general=GeneralConfig(taxResidenceCountry=country))
+        )
 
     find = FindManualDividendsImpl(
-        env.holdings, env.transactions, discarded, provider, prices, _Rates()
+        env.holdings,
+        env.transactions,
+        discarded,
+        provider,
+        prices,
+        _Rates(),
+        BundledDividendWithholdingRules(),
+        settings,
     )
     record = RecordManualDividendsImpl(env.holdings, env.labeler, env.handler)
     discard = DiscardManualDividendImpl(env.holdings, discarded)
 
-    async def search(entity_id, product_type=ProductType.STOCK_ETF):
-        return await find.execute(await request_of(entity_id, product_type))
+    async def search(entity_id, product_type=ProductType.STOCK_ETF, assumed=None):
+        return await find.execute(await request_of(entity_id, product_type, assumed))
 
     async def confirm(entity_id, *new, product_type=ProductType.STOCK_ETF):
         request = await request_of(entity_id, product_type)
@@ -164,6 +188,7 @@ async def dividends(env):  # noqa: F811
             search=staticmethod(search),
             confirm=staticmethod(confirm),
             discard=staticmethod(set_discarded),
+            resident=staticmethod(resident),
         ),
     )
 
@@ -189,31 +214,31 @@ def _found(result):
     ]
 
 
-async def _add_dividend(env, entity_id, day, amount, retentions=0, isin=ISIN, **extra):  # noqa: F811
-    await env.add_tx.execute(
-        AddManualTransactionRequest(
-            txs=[
-                map_manual_transaction(
-                    {
-                        "ref": f"manual-{uuid4()}",
-                        "name": "Manual ETF",
-                        "amount": amount,
-                        "currency": "EUR",
-                        "type": "DIVIDEND",
-                        "date": day,
-                        "entity_id": str(entity_id),
-                        "product_type": "STOCK_ETF",
-                        "shares": 0,
-                        "price": 0,
-                        "fees": 0,
-                        "retentions": retentions,
-                        "isin": isin,
-                        **extra,
-                    }
-                )
-            ]
-        )
+def _typed(entity_id, day, amount, retentions=0, isin=ISIN, tx_id=None, **extra):
+    """As the transaction form sends it."""
+    return map_manual_transaction(
+        {
+            "ref": f"manual-{uuid4()}",
+            "name": "Manual ETF",
+            "amount": amount,
+            "currency": "EUR",
+            "type": "DIVIDEND",
+            "date": day,
+            "entity_id": str(entity_id),
+            "product_type": "STOCK_ETF",
+            "shares": 0,
+            "price": 0,
+            "fees": 0,
+            "retentions": retentions,
+            "isin": isin,
+            **extra,
+        },
+        tx_id,
     )
+
+
+async def _add_dividend(env, *args, **extra):  # noqa: F811
+    await env.add_tx.execute(AddManualTransactionRequest(txs=[_typed(*args, **extra)]))
 
 
 class TestFinding:
@@ -454,6 +479,220 @@ class TestFinding:
         assert dividends.provider.asked[0][2:] == ("SYM.MC", "yfinance")
 
 
+async def _in_entity(env, native=None, isin="US0378331005", kind="STOCK"):  # noqa: F811
+    env.at("2025-03-01")
+    stock = _stock("100", "5000", "5000", name="Apple Inc.", isin=isin)
+    created = await env.save(
+        {"STOCK_ETF": [{**stock, "type": kind}]},
+        entity_id=native.id if native else None,
+    )
+    env.at("2025-12-01")
+    return native.id if native else created.entity_id
+
+
+def _withheld(result):
+    return [
+        [estimate.rate for estimate in suggestion.withholding]
+        for suggestion in result.suggestions
+    ]
+
+
+class TestWithholding:
+    @pytest.mark.asyncio
+    async def test_is_estimated_for_the_residence_of_the_user(self, env, dividends):  # noqa: F811
+        entity_id = await _in_entity(env, TRADE_REPUBLIC)
+        dividends.provider.pays(
+            # what counts is the day it is paid
+            ("2025-05-12", "0.26", "EUR", "2025-05-15"),
+            ("2025-06-02", "0.26", "EUR", "2025-06-12"),
+        )
+
+        assert _withheld(await dividends.search(entity_id)) == [[], []]
+        await dividends.resident("ES")
+        result = await dividends.search(entity_id)
+
+        assert _withheld(result) == [[D(15)], [D("31.15")]]
+        ((estimate,), _) = [found.withholding for found in result.suggestions]
+        assert (estimate.origin.country, estimate.residence.country) == ("US", "ES")
+        assert (result.retention_rate, result.retention_as_estimated) == (None, False)
+
+    @pytest.mark.asyncio
+    async def test_one_to_be_confirmed_only_counts_without_another(
+        self,
+        env,  # noqa: F811
+        dividends,
+    ):
+        entity_id = await _in_entity(env, MY_INVESTOR)
+        dividends.provider.pays(("2025-06-02", "0.26"))
+
+        assumed = await dividends.search(entity_id, assumed="ES")
+        await dividends.resident("PT")
+        confirmed = await dividends.search(entity_id, assumed="ES")
+
+        assert _withheld(assumed) == [[D("31.15")]]
+        assert _withheld(confirmed) == [[]]
+
+    @pytest.mark.asyncio
+    async def test_funds_are_not_taxed_as_shares(self, env, dividends):  # noqa: F811
+        entity_id = await _in_entity(env, MY_INVESTOR, "IE00B3RBWM25", "ETF")
+        await dividends.resident("ES")
+        dividends.provider.pays(("2025-06-02", "0.26"))
+
+        assert _withheld(await dividends.search(entity_id)) == [[D(19)]]
+
+    @pytest.mark.asyncio
+    async def test_the_last_one_tells_whether_it_goes_on_as_estimated(
+        self,
+        env,  # noqa: F811
+        dividends,
+    ):
+        entity_id = await _in_entity(env, MY_INVESTOR)
+        await dividends.resident("ES")
+        dividends.provider.pays(("2025-04-10", "0.26"), ("2025-07-10", "0.26"))
+        await dividends.confirm(
+            entity_id, _new("2025-04-10", "26", retentions=D("8.10"))
+        )
+
+        result = await dividends.search(entity_id)
+        assert (result.retention_rate, result.retention_as_estimated) == (
+            D("31.15"),
+            True,
+        )
+
+        dividends.provider.pays(("2025-07-10", "0.26"), ("2025-10-10", "0.26"))
+        await dividends.confirm(
+            entity_id, _new("2025-07-10", "26", retentions=D("7.80"))
+        )
+
+        result = await dividends.search(entity_id)
+        assert (result.retention_rate, result.retention_as_estimated) == (D(30), False)
+        assert _withheld(result) == [[D("31.15")]]
+
+    @pytest.mark.asyncio
+    async def test_an_entity_of_their_own_keeps_doing_what_it_did(
+        self,
+        env,  # noqa: F811
+        dividends,
+    ):
+        entity_id = await _in_entity(env)
+        await dividends.resident("ES")
+        dividends.provider.pays(("2025-07-10", "0.26"))
+        assert _withheld(await dividends.search(entity_id)) == [[D(15), D("31.15")]]
+
+        # told by one of another country
+        await _add_dividend(
+            env,
+            entity_id,
+            "2025-05-02",
+            100,
+            39.25,
+            isin="FR0000120271",
+            name="Other",
+            equity_type="STOCK",
+        )
+        result = await dividends.search(entity_id)
+
+        assert _withheld(result) == [[D("31.15")]]
+        assert (result.retention_rate, result.retention_as_estimated) == (None, False)
+
+    @pytest.mark.asyncio
+    async def test_zero_is_only_known_when_it_was_confirmed(self, env, dividends):  # noqa: F811
+        entity_id = await _in_entity(env, isin="GB00BP6MXD84")
+        dividends.provider.pays(
+            ("2025-04-10", "0.26"), ("2025-07-10", "0.26"), ("2025-10-10", "0.26")
+        )
+        await _add_dividend(env, entity_id, "2025-04-12", 26, 0, isin="GB00BP6MXD84")
+        assert (await dividends.search(entity_id)).retention_rate is None
+
+        await dividends.confirm(entity_id, _new("2025-07-10", "26", retentions=None))
+        assert (await dividends.search(entity_id)).retention_rate is None
+
+        await dividends.resident("ES")
+        await dividends.confirm(entity_id, _new("2025-10-10", "26", retentions=D(0)))
+        dividends.provider.pays(("2025-11-10", "0.26"))
+        result = await dividends.search(entity_id)
+        assert (result.retention_rate, result.retention_as_estimated) == (D(0), True)
+        assert _withheld(result) == [[D(0)]]
+
+    @pytest.mark.asyncio
+    async def test_another_kind_of_the_same_country_tells_nothing(self, env, dividends):  # noqa: F811
+        entity_id = await _in_entity(env, isin="IE00B4BNMY34")
+        dividends.provider.pays(("2025-07-10", "0.26"))
+        other = dict(isin="IE00B3RBWM25", name="Other")
+        await _add_dividend(
+            env, entity_id, "2025-05-02", 100, 19, equity_type="ETF", **other
+        )
+        assert (await dividends.search(entity_id)).retention_rate is None
+
+        await _add_dividend(
+            env, entity_id, "2025-05-02", 100, 25, equity_type="STOCK", **other
+        )
+        assert (await dividends.search(entity_id)).retention_rate == D(25)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("isin", "other"),
+        [
+            ("US0378331005", dict(isin="US8740391003", name="Taiwan Semi ADR")),
+            ("NL0000235190", dict(isin="NL0011585146", name="Ferrari")),
+            ("NL0011585146", dict(isin="NL0000235190", name="Airbus")),
+        ],
+    )
+    async def test_nor_does_one_not_taxed_as_its_country(
+        self,
+        env,  # noqa: F811
+        dividends,
+        isin,
+        other,
+    ):
+        entity_id = await _in_entity(env, isin=isin)
+        dividends.provider.pays(("2025-07-10", "0.26"))
+
+        await _add_dividend(
+            env, entity_id, "2025-05-02", 100, 36.01, equity_type="STOCK", **other
+        )
+
+        assert (await dividends.search(entity_id)).retention_rate is None
+
+    @pytest.mark.asyncio
+    async def test_one_typed_in_the_transaction_form_counts_too(self, env, dividends):  # noqa: F811
+        isin = "US0378331005"
+        entity_id = await _in_entity(env, TRADE_REPUBLIC, isin)
+        await dividends.resident("ES")
+        dividends.provider.pays(("2025-06-12", "0.26"))
+
+        await _add_dividend(env, entity_id, "2025-03-13", 100, 15, isin=isin)
+        result = await dividends.search(entity_id)
+
+        assert (result.retention_rate, result.retention_as_estimated) == (D(15), True)
+        assert _withheld(result) == [[D("31.15")]]
+
+    @pytest.mark.asyncio
+    async def test_editing_one_keeps_what_was_known_of_it(self, env, dividends):  # noqa: F811
+        isin = "US0378331005"
+        entity_id = await _in_entity(env, MY_INVESTOR, isin)
+        await dividends.resident("ES")
+        recorded = await dividends.confirm(
+            entity_id, _new("2025-04-10", "26", retentions=None)
+        )
+        (tx_id,) = recorded.transactions.created
+        before = await env.transactions.get_by_id(tx_id)
+        dividends.provider.pays(("2025-07-10", "0.26"))
+
+        await env.update_tx.execute(
+            UpdateManualTransactionRequest(
+                _typed(entity_id, "2025-04-11", 26, None, isin, tx_id, ref=before.ref)
+            )
+        )
+
+        after = await env.transactions.get_by_id(tx_id)
+        assert after.date.date() == date(2025, 4, 11)
+        assert (after.retentions, after.equity_type) == (None, before.equity_type)
+        result = await dividends.search(entity_id)
+        assert result.retention_rate is None
+        assert _withheld(result) == [[D("31.15")]]
+
+
 class TestNotKnowing:
     @pytest.mark.asyncio
     async def test_a_provider_failure_is_not_paying_none(self, env, dividends):  # noqa: F811
@@ -490,14 +729,14 @@ class TestNotKnowing:
 
         with pytest.raises(ManualInvestmentNotFound):
             await dividends.find.execute(
-                ManualHoldingRequest(entity_id, ProductType.STOCK_ETF, uuid4())
+                FindManualDividendsRequest(entity_id, ProductType.STOCK_ETF, uuid4())
             )
 
     @pytest.mark.asyncio
     async def test_coins_pay_none(self, env, dividends):  # noqa: F811
         with pytest.raises(ValueError):
             await dividends.find.execute(
-                ManualHoldingRequest(uuid4(), ProductType.CRYPTO, uuid4())
+                FindManualDividendsRequest(uuid4(), ProductType.CRYPTO, uuid4())
             )
 
 

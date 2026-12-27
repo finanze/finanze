@@ -110,6 +110,7 @@ const APRIL = {
     price: 0.25,
     currency: 'EUR',
     discarded: false,
+    withholding: [],
 }
 const OCTOBER = {
     ...APRIL,
@@ -128,6 +129,7 @@ const found = (overrides: object = {}) => ({
     first_recorded: '2025-03-01',
     searched_since: '2025-03-01',
     retention_rate: null,
+    retention_as_estimated: false,
     source: 'yfinance',
     symbol: 'E2E.MC',
     ...overrides,

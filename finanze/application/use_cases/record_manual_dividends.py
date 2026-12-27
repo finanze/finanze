@@ -74,8 +74,7 @@ class RecordManualDividendsImpl(RecordManualDividends, AtomicUCMixin):
         if (
             dividend.shares <= 0
             or dividend.amount <= 0
-            or dividend.retentions < 0
-            or dividend.retentions > dividend.amount
+            or not 0 <= (dividend.retentions or 0) <= dividend.amount
         ):
             raise InvalidManualTrade(InvalidManualTradeReason.NOT_POSITIVE)
         if not dividend.currency.strip():
