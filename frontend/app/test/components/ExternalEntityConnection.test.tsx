@@ -14,6 +14,7 @@ import {
 import en from "@/i18n/locales/en.json"
 import es from "@/i18n/locales/es.json"
 import {
+  type Entity,
   EntityOrigin,
   EntityType,
   ExternalEntitySetupResponseCode,
@@ -34,6 +35,7 @@ const { state, app, workflow } = vi.hoisted(() => ({
     locale: "en-US" as "en-US" | "es-ES",
     taxResidenceCountry: null as string | null,
     detectedCountry: null as { code: string; isFallback: boolean } | null,
+    isWeb: false,
   },
   app: {
     fetchEntities: vi.fn(),
@@ -69,7 +71,7 @@ vi.mock("@/services/api", () => ({
 }))
 vi.mock("@/lib/platform", () => ({
   isNativeMobile: () => false,
-  isWeb: () => false,
+  isWeb: () => state.isWeb,
 }))
 vi.mock("@/lib/externalAuth", () => ({
   INTEGRATION_OAUTH_PARAM: "integration_oauth",
@@ -92,11 +94,24 @@ const enableBanking = {
   available: true,
 }
 
+const linkedBank = {
+  id: "bank-1",
+  name: "Any Bank",
+  external_entity_id: "ext-1",
+  provider: "ENABLE_BANKING",
+} as Entity
+
 function Harness() {
   const conn = useExternalEntityConnection()
   return (
     <>
       <button onClick={conn.openAddExternalEntity}>open</button>
+      <button onClick={() => conn.handleContinueExternalEntityLink(linkedBank)}>
+        continue link
+      </button>
+      <button onClick={() => conn.handleRelinkExternalProvided(linkedBank)}>
+        relink
+      </button>
       <ExternalEntityConnectionModals conn={conn} />
     </>
   )
@@ -502,4 +517,120 @@ describe("ExternalEntityConnection without shared accounts", () => {
     )
     expect(screen.queryByText(copy.title)).not.toBeInTheDocument()
   })
+})
+
+describe("ExternalEntityConnection link errors", () => {
+  let returnFromBank: (payload: { url: string }) => Promise<void>
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    state.locale = "en-US"
+    state.integrations = [enableBanking]
+    vi.stubGlobal("ipcAPI", {
+      onExternalCompleteUrl: (callback: typeof returnFromBank) => {
+        returnFromBank = callback
+        return () => {}
+      },
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  const comeBackWith = async (params: Record<string, string>) => {
+    render(<Harness />)
+    const query = new URLSearchParams({ state: "ext-1", ...params })
+    await act(() =>
+      returnFromBank({ url: `finanze://external/complete?${query}` }),
+    )
+    expect(completeExternalEntityConnection).not.toHaveBeenCalled()
+    expect(app.showToast).toHaveBeenCalledOnce()
+    return vi.mocked(app.showToast).mock.calls[0]
+  }
+
+  it("shows the reason given by the bank", async () => {
+    const [message, type] = await comeBackWith({
+      error: "server_error",
+      error_description: "100% of $& consents rejected",
+    })
+
+    expect(message).toBe(
+      "Could not complete the bank connection. Message from the bank or provider: “100% of $& consents rejected”",
+    )
+    expect(type).toBe("error")
+  })
+
+  it("shows the reason when the browser returns to the web app", async () => {
+    state.isWeb = true
+    window.history.replaceState(
+      {},
+      "",
+      "/?state=ext-1&error=server_error&error_description=Generic+error#/entities",
+    )
+    try {
+      render(<Harness />)
+
+      await waitFor(() => expect(app.showToast).toHaveBeenCalledOnce())
+      expect(vi.mocked(app.showToast).mock.calls[0][0]).toContain(
+        "“Generic error”",
+      )
+      expect(window.location.search).toBe("")
+    } finally {
+      state.isWeb = false
+      window.history.replaceState({}, "", "/")
+    }
+  })
+
+  it("shortens a very long reason", async () => {
+    const [message] = await comeBackWith({
+      error: "server_error",
+      error_description: "x".repeat(5000),
+    })
+
+    expect(message).toContain(`“${"x".repeat(200)}…”`)
+    expect(message.length).toBeLessThan(400)
+  })
+
+  it.each<Record<string, string>>([{}, { error_description: "  " }])(
+    "shows the general error when there is no reason",
+    async extra => {
+      const [message] = await comeBackWith({ error: "server_error", ...extra })
+
+      expect(message).toBe(en.entities.externalLinkError)
+    },
+  )
+
+  it("tells the user when a new bank connection cannot be started", async () => {
+    vi.mocked(connectExternalEntity).mockRejectedValueOnce(new Error("boom"))
+    await openInstitution("Any Bank", ["personal"])
+    fireEvent.click(
+      await screen.findByRole("button", { name: en.common.confirm }),
+    )
+
+    await waitFor(() =>
+      expect(app.showToast).toHaveBeenCalledExactlyOnceWith(
+        en.entities.externalLinkError,
+        "error",
+      ),
+    )
+    expect(openExternalAuthLink).not.toHaveBeenCalled()
+  })
+
+  it.each(["continue link", "relink"])(
+    "tells the user when it fails to %s an existing bank",
+    async action => {
+      vi.mocked(connectExternalEntity).mockRejectedValueOnce(new Error("boom"))
+      render(<Harness />)
+      fireEvent.click(screen.getByRole("button", { name: action }))
+
+      await waitFor(() =>
+        expect(app.showToast).toHaveBeenCalledExactlyOnceWith(
+          en.entities.externalLinkError,
+          "error",
+        ),
+      )
+    },
+  )
 })

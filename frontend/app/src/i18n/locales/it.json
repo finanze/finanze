@@ -482,6 +482,7 @@
     "usernameInfoTooltip": "Non è un'email né un account cloud. È solo un nome locale, come un soprannome o il tuo nome.",
     "invalidUsername": "Il nome utente deve contenere almeno 2 caratteri e può contenere solo lettere, numeri e _ - . $ € #",
     "invalidPasswordFormat": "La chiave di crittografia deve contenere almeno 8 caratteri",
+    "invalidPasswordCharacters": "La chiave di crittografia non può contenere spazi o caratteri invisibili",
     "inAppConfirmationTitle": "Conferma l'accesso su",
     "inAppConfirmationMessage": "Apri l'app dell'istituto finanziario sul tuo telefono e conferma la richiesta di accesso.",
     "inAppOldTxsConfirmationMessage": "Apri l'app dell'istituto finanziario sul tuo telefono e conferma la richiesta di accesso ai movimenti più vecchi.",
@@ -695,7 +696,8 @@
     "confirmRelinkMessage": "Ricollegare aggiornerà la connessione esterna per {entity}. Continuare?",
     "sessionExpiredHint": "Sessione scaduta. Effettua di nuovo l'accesso per abilitare gli aggiornamenti automatici.",
     "externalLinkSuccess": "Connessione bancaria completata con successo.",
-    "externalLinkError": "Impossibile completare la connessione bancaria. Riprova."
+    "externalLinkError": "Impossibile completare la connessione bancaria. Riprova.",
+    "externalLinkErrorReason": "Impossibile completare la connessione bancaria. Messaggio della banca o del provider: “{reason}”"
   },
   "features": {
     "POSITION": "Posizioni",

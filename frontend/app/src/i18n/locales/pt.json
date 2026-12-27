@@ -483,6 +483,7 @@
     "usernameInfoTooltip": "Não é um e-mail nem uma conta na nuvem. É apenas um nome local, como uma alcunha ou o seu nome.",
     "invalidUsername": "O nome de utilizador deve ter pelo menos 2 caracteres e só pode conter letras, números e _ - . $ € #",
     "invalidPasswordFormat": "A chave de encriptação deve ter pelo menos 8 caracteres",
+    "invalidPasswordCharacters": "A chave de encriptação não pode conter espaços nem caracteres invisíveis",
     "inAppConfirmationTitle": "Confirme o início de sessão em",
     "inAppConfirmationMessage": "Abra a aplicação da instituição financeira no seu telemóvel e confirme o pedido de início de sessão.",
     "inAppOldTxsConfirmationMessage": "Abra a aplicação da instituição financeira no seu telemóvel e confirme o pedido de acesso a transações mais antigas.",
@@ -696,7 +697,8 @@
     "confirmRelinkMessage": "A nova associação irá atualizar a ligação externa de {entity}. Continuar?",
     "sessionExpiredHint": "A sessão expirou. Inicie sessão novamente para ativar as atualizações automáticas.",
     "externalLinkSuccess": "Ligação ao banco concluída com sucesso.",
-    "externalLinkError": "Não foi possível concluir a ligação ao banco. Tente novamente."
+    "externalLinkError": "Não foi possível concluir a ligação ao banco. Tente novamente.",
+    "externalLinkErrorReason": "Não foi possível concluir a ligação ao banco. Mensagem do banco ou do fornecedor: “{reason}”"
   },
   "features": {
     "POSITION": "Posições",

@@ -6,7 +6,11 @@ from uuid import uuid4
 import pytest
 
 from application.use_cases.change_user_password import ChangeUserPasswordImpl
-from domain.exception.exceptions import UserAlreadyLoggedIn, UserNotFound
+from domain.exception.exceptions import (
+    InvalidPassword,
+    UserAlreadyLoggedIn,
+    UserNotFound,
+)
 from domain.user import User
 from domain.user_login import ChangePasswordRequest
 
@@ -61,6 +65,37 @@ class TestChangePasswordRaisesOnSamePassword:
 
         with pytest.raises(ValueError, match="different"):
             await use_case.execute(request)
+
+
+class TestChangePasswordRaisesOnInvalidNewPassword:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("new_password", ["short", "new password 1"])
+    async def test_raises_invalid_password_without_touching_the_database(
+        self, new_password
+    ):
+        use_case, source_initiator, *_ = _build_use_case(user=_make_user())
+        request = ChangePasswordRequest(
+            username="testuser",
+            old_password="oldpass!1",
+            new_password=new_password,
+        )
+
+        with pytest.raises(InvalidPassword):
+            await use_case.execute(request)
+        source_initiator.change_password.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_old_password_is_not_validated(self):
+        use_case, source_initiator, *_ = _build_use_case(user=_make_user())
+        request = ChangePasswordRequest(
+            username="testuser",
+            old_password="old key",
+            new_password="newpass!1",
+        )
+
+        await use_case.execute(request)
+
+        source_initiator.change_password.assert_awaited_once()
 
 
 class TestChangePasswordRaisesWhenUserNotFound:

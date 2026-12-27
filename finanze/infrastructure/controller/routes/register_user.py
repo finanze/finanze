@@ -45,8 +45,8 @@ async def register_user(register_user_uc: RegisterUser):
     except InvalidUsername:
         return jsonify({"message": "Invalid username"}), 400
 
-    except InvalidPassword:
-        return jsonify({"message": "Invalid password"}), 400
+    except InvalidPassword as e:
+        return jsonify({"message": str(e)}), 400
 
     except UserAlreadyExists as e:
         return jsonify({"message": str(e)}), 409
