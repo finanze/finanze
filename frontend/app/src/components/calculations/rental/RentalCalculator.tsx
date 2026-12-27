@@ -8,7 +8,7 @@ import {
   ScenarioSummary,
   type ScenarioColumn,
 } from "@/components/calculations/rental/ScenarioComparison"
-import { FinancingTable } from "@/components/calculations/rental/FinancingTable"
+import { FinancingCombiner } from "@/components/calculations/rental/FinancingCombiner"
 import { SaleProjection } from "@/components/calculations/rental/SaleProjection"
 import { ScenarioForm } from "@/components/calculations/rental/ScenarioForm"
 import {
@@ -273,7 +273,7 @@ export function RentalCalculator() {
                 </Card>
                 {isPriced(active.inputs) && (
                   <Card className={CARD_CLASS}>
-                    <FinancingTable
+                    <FinancingCombiner
                       name={activeColumn.label}
                       inputs={active.inputs}
                       buyer={buyer}

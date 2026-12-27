@@ -67,13 +67,15 @@ class RentalBuyer:
 
 @dataclass
 class RentalProjectionParams:
-    """Growth rates are yearly. The sale expenses are a fraction of the value."""
+    """Growth rates are yearly. The sale expenses are a fraction of the value.
+    The returns of each year are only worked out when asked for."""
 
     years: int
     rent_growth: Optional[Dezimal] = None
     cost_growth: Optional[Dezimal] = None
     value_growth: Optional[Dezimal] = None
     sale_expense_rate: Optional[Dezimal] = None
+    yearly_returns: bool = False
 
 
 @dataclass
@@ -154,6 +156,15 @@ class RentalPeriod:
 
 
 @dataclass
+class RentalYearReturns:
+    """The cash on cash of one year, and the yearly return (IRR) of selling at
+    its end."""
+
+    coc: Optional[Dezimal]
+    irr: Optional[Dezimal]
+
+
+@dataclass
 class RentalProjection:
     """The profit and the yearly return (IRR) of selling after the last period,
     before the taxes of the sale. The cash to add is what the property asks for
@@ -164,6 +175,7 @@ class RentalProjection:
     profit: Dezimal
     cash_to_add: Dezimal
     irr: Optional[Dezimal]
+    yearly_returns: Optional[list[RentalYearReturns]] = None
 
 
 @dataclass

@@ -1466,7 +1466,7 @@
             },
             {
               "type": "text",
-              "value": "\u00a0·\u00a0"
+              "value": " · "
             },
             {
               "type": "link",
@@ -4674,6 +4674,24 @@
         "title": "Finanzierungen kombinieren",
         "description": "Kombiniert Hypotheken, Laufzeiten und weitere Kredite mit den Daten von {name}.",
         "options": "Optionen",
+        "views": {
+          "grid": "Raster",
+          "map": "Karte",
+          "evolution": "Verlauf",
+          "table": "Tabelle"
+        },
+        "hints": {
+          "grid": "Jedes Feld ist eine Hypothek mit ihrer Laufzeit.",
+          "map": "Jede Spalte ist eine Hypothek und jeder Punkt eine Laufzeit in Jahren. Die linken brauchen weniger von deinem Geld.",
+          "choose": "Wähle bis zu drei zum Vergleichen.",
+          "chooseFirst": "Wähle welche in den anderen Ansichten, um sie hier zu sehen.",
+          "evolution": {
+            "cashflow": "Was dir in jedem Jahr durchschnittlich pro Monat bleibt.",
+            "irr": "Die jährliche Rendite, wenn du in diesem Jahr verkaufst. Die ersten Jahre sind wegen der Kaufnebenkosten meist sehr niedrig.",
+            "profit": "Was du insgesamt verdienst, wenn du in diesem Jahr verkaufst.",
+            "coc": "Was dein eingesetztes Geld jedes Jahr abwirft, ohne zu verkaufen."
+          }
+        },
         "mortgages": "Hypothek",
         "mortgagesHint": "Jeder Anteil mit eigenem Zins: Banken verlangen mehr, je mehr sie leihen.",
         "addMortgage": "Hypothek hinzufügen",
@@ -4681,8 +4699,22 @@
         "years": "Laufzeit in Jahren",
         "extraLoans": "Mit und ohne weiteren Kredit",
         "option": "{financed} zu {rate}, {years} Jahre",
+        "mortgage": "{financed} zu {rate}",
+        "term": "{years} Jahre",
         "extraLoan": "+ {amount} zu {rate}, {years} Jahre",
         "withoutLoan": "Ohne Kredit",
+        "onlyMortgage": "Nur Hypothek",
+        "withExtraLoan": "Mit weiterem Kredit",
+        "ownMoney": "Einsatz {amount}",
+        "availableCash": "Du hast {amount}",
+        "maxDebtRatio": "Dein Maximum: {rate}",
+        "highest": "höchster",
+        "lowest": "niedrigster",
+        "more": "Mehr",
+        "less": "Weniger",
+        "positive": "Positiv",
+        "negative": "Negativ",
+        "compare": "Vergleichen",
         "open": "Als Szenario öffnen",
         "onlyWithinLimits": "Nur innerhalb meiner Grenzen",
         "outsideLimits": "Außerhalb deiner Grenzen",

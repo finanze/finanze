@@ -14,9 +14,11 @@ import { InterestType, LoanType } from "@/types/position"
 import type { RentalAnalysis } from "@/types/rental"
 import {
   buildBuyerRequest,
+  buildEvolutionRequest,
   buildFinancingsRequest,
   buildScenarioRequest,
   combineFinancings,
+  currentFinancingKey,
   DEFAULT_BUYER,
   DEFAULT_INPUTS,
   financingOptionsFrom,
@@ -313,7 +315,7 @@ describe("financings", () => {
       },
     )
     expect(
-      combined.map(option => [
+      combined.map(({ inputs: option }) => [
         option.financed,
         option.interestRate,
         option.loanYears,
@@ -340,8 +342,44 @@ describe("financings", () => {
     ])
   })
 
+  it.each([
+    inputs(),
+    inputs({ extraLoans: [extraLoan()] }),
+    inputs({ financed: "100000", financedUnit: "amount", loanYears: "30" }),
+  ])("knows which option is the one of the scenario", scenario => {
+    const options = financingOptionsFrom(scenario)
+    const key = currentFinancingKey(scenario)
+    const find = (changes = {}) =>
+      combineFinancings(scenario, { ...options, ...changes }).filter(
+        option => option.key === key,
+      )
+
+    const [option, ...others] = find()
+    expect(others).toEqual([])
+    expect(option.inputs.loanYears).toBe(scenario.loanYears)
+    expect(option.inputs.extraLoans).toEqual(scenario.extraLoans)
+    expect(option.inputs.financed).toBe(
+      scenario.financedUnit === "rate" ? scenario.financed : "66.67",
+    )
+
+    // and it is still the same one after negotiating its rate
+    const mortgages = options.mortgages.map(m => ({ ...m, interestRate: "2" }))
+    expect(find({ mortgages })[0].inputs.interestRate).toBe("2")
+  })
+
+  it("asks for the returns of each year only to see them", () => {
+    expect(
+      buildEvolutionRequest(inputs({ saleYears: "8" }), "EUR")?.projection,
+    ).toMatchObject({ years: 8, yearly_returns: true })
+    expect(buildEvolutionRequest(inputs({ saleYears: "" }), "EUR")).toBeNull()
+  })
+
   it("asks for nothing with too many options", () => {
-    const options = Array.from({ length: MAX_FINANCINGS + 1 }, () => inputs())
+    const options = Array.from({ length: MAX_FINANCINGS + 1 }, () => ({
+      key: "",
+      mortgageId: "",
+      inputs: inputs(),
+    }))
     expect(buildFinancingsRequest(options, "EUR", DEFAULT_BUYER)).toBeNull()
     expect(
       buildFinancingsRequest(options.slice(1), "EUR", DEFAULT_BUYER)

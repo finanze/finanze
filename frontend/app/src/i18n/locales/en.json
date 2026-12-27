@@ -1466,7 +1466,7 @@
             },
             {
               "type": "text",
-              "value": "\u00a0·\u00a0"
+              "value": " · "
             },
             {
               "type": "link",
@@ -4674,6 +4674,24 @@
         "title": "Combine financing options",
         "description": "Crosses mortgages, terms and other loans with the data of {name}.",
         "options": "Options",
+        "views": {
+          "grid": "Grid",
+          "map": "Map",
+          "evolution": "Over time",
+          "table": "Table"
+        },
+        "hints": {
+          "grid": "Each box is a mortgage with its term.",
+          "map": "Each column is a mortgage and each dot, a term in years. The ones on the left need less of your money.",
+          "choose": "Choose up to three to compare them.",
+          "chooseFirst": "Choose some in the other views to see them here.",
+          "evolution": {
+            "cashflow": "What you are left with each month, on average, every year.",
+            "irr": "The yearly return if you sell that year. The first years are usually very low because of the purchase expenses.",
+            "profit": "What you earn in total if you sell that year.",
+            "coc": "What the money you put in yields each year, without selling."
+          }
+        },
         "mortgages": "Mortgage",
         "mortgagesHint": "Each percentage with its own rate: banks charge more the more they lend.",
         "addMortgage": "Add mortgage",
@@ -4681,8 +4699,22 @@
         "years": "Term in years",
         "extraLoans": "With and without another loan",
         "option": "{financed} at {rate}, {years} years",
+        "mortgage": "{financed} at {rate}",
+        "term": "{years} years",
         "extraLoan": "+ {amount} at {rate}, {years} years",
         "withoutLoan": "Without a loan",
+        "onlyMortgage": "Mortgage only",
+        "withExtraLoan": "With another loan",
+        "ownMoney": "you put {amount}",
+        "availableCash": "You have {amount}",
+        "maxDebtRatio": "Your maximum: {rate}",
+        "highest": "highest",
+        "lowest": "lowest",
+        "more": "More",
+        "less": "Less",
+        "positive": "Positive",
+        "negative": "Negative",
+        "compare": "Compare",
         "open": "Open as a scenario",
         "onlyWithinLimits": "Only within my limits",
         "outsideLimits": "Outside your limits",

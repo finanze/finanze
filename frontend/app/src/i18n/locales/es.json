@@ -1464,7 +1464,7 @@
             },
             {
               "type": "text",
-              "value": "\u00a0·\u00a0"
+              "value": " · "
             },
             {
               "type": "link",
@@ -4686,6 +4686,24 @@
         "title": "Combinar financiaciones",
         "description": "Cruza hipotecas, plazos y otros préstamos con los datos de {name}.",
         "options": "Opciones",
+        "views": {
+          "grid": "Cuadrícula",
+          "map": "Mapa",
+          "evolution": "Evolución",
+          "table": "Tabla"
+        },
+        "hints": {
+          "grid": "Cada casilla es una hipoteca con su plazo.",
+          "map": "Cada columna es una hipoteca y cada punto, un plazo en años. Las de la izquierda piden menos dinero tuyo.",
+          "choose": "Elige hasta tres para compararlas.",
+          "chooseFirst": "Elige alguna en las otras vistas para verla aquí.",
+          "evolution": {
+            "cashflow": "Lo que te queda al mes, de media, cada año.",
+            "irr": "La rentabilidad al año si vendes ese año. Los primeros suelen salir muy bajos por los gastos de la compra.",
+            "profit": "Lo que ganas en total si vendes ese año.",
+            "coc": "Lo que rinde cada año el dinero que pones, sin vender."
+          }
+        },
         "mortgages": "Hipoteca",
         "mortgagesHint": "Cada porcentaje con su interés: el banco cobra más cuanto más presta.",
         "addMortgage": "Añadir hipoteca",
@@ -4693,8 +4711,22 @@
         "years": "Plazo en años",
         "extraLoans": "Con y sin otro préstamo",
         "option": "{financed} al {rate}, {years} años",
+        "mortgage": "{financed} al {rate}",
+        "term": "{years} años",
         "extraLoan": "+ {amount} al {rate}, {years} años",
         "withoutLoan": "Sin préstamo",
+        "onlyMortgage": "Solo hipoteca",
+        "withExtraLoan": "Con otro préstamo",
+        "ownMoney": "pones {amount}",
+        "availableCash": "Tienes {amount}",
+        "maxDebtRatio": "Tu máximo: {rate}",
+        "highest": "máximo",
+        "lowest": "mínimo",
+        "more": "Más",
+        "less": "Menos",
+        "positive": "Positivo",
+        "negative": "Negativo",
+        "compare": "Comparar",
         "open": "Abrir como escenario",
         "onlyWithinLimits": "Solo dentro de mis límites",
         "outsideLimits": "Fuera de tus límites",

@@ -195,6 +195,42 @@ test.describe('Rental calculator', () => {
         await page
             .getByRole('button', { name: 'Combine financing options' })
             .click()
+        await expect(
+            page.getByRole('button', { name: /^\d+% at 3%.*€[\d,.]+\s*\w*$/ }),
+        ).toHaveCount(18)
+        await expect(
+            page.getByRole('button', {
+                name: /^70% at 3%, 25 years \+ €15,000.*€101$/,
+                pressed: true,
+            }),
+        ).toBeVisible()
+        await page
+            .getByRole('button', { name: /^80% at 3%, 30 years\s+€294$/ })
+            .click()
+        const compared = page.getByRole('table').last().locator('tbody tr')
+        await expect(compared).toHaveCount(3)
+        await expect(compared.nth(1)).toContainText('€101.28')
+        await expect(compared.nth(2)).toContainText('€505.92')
+
+        // the same options by the money they need, and the chosen ones by year
+        await page.getByRole('tab', { name: 'Map', exact: true }).click()
+        await page
+            .getByRole('button', { name: '60% at 3%, 30 years', exact: true })
+            .click()
+        await expect(compared).toHaveCount(4)
+        await page.route(CALCULATION, (route) => route.fulfill({ status: 500 }))
+        await page.getByRole('tab', { name: 'Over time', exact: true }).click()
+        await expect(page.getByText('N/A', { exact: true }).last()).toBeVisible()
+        await page.getByRole('tab', { name: 'Map', exact: true }).click()
+        await page.unroute(CALCULATION)
+        await page.getByRole('tab', { name: 'Over time', exact: true }).click()
+        await expect(page.getByRole('img', { name: 'Cashflow' })).toBeVisible()
+        await page.getByRole('button', { name: 'IRR', exact: true }).click()
+        await expect(
+            page.getByRole('img', { name: 'IRR' }).locator('.recharts-line'),
+        ).toHaveCount(5)
+
+        await page.getByRole('tab', { name: 'Table', exact: true }).click()
         const rows = page.getByRole('table').first().locator('tbody tr')
         await expect(rows).toHaveCount(19)
         await expect(rows.nth(0)).toContainText('Without a loan')
@@ -229,13 +265,15 @@ test.describe('Rental calculator', () => {
             page.getByRole('button', { name: /at 3%, 20 years/ }),
         ).toHaveCount(0)
         await expect(
-            page.getByRole('button', { name: '70% at 3%, 30 years' }).first(),
+            page.getByRole('button', {
+                name: '70% at 3%, 30 years',
+                exact: true,
+            }),
         ).toBeVisible()
 
         await page.getByRole('button', { name: 'Expand', exact: true }).click()
         await fullScreen
-            .getByRole('button', { name: '70% at 3%, 30 years' })
-            .first()
+            .getByRole('button', { name: '70% at 3%, 30 years', exact: true })
             .click()
         await expect(fullScreen).toHaveCount(0)
         await expect(

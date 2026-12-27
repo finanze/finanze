@@ -1,31 +1,21 @@
 import { useId, useState } from "react"
 import { ChevronDown } from "lucide-react"
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts"
 
 import {
   ScenarioDot,
   type ScenarioColumn,
 } from "@/components/calculations/rental/ScenarioComparison"
+import {
+  LineSample,
+  YearChart,
+} from "@/components/calculations/rental/YearChart"
 import { Collapse } from "@/components/ui/Collapse"
 import { Sensitive } from "@/components/ui/Sensitive"
-import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
 import { useI18n } from "@/i18n"
 import { formatCompactCurrency, formatCurrency } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
-import { DataDisplayMode } from "@/types"
 import type { RentalPeriod } from "@/types/rental"
 import { scenarioColor } from "@/utils/rentalScenario"
-
-const TICK_CHARACTER_WIDTH = 7
-const BASELINE = "baseline"
 
 interface SaleProjectionProps {
   columns: ScenarioColumn[]
@@ -41,7 +31,6 @@ export function SaleProjection({
 }: SaleProjectionProps) {
   const { t, locale } = useI18n()
   const texts = t.calculations.rental
-  const { mode } = useDataDisplayMode()
   const tableId = useId()
   const [showTable, setShowTable] = useState(false)
 
@@ -53,31 +42,6 @@ export function SaleProjection({
   const active = lines.find(line => line.scenario.id === activeId)
   if (lines.length === 0) return null
 
-  const years = Math.max(...lines.map(line => line.periods.length))
-  const data = Array.from({ length: years }, (_, index) => ({
-    year: index + 1,
-    [BASELINE]: 0,
-    ...Object.fromEntries(
-      lines.map(({ scenario, periods }) => [
-        scenario.id,
-        periods[index]?.profit,
-      ]),
-    ),
-  }))
-  const formatTick = (value: number) =>
-    mode === DataDisplayMode.PRIVATE
-      ? "••••"
-      : formatCompactCurrency(value, locale, currency)
-  // some languages do not shorten the thousands, and a cut label would be read
-  // as another amount; the axis goes a bit further than the values
-  const profits = lines.flatMap(line => line.periods.map(p => p.profit))
-  const longestTick = Math.max(
-    ...[Math.min(...profits), Math.max(...profits)].map(
-      profit => formatTick(profit * 1.3).length,
-    ),
-  )
-  const tick = { fontSize: 12, fill: "hsl(var(--muted-foreground))" }
-
   return (
     <div className="space-y-4">
       <div>
@@ -87,110 +51,23 @@ export function SaleProjection({
         </p>
       </div>
 
-      <div className="h-64" role="img" aria-label={texts.chart.title}>
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart
-            data={data}
-            margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-          >
-            <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
-            <XAxis
-              dataKey="year"
-              tick={tick}
-              tickLine={false}
-              axisLine={false}
-              minTickGap={16}
-            />
-            <YAxis
-              tick={tick}
-              tickLine={false}
-              axisLine={false}
-              width={longestTick * TICK_CHARACTER_WIDTH + 12}
-              tickFormatter={formatTick}
-            />
-            {/* a reference line would be left out when every value is a loss */}
-            <Line
-              dataKey={BASELINE}
-              stroke="hsl(var(--muted-foreground))"
-              strokeWidth={1}
-              dot={false}
-              activeDot={false}
-              isAnimationActive={false}
-            />
-            <Tooltip
-              cursor={{ stroke: "hsl(var(--muted-foreground))" }}
-              content={({ active: shown, payload, label }) =>
-                shown && payload?.length ? (
-                  <div className="space-y-1 rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-lg">
-                    <p className="text-xs text-muted-foreground">
-                      {texts.yearly.year} {label}
-                    </p>
-                    {payload
-                      .filter(point => point.dataKey !== BASELINE)
-                      .map(point => (
-                        <p
-                          key={String(point.dataKey)}
-                          className="flex items-center gap-2"
-                        >
-                          <span
-                            className="h-0.5 w-3 shrink-0 rounded-full"
-                            style={{ backgroundColor: point.color }}
-                          />
-                          <span className="font-medium tabular-nums">
-                            <Sensitive>
-                              {formatCurrency(
-                                Number(point.value),
-                                locale,
-                                currency,
-                              )}
-                            </Sensitive>
-                          </span>
-                          {lines.length > 1 && (
-                            <span className="text-muted-foreground">
-                              {point.name}
-                            </span>
-                          )}
-                        </p>
-                      ))}
-                  </div>
-                ) : null
-              }
-            />
-            {lines.map(({ scenario, label, periods }) => {
-              const dot = {
-                r: 4,
-                fill: scenarioColor(scenario),
-                stroke: "hsl(var(--card))",
-                strokeWidth: 2,
-              }
-              return (
-                <Line
-                  key={scenario.id}
-                  dataKey={scenario.id}
-                  name={label}
-                  type="linear"
-                  stroke={scenarioColor(scenario)}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  dot={periods.length === 1 && dot}
-                  activeDot={dot}
-                  isAnimationActive={false}
-                />
-              )
-            })}
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+      <YearChart
+        title={texts.chart.title}
+        lines={lines.map(({ scenario, label, periods }) => ({
+          id: scenario.id,
+          label,
+          color: scenarioColor(scenario),
+          values: periods.map(period => period.profit),
+        }))}
+        formatValue={value => formatCurrency(value, locale, currency)}
+        formatTick={value => formatCompactCurrency(value, locale, currency)}
+      />
 
       {lines.length > 1 && (
         <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {lines.map(({ scenario, label }) => (
             <li key={scenario.id} className="flex items-center gap-1.5">
-              <span
-                className="h-0.5 w-4 rounded-full"
-                style={{ backgroundColor: scenarioColor(scenario) }}
-              />
+              <LineSample color={scenarioColor(scenario)} />
               {label}
             </li>
           ))}

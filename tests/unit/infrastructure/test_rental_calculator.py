@@ -705,6 +705,35 @@ class TestSale:
         assert self._projection(1, loans=[loan]).cash_to_add == 2000
         assert self._projection(3, rents=[]).cash_to_add == 6000
 
+    def test_returns_of_each_year_only_when_asked(self):
+        growth = {"value_growth": Dezimal("0.03"), "sale_expense_rate": Dezimal("0.05")}
+        loan = RentalLoan(
+            financed_rate=Dezimal("0.6"), interest_rate=Dezimal("0.03"), years=2
+        )
+        common = dict(purchase_expense_rate=Dezimal("0.1"), loans=[loan])
+
+        projection = self._projection(4, {**growth, "yearly_returns": True}, **common)
+
+        assert self._projection(4, growth, **common).yearly_returns is None
+        assert [year.irr for year in projection.yearly_returns] == [
+            self._projection(years, growth, **common).irr for years in range(1, 5)
+        ]
+        # 10000 a year over the 50000 put in, once the loan is paid
+        assert [year.coc for year in projection.yearly_returns[2:]] == [
+            Dezimal("0.2"),
+            Dezimal("0.2"),
+        ]
+        assert projection.yearly_returns[0].coc < 0
+
+    def test_no_returns_of_each_year_without_own_money(self):
+        projection = self._projection(
+            2,
+            {"yearly_returns": True},
+            loans=[_loan(loan_amount=Dezimal(120000), until=YESTERDAY)],
+        )
+
+        assert [(y.coc, y.irr) for y in projection.yearly_returns] == [(None, None)] * 2
+
     def test_losing_everything_has_no_yearly_return(self):
         projection = self._projection(2, rents=[], market_value=Dezimal(0))
 
@@ -805,6 +834,14 @@ class TestFinancings:
             assert result.projection.periods == []
             alone.projection.periods = []
             assert result == alone
+
+    def test_the_returns_of_each_year_stay_out(self):
+        projection = RentalProjectionParams(years=2, yearly_returns=True)
+
+        analysis = _analyze(_params(projection=projection, financings=[[]]))
+
+        assert len(analysis.projection.yearly_returns) == 2
+        assert analysis.financings[0].projection.yearly_returns is None
 
     def test_the_loans_of_the_rental_stay_out(self):
         analysis = _analyze(_params(financings=[[]]))

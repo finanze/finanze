@@ -119,6 +119,7 @@ class TestCalculateRental:
                     "rent_growth": 0.02,
                     "value_growth": 0.03,
                     "sale_expense_rate": 0.05,
+                    "yearly_returns": True,
                 },
                 "target_coc": 0.08,
             },
@@ -140,6 +141,10 @@ class TestCalculateRental:
         assert projection["periods"][2]["market_value"] == pytest.approx(218545.4)
         assert projection["profit"] == projection["periods"][2]["profit"]
         assert projection["irr"] == pytest.approx(0.0787414)
+        first, _, last = projection["yearly_returns"]
+        assert first["coc"] == pytest.approx((13200 - 12 * 674.57) / 60000, abs=1e-5)
+        assert first["irr"] < 0
+        assert last["irr"] == projection["irr"]
         assert body["targets"]["max_purchase_price"] > 200000
         assert body["targets"]["min_rent"] < 1100
 

@@ -33,6 +33,7 @@ from domain.rental_calculator import (
     RentalProjectionParams,
     RentalReturns,
     RentalTargets,
+    RentalYearReturns,
 )
 
 ZERO = Dezimal(0)
@@ -208,7 +209,9 @@ class RentalCalculator(RentalCalculatorPort):
             _check_projection(settled.projection)
             until = today + relativedelta(years=settled.projection.years)
             analysis.projection = self._projection(
-                self._project(settled, today, until), analysis.own_capital
+                self._project(settled, today, until),
+                analysis.own_capital,
+                settled.projection.yearly_returns,
             )
         if params.target_coc is not None:
             analysis.targets = self._targets(params, rates, today)
@@ -224,8 +227,18 @@ class RentalCalculator(RentalCalculatorPort):
     def _compare(
         self, params: RentalParams, loans: list[RentalLoan], rates: ExchangeRates
     ) -> RentalAnalysis:
+        projection = params.projection and replace(
+            params.projection, yearly_returns=False
+        )
         analysis = self.analyze(
-            replace(params, loans=loans, financings=[], target_coc=None), rates
+            replace(
+                params,
+                loans=loans,
+                projection=projection,
+                financings=[],
+                target_coc=None,
+            ),
+            rates,
         )
         if analysis.projection:
             analysis.projection.periods = []
@@ -512,17 +525,30 @@ class RentalCalculator(RentalCalculatorPort):
 
     @staticmethod
     def _projection(
-        periods: list[RentalPeriod], own_capital: Dezimal
+        periods: list[RentalPeriod], own_capital: Dezimal, yearly_returns: bool
     ) -> RentalProjection:
-        profit = periods[-1].profit
         cashflows = [period.net_cashflow for period in periods]
-        sale = profit + own_capital - sum_of(cashflows)
+
+        def irr(years: int) -> Optional[Dezimal]:
+            collected = cashflows[:years]
+            sale = periods[years - 1].profit + own_capital - sum_of(collected)
+            return _irr([-own_capital, *collected[:-1], collected[-1] + sale])
+
         lowest = min(accumulate(cashflows))
         return RentalProjection(
             periods=periods,
-            profit=profit,
+            profit=periods[-1].profit,
             cash_to_add=max(-lowest, ZERO),
-            irr=_irr([-own_capital, *cashflows[:-1], cashflows[-1] + sale]),
+            irr=irr(len(periods)),
+            yearly_returns=[
+                RentalYearReturns(
+                    coc=cashflow / own_capital if own_capital > ZERO else None,
+                    irr=irr(year),
+                )
+                for year, cashflow in enumerate(cashflows, start=1)
+            ]
+            if yearly_returns
+            else None,
         )
 
     def _targets(

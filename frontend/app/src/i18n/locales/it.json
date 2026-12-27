@@ -1465,7 +1465,7 @@
             },
             {
               "type": "text",
-              "value": "\u00a0·\u00a0"
+              "value": " · "
             },
             {
               "type": "link",
@@ -4667,6 +4667,24 @@
         "title": "Combina finanziamenti",
         "description": "Incrocia mutui, durate e altri prestiti con i dati di {name}.",
         "options": "Opzioni",
+        "views": {
+          "grid": "Griglia",
+          "map": "Mappa",
+          "evolution": "Evoluzione",
+          "table": "Tabella"
+        },
+        "hints": {
+          "grid": "Ogni casella è un mutuo con la sua durata.",
+          "map": "Ogni colonna è un mutuo e ogni punto una durata in anni. Quelli a sinistra richiedono meno denaro tuo.",
+          "choose": "Scegline fino a tre per confrontarli.",
+          "chooseFirst": "Scegline qualcuno nelle altre viste per vederlo qui.",
+          "evolution": {
+            "cashflow": "Quello che ti resta al mese, in media, ogni anno.",
+            "irr": "Il rendimento annuo se vendi quell'anno. I primi anni sono di solito molto bassi per le spese d'acquisto.",
+            "profit": "Quello che guadagni in totale se vendi quell'anno.",
+            "coc": "Quanto rende ogni anno il denaro che metti, senza vendere."
+          }
+        },
         "mortgages": "Mutuo",
         "mortgagesHint": "Ogni percentuale con il suo tasso: la banca chiede di più se presta di più.",
         "addMortgage": "Aggiungi mutuo",
@@ -4674,8 +4692,22 @@
         "years": "Durata in anni",
         "extraLoans": "Con e senza altro prestito",
         "option": "{financed} al {rate}, {years} anni",
+        "mortgage": "{financed} al {rate}",
+        "term": "{years} anni",
         "extraLoan": "+ {amount} al {rate}, {years} anni",
         "withoutLoan": "Senza prestito",
+        "onlyMortgage": "Solo mutuo",
+        "withExtraLoan": "Con un altro prestito",
+        "ownMoney": "metti {amount}",
+        "availableCash": "Hai {amount}",
+        "maxDebtRatio": "Il tuo massimo: {rate}",
+        "highest": "massimo",
+        "lowest": "minimo",
+        "more": "Più",
+        "less": "Meno",
+        "positive": "Positivo",
+        "negative": "Negativo",
+        "compare": "Confronta",
         "open": "Apri come scenario",
         "onlyWithinLimits": "Solo entro i miei limiti",
         "outsideLimits": "Fuori dai tuoi limiti",

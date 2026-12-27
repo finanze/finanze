@@ -44,6 +44,8 @@ export interface RentalProjectionRequest {
   cost_growth: number | null
   value_growth: number | null
   sale_expense_rate: number | null
+  /** Only worked out when asked for. */
+  yearly_returns?: boolean
 }
 
 export interface RentalCalculationRequest {
@@ -99,12 +101,19 @@ export interface RentalPeriod {
   profit: number
 }
 
+export interface RentalYearReturns {
+  coc: number | null
+  /** The yearly return of selling at the end of that year. */
+  irr: number | null
+}
+
 export interface RentalProjection {
   periods: RentalPeriod[]
   profit: number
   /** Asked for along the way, on top of the own capital. */
   cash_to_add: number
   irr: number | null
+  yearly_returns: RentalYearReturns[] | null
 }
 
 export interface RentalTargets {

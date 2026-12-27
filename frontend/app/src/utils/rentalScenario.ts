@@ -385,17 +385,40 @@ export const FINANCING_YEARS = [10, 15, 20, 25, 30, 35, 40]
 /** The most that are worked out at once. */
 export const MAX_FINANCINGS = 100
 
+const financedShare = ({
+  financed,
+  financedUnit,
+  price,
+}: RentalScenarioInputs) =>
+  Number(
+    (financedUnit === "rate"
+      ? numberOf(financed)
+      : (numberOf(financed) / numberOf(price)) * 100
+    ).toFixed(2),
+  )
+
+const financingKey = (
+  mortgageId: string,
+  years: number,
+  loans: ExtraLoanInputs[],
+) => [mortgageId, years, ...loans.map(loan => loan.id)].join("|")
+
+/** The option that is like the scenario, if it is among the ones it starts with. */
+export const currentFinancingKey = (inputs: RentalScenarioInputs) =>
+  financingKey(
+    String(financedShare(inputs)),
+    numberOf(inputs.loanYears),
+    borrowedLoans(inputs),
+  )
+
 /** Some options around what the scenario already has. */
 export function financingOptionsFrom(
   inputs: RentalScenarioInputs,
 ): FinancingOptions {
-  const { financed, financedUnit, interestRate, loanYears } = inputs
-  const share =
-    financedUnit === "rate"
-      ? numberOf(financed)
-      : (numberOf(financed) / numberOf(inputs.price)) * 100
+  const { interestRate, loanYears } = inputs
+  const share = financedShare(inputs)
   const shares = new Set([60, 70, 80])
-  if (share > 0 && share <= 100) shares.add(Number(share.toFixed(2)))
+  if (share > 0 && share <= 100) shares.add(share)
   const years = FINANCING_YEARS.filter(
     option => Math.abs(option - (numberOf(loanYears) || 25)) <= 5,
   )
@@ -412,11 +435,18 @@ export function financingOptionsFrom(
   }
 }
 
+/** Its key stays the same while the figures of its loans change. */
+export interface FinancingOption {
+  key: string
+  mortgageId: string
+  inputs: RentalScenarioInputs
+}
+
 /** Every option as a whole scenario, with no loans at all in the first one. */
 export function combineFinancings(
   inputs: RentalScenarioInputs,
   { mortgages, years, extraLoans }: FinancingOptions,
-): RentalScenarioInputs[] {
+): FinancingOption[] {
   const withLoans = (changes: Partial<RentalScenarioInputs>) => ({
     ...inputs,
     pledged: null,
@@ -432,11 +462,17 @@ export function combineFinancings(
     loan => numberOf(loan.amount) > 0 && getInvalidLoanFields(loan).size === 0,
   )
   return [
-    withLoans({ financed: "", financedUnit: "rate" }),
-    ...complete.flatMap(({ financed, interestRate }) =>
+    {
+      key: "",
+      mortgageId: "",
+      inputs: withLoans({ financed: "", financedUnit: "rate" }),
+    },
+    ...complete.flatMap(({ id, financed, interestRate }) =>
       years.flatMap(loanYears =>
-        [[], ...extras.map(loan => [loan])].map(loans =>
-          withLoans({
+        [[], ...extras.map(loan => [loan])].map(loans => ({
+          key: financingKey(id, loanYears, loans),
+          mortgageId: id,
+          inputs: withLoans({
             financed,
             financedUnit: "rate",
             interestRate,
@@ -444,7 +480,7 @@ export function combineFinancings(
             pledged: inputs.pledged,
             extraLoans: loans,
           }),
-        ),
+        })),
       ),
     ),
   ]
@@ -452,20 +488,34 @@ export function combineFinancings(
 
 /** One request with the loans of every option, in the same order. */
 export function buildFinancingsRequest(
-  options: RentalScenarioInputs[],
+  options: FinancingOption[],
   currency: string,
   buyer: BuyerInputs,
 ): RentalCalculationRequest | null {
   const request =
     options.length <= MAX_FINANCINGS
-      ? buildScenarioRequest(options[0], currency, "", buyer)
+      ? buildScenarioRequest(options[0].inputs, currency, "", buyer)
       : null
   return (
     request && {
       ...request,
-      financings: options.map(option => buildLoans(option, currency)),
+      financings: options.map(({ inputs }) => buildLoans(inputs, currency)),
     }
   )
+}
+
+/** With the returns of every year, which the rest do without. */
+export function buildEvolutionRequest(
+  inputs: RentalScenarioInputs,
+  currency: string,
+): RentalCalculationRequest | null {
+  const request = buildScenarioRequest(inputs, currency)
+  return request?.projection
+    ? {
+        ...request,
+        projection: { ...request.projection, yearly_returns: true },
+      }
+    : null
 }
 
 const isoDate = (date: Date) =>
