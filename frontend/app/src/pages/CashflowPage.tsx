@@ -99,8 +99,11 @@ import {
 } from "@/services/api"
 import {
   formatCompactCurrency,
+  formatCompactNumber,
   formatCurrency,
   formatDate,
+  formatNumber,
+  formatPercentTick,
 } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import {
@@ -820,7 +823,7 @@ function CashflowAnalysis() {
               )}
             >
               <ChangeIcon className="h-3 w-3" />
-              {Math.abs(change * 100).toLocaleString(locale, {
+              {formatNumber(Math.abs(change * 100), locale, {
                 maximumFractionDigits: 1,
               })}
               %
@@ -847,7 +850,7 @@ function CashflowAnalysis() {
         >
           {rate != null ? (
             <Sensitive>
-              {(rate * 100).toLocaleString(locale, {
+              {formatNumber(rate * 100, locale, {
                 maximumFractionDigits: 1,
               })}
               %
@@ -859,7 +862,7 @@ function CashflowAnalysis() {
             <span className="ml-1.5 text-xs font-normal text-muted-foreground">
               <Sensitive>
                 {t.cashflow.targetShort}{" "}
-                {(savingsTargetRate * 100).toLocaleString(locale, {
+                {formatNumber(savingsTargetRate * 100, locale, {
                   maximumFractionDigits: 1,
                 })}
                 %
@@ -943,7 +946,7 @@ function CashflowAnalysis() {
             />
           </div>
           <span className="w-12 text-right text-xs text-muted-foreground">
-            {(share * 100).toLocaleString(locale, {
+            {formatNumber(share * 100, locale, {
               maximumFractionDigits: 1,
             })}
             %
@@ -1287,11 +1290,7 @@ function CashflowAnalysis() {
                             width={chartWidth < 480 ? 42 : 55}
                             tickFormatter={value =>
                               chartWidth < 480
-                                ? new Intl.NumberFormat(locale, {
-                                    notation: "compact",
-                                    compactDisplay: "short",
-                                    maximumFractionDigits: 1,
-                                  }).format(Number(value))
+                                ? formatCompactNumber(Number(value), locale)
                                 : formatCompactCurrency(
                                     Number(value),
                                     locale,
@@ -1327,10 +1326,10 @@ function CashflowAnalysis() {
                                       <p className="text-muted-foreground">
                                         {t.cashflow.expensesToIncomeRatio}:{" "}
                                         <Sensitive>
-                                          {new Intl.NumberFormat(locale, {
-                                            style: "percent",
-                                            maximumFractionDigits: 1,
-                                          }).format(row.expenses / row.income)}
+                                          {formatPercentTick(
+                                            row.expenses / row.income,
+                                            locale,
+                                          )}
                                         </Sensitive>
                                       </p>
                                     )}

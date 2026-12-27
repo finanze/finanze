@@ -6,10 +6,17 @@ from uuid import uuid4
 import pytest
 
 from domain.dezimal import Dezimal
+from domain.dividend_withholding import (
+    WithholdingEstimate,
+    WithholdingEvidence,
+    WithholdingNote,
+    WithholdingRule,
+)
 from domain.dividends import (
     DiscardManualDividendRequest,
     DividendSearchStatus,
     DividendSuggestion,
+    FindManualDividendsRequest,
     ManualDividends,
     NewManualDividend,
     RecordManualDividendsResult,
@@ -20,7 +27,6 @@ from domain.global_position import ManualTransactionChanges, ProductType
 from domain.manual_holdings import (
     InvalidManualTrade,
     InvalidManualTradeReason,
-    ManualHoldingRequest,
 )
 from infrastructure.controller.config import quart
 from infrastructure.controller.routes.discard_manual_dividend import (
@@ -88,19 +94,45 @@ class TestFindRoute:
                     amount=Dezimal(25),
                     price=Dezimal("0.25"),
                     currency="EUR",
+                    withholding=[
+                        WithholdingEstimate(
+                            origin=WithholdingRule(
+                                "US",
+                                Dezimal(15),
+                                WithholdingEvidence.ENTITY,
+                                "https://example.com/us",
+                                WithholdingNote.W8BEN,
+                                since=date(2016, 1, 1),
+                                until=date(2025, 6, 4),
+                            ),
+                            residence=residence,
+                            checked_on=date(2025, 12, 1),
+                        )
+                        for residence in (None, WithholdingRule("ES", Dezimal(19)))
+                    ],
                 )
             ],
             already_recorded=3,
             unknown_shares=2,
             first_recorded=date(2025, 3, 1),
             searched_since=date(2020, 3, 1),
-            retention_rate=Dezimal(19),
+            retention_rate=Dezimal("31.15"),
+            retention_as_estimated=True,
             source="yfinance",
             symbol="SYM",
         )
 
         response, status = await self._get(use_case, _query())
 
+        origin = {
+            "country": "US",
+            "rate": 15,
+            "evidence": "ENTITY",
+            "source": "https://example.com/us",
+            "note": "W8BEN",
+            "since": "2016-01-01",
+            "until": "2025-06-04",
+        }
         assert status == 200
         assert await response.get_json() == {
             "status": "DONE",
@@ -117,19 +149,52 @@ class TestFindRoute:
                     "price": 0.25,
                     "currency": "EUR",
                     "discarded": False,
+                    "withholding": [
+                        {
+                            "rate": 15,
+                            "origin": origin,
+                            "residence": None,
+                            "checked_on": "2025-12-01",
+                        },
+                        {
+                            "rate": 31.15,
+                            "origin": origin,
+                            "residence": {
+                                "country": "ES",
+                                "rate": 19,
+                                "evidence": "USUAL",
+                                "source": None,
+                                "note": None,
+                                "since": None,
+                                "until": None,
+                            },
+                            "checked_on": "2025-12-01",
+                        },
+                    ],
                 }
             ],
             "already_recorded": 3,
             "unknown_shares": 2,
             "first_recorded": "2025-03-01",
             "searched_since": "2020-03-01",
-            "retention_rate": 19,
+            "retention_rate": 31.15,
+            "retention_as_estimated": True,
             "source": "yfinance",
             "symbol": "SYM",
         }
-        assert use_case.execute.await_args.args[0] == ManualHoldingRequest(
+        assert use_case.execute.await_args.args[0] == FindManualDividendsRequest(
             ENTITY_ID, ProductType.STOCK_ETF, ENTRY_ID
         )
+
+    @pytest.mark.asyncio
+    async def test_the_residence_to_confirm(self):
+        use_case = AsyncMock()
+        use_case.execute.return_value = ManualDividends(DividendSearchStatus.DONE)
+
+        _, status = await self._get(use_case, _query(assumed_residence="ES"))
+
+        assert status == 200
+        assert use_case.execute.await_args.args[0].assumed_residence == "ES"
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -139,6 +204,7 @@ class TestFindRoute:
             (_query(entity_id="nope"), str(ENTRY_ID)),
             ({"product_type": "FUND"}, str(ENTRY_ID)),
             (_query(), "nope"),
+            (_query(assumed_residence="Spain"), str(ENTRY_ID)),
         ],
     )
     async def test_rejects_what_is_not_a_holding(self, query, entry_id):
@@ -177,6 +243,7 @@ class TestRecordRoute:
                 dividends=[
                     _dividend(),
                     _dividend(ex_date="2025-10-09", retentions=None, price=""),
+                    _dividend(ex_date="2025-11-10", retentions=0, price=""),
                 ]
             ),
         )
@@ -201,6 +268,15 @@ class TestRecordRoute:
                 shares=Dezimal(100),
                 amount=Dezimal(25),
                 currency="EUR",
+                retentions=None,
+            ),
+            NewManualDividend(
+                ex_date=date(2025, 11, 10),
+                date=date(2025, 4, 24),
+                shares=Dezimal(100),
+                amount=Dezimal(25),
+                currency="EUR",
+                retentions=Dezimal(0),
             ),
         ]
 

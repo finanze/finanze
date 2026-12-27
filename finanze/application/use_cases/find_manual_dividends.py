@@ -2,8 +2,13 @@ import logging
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Optional
+from uuid import UUID
 
+from application.ports.config_port import ConfigPort
 from application.ports.discarded_suggestion_port import DiscardedSuggestionPort
+from application.ports.dividend_withholding_rules_port import (
+    DividendWithholdingRulesPort,
+)
 from application.ports.historic_exchange_rate_provider import (
     HistoricExchangeRateProvider,
 )
@@ -22,11 +27,18 @@ from application.use_cases.manual_holdings_common import (
 )
 from dateutil.relativedelta import relativedelta
 from domain.dezimal import Dezimal
+from domain.dividend_withholding import (
+    DividendPayer,
+    DividendWithholdingRules,
+    PayerKind,
+    WithholdingEstimate,
+)
 from domain.dividends import (
     DIVIDEND_PRODUCT_TYPES,
     UNKNOWN_HISTORY_YEARS,
     DividendSearchStatus,
     DividendSuggestion,
+    FindManualDividendsRequest,
     HeldShares,
     ManualDividends,
     dividends_dated,
@@ -37,21 +49,34 @@ from domain.dividends import (
 from domain.exception.exceptions import InstrumentProviderUnavailable
 from domain.exchange_rate import HistoricExchangeRates
 from domain.fetch_record import DataSource
+from domain.global_position import EquityType, FundType
 from domain.instrument import InstrumentDataRequest
 from domain.instrument_history import InstrumentDividend, InstrumentDividends
-from domain.manual_holding_entries import HOLDING_TX_CLASSES, HoldingTx, tx_asset_key
+from domain.manual_holding_entries import (
+    HOLDING_TX_CLASSES,
+    HoldingEntry,
+    HoldingTx,
+    tx_asset_key,
+)
 from domain.manual_holdings import (
     HoldingHistory,
     HoldingRecord,
-    ManualHoldingRequest,
     SuggestionKind,
 )
 from domain.manual_lots import split_factor_from
 from domain.money import round_money, round_shares
+from domain.settings import SettingsSection
 from domain.splits import records_once_split, splits_in_purchases
 from domain.trade_matching import quantity_dust, quantity_slack
-from domain.transactions import TxType
+from domain.transactions import FundTx, StockTx, TxType
 from domain.use_cases.find_manual_dividends import FindManualDividends
+
+
+_PAYER_KINDS = {
+    EquityType.STOCK: PayerKind.STOCK,
+    EquityType.ETF: PayerKind.FUND,
+    FundType.MUTUAL_FUND: PayerKind.FUND,
+}
 
 
 @dataclass
@@ -62,6 +87,93 @@ class _EntityTransactions:
     dividends: list[HoldingTx]
     # the other hand-entered dividends of the entity
     other_dividends: list[HoldingTx]
+
+
+def _known_rate(tx: HoldingTx) -> Optional[Dezimal]:
+    # nothing withheld is only sure in the ones recorded from a suggestion:
+    # elsewhere zero is also what is left when nobody says it
+    if tx.retentions == 0 and not ex_date_of_ref(tx.ref):
+        return None
+    return retention_rate(tx.amount, tx.retentions, tx.currency)
+
+
+def _last_first(dividends: list[HoldingTx]) -> list[HoldingTx]:
+    """The ones that say what was withheld."""
+    known = [tx for tx in dividends if _known_rate(tx) is not None]
+    return sorted(known, key=lambda tx: tx.date, reverse=True)
+
+
+def _with_kind(tx: HoldingTx, entry: HoldingEntry) -> HoldingTx:
+    """The transaction form does not ask whether it is a share or an ETF."""
+    if _kind(tx) is not None:
+        return tx
+    if isinstance(tx, StockTx):
+        return replace(tx, equity_type=entry.type)
+    return replace(tx, fund_type=entry.type)
+
+
+def _kind(asset: HoldingTx | HoldingEntry) -> EquityType | FundType | None:
+    if isinstance(asset, StockTx):
+        return asset.equity_type
+    if isinstance(asset, FundTx):
+        return asset.fund_type
+    return asset.type
+
+
+def _payer(asset: HoldingTx | HoldingEntry) -> Optional[DividendPayer]:
+    kind = _kind(asset)
+    isin = (asset.isin or "").strip().upper()
+    if not isin or kind not in _PAYER_KINDS:
+        return None
+    return DividendPayer(
+        isin=isin,
+        kind=_PAYER_KINDS[kind],
+        name=asset.name or "",
+        ticker=getattr(asset, "ticker", None) or "",
+    )
+
+
+class _ExpectedWithholding:
+    """What an entity is expected to withhold from the user. When only the user
+    can tell in which way it does it, the dividends already known say it."""
+
+    def __init__(
+        self,
+        rules: DividendWithholdingRules,
+        residence: Optional[str],
+        entity_id: UUID,
+        known: list[HoldingTx],
+    ):
+        self._rules = rules
+        self._residence = residence
+        self._entity_id = entity_id
+        self._way = self._usual_way(known)
+
+    def of(
+        self, asset: HoldingTx | HoldingEntry, day: date
+    ) -> list[WithholdingEstimate]:
+        ways = self._ways(asset, day)
+        return ways if self._way is None or len(ways) < 2 else [ways[self._way]]
+
+    def _ways(
+        self, asset: HoldingTx | HoldingEntry, day: date
+    ) -> list[WithholdingEstimate]:
+        payer = _payer(asset)
+        if payer is None or self._residence is None:
+            return []
+        return self._rules.estimates(self._residence, self._entity_id, payer, day)
+
+    def _usual_way(self, known: list[HoldingTx]) -> Optional[int]:
+        for tx in known:
+            ways = self._ways(tx, local_day(tx.date))
+            as_paid = [index for index, way in enumerate(ways) if _explains(way, tx)]
+            if len(ways) > 1 and len(as_paid) == 1:
+                return as_paid[0]
+        return None
+
+
+def _explains(estimate: WithholdingEstimate, tx: HoldingTx) -> bool:
+    return estimate.explains(tx.amount, tx.retentions, tx.currency)
 
 
 class FindManualDividendsImpl(FindManualDividends):
@@ -76,6 +188,8 @@ class FindManualDividendsImpl(FindManualDividends):
         instrument_history_provider: InstrumentHistoryProvider,
         instrument_price_history: InstrumentPriceHistoryPort,
         historic_exchange_rate_provider: HistoricExchangeRateProvider,
+        dividend_withholding_rules: DividendWithholdingRulesPort,
+        config_port: ConfigPort,
     ):
         self._ledger = holding_ledger
         self._transaction_port = transaction_port
@@ -86,18 +200,22 @@ class FindManualDividendsImpl(FindManualDividends):
             instrument_history_provider, instrument_price_history
         )
         self._fx = historic_exchange_rate_provider
+        self._withholding_rules = dividend_withholding_rules
+        self._config_port = config_port
         self._log = logging.getLogger(__name__)
 
-    async def execute(self, request: ManualHoldingRequest) -> ManualDividends:
+    async def execute(self, request: FindManualDividendsRequest) -> ManualDividends:
         if request.product_type not in DIVIDEND_PRODUCT_TYPES:
             raise ValueError(f"It pays no dividends: {request.product_type.value}")
         holding = await self._ledger.find(
             request.entity_id, request.product_type, request.entry_id
         )
         stored = await self._transactions(holding)
+        rules = await self._withholding_rules.get()
+        last = self._last_withheld(holding, stored, rules)
         result = ManualDividends(
             status=DividendSearchStatus.DONE,
-            retention_rate=self._usual_retention(holding, stored),
+            retention_rate=_known_rate(last) if last else None,
         )
         instrument = instrument_of(holding)
         if instrument is None:
@@ -168,6 +286,16 @@ class FindManualDividendsImpl(FindManualDividends):
                 holding.asset_key,
             ),
         )
+        expected = _ExpectedWithholding(
+            rules,
+            await self._residence(request),
+            holding.entity.id,
+            _last_first(stored.dividends + stored.other_dividends),
+        )
+        result.retention_as_estimated = last is not None and any(
+            _explains(estimate, last)
+            for estimate in expected.of(last, local_day(last.date))
+        )
         rates = await self._rates(holding.currency, pending)
         for dividend in pending:
             shares = held.before(dividend.ex_date)
@@ -196,6 +324,7 @@ class FindManualDividendsImpl(FindManualDividends):
                     price=price,
                     currency=currency,
                     discarded=dividend.ex_date in discarded,
+                    withholding=expected.of(holding.entry, day),
                 )
             )
         return result
@@ -243,29 +372,41 @@ class FindManualDividendsImpl(FindManualDividends):
             if same_key or (
                 same_ticker and same_name if another else same_ticker or same_name
             ):
-                result.dividends.append(tx)
+                result.dividends.append(_with_kind(tx, entry))
             elif by_hand:
                 result.other_dividends.append(tx)
         result.of_holding.sort(key=lambda tx: tx.date)
         return result
 
+    async def _residence(self, request: FindManualDividendsRequest) -> Optional[str]:
+        settings = await self._config_port.load_sections({SettingsSection.GENERAL})
+        confirmed = settings.general and settings.general.taxResidenceCountry
+        return confirmed or request.assumed_residence
+
     @staticmethod
-    def _usual_retention(
-        holding: ManualHolding, stored: _EntityTransactions
-    ) -> Optional[Dezimal]:
-        """What was withheld from its last dividend, or from the last one of an
-        asset of the same country at the same entity."""
-        country = (holding.entry.isin or "").strip().upper()[:2]
-        neighbours = [
-            tx
-            for tx in stored.other_dividends
-            if country and (tx.isin or "").strip().upper()[:2] == country
-        ]
+    def _last_withheld(
+        holding: ManualHolding,
+        stored: _EntityTransactions,
+        rules: DividendWithholdingRules,
+    ) -> Optional[HoldingTx]:
+        """The last of its dividends that says what was withheld, or the last
+        one of an asset of the same country and kind at the same entity, unless
+        either is not taxed as the rest of its country."""
+        payer = _payer(holding.entry)
+        neighbours = []
+        if payer and rules.taxed_as_its_country(payer):
+            for other in stored.other_dividends:
+                tx = _with_kind(other, holding.entry)
+                paid_by = _payer(tx)
+                if (
+                    paid_by
+                    and rules.taxed_as_its_country(paid_by)
+                    and (paid_by.country, paid_by.kind) == (payer.country, payer.kind)
+                ):
+                    neighbours.append(tx)
         for transactions in (stored.dividends, neighbours):
-            for tx in sorted(transactions, key=lambda tx: tx.date, reverse=True):
-                rate = retention_rate(tx.amount, tx.retentions, tx.currency)
-                if rate is not None:
-                    return rate
+            if known := _last_first(transactions):
+                return known[0]
         return None
 
     async def _provider_dividends(

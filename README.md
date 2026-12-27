@@ -130,6 +130,7 @@ Finanze includes a Model Context Protocol (MCP) server that lets compatible AI c
 | Crypto Exchange | Crypto            | Specific |
 | --------------- | ----------------- | -------- |
 | Binance         | ✅ Spot & Futures | Futures  |
+| Kraken          | ✅ Spot           |          |
 
 #### Enable Banking Integration
 
@@ -175,6 +176,7 @@ Not all entities support the same features, in general we can group data in the 
 | Crypto Exchange | Global Position | Periodic<br>Contributions | Transactions<br>(inv. related) | Investment<br>Historic |
 | --------------- | --------------- | ------------------------- | ------------------------------ | ---------------------- |
 | Binance         | ✅ Spot         | ❌                        | ✅️                             | -                      |
+| Kraken          | ✅ Spot         | ❌                        | ✅ Spot trades and transfers   | -                      |
 
 ### Financial Entity notes
 
@@ -209,7 +211,7 @@ currently the following are supported:
 - **Tron**: TRC20 tokens are supported too.
 - **Binance Smart Chain**: BSC tokens are supported too (requires Etherscan integration setup with an API Key).
 
-At the moment the only available feature for crypto is **Global Position**, transactions are WIP.
+For on-chain wallets, **Global Position** is available and transaction support is a work in progress.
 
 Some financial entities such as Trade Republic support crypto too.
 

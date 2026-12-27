@@ -403,6 +403,24 @@ BINANCE = NativeCryptoExchangeEntity(
     icon_url=None,
 )
 
+KRAKEN = NativeCryptoExchangeEntity(
+    id=UUID("ce000000-0000-0000-0000-000000000002"),
+    name="Kraken",
+    natural_id=None,
+    type=EntityType.CRYPTO_EXCHANGE,
+    origin=EntityOrigin.NATIVE,
+    features=[Feature.POSITION, Feature.TRANSACTIONS],
+    transaction_kinds=[TransactionKind.ACCOUNT, TransactionKind.INVESTMENT],
+    products=[ProductType.CRYPTO, ProductType.ACCOUNT],
+    setup_login_type=EntitySetupLoginType.AUTOMATED,
+    session_category=EntitySessionCategory.UNDEFINED,
+    credentials_template={
+        "apiKey": CredentialType.API_TOKEN,
+        "secretKey": CredentialType.API_TOKEN,
+    },
+    icon_url=None,
+)
+
 POLYMARKET = NativeFinancialEntity(
     id=UUID("fe000000-0000-0000-0000-000000000001"),
     name="Polymarket",
@@ -453,6 +471,7 @@ NATIVE_ENTITIES = [
     ZERION,
     BTB_FINANCE,
     BINANCE,
+    KRAKEN,
     POLYMARKET,
     COMMODITIES,
 ]

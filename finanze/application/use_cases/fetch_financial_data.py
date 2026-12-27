@@ -80,6 +80,7 @@ FETCH_POINTER_SUPPORTED_ENTITIES = [
     native_entities.TRADE_REPUBLIC,
     native_entities.B100,
     native_entities.ING,
+    native_entities.KRAKEN,
 ]
 POSITION_UPDATE_COOLDOWN_SECONDS = int(
     os.environ.get("POSITION_UPDATE_COOLDOWN_SECONDS", 60)

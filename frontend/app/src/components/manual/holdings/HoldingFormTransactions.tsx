@@ -5,7 +5,7 @@ import { DatePicker } from "@/components/ui/DatePicker"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
 import { Sensitive } from "@/components/ui/Sensitive"
-import { formatCurrency } from "@/lib/formatters"
+import { formatCurrency, formatNumber } from "@/lib/formatters"
 import { cn, getCurrencySymbol } from "@/lib/utils"
 import { ProductType } from "@/types/position"
 import type {
@@ -336,7 +336,9 @@ function HoldingPurchases<Form extends HoldingForm>({
   const formatAmount = (value: number | null | undefined) =>
     form.currency
       ? formatCurrency(value ?? 0, locale, form.currency)
-      : (value ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })
+      : formatNumber(value ?? 0, locale, {
+          maximumFractionDigits: 2,
+        })
   const formatShares = (value: number) =>
     formatQuantity(value, locale, productType)
 
@@ -634,7 +636,9 @@ function HoldingShareChange<Form extends HoldingForm>({
   const formatAmount = (value: number | null | undefined) =>
     form.currency
       ? formatCurrency(value ?? 0, locale, form.currency)
-      : (value ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })
+      : formatNumber(value ?? 0, locale, {
+          maximumFractionDigits: 2,
+        })
   const formatShares = (value: number) =>
     formatQuantity(value, locale, productType)
   const [showFees, setShowFees] = useState(false)

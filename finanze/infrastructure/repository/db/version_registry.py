@@ -277,6 +277,7 @@ from infrastructure.repository.db.versions.v0.v13.v0130_5_clear_unanswered_price
 from infrastructure.repository.db.versions.v0.v13.v0130_6_crescenta_keychain import (
     V01306CrescentaKeychain,
 )
+from infrastructure.repository.db.versions.v0.v13.v0130_7_kraken import V01307Kraken
 
 versions = [
     V0Genesis(),
@@ -381,6 +382,7 @@ versions = [
     V01304DiscardedSuggestions(),
     V01305ClearUnansweredPriceGaps(),
     V01306CrescentaKeychain(),
+    V01307Kraken(),
 ]
 
 

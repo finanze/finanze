@@ -5,7 +5,7 @@ import { DatePicker } from "@/components/ui/DatePicker"
 import { Label } from "@/components/ui/Label"
 import { useAppContext } from "@/context/AppContext"
 import { useI18n } from "@/i18n"
-import { formatCurrency, formatDate } from "@/lib/formatters"
+import { formatCurrency, formatDate, formatNumber } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import { getCommodityPrice } from "@/services/api"
 import {
@@ -336,10 +336,10 @@ export function SpotValueHint({
     text = copy.atSpot.replace("{when}", when)
     offerUse = false
   } else {
-    const pct = new Intl.NumberFormat(locale, {
+    const pct = formatNumber(Math.abs(premium), locale, {
       style: "percent",
       maximumFractionDigits: Math.abs(premium) < 0.1 ? 1 : 0,
-    }).format(Math.abs(premium))
+    })
     text = (premium > 0 ? copy.overSpot : copy.underSpot)
       .replace("{pct}", pct)
       .replace("{when}", when)

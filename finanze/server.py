@@ -263,6 +263,7 @@ from infrastructure.client.entity.crypto.zerion.zerion_fetcher import ZerionFetc
 from infrastructure.client.entity.exchange.binance.binance_fetcher import (
     BinanceFetcher,
 )
+from infrastructure.client.entity.exchange.kraken.kraken_fetcher import KrakenFetcher
 from infrastructure.client.entity.exchange.polymarket.polymarket_fetcher import (
     PolymarketFetcher,
 )
@@ -490,6 +491,9 @@ from infrastructure.ai_import.pillow_image_normalizer import PillowImageNormaliz
 from infrastructure.table.xlsx_file_table_adapter import XLSXFileTableAdapter
 from infrastructure.templating.templated_data_generator import TemplatedDataGenerator
 from infrastructure.templating.templated_data_parser import TemplateDataParser
+from infrastructure.tax.bundled_dividend_withholding_rules import (
+    BundledDividendWithholdingRules,
+)
 from infrastructure.telemetry.file_telemetry_consent import FileTelemetryConsent
 from infrastructure.telemetry.noop_error_reporter import NoopErrorReporter
 from infrastructure.telemetry.sentry_error_reporter import SentryErrorReporter
@@ -680,6 +684,7 @@ class FinanzeServer:
                 domain.native_entities.CRESCENTA: CrescentaFetcher(),
                 domain.native_entities.TRADING212: Trading212Fetcher(),
                 domain.native_entities.BINANCE: BinanceFetcher(),
+                domain.native_entities.KRAKEN: KrakenFetcher(),
                 domain.native_entities.POLYMARKET: polymarket_fetcher,
             }
 
@@ -1305,6 +1310,8 @@ class FinanzeServer:
             instrument_history_provider=instrument_provider,
             instrument_price_history=instrument_price_history_repository,
             historic_exchange_rate_provider=historic_exchange_rate_client,
+            dividend_withholding_rules=BundledDividendWithholdingRules(),
+            config_port=settings_repository,
         )
         record_manual_dividends = RecordManualDividendsImpl(
             holding_ledger=manual_holding_ledger,

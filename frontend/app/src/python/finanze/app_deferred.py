@@ -220,6 +220,7 @@ class DeferredComponents:
                     domain.native_entities.CRESCENTA,
                     domain.native_entities.TRADING212,
                     domain.native_entities.BINANCE,
+                    domain.native_entities.KRAKEN,
                     domain.native_entities.POLYMARKET,
                 ]
             }

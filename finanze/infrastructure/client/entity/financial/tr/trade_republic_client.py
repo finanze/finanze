@@ -913,6 +913,7 @@ class TradeRepublicClient:
         since: Optional[datetime] = None,
         already_registered_ids: set[str] = None,
         with_details: bool = True,
+        stop_at_registered: bool = True,
     ):
         requested_data = ["timelineTransactions"]
         if with_details:
@@ -922,6 +923,7 @@ class TradeRepublicClient:
             since=since,
             requested_data=requested_data,
             already_registered_ids=already_registered_ids,
+            stop_at_registered=stop_at_registered,
         )
         return await dl.fetch()
 

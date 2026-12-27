@@ -130,6 +130,7 @@ Finanze include un server Model Context Protocol (MCP) che consente ai client IA
 | Exchange crypto | Crypto | Specifico |
 | --------------- | ------ | --------- |
 | Binance | ✅ Spot & Futures | Futures |
+| Kraken | ✅ Spot | |
 
 #### Integrazione Enable Banking
 
@@ -171,6 +172,7 @@ Non tutte le entità supportano le stesse funzionalità. In generale, i dati pos
 | Exchange crypto | Posizione globale | Contributi<br>periodici | Transazioni<br>(relative agli investimenti) | Storico degli<br>investimenti |
 | --------------- | ----------------- | ----------------------- | ------------------------------------------ | ------------------------------ |
 | Binance | ✅ Spot | ❌ | ✅️ | - |
+| Kraken | ✅ Spot | ❌ | ✅ Operazioni spot e trasferimenti | - |
 
 ### Note sulle entità finanziarie
 
@@ -201,7 +203,7 @@ Le criptovalute sono prodotti finanziari, non entità finanziarie. Per aggiunger
 - **Tron**: sono supportati anche i token TRC20.
 - **Binance Smart Chain**: sono supportati anche i token BSC (è necessario configurare l'integrazione Etherscan con una chiave API).
 
-Al momento, l'unica funzionalità disponibile per le criptovalute è la **Posizione globale**; le transazioni sono in lavorazione.
+Per i wallet on-chain è disponibile la **Posizione globale**; le transazioni sono in lavorazione.
 
 Alcune entità finanziarie, come Trade Republic, supportano anche le criptovalute.
 

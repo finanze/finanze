@@ -92,6 +92,9 @@ class LazyComponents:
             from finanze.infrastructure.client.entity.exchange.binance.binance_fetcher import (
                 BinanceFetcher,
             )
+            from finanze.infrastructure.client.entity.exchange.kraken.kraken_fetcher import (
+                KrakenFetcher,
+            )
             from infrastructure.client.entity.exchange.polymarket.polymarket_fetcher import (
                 PolymarketFetcher,
             )
@@ -358,6 +361,9 @@ class LazyComponents:
         from application.use_cases.find_manual_splits import FindManualSplitsImpl
         from application.use_cases.apply_manual_split import ApplyManualSplitImpl
         from application.use_cases.discard_manual_split import DiscardManualSplitImpl
+        from infrastructure.tax.bundled_dividend_withholding_rules import (
+            BundledDividendWithholdingRules,
+        )
         from infrastructure.repository.suggestion.discarded_suggestion_repository import (
             DiscardedSuggestionRepository,
         )
@@ -476,6 +482,7 @@ class LazyComponents:
                 domain.native_entities.CRESCENTA: CrescentaFetcher(),
                 domain.native_entities.TRADING212: Trading212Fetcher(),
                 domain.native_entities.BINANCE: BinanceFetcher(),
+                domain.native_entities.KRAKEN: KrakenFetcher(),
                 domain.native_entities.POLYMARKET: polymarket_fetcher,
             }
 
@@ -881,6 +888,8 @@ class LazyComponents:
             holding_events_provider,
             InstrumentPriceHistorySQLRepository(client=db_client),
             historic_fx,
+            BundledDividendWithholdingRules(),
+            d.settings_repository,
         )
         self.record_manual_dividends = RecordManualDividendsImpl(
             manual_holding_ledger, transaction_labeler, d.tx_handler

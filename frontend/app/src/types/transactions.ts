@@ -214,7 +214,7 @@ export interface ManualStockTransactionPayload extends ManualTransactionBasePayl
   price: number
   split_ratio?: number
   fees?: number
-  retentions?: number
+  retentions?: number | null
   market?: string
   order_date?: string
 }
@@ -226,7 +226,7 @@ export interface ManualFundTransactionPayload extends ManualTransactionBasePaylo
   price: number
   split_ratio?: number
   fees?: number
-  retentions?: number
+  retentions?: number | null
   market?: string
   order_date?: string
 }

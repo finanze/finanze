@@ -284,7 +284,8 @@ class TestRetentionRate:
             ("5.52", "1.05", "19"),
             ("100", "26.375", "26.375"),
             ("200", "31", "15.5"),
-            ("10", "0", None),
+            ("10", "0", "0"),
+            ("10", "-1", None),
             ("0", "1", None),
         ],
     )
@@ -293,7 +294,7 @@ class TestRetentionRate:
 
         assert result == (D(rate) if rate else None)
 
-    def test_nothing_withheld(self):
+    def test_not_knowing_it_is_not_zero(self):
         assert retention_rate(D(10), None, "EUR") is None
 
 
