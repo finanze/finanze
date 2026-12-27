@@ -697,7 +697,8 @@
     "confirmRelinkMessage": "Relinking will refresh the external connection for {entity}. Continue?",
     "sessionExpiredHint": "Session expired. Please log in again to enable automatic updates.",
     "externalLinkSuccess": "Bank connection completed successfully.",
-    "externalLinkError": "Could not complete the bank connection. Please try again."
+    "externalLinkError": "Could not complete the bank connection. Please try again.",
+    "externalLinkErrorReason": "Could not complete the bank connection. Message from the bank or provider: “{reason}”"
   },
   "features": {
     "POSITION": "Positions",
