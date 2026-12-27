@@ -516,6 +516,72 @@ class TestFetcherTransactionsHardening:
             },
         }
 
+    @staticmethod
+    def _cash_event(value, overview=(), breakdown=()):
+        def rows(pairs):
+            return [{"title": k, "detail": {"text": v}} for k, v in pairs]
+
+        return {
+            "id": "tx-cash",
+            "title": "National Grid",
+            "subtitle": "Dividend option",
+            "status": "EXECUTED",
+            "eventType": "SSP_CORPORATE_ACTION_CASH",
+            "timestamp": "2026-01-15T10:00:00+00:00",
+            "amount": {"currency": "EUR", "value": value},
+            "icon": "logos/GB00BDR05C01/v2",
+            "details": {
+                "sections": [
+                    {"title": "Overview", "data": rows(overview)},
+                    {"title": "Transaction", "data": rows(breakdown)},
+                ]
+            },
+        }
+
+    async def _map(self, raw_tx):
+        fetcher = _make_fetcher()
+        fetcher._client.get_instrument_details = AsyncMock(
+            return_value={"typeId": "STOCK"}
+        )
+        fetcher._client.get_transactions = AsyncMock(return_value=[raw_tx])
+        return (await fetcher.transactions(set(), FetchOptions())).investment
+
+    @pytest.mark.asyncio
+    async def test_dividend_without_shares_keeps_its_money(self):
+        [dividend] = await self._map(
+            self._cash_event(
+                3.37,
+                breakdown=[
+                    ("Gross income", "4,65 €"),
+                    ("Tax", "-1,28 €"),
+                    ("Total", "3,37 €"),
+                ],
+            )
+        )
+        assert dividend.type == TxType.DIVIDEND
+        assert dividend.shares is None
+        assert dividend.price == Dezimal(0)
+        assert dividend.amount == Dezimal("4.65")
+        assert dividend.retentions == Dezimal("1.28")
+        assert dividend.net_amount == Dezimal("3.37")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "value, overview, breakdown",
+        [
+            # a redemption: the shares are gone
+            (10, [("Shares removed", "100")], [("Total", "10,00 €")]),
+            # tax on something that paid nothing
+            (-0.19, [], [("Tax", "-0,19 €"), ("Total", "-0,19 €")]),
+            # nothing says what was withheld
+            (0.37, [("Asset", "A")], []),
+        ],
+    )
+    async def test_other_cash_events_are_not_dividends(
+        self, value, overview, breakdown
+    ):
+        assert await self._map(self._cash_event(value, overview, breakdown)) == []
+
     @pytest.mark.asyncio
     async def test_missing_overview_or_transaction_section_skips_tx(self):
         fetcher = _make_fetcher()
