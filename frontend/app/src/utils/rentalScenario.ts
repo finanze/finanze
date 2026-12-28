@@ -543,8 +543,8 @@ const currentRate = (loan: Partial<LoanPayload>) => {
 }
 
 /**
- * A saved property as if it were bought today at the same price, which is why
- * its current value and debt are left out.
+ * A saved property as if it were bought today at the same price, but worth what
+ * it is worth now. What has been paid of its loans is left out.
  */
 export function scenarioFromProperty(
   property: RealEstate,
@@ -589,6 +589,7 @@ export function scenarioFromProperty(
     yearlyAmortization: amount(
       rental?.amortizations.reduce((sum, a) => sum + a.amount, 0),
     ),
+    marketValue: amount(property.valuation_info.estimated_market_value),
     valueGrowth: toText(
       (property.valuation_info.annual_appreciation ?? 0) * 100,
     ),

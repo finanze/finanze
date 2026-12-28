@@ -489,6 +489,7 @@ describe("scenarioFromProperty", () => {
       yearlyCosts: "1200",
       marginalTaxRate: "30",
       yearlyAmortization: "2700",
+      marketValue: "210000",
       valueGrowth: "2.5",
     })
   })
@@ -501,6 +502,7 @@ describe("scenarioFromProperty", () => {
       extraLoans: [{ amount: "40000", interestRate: "7" }],
       rent: "1800",
       yearlyAmortization: "5400",
+      marketValue: "420000",
       interestRate: "1.75",
       marginalTaxRate: "30",
     })
