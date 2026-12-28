@@ -128,6 +128,8 @@ async def dividends(env):  # noqa: F811
     discarded = DiscardedSuggestionRepository(env.db)
     prices = InstrumentPriceHistorySQLRepository(env.db)
     settings = SettingsRepository(env.db, AsyncMock())
+    receipts = AsyncMock()
+    receipts.get_isins.return_value = frozenset({"US8740391003"})
 
     async def request_of(entity_id, product_type=ProductType.STOCK_ETF, assumed=None):
         entry = await env.entry(entity_id, product_type)
@@ -145,7 +147,7 @@ async def dividends(env):  # noqa: F811
         provider,
         prices,
         _Rates(),
-        BundledDividendWithholdingRules(),
+        BundledDividendWithholdingRules(receipts),
         settings,
     )
     record = RecordManualDividendsImpl(env.holdings, env.labeler, env.handler)
@@ -541,6 +543,14 @@ class TestWithholding:
         assert _withheld(await dividends.search(entity_id)) == [[D(19)]]
 
     @pytest.mark.asyncio
+    async def test_nothing_is_estimated_for_a_depositary_receipt(self, env, dividends):  # noqa: F811
+        entity_id = await _in_entity(env, MY_INVESTOR, "US8740391003")
+        await dividends.resident("ES")
+        dividends.provider.pays(("2025-06-02", "0.26"))
+
+        assert _withheld(await dividends.search(entity_id)) == [[]]
+
+    @pytest.mark.asyncio
     async def test_the_last_one_tells_whether_it_goes_on_as_estimated(
         self,
         env,  # noqa: F811
@@ -633,7 +643,8 @@ class TestWithholding:
     @pytest.mark.parametrize(
         ("isin", "other"),
         [
-            ("US0378331005", dict(isin="US8740391003", name="Taiwan Semi ADR")),
+            ("US0378331005", dict(isin="US0000000001", name="Taiwan Semi ADR")),
+            ("US0378331005", dict(isin="US8740391003", name="Taiwan Semi")),
             ("NL0000235190", dict(isin="NL0011585146", name="Ferrari")),
             ("NL0011585146", dict(isin="NL0000235190", name="Airbus")),
         ],

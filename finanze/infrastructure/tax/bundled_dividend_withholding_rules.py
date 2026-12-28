@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 from typing import Optional
 from uuid import UUID
@@ -12,6 +13,9 @@ from domain.dividend_withholding import (
     WithholdingEvidence,
     WithholdingNote,
     WithholdingRule,
+)
+from infrastructure.client.depositary_receipt.depositary_receipt_dataset_client import (
+    DepositaryReceiptDatasetClient,
 )
 from infrastructure.tax.dividend_withholding_data import RULES
 
@@ -50,12 +54,17 @@ def read_dividend_withholding_rules(data: dict) -> DividendWithholdingRules:
 
 
 class BundledDividendWithholdingRules(DividendWithholdingRulesPort):
-    """The rules that come with the app."""
+    """The rules that come with the app, along with the depositary receipts
+    published apart: without them these are only told by their name."""
 
-    def __init__(self):
+    def __init__(self, depositary_receipts: DepositaryReceiptDatasetClient):
+        self._depositary_receipts = depositary_receipts
         self._rules: Optional[DividendWithholdingRules] = None
 
     async def get(self) -> DividendWithholdingRules:
         if self._rules is None:
             self._rules = read_dividend_withholding_rules(RULES)
-        return self._rules
+        return replace(
+            self._rules,
+            depositary_receipts=await self._depositary_receipts.get_isins(),
+        )

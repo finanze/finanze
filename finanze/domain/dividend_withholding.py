@@ -133,10 +133,17 @@ class DividendWithholdingRules:
     # what entities withhold for the country of the user. The ones without an
     # entity are for those that have none, and tell all they may do
     residence: list[WithholdingRule]
+    # ISINs of the certificates of foreign shares, whose name may not tell it
+    depositary_receipts: frozenset[str] = frozenset()
+
+    def taxed_apart(self, payer: DividendPayer) -> bool:
+        return payer.taxed_apart or (
+            payer.kind == PayerKind.STOCK and payer.isin in self.depositary_receipts
+        )
 
     def taxed_as_its_country(self, payer: DividendPayer) -> bool:
         """Whether what was withheld from it tells about others of its country."""
-        return not payer.taxed_apart and all(
+        return not self.taxed_apart(payer) and all(
             rule.isin != payer.isin for rule in self.issuers
         )
 
@@ -145,7 +152,7 @@ class DividendWithholdingRules:
     ) -> list[WithholdingEstimate]:
         """The ways it may have been withheld that day: none when it cannot be
         told, and more than one when only the user can tell."""
-        if payer.taxed_apart:
+        if self.taxed_apart(payer):
             return []
         at_entity = [rule for rule in self.residence if rule.entity_id == entity_id]
         by_entity = [

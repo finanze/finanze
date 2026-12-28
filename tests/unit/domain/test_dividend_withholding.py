@@ -158,6 +158,17 @@ class TestTaxedApart:
     def test_similar_names_are_not(self, payer):
         assert not payer.taxed_apart
 
+    def test_neither_from_the_depositary_receipts_known_by_their_isin(self):
+        receipt = _share("US", name="Taiwan Semiconductor")
+        fund = DividendPayer(receipt.isin, PayerKind.FUND)
+        rules = _rules(depositary_receipts=frozenset({receipt.isin}))
+
+        assert _rates(rules, receipt) == []
+        assert not rules.taxed_as_its_country(receipt)
+        assert _rates(rules, US_SHARE) == [D("31.15")]
+        assert rules.taxed_as_its_country(US_SHARE)
+        assert _rates(rules, fund) == [D("31.15")]
+
 
 class TestWithheld:
     def _estimate(self, origin, residence):
