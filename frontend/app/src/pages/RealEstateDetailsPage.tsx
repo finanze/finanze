@@ -47,6 +47,7 @@ import {
 } from "@/components/ui/Popover"
 import { RealEstateFormModal } from "@/components/RealEstateFormModal"
 import { FlowFrequency } from "@/types"
+import { customTax } from "@/utils/rentalTax"
 export default function RealEstateDetailsPage() {
   const { t, locale } = useI18n()
   const { showToast } = useAppContext()
@@ -1067,8 +1068,11 @@ export default function RealEstateDetailsPage() {
             currency={property.currency}
             isRented={property.basic_info.is_rented}
             analysis={property.analysis}
-            marginalTaxRate={
-              property.rental_data?.marginal_tax_rate ?? undefined
+            taxSettings={
+              property.rental_data && {
+                tax: property.rental_data.tax ?? customTax(null),
+                rate: property.rental_data.marginal_tax_rate ?? null,
+              }
             }
             cardClassName="p-4 rounded-none md:rounded-lg border-x-0 md:border-x"
           />

@@ -29,6 +29,30 @@ export interface RentalLoanRequest extends Omit<RentalFlowRequest, "amount"> {
   pledged?: number | null
 }
 
+export type RentalTaxReductionBase = "INCOME" | "PROFIT"
+
+export type RentalTaxLosses =
+  "NOT_COMPENSATED" | "COMPENSATED" | "COMPENSATED_EXCEPT_INTERESTS"
+
+/** What the taxes on rents of most countries have in common, as fractions. */
+export interface RentalTax {
+  country: string | null
+  /** Null when it is not like any of the known ones. */
+  regime: string | null
+  deduct_costs: boolean
+  deduct_interests: boolean
+  deduct_amortizations: boolean
+  /** False when they only count for the time it is rented. */
+  deduct_while_vacant: boolean
+  /** Null when only the other amortizations count. */
+  building_amortization_rate: number | null
+  building_share: number | null
+  reduction_rate: number
+  reduction_base: RentalTaxReductionBase
+  surcharge_rate: number
+  losses: RentalTaxLosses
+}
+
 /** What a bank looks at in who asks for the loans. */
 export interface RentalBuyerRequest {
   income: number | null
@@ -60,11 +84,21 @@ export interface RentalCalculationRequest {
   vacancy_rate: number | null
   annual_amortizations: number[]
   marginal_tax_rate: number | null
+  tax?: RentalTax
   projection?: RentalProjectionRequest | null
   target_coc?: number | null
   buyer?: RentalBuyerRequest | null
   /** Other sets of loans to compare for the same rental. */
   financings?: RentalLoanRequest[][]
+}
+
+/** How the taxable base is reached from the rent. */
+export interface RentalTaxDetail {
+  costs: number
+  interests: number
+  amortizations: number
+  reduction: number
+  base: number
 }
 
 /** Amounts are monthly and rates are fractions. */
@@ -73,6 +107,7 @@ export interface RentalReturns {
   cashflow: number
   tax_deductible: number
   taxable_base: number
+  /** Below zero when it is saved from other income. */
   tax: number | null
   net_cashflow: number | null
   roi: number | null
@@ -81,6 +116,7 @@ export interface RentalReturns {
   net_coc: number | null
   roe: number | null
   debt_coverage: number | null
+  tax_detail: RentalTaxDetail
   /** Since the purchase and with the rent alone. */
   payback_months: number | null
   /** Only when the rent or the costs grow. */

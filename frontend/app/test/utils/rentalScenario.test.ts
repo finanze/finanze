@@ -28,9 +28,11 @@ import {
   propertyFromScenario,
   scenarioFromProperty,
   toggleUnit,
+  withUsualTax,
   type ExtraLoanInputs,
   type RentalScenarioInputs,
 } from "@/utils/rentalScenario"
+import { customTax } from "@/utils/rentalTax"
 
 const t = en as Translations
 const inputs = (
@@ -467,7 +469,7 @@ const property = (changes: Partial<RealEstate> = {}): RealEstate => ({
 
 describe("scenarioFromProperty", () => {
   it("takes the figures of the property and each loan with its own terms", () => {
-    expect(scenarioFromProperty(property(), amount => amount)).toEqual({
+    expect(scenarioFromProperty(property(), amount => amount, "ES")).toEqual({
       ...DEFAULT_INPUTS,
       price: "150000",
       expenses: "13500",
@@ -487,15 +489,21 @@ describe("scenarioFromProperty", () => {
       rent: "900",
       vacancyRate: "5",
       yearlyCosts: "1200",
+      tax: customTax("ES"),
       marginalTaxRate: "30",
       yearlyAmortization: "2700",
+      isBuildingAmortized: true,
       marketValue: "210000",
       valueGrowth: "2.5",
     })
   })
 
   it("converts the amounts but not the percentages", () => {
-    const scenario = scenarioFromProperty(property(), amount => amount * 2)
+    const scenario = scenarioFromProperty(
+      property(),
+      amount => amount * 2,
+      "ES",
+    )
     expect(scenario).toMatchObject({
       price: "300000",
       financed: "200000",
@@ -526,7 +534,8 @@ describe("scenarioFromProperty", () => {
       ),
     ]
     expect(
-      scenarioFromProperty(property({ flows }), amount => amount).interestRate,
+      scenarioFromProperty(property({ flows }), amount => amount, "ES")
+        .interestRate,
     ).toBe(rate)
   })
 
@@ -534,6 +543,7 @@ describe("scenarioFromProperty", () => {
     const scenario = scenarioFromProperty(
       property({ flows: [], analysis: null, rental_data: null }),
       amount => amount,
+      "ES",
     )
     expect(scenario).toMatchObject({
       price: "150000",
@@ -543,6 +553,56 @@ describe("scenarioFromProperty", () => {
       marginalTaxRate: "",
     })
     expect(buildScenarioRequest(scenario, "EUR", "6")?.loans).toEqual([])
+  })
+})
+
+describe("the taxes of an option", () => {
+  it("start with the ones of the country, and are sent and saved", () => {
+    const withTax = withUsualTax(
+      inputs({ marginalTaxRate: "37", financed: "" }),
+      "ES",
+    )
+    expect(withTax.tax).toMatchObject({ country: "ES", regime: "home" })
+    expect(buildScenarioRequest(withTax, "EUR", "6")).toMatchObject({
+      marginal_tax_rate: 0.37,
+      tax: { regime: "home", reduction_rate: 0.5 },
+    })
+    expect(
+      propertyFromScenario(
+        { id: "a", slot: 0, mixId: "a", name: "", inputs: withTax },
+        { ...analysis, financed: 0, debt: 0, loans: [] },
+        "EUR",
+        t,
+      ).rental_data,
+    ).toMatchObject({ marginal_tax_rate: 0.37, tax: { regime: "home" } })
+  })
+
+  it("bring their own rate where it is the same for everyone", () => {
+    expect(withUsualTax(inputs(), "IT").marginalTaxRate).toBe("21")
+    expect(withUsualTax(inputs(), "ES").marginalTaxRate).toBe("")
+  })
+
+  it("amortize the building unless it came with the property", () => {
+    const furniture = inputs({ yearlyAmortization: "500" })
+    expect(withUsualTax(furniture, "ES").tax?.building_amortization_rate).toBe(
+      0.03,
+    )
+    const loaded = { ...furniture, isBuildingAmortized: true }
+    expect(
+      withUsualTax(loaded, "ES").tax?.building_amortization_rate,
+    ).toBeNull()
+    expect(
+      withUsualTax({ ...loaded, yearlyAmortization: "" }, "ES").tax
+        ?.building_amortization_rate,
+    ).toBe(0.03)
+  })
+
+  it("stay as they are once chosen, or without a country", () => {
+    const chosen = inputs({ tax: customTax("PT") })
+    expect(withUsualTax(chosen, "ES")).toBe(chosen)
+    const unknown = inputs()
+    expect(withUsualTax(unknown, null)).toBe(unknown)
+    expect(buildScenarioRequest(unknown, "EUR", "6")).not.toHaveProperty("tax")
   })
 })
 

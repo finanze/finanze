@@ -130,6 +130,9 @@ def _serialize_real_estate(real_estate: RealEstate) -> dict:
                     }
                     for a in real_estate.rental_data.amortizations
                 ],
+                "tax": asdict(real_estate.rental_data.tax)
+                if real_estate.rental_data.tax
+                else None,
             }
             if real_estate.rental_data is not None
             else None

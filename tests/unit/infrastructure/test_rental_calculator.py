@@ -14,6 +14,9 @@ from domain.rental_calculator import (
     RentalLoan,
     RentalParams,
     RentalProjectionParams,
+    RentalTax,
+    RentalTaxLosses,
+    RentalTaxReductionBase,
 )
 from infrastructure.calculations.loan_calculator import LoanCalculator
 from infrastructure.calculations.rental_calculator import RentalCalculator
@@ -303,6 +306,188 @@ class TestPayback:
         assert self._months(rents=[]) is None
         assert self._months(purchase_price=Dezimal(600001)) is None
         assert self._months(purchase_price=Dezimal(600000)) == _approx(600)
+
+
+class TestTax:
+    """A home of 200000 with its expenses, 70 % of it building, that is rented
+    for 12000 a year with 1500 of costs and 3000 of interests."""
+
+    SPAIN = {
+        "building_amortization_rate": Dezimal("0.03"),
+        "building_share": Dezimal("0.7"),
+        "losses": RentalTaxLosses.COMPENSATED_EXCEPT_INTERESTS,
+    }
+
+    def _offer(self, interests=3000, rate="0.35", tax=None, **overrides):
+        return _params(
+            **{
+                "purchase_price": Dezimal(180000),
+                "purchase_expenses": [Dezimal(20000)],
+                "rents": [RentalFlow(Dezimal(1000))],
+                "costs": [
+                    RentalCost(Dezimal(1500), FlowFrequency.YEARLY, tax_deductible=True)
+                ],
+                "loans": [_loan(interests=Dezimal(interests) / 12)],
+                "annual_amortizations": [],
+                "marginal_tax_rate": Dezimal(rate),
+                "tax": RentalTax(**(tax or {})),
+                **overrides,
+            }
+        )
+
+    def _yearly_tax(self, **offer) -> float:
+        return float(_analyze(self._offer(**offer)).full_occupancy.tax * 12)
+
+    @pytest.mark.parametrize(
+        "reduction, tax", [("0", 1155), ("0.5", 577.5), ("0.6", 462), ("1", 0)]
+    )
+    def test_reduction_of_the_profit(self, reduction, tax):
+        rules = {**self.SPAIN, "reduction_rate": Dezimal(reduction)}
+
+        assert self._yearly_tax(tax=rules) == _approx(tax)
+
+    def test_reduction_of_the_rent_with_only_interests(self):
+        rules = {
+            "deduct_costs": False,
+            "deduct_amortizations": False,
+            "reduction_rate": Dezimal("0.3"),
+            "reduction_base": RentalTaxReductionBase.INCOME,
+        }
+
+        assert self._yearly_tax(tax=rules, rate="0.21") == _approx(1134)
+
+    def test_over_the_whole_rent(self):
+        rules = {
+            "deduct_costs": False,
+            "deduct_interests": False,
+            "deduct_amortizations": False,
+        }
+
+        assert self._yearly_tax(tax=rules, rate="0.21") == _approx(2520)
+
+    def test_surcharge(self):
+        rules = {
+            "deduct_costs": False,
+            "deduct_interests": False,
+            "deduct_amortizations": False,
+            "reduction_rate": Dezimal("0.3"),
+            "reduction_base": RentalTaxReductionBase.INCOME,
+            "surcharge_rate": Dezimal("0.172"),
+        }
+
+        assert self._yearly_tax(tax=rules) == _approx(4384.8)
+
+    def test_other_amortizations_are_added_to_the_building(self):
+        detail = _analyze(
+            self._offer(tax=self.SPAIN, annual_amortizations=[Dezimal(600)])
+        ).full_occupancy.tax_detail
+
+        assert float(detail.amortizations * 12) == _approx(4800)
+
+    def test_detail_leads_to_the_base(self):
+        rules = {**self.SPAIN, "reduction_rate": Dezimal("0.5")}
+        returns = _analyze(self._offer(tax=rules)).full_occupancy
+        detail = returns.tax_detail
+
+        assert float(detail.costs * 12) == _approx(1500)
+        assert float(detail.interests * 12) == _approx(3000)
+        assert float(detail.amortizations * 12) == _approx(4200)
+        assert float(detail.reduction * 12) == _approx(1650)
+        assert float(detail.base * 12) == _approx(1650)
+        assert returns.taxable_base == detail.base
+        assert float(returns.tax_deductible * 12) == _approx(8700)
+
+    def test_a_loss_saves_tax_without_reduction_nor_surcharge(self):
+        rules = {
+            **self.SPAIN,
+            "reduction_rate": Dezimal("0.5"),
+            "surcharge_rate": Dezimal("0.1"),
+        }
+        returns = _analyze(self._offer(interests=8000, tax=rules)).full_occupancy
+
+        assert float(returns.taxable_base * 12) == _approx(-1700)
+        assert float(returns.tax * 12) == _approx(-595)
+        assert float(returns.net_cashflow - returns.cashflow) == _approx(595 / 12)
+
+    @pytest.mark.parametrize(
+        "losses, tax",
+        [
+            (RentalTaxLosses.NOT_COMPENSATED, 0),
+            (RentalTaxLosses.COMPENSATED, -8700 * 0.35),
+            # as if the interests were the 12000 of the rent
+            (RentalTaxLosses.COMPENSATED_EXCEPT_INTERESTS, -5700 * 0.35),
+        ],
+    )
+    def test_interests_over_the_rent(self, losses, tax):
+        rules = {**self.SPAIN, "losses": losses}
+
+        assert self._yearly_tax(interests=15000, tax=rules) == _approx(tax)
+
+    @pytest.mark.parametrize(
+        "while_vacant, base",
+        # 5700 of deductions a year, whole or for the 70 % it is rented
+        [(True, 8400 - 5700), (False, 8400 - 3990)],
+    )
+    def test_deductions_while_vacant(self, while_vacant, base):
+        analysis = _analyze(
+            self._offer(
+                tax={**self.SPAIN, "deduct_while_vacant": while_vacant},
+                loans=[],
+                vacancy_rate=Dezimal("0.3"),
+                projection=RentalProjectionParams(years=1),
+            )
+        )
+        tax = _approx(base * 0.35)
+
+        assert float(analysis.full_occupancy.tax * 12) == _approx(6300 * 0.35)
+        assert float(analysis.with_vacancy.tax * 12) == tax
+        assert float(analysis.projection.periods[0].tax) == tax
+        assert float(analysis.with_vacancy.payback_months / 12) == _approx(
+            200000 / (8400 - 1500 - base * 0.35)
+        )
+
+    def test_interests_while_vacant(self):
+        rules = {**self.SPAIN, "deduct_while_vacant": False}
+        detail = _analyze(
+            self._offer(tax=rules, vacancy_rate=Dezimal("0.25"))
+        ).with_vacancy.tax_detail
+
+        assert float(detail.costs * 12) == _approx(1125)
+        assert float(detail.interests * 12) == _approx(2250)
+        assert float(detail.amortizations * 12) == _approx(3150)
+
+    def test_along_the_years_and_in_the_payback(self):
+        rules = {**self.SPAIN, "reduction_rate": Dezimal("0.5")}
+        projection = RentalProjectionParams(years=2)
+        offer = {"loans": [], "projection": projection}
+        analysis = _analyze(self._offer(tax=rules, **offer))
+        untaxed = _analyze(self._offer(**offer, marginal_tax_rate=None))
+
+        # (12000 - 1500 - 4200) / 2 at 35 %
+        assert [float(p.tax) for p in analysis.projection.periods] == [
+            _approx(1102.5)
+        ] * 2
+        assert float(analysis.full_occupancy.payback_months / 12) == _approx(
+            200000 / (10500 - 1102.5)
+        )
+        assert float(untaxed.full_occupancy.payback_months / 12) == _approx(
+            200000 / 10500
+        )
+
+    def test_a_saved_loss_counts_every_year(self):
+        [period] = _analyze(
+            self._offer(
+                tax=self.SPAIN,
+                loans=[],
+                costs=[
+                    RentalCost(Dezimal(9000), FlowFrequency.YEARLY, tax_deductible=True)
+                ],
+                projection=RentalProjectionParams(years=1),
+            )
+        ).projection.periods
+
+        assert float(period.tax) == _approx(-1200 * 0.35)
+        assert float(period.net_cashflow) == _approx(3000 + 420)
 
 
 class TestVacancy:

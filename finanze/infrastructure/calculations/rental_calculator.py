@@ -33,6 +33,9 @@ from domain.rental_calculator import (
     RentalProjectionParams,
     RentalReturns,
     RentalTargets,
+    RentalTaxDetail,
+    RentalTaxLosses,
+    RentalTaxReductionBase,
     RentalYearReturns,
 )
 
@@ -54,6 +57,10 @@ def _monthly(flow: RentalFlow, amount: Optional[Dezimal], today: date) -> Dezima
     return amount * MONTHLY_MULTIPLIERS[flow.frequency]
 
 
+def _occupancy(params: RentalParams) -> Dezimal:
+    return ONE - min(max(params.vacancy_rate or ZERO, ZERO), ONE)
+
+
 def _deductible_costs(params: RentalParams, today: date) -> Dezimal:
     return sum_of(
         _monthly(cost, cost.amount, today)
@@ -62,8 +69,52 @@ def _deductible_costs(params: RentalParams, today: date) -> Dezimal:
     )
 
 
-def _taxable_base(income: Dezimal, deductible: Dezimal) -> Dezimal:
-    return max(income - deductible, ZERO)
+def _yearly_amortization(params: RentalParams) -> Dezimal:
+    cost = params.purchase_price + sum_of(params.purchase_expenses)
+    rate = params.tax.building_amortization_rate or ZERO
+    building = cost * (params.tax.building_share or ZERO)
+    return sum_of(params.annual_amortizations) + building * rate
+
+
+def _tax_detail(
+    params: RentalParams,
+    income: Dezimal,
+    costs: Dezimal,
+    interests: Dezimal,
+    amortizations: Dezimal,
+    occupancy: Dezimal,
+) -> RentalTaxDetail:
+    rules = params.tax
+    share = ONE if rules.deduct_while_vacant else occupancy
+    costs = costs * share if rules.deduct_costs else ZERO
+    interests = interests * share if rules.deduct_interests else ZERO
+    amortizations = amortizations * share if rules.deduct_amortizations else ZERO
+    if rules.losses == RentalTaxLosses.COMPENSATED_EXCEPT_INTERESTS:
+        interests = min(interests, max(income, ZERO))
+
+    profit = income - costs - interests - amortizations
+    reducible = (
+        income if rules.reduction_base == RentalTaxReductionBase.INCOME else profit
+    )
+    reduction = max(reducible, ZERO) * rules.reduction_rate
+    base = profit - reduction
+    if rules.losses == RentalTaxLosses.NOT_COMPENSATED:
+        base = max(base, ZERO)
+    return RentalTaxDetail(
+        costs=costs,
+        interests=interests,
+        amortizations=amortizations,
+        reduction=reduction,
+        base=base,
+    )
+
+
+def _tax(params: RentalParams, base: Dezimal) -> Optional[Dezimal]:
+    """The surcharges are not on the income that a loss is taken from."""
+    if params.marginal_tax_rate is None:
+        return None
+    surcharge = params.tax.surcharge_rate if base > ZERO else ZERO
+    return base * (params.marginal_tax_rate + surcharge)
 
 
 def _growth_factor(rate: Optional[Dezimal], years: Dezimal | int) -> Dezimal:
@@ -320,23 +371,25 @@ class RentalCalculator(RentalCalculatorPort):
         interests = sum_of(
             monthly(loan, loan.installment_interests) for loan in params.loans
         )
-        deductible = (
-            _deductible_costs(params, today)
-            + interests
-            + sum_of(params.annual_amortizations) / MONTHS_PER_YEAR
-        )
-        tax_rate = params.marginal_tax_rate
+        deductible_costs = _deductible_costs(params, today)
+        amortizations = _yearly_amortization(params) / MONTHS_PER_YEAR
 
-        def returns(income: Dezimal) -> RentalReturns:
+        def returns(occupancy: Dezimal) -> RentalReturns:
+            income = rent * occupancy
             cashflow = income - costs - loan_payments
-            taxable_base = _taxable_base(income, deductible)
-            tax = taxable_base * tax_rate if tax_rate is not None else None
+            detail = _tax_detail(
+                params, income, deductible_costs, interests, amortizations, occupancy
+            )
+            deductible = detail.costs + detail.interests + detail.amortizations
+            if detail.base >= ZERO:
+                deductible = min(deductible, max(income, ZERO))
+            tax = _tax(params, detail.base)
             net_cashflow = cashflow - tax if tax is not None else None
             return RentalReturns(
                 income=income,
                 cashflow=cashflow,
-                tax_deductible=min(deductible, max(income, ZERO)),
-                taxable_base=taxable_base,
+                tax_deductible=deductible,
+                taxable_base=detail.base,
                 tax=tax,
                 net_cashflow=net_cashflow,
                 roi=_annual_ratio(income - costs, total_cost),
@@ -351,6 +404,7 @@ class RentalCalculator(RentalCalculatorPort):
                 debt_coverage=(income - costs) / loan_payments
                 if loan_payments > ZERO
                 else None,
+                tax_detail=detail,
             )
 
         analysis = RentalAnalysis(
@@ -364,7 +418,7 @@ class RentalCalculator(RentalCalculatorPort):
             loan_payments=loan_payments,
             interests=interests,
             total_expenses=costs + loan_payments,
-            full_occupancy=returns(rent),
+            full_occupancy=returns(ONE),
             gross_yield=_annual_ratio(rent, params.purchase_price),
             pledged=sum_of(loan.pledged or ZERO for loan in params.loans),
             loans=[
@@ -379,10 +433,11 @@ class RentalCalculator(RentalCalculatorPort):
             if params.buyer
             else None,
         )
-        if params.vacancy_rate and params.vacancy_rate > ZERO:
+        occupancy = _occupancy(params)
+        if occupancy < ONE:
             analysis.vacancy_rate = params.vacancy_rate
-            analysis.vacancy_loss = rent * min(params.vacancy_rate, ONE)
-            analysis.with_vacancy = returns(rent - analysis.vacancy_loss)
+            analysis.vacancy_loss = rent * (ONE - occupancy)
+            analysis.with_vacancy = returns(occupancy)
         return analysis
 
     def _add_payback(self, analysis: RentalAnalysis, params: RentalParams, today: date):
@@ -392,13 +447,15 @@ class RentalCalculator(RentalCalculatorPort):
             return
         growth = params.projection or RentalProjectionParams(years=1)
         rates = (growth.rent_growth or ZERO, growth.cost_growth or ZERO)
-        tax_rate = params.marginal_tax_rate
         deductible_costs = _deductible_costs(params, today) * MONTHS_PER_YEAR
-        amortization = sum_of(params.annual_amortizations)
+        amortizations = _yearly_amortization(params)
         loan_years = self._loan_years(params.loans, today)
 
         def months(
-            monthly_income: Dezimal, rent_growth: Dezimal, cost_growth: Dezimal
+            monthly_income: Dezimal,
+            occupancy: Dezimal,
+            rent_growth: Dezimal,
+            cost_growth: Dezimal,
         ) -> Optional[Dezimal]:
             pending = analysis.own_capital
             for year, (paid, interests) in enumerate(loan_years):
@@ -408,23 +465,30 @@ class RentalCalculator(RentalCalculatorPort):
                 )
                 costs = analysis.costs * MONTHS_PER_YEAR * costs_factor
                 cashflow = income - costs - paid
-                if tax_rate is not None:
-                    deductible = (
-                        deductible_costs * costs_factor + interests + amortization
-                    )
-                    cashflow = cashflow - _taxable_base(income, deductible) * tax_rate
+                detail = _tax_detail(
+                    params,
+                    income,
+                    deductible_costs * costs_factor,
+                    interests,
+                    amortizations,
+                    occupancy,
+                )
+                cashflow = cashflow - (_tax(params, detail.base) or ZERO)
                 if cashflow >= pending:
                     return (pending / cashflow + year) * MONTHS_PER_YEAR
                 pending = pending - cashflow
             return None
 
-        for returns in (analysis.full_occupancy, analysis.with_vacancy):
+        for returns, occupancy in (
+            (analysis.full_occupancy, ONE),
+            (analysis.with_vacancy, _occupancy(params)),
+        ):
             if not returns:
                 continue
-            returns.payback_months = months(returns.income, *rates)
+            returns.payback_months = months(returns.income, occupancy, *rates)
             if rates != (ZERO, ZERO):
                 returns.payback_months_without_growth = months(
-                    returns.income, ZERO, ZERO
+                    returns.income, occupancy, ZERO, ZERO
                 )
 
     def _loan_years(
@@ -459,7 +523,7 @@ class RentalCalculator(RentalCalculatorPort):
     ) -> list[RentalPeriod]:
         growth = params.projection or RentalProjectionParams(years=1)
         ends = self._period_ends(today, until)
-        occupancy = ONE - min(params.vacancy_rate or ZERO, ONE)
+        occupancy = _occupancy(params)
 
         periods = [
             RentalPeriod(
@@ -491,7 +555,7 @@ class RentalCalculator(RentalCalculatorPort):
         for loan in params.loans:
             self._add_loan(loan, periods, today, until)
 
-        annual_amortization = sum_of(params.annual_amortizations)
+        amortizations = _yearly_amortization(params)
         sale_rate = ONE - (growth.sale_expense_rate or ZERO)
         balance = (
             sum_of(loan.loan_amount or ZERO for loan in params.loans)
@@ -505,16 +569,16 @@ class RentalCalculator(RentalCalculatorPort):
             period.income = period.income * _growth_factor(growth.rent_growth, index)
             period.costs = period.costs * costs_factor
             period.net_cashflow = period.income - period.costs - period.loan_payments
-            if params.marginal_tax_rate is not None:
-                deductible = (
-                    deductible_costs[index] * costs_factor
-                    + period.interests
-                    + annual_amortization * share
-                )
-                period.tax = (
-                    _taxable_base(period.income, deductible) * params.marginal_tax_rate
-                )
-                period.net_cashflow = period.net_cashflow - period.tax
+            detail = _tax_detail(
+                params,
+                period.income,
+                deductible_costs[index] * costs_factor,
+                period.interests,
+                amortizations * share,
+                occupancy,
+            )
+            period.tax = _tax(params, detail.base)
+            period.net_cashflow = period.net_cashflow - (period.tax or ZERO)
             period.market_value = params.market_value * _growth_factor(
                 growth.value_growth, share + index
             )

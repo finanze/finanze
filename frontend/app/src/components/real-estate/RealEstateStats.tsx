@@ -1,30 +1,27 @@
 import { useState } from "react"
 import { useI18n } from "@/i18n"
 import { Card } from "@/components/ui/Card"
-import { DecimalInput } from "@/components/ui/DecimalInput"
-import { Label } from "@/components/ui/Label"
-import { Slider } from "@/components/ui/Slider"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/Popover"
-import { formatCurrency } from "@/lib/formatters"
+import { formatCurrency, formatPercentTick } from "@/lib/formatters"
 import { Sensitive } from "@/components/ui/Sensitive"
+import {
+  RentalTaxFields,
+  useRegimeName,
+  useTaxSummary,
+} from "@/components/real-estate/RentalTaxFields"
+import { RentalTaxResult } from "@/components/real-estate/RentalTaxResult"
 import { VacancyToggle } from "@/components/real-estate/VacancyToggle"
+import { CountryFlag } from "@/components/CountryFlag"
 import { useCountVacancy } from "@/hooks/useCountVacancy"
 import { cn } from "@/lib/utils"
 import { pickRentalReturns } from "@/utils/rental"
 import type { RentalAnalysis } from "@/types/rental"
-import {
-  Plus,
-  Minus,
-  Equal,
-  TrendingUp,
-  Calculator,
-  Landmark,
-  Info,
-} from "lucide-react"
+import type { RentalTaxSettings } from "@/utils/rentalTax"
+import { Plus, Minus, Equal, TrendingUp, Calculator, Info } from "lucide-react"
 
 type Props = {
   currency: string
@@ -32,8 +29,10 @@ type Props = {
   analysis: RentalAnalysis | null | undefined
   /** The figures still belong to what was typed before. */
   isUpdating?: boolean
-  marginalTaxRate?: number
-  onChangeMarginalTaxRate?: (value: number | undefined) => void
+  taxSettings?: RentalTaxSettings | null
+  onChangeTaxSettings?: (settings: RentalTaxSettings) => void
+  /** Of its own, apart from the one of the building. */
+  hasBuildingAmortized?: boolean
   cardClassName?: string
 }
 
@@ -44,8 +43,9 @@ export function RealEstateStats({
   isRented,
   analysis,
   isUpdating = false,
-  marginalTaxRate,
-  onChangeMarginalTaxRate,
+  taxSettings,
+  onChangeTaxSettings,
+  hasBuildingAmortized = false,
   cardClassName,
 }: Props) {
   const { t, locale } = useI18n()
@@ -55,6 +55,7 @@ export function RealEstateStats({
   const returns = pickRentalReturns(analysis, countVacancy)
   const hasOwnCapital = (analysis?.own_capital ?? 0) > 0
   const months = annual ? 12 : 1
+  const hasRate = (taxSettings?.rate ?? null) !== null
 
   const money = (value: number | null | undefined) =>
     value == null
@@ -321,8 +322,8 @@ export function RealEstateStats({
                   {t.realEstate.labels.roeDescription}
                 </div>
               </div>
-              {/* Net CoC (after tax) - show only if marginal tax rate is provided */}
-              {typeof marginalTaxRate !== "undefined" && (
+              {/* Net CoC (after tax) - show only if a tax rate is provided */}
+              {hasRate && (
                 <div className="p-3 bg-amber-50 dark:bg-amber-900/20 rounded-lg">
                   <div className="flex flex-col gap-0.5">
                     <span className="text-amber-700 dark:text-amber-300 flex items-center gap-2 font-medium">
@@ -342,73 +343,29 @@ export function RealEstateStats({
               )}
             </div>
 
-            {(onChangeMarginalTaxRate || marginalTaxRate !== undefined) && (
+            {(onChangeTaxSettings || hasRate) && taxSettings && (
               <div className="border-t pt-4">
                 <h5 className="font-medium mb-3 text-foreground">
                   {t.realEstate.analysis.fiscalEstimation}
                 </h5>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <Label className="m-0">
-                      {t.realEstate.labels.marginalTaxRate}
-                    </Label>
-                    {onChangeMarginalTaxRate ? (
-                      <div className="relative w-28">
-                        <DecimalInput
-                          value={marginalTaxRate ? marginalTaxRate * 100 : ""}
-                          onValueChange={v => {
-                            if (!onChangeMarginalTaxRate) return
-                            if (v == null) {
-                              onChangeMarginalTaxRate(undefined)
-                            } else {
-                              onChangeMarginalTaxRate(v / 100)
-                            }
-                          }}
-                          placeholder={t.realEstate.placeholders.example24}
-                          className="pr-8 h-8 text-sm"
-                        />
-                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
-                          %
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="text-sm text-muted-foreground">
-                        <Sensitive className="text-muted-foreground">
-                          {marginalTaxRate !== undefined
-                            ? `${(marginalTaxRate * 100).toFixed(2)}%`
-                            : t.common.notAvailable}
-                        </Sensitive>
-                      </div>
-                    )}
-                  </div>
-                  {onChangeMarginalTaxRate && (
-                    <Slider
-                      value={
-                        marginalTaxRate != null ? marginalTaxRate * 100 : null
-                      }
-                      onValueChange={v => onChangeMarginalTaxRate(v / 100)}
-                      min={0}
-                      max={60}
-                      step={0.5}
-                      showValue={false}
-                      aria-label={t.realEstate.labels.marginalTaxRate}
+                <div className="space-y-3">
+                  {onChangeTaxSettings ? (
+                    <RentalTaxFields
+                      settings={taxSettings}
+                      onChange={onChangeTaxSettings}
+                      hasBuildingAmortized={hasBuildingAmortized}
                     />
+                  ) : (
+                    <TaxSettingsSummary settings={taxSettings} />
                   )}
-                  {marginalTaxRate ? (
+                  {hasRate && returns ? (
                     <div className="text-sm space-y-2">
-                      <div className="flex justify-between py-2 px-3 bg-orange-50 dark:bg-orange-900/20 rounded">
-                        <span className="text-orange-700 dark:text-orange-300 flex items-center gap-2">
-                          <Landmark className="h-4 w-4" />
-                          {annual
-                            ? t.realEstate.labels.estimatedAnnualTax
-                            : t.realEstate.labels.estimatedMonthlyTax}
-                        </span>
-                        <span className="font-medium text-orange-600">
-                          <Sensitive className="text-orange-600">
-                            {perPeriod(returns?.tax)}
-                          </Sensitive>
-                        </span>
-                      </div>
+                      <RentalTaxResult
+                        returns={returns}
+                        settings={taxSettings}
+                        currency={currency}
+                        months={months}
+                      />
                       <div className="border-t pt-2 mb-2 p-3 bg-green-50 dark:bg-green-900/20 rounded">
                         <div className="flex justify-between items-center">
                           <span className="font-medium text-foreground flex items-center gap-2">
@@ -462,9 +419,11 @@ export function RealEstateStats({
                       </div>
                     </div>
                   ) : null}
-                  <div className="text-xs text-muted-foreground">
-                    {t.realEstate.analysis.loanInterestNote}
-                  </div>
+                  {taxSettings.tax.deduct_interests && (
+                    <div className="text-xs text-muted-foreground">
+                      {t.realEstate.analysis.loanInterestNote}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -472,6 +431,28 @@ export function RealEstateStats({
         </>
       )}
     </Card>
+  )
+}
+
+function TaxSettingsSummary({ settings }: { settings: RentalTaxSettings }) {
+  const { locale } = useI18n()
+  const summaryOf = useTaxSummary()
+  const nameOf = useRegimeName()
+  const { tax, rate } = settings
+
+  return (
+    <div className="space-y-0.5 text-sm">
+      <div className="flex items-center gap-2">
+        {tax.country && (
+          <CountryFlag code={tax.country} className="h-3.5 w-5 shrink-0" />
+        )}
+        <span className="min-w-0 flex-1 truncate">{nameOf(tax)}</span>
+        <Sensitive>
+          {rate !== null && formatPercentTick(rate, locale)}
+        </Sensitive>
+      </div>
+      <p className="text-xs text-muted-foreground">{summaryOf(tax)}</p>
+    </div>
   )
 }
 

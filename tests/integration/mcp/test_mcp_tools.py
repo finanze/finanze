@@ -432,6 +432,36 @@ class TestMcpTools:
         assert real_estate["analysis"]["equity"] == 250000
 
     @pytest.mark.asyncio
+    async def test_real_estate_keeps_its_taxes_unless_given(self, tools):
+        created = await tools.ok(
+            "save_real_estate",
+            basic_info={"name": "Flat", "is_rented": True},
+            purchase_info={"date": "2020-05-01", "price": "200000"},
+            valuation_info={
+                "valuations": [
+                    {"date": "2024-01-01", "amount": "250000", "market_value": True}
+                ]
+            },
+            currency="EUR",
+            rental_data={
+                "marginal_tax_rate": "0.3",
+                "tax": {"country": "ES", "reduction_rate": "0.5"},
+            },
+        )
+
+        await tools.ok(
+            "save_real_estate",
+            real_estate_id=created["created"],
+            rental_data={"marginal_tax_rate": "0.37"},
+        )
+        [real_estate] = await tools.ok("list_real_estate")
+
+        rental_data = real_estate["rental_data"]
+        assert rental_data["marginal_tax_rate"] == 0.37
+        assert rental_data["tax"]["country"] == "ES"
+        assert rental_data["tax"]["reduction_rate"] == 0.5
+
+    @pytest.mark.asyncio
     async def test_real_estate_requires_market_valuation(self, tools):
         error = await tools.error(
             "save_real_estate",

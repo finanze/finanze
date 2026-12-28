@@ -19,6 +19,7 @@ import { VacancyToggle } from "@/components/real-estate/VacancyToggle"
 import { COUNT_VACANCY_KEY, setCountVacancy } from "@/hooks/useCountVacancy"
 import { I18nProvider } from "@/i18n"
 import type { RentalAnalysis, RentalReturns } from "@/types/rental"
+import { customTax } from "@/utils/rentalTax"
 
 const returns = (changes: Partial<RentalReturns> = {}): RentalReturns => ({
   income: 1000,
@@ -26,6 +27,13 @@ const returns = (changes: Partial<RentalReturns> = {}): RentalReturns => ({
   tax_deductible: 500,
   taxable_base: 500,
   tax: 150,
+  tax_detail: {
+    costs: 90,
+    interests: 325,
+    amortizations: 85,
+    reduction: 0,
+    base: 500,
+  },
   net_cashflow: 160,
   roi: 0.0552,
   coc: 0.0641,
@@ -72,7 +80,7 @@ const stats = (
     currency="EUR"
     isRented
     analysis={analysis()}
-    marginalTaxRate={0.3}
+    taxSettings={{ tax: customTax("ES"), rate: 0.3 }}
     {...props}
   />
 )

@@ -77,6 +77,9 @@ import { useAppContext } from "@/context/AppContext"
 import { useFinancialData } from "@/context/FinancialDataContext"
 import { compressImageForUpload } from "@/lib/mobile"
 import { useRentalAnalysis } from "@/hooks/useRentalAnalysis"
+import { isBuildingAmortized, settleTax } from "@/utils/rentalTax"
+import { useTaxCountry } from "@/hooks/useTaxCountry"
+import type { RentalTax } from "@/types/rental"
 import {
   buildRentalRequest,
   flowToInstallmentFrequency,
@@ -118,8 +121,9 @@ export interface RealEstateFormData {
   }
   flows: RealEstateFlow[]
   rental_data?: {
-    marginal_tax_rate?: number
+    marginal_tax_rate?: number | null
     vacancy_rate?: number | null
+    tax?: RentalTax | null
     amortizations: {
       concept: string
       base_amount: number
@@ -677,6 +681,7 @@ export function RealEstateFormModal({
               property.rental_data?.marginal_tax_rate || undefined,
             amortizations: property.rental_data?.amortizations || [],
             vacancy_rate: property.rental_data?.vacancy_rate ?? null,
+            tax: property.rental_data?.tax ?? null,
           },
         })
         if (property.basic_info.photo_url) {
@@ -973,9 +978,29 @@ export function RealEstateFormModal({
     return marked.reduce((latest, v) => (v.date > latest.date ? v : latest))
   }
 
+  const amortizations = formData.rental_data?.amortizations ?? []
+  const cameWithBuildingAmortized =
+    amortizations.length > 0 &&
+    isBuildingAmortized(property ? property.rental_data : draft?.rental_data)
+  const taxSettings = settleTax(formData.rental_data, useTaxCountry(), {
+    isSaved: Boolean(property),
+    hasBuildingAmortized: cameWithBuildingAmortized,
+  })
+  const settledRentalData = {
+    amortizations: [],
+    vacancy_rate: null,
+    ...formData.rental_data,
+    ...(formData.basic_info.is_rented && {
+      tax: taxSettings.tax,
+      marginal_tax_rate: taxSettings.rate,
+    }),
+  }
   const { analysis, isUpdating } = useRentalAnalysis(
     isOpen
-      ? buildRentalRequest(formData, getDerivedMarketValuation()?.amount)
+      ? buildRentalRequest(
+          { ...formData, rental_data: settledRentalData },
+          getDerivedMarketValuation()?.amount,
+        )
       : null,
     property?.analysis,
   )
@@ -1316,10 +1341,7 @@ export function RealEstateFormModal({
               estimated_market_value:
                 processedFormData.valuation_info.estimated_market_value || 0,
             },
-            rental_data: processedFormData.rental_data || {
-              amortizations: [],
-              vacancy_rate: null,
-            },
+            rental_data: settledRentalData,
             id: property.id,
             remove_unassigned_flows: shouldRemoveUnassignedFlows,
           },
@@ -1344,10 +1366,7 @@ export function RealEstateFormModal({
               estimated_market_value:
                 processedFormData.valuation_info.estimated_market_value || 0,
             },
-            rental_data: processedFormData.rental_data || {
-              amortizations: [],
-              vacancy_rate: null,
-            },
+            rental_data: settledRentalData,
           },
           photo: photo || undefined,
         }
@@ -5152,6 +5171,12 @@ export function RealEstateFormModal({
                   </button>
                   {amortizationsExpanded && (
                     <>
+                      {taxSettings.tax.deduct_amortizations &&
+                        taxSettings.tax.building_amortization_rate && (
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {t.realEstate.amortizations.buildingIncluded}
+                          </p>
+                        )}
                       <div className="flex justify-end mt-4">
                         <Button
                           type="button"
@@ -5352,9 +5377,26 @@ export function RealEstateFormModal({
                 isRented={formData.basic_info.is_rented}
                 analysis={analysis}
                 isUpdating={isUpdating}
-                marginalTaxRate={formData.rental_data?.marginal_tax_rate}
-                onChangeMarginalTaxRate={val =>
-                  handleInputChange("rental_data.marginal_tax_rate", val)
+                taxSettings={taxSettings}
+                onChangeTaxSettings={({ tax, rate }) => {
+                  setFormData(previous => ({
+                    ...previous,
+                    rental_data: {
+                      amortizations: [],
+                      ...previous.rental_data,
+                      tax,
+                      marginal_tax_rate: rate,
+                    },
+                  }))
+                  setHasUnsavedChanges(true)
+                }}
+                hasBuildingAmortized={
+                  cameWithBuildingAmortized ||
+                  (taxSettings.tax.deduct_amortizations &&
+                    isBuildingAmortized({
+                      amortizations,
+                      tax: taxSettings.tax,
+                    }))
                 }
                 cardClassName="p-4 -mx-4 rounded-none border-x-0"
               />

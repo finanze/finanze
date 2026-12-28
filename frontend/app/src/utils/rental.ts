@@ -12,6 +12,7 @@ import type {
   RentalCalculationRequest,
   RentalFlowRequest,
   RentalReturns,
+  RentalTax,
 } from "@/types/rental"
 
 const INSTALLMENT_FLOW_FREQUENCY: Record<InstallmentFrequency, FlowFrequency> =
@@ -49,9 +50,10 @@ interface RentalFormData {
   purchase_info: { price: number | null; expenses: PurchaseExpense[] }
   flows: RealEstateFlow[]
   rental_data?: {
-    marginal_tax_rate?: number
+    marginal_tax_rate?: number | null
     vacancy_rate?: number | null
     amortizations: { amount: number }[]
+    tax?: RentalTax | null
   }
 }
 
@@ -107,5 +109,6 @@ export function buildRentalRequest(
       a => a.amount || 0,
     ),
     marginal_tax_rate: form.rental_data?.marginal_tax_rate ?? null,
+    ...(form.rental_data?.tax && { tax: form.rental_data.tax }),
   }
 }

@@ -4563,7 +4563,7 @@
         "vacancyRate": "Vacancy",
         "yearlyCosts": "Yearly costs",
         "marginalTaxRate": "Marginal tax rate",
-        "yearlyAmortization": "Yearly tax depreciation",
+        "yearlyAmortization": "Other yearly depreciation",
         "marketValue": "Market value",
         "saleYears": "Sell in",
         "saleExpenses": "Sale expenses",
@@ -4638,8 +4638,7 @@
       },
       "fieldHints": {
         "yearlyCosts": "Property tax, community, insurance and upkeep",
-        "marginalTaxRate": "If your country taxes only part of the rental income, enter the reduced rate. In Spain, with the 50% reduction, half of it.",
-        "yearlyAmortization": "Wear of the building that lowers the tax. In Spain, 3% of the construction value, without the land.",
+        "yearlyAmortization": "Furniture and renovations, for example, without the building.",
         "saleExpenses": "Agency and paying off the loan early"
       },
       "loan": {
@@ -5087,9 +5086,6 @@
     "labels": {
       "amount": "Amount",
       "frequency": "Frequency",
-      "marginalTaxRate": "Marginal tax rate (%):",
-      "estimatedMonthlyTax": "Estimated monthly tax:",
-      "estimatedAnnualTax": "Estimated annual tax:",
       "monthlyPayment": "Current installment",
       "monthlyAmount": "Monthly amount",
       "monthlyIncomeGross": "Monthly income (gross):",
@@ -5130,6 +5126,104 @@
         "principalOutstandingManualNote": "If you have made early repayments, it's better to enter this amount manually."
       }
     },
+    "taxes": {
+      "regime": "Kind of rental",
+      "country": "Country of the property",
+      "unknownCountry": "We don't have the rules of this country yet. In “Adjust” you can choose what is deducted.",
+      "marginalRate": "Your marginal tax rate",
+      "marginalRateHint": "The highest rate you pay in your income tax.",
+      "fixedRate": "Tax rate",
+      "adjust": "Adjust",
+      "deducted": "What is deducted from the rent",
+      "deductions": {
+        "costs": "Costs",
+        "interests": "Interests",
+        "amortizations": "Depreciation"
+      },
+      "whileVacant": "Also while the property is vacant",
+      "amortizationRate": "Yearly depreciation",
+      "buildingShare": "Building share",
+      "amortizationHint": "Wear of the building, over what it cost and without the land.",
+      "ownAmortizationHint": "The depreciation you entered yourself is already deducted. Add a rate only if it does not include the building.",
+      "buildingShareHints": {
+        "ES": "The building share is in the property tax (IBI) bill: the value of the building over the cadastral value."
+      },
+      "reduction": "Tax-free part",
+      "reductionBase": "What it is a part of",
+      "reductionBases": {
+        "PROFIT": "of the profit",
+        "INCOME": "of the rent"
+      },
+      "surcharge": "Surcharge on the rate",
+      "losses": "Losses lower the tax of other income",
+      "lossesExceptInterests": "Except the interests above the rent.",
+      "rent": "Rent",
+      "base": "Taxable base",
+      "appliedRate": "Rate applied",
+      "tax": {
+        "monthly": "Tax per month",
+        "yearly": "Tax per year"
+      },
+      "savedTax": {
+        "monthly": "Tax saved per month",
+        "yearly": "Tax saved per year"
+      },
+      "savedTaxHint": "Only if you have other income to take the loss from.",
+      "addRate": "Add your rate",
+      "summary": {
+        "deducts": "Minus {items}",
+        "nothing": "No costs are deducted",
+        "PROFIT": "{rate} of the profit tax-free",
+        "INCOME": "{rate} of the rent tax-free",
+        "surcharge": "{rate} surcharge"
+      },
+      "regimes": {
+        "home": "Main home of the tenant",
+        "homeBelowIndex": "Main home, below the price index",
+        "homeOld": "Main home, old contract",
+        "noReduction": "Seasonal, holiday or large landlord",
+        "navarreHome": "Main home in Navarre",
+        "basqueHome": "Main home in the Basque Country",
+        "leaseShort": "Home, less than 5 years",
+        "leaseMedium": "Home, 5 to 10 years",
+        "leaseLong": "Home, 10 to 20 years",
+        "flatRate": "Cedolare secca",
+        "flatRateAgreed": "Cedolare secca, canone concordato",
+        "ordinary": "Ordinary regime (IRPEF)",
+        "emptyMicro": "Unfurnished, micro-foncier",
+        "emptyReal": "Unfurnished, real regime",
+        "furnishedMicro": "Furnished, micro-BIC",
+        "furnishedReal": "Furnished, real regime",
+        "general": "General regime",
+        "custom": "Custom"
+      },
+      "regimeHints": {
+        "home": "The general case since 26 May 2023. In contracts since December 2026 it drops to 15-40% if you raise the rent of the previous contract.",
+        "homeBelowIndex": "Contracts since December 2026, without being a large landlord, if the home is rented for the first time or you lower the rent by more than 5%. It drops to 80% when the contract is extended.",
+        "homeOld": "Contracts before 26 May 2023.",
+        "noReduction": "For stays of up to 30 nights, enter the rent without the 10% VAT.",
+        "navarreHome": "In stressed areas. There is no reduction outside them, so remove it in “Adjust”.",
+        "basqueHome": "Taxed as savings: 19% on the first €7,500. With a rent within the official index, the tax-free part rises to 70%.",
+        "leaseShort": "Rents of 2026 of up to €2,300 a month pay 10%.",
+        "leaseMedium": "If the rent is not over the limit of the town by more than half.",
+        "leaseLong": "If the rent is not over the limit of the town by more than half. From 20 years, 5%.",
+        "flatRate": "The rent cannot be raised while it lasts. For short lets, 26% from the second home.",
+        "flatRateAgreed": "Rent set by the local agreement, in towns with high demand.",
+        "ordinary": "Add the regional and municipal surcharges to your rate.",
+        "emptyMicro": "Up to €15,000 of rent a year. With a mortgage, the real regime is usually better.",
+        "emptyReal": "Losses lower other income by up to €10,700 a year.",
+        "furnishedMicro": "Long lets, up to €83,600 of rent a year. For unclassified holiday lets, 30% and up to €15,000."
+      },
+      "countryHints": {
+        "DE": "Depreciation is 2.5% if built before 1925 and 3% if built after 2022. If you pay the solidarity surcharge, add it to your rate.",
+        "LU": "Add the employment fund contribution to your rate.",
+        "IE": "Add USC and PRSI to your rate. The Local Property Tax cannot be deducted.",
+        "BE": "In Belgium, when you rent to a private person, the cadastral income is taxed and not the rent, so this estimate does not apply."
+      },
+      "perYear": "{amount} a year",
+      "noCountry": "Choose the country to apply its rules.",
+      "customHint": "With your own rules. Choose a kind of rental to apply the ones of the country."
+    },
     "amortizations": {
       "title": "Amortizations",
       "add": "Add",
@@ -5137,7 +5231,8 @@
       "base": "Base",
       "percentage": "Percentage",
       "annual": "Annual",
-      "empty": "No amortizations added"
+      "empty": "No amortizations added",
+      "buildingIncluded": "The building is already depreciated in the tax estimation. Add furniture or other goods here."
     },
     "placeholders": {
       "propertyName": "Property name",
