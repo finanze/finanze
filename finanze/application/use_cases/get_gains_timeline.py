@@ -32,6 +32,7 @@ from domain.commodity import (
     WeightUnit,
     to_troy_ounces,
 )
+from domain.constants import USD_STABLECOINS
 from domain.dezimal import Dezimal, sum_of
 from domain.exchange_rate import (
     FX_HISTORY_BASE,
@@ -672,7 +673,20 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 converter, fx_currencies = await self._currency_converter(
                     query, rates, snapshots, flows, settlements
                 )
-                self._restate_flows(flows, valued_in, converter)
+                self._restate_flows(
+                    [
+                        flow
+                        for flow in flows
+                        if id(flow) in valued_in
+                        and flow.moment.date()
+                        <= min(query.to_date or yesterday, yesterday)
+                        and self._matches(
+                            flow.product_type, flow.asset_key, query.assets
+                        )
+                    ],
+                    valued_in,
+                    converter,
+                )
                 self._inherit_transfer_portfolios(flows)
                 self._apply_asset_continuations(flows)
                 history_by_key = await self._load_replay_history(
@@ -1219,6 +1233,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             tuple[str, ProductType, str, str, str], tuple[Dezimal, str]
         ] = {}
         seeded_opening_keys: set[tuple[str, ProductType, str, str, str]] = set()
+        opening_quantities: dict[
+            tuple[str, ProductType, str, str, str], Optional[Dezimal]
+        ] = {}
         pending_market_flows: dict[_AssetIdentity, list[GainsFlow]] = defaultdict(list)
         pending_market_anchors: dict[_AssetIdentity, Optional[Dezimal]] = {}
         pending_fixed_income_flows: dict[_AssetIdentity, list[GainsFlow]] = defaultdict(
@@ -1305,6 +1322,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             )
             opening_keys = {self._identity_key(identity) for identity in opening_assets}
             for identity, valuation in opening_assets.items():
+                opening_quantities[self._identity_key(identity)] = valuation.quantity
                 if valuation.cost_basis is None:
                     continue
                 opening_costs[self._identity_key(identity)] = (
@@ -1430,6 +1448,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             replay_handover: set[_AssetIdentity] = set()
             replay_touched_today = False
             observed_snapshot_days_today: dict[_AssetIdentity, date] = {}
+            observed_moments_today: dict[_AssetIdentity, datetime] = {}
             for snapshot in sorted(
                 snapshots_by_day.get(day, []), key=lambda snapshot: snapshot.moment
             ):
@@ -1447,6 +1466,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         continue
                     identity = self._valuation_identity(snapshot.holder, valuation)
                     observed_snapshot_days_today[identity] = snapshot.moment.date()
+                    observed_moments_today[identity] = snapshot.moment
                     replay_identity = replay_identity_by_key.get(
                         self._identity_key(identity)
                     )
@@ -1856,17 +1876,45 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 if identity in replay_handover:
                     identity_key = self._identity_key(identity)
                     replay_identity = replay_identity_by_key.get(identity_key)
-                    hands_over_holding = (
-                        identity[0] in reconstructed_holders
-                        and identity_key not in seeded_opening_keys
-                        and identity_key not in internal_transfer_targets
+                    handed_over = current_assets.get(identity)
+                    # an exchange may not tell what its coins cost nor that some
+                    # were moved: only the units it shows can say so
+                    is_exchange_coin = (
+                        identity[0] not in reconstructed_holders
+                        and handed_over is not None
+                        and handed_over.product_type == ProductType.CRYPTO
+                        and handed_over.cost_basis is None
                     )
+                    hands_over_holding = (
+                        is_exchange_coin
+                        or (
+                            identity[0] in reconstructed_holders
+                            and identity_key not in seeded_opening_keys
+                        )
+                    ) and identity_key not in internal_transfer_targets
                     handover_quantity = Dezimal(0)
                     handover_book = Dezimal(0)
                     if hands_over_holding:
                         # trades dated on the first save are not replayed; the
                         # save shows them, so they are booked with the handover
-                        for flow in pending_market_flows.pop(identity, []):
+                        shown = pending_market_flows.pop(identity, [])
+                        pending_market_anchors.pop(identity, None)
+                        if is_exchange_coin:
+                            handover_quantity += opening_quantities.get(
+                                identity_key
+                            ) or Dezimal(0)
+                            # a deposit without a value is not replayed
+                            replay_positions.setdefault(
+                                replay_identity, _ReplayPosition()
+                            )
+                            # except the ones made after the account was read
+                            read_at = observed_moments_today[identity]
+                            later = [flow for flow in shown if flow.moment > read_at]
+                            shown = [flow for flow in shown if flow.moment <= read_at]
+                            if later:
+                                pending_market_flows[identity] = later
+                                pending_market_anchors[identity] = handed_over.quantity
+                        for flow in shown:
                             self._record_flow(
                                 flow,
                                 identity,
@@ -1885,10 +1933,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                             handover_book += (
                                 self._transaction_cash(flow) or Dezimal(0)
                             ) + self._fee_cost(flow)
-                        pending_market_anchors.pop(identity, None)
                     unexplained = (
                         self._unexplained_holding_flows(
-                            current_assets.get(identity),
+                            handed_over,
                             current_values.get(identity),
                             replay_positions.get(replay_identity)
                             if replay_identity is not None
@@ -1919,16 +1966,15 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                         and replay_identity in replay_positions
                         else None
                     )
-                    current_valuation = current_assets.get(identity)
                     if (
                         replay_book is not None
                         and replay_book > 0
-                        and current_valuation is not None
-                        and current_valuation.cost_basis is not None
+                        and handed_over is not None
+                        and handed_over.cost_basis is not None
                         and identity_key not in internal_transfer_targets
                     ):
                         stored_cost = self._converted_cost(
-                            current_valuation, query.base_currency, rates, day
+                            handed_over, query.base_currency, rates, day
                         )
                         # the replayed book is native, the stored cost is converted
                         replay_book = self._convert(
@@ -3246,7 +3292,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         booked_cost: Dezimal = Dezimal(0),
     ) -> Optional[tuple[Dezimal, Dezimal]]:
         """Returns the (return flow, contribution) for the units a hand-entered
-        holding has beyond its replayed trades when it is first snapshotted.
+        holding or an exchange's coin has beyond its replayed trades when it is
+        first snapshotted, or that it lacks.
 
         They enter the return at market value so the handover does not move it,
         while what they cost is what counts as contributed.
@@ -4553,8 +4600,8 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         today = datetime.now(tzlocal()).date()
         return await (history or self._history).splits(requests, windows_by_key, today)
 
-    @staticmethod
     def _route_to_holdings(
+        self,
         snapshots: list[AssetSnapshot],
         flows: list[GainsFlow],
         settlements: list[GainsSettlement],
@@ -4566,9 +4613,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         moves to the entity's holding of its asset, preferring one of its own
         source, then the account it was booked to, then any other source.
 
-        A coin kept by hand can be valued in one currency and have been paid in
-        another. Returns, by the id of the leg, the currency of the holding for
-        the ones that have to be brought to it.
+        A coin can be valued in one currency and have been paid in another.
+        Returns, by the id of the leg, the currency of the holding for the ones
+        that have to be brought to it.
         """
         valued_in: dict[int, str] = {}
         virtual: dict[str, dict[DataSource, str]] = defaultdict(dict)
@@ -4578,57 +4625,109 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 DataSource.REAL,
             ):
                 virtual[snapshot.entity_id][snapshot.source] = snapshot.holder
-        if not virtual:
+        coin_holders = {
+            flow.holder for flow in flows if flow.product_type == ProductType.CRYPTO
+        }
+        if not virtual and not coin_holders:
             return valued_in
         held: dict[str, set[tuple[ProductType, str, str]]] = defaultdict(set)
-        coins: dict[tuple[str, str], list[tuple[datetime, str]]] = defaultdict(list)
+        saves: dict[tuple[str, str], dict[date, list[str]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
         for snapshot in snapshots:
-            if snapshot.entity_id not in virtual:
+            if snapshot.entity_id not in virtual and (
+                snapshot.holder not in coin_holders
+            ):
                 continue
             for valuation in snapshot.valuations:
                 held[snapshot.holder].add(
                     (valuation.product_type, valuation.asset_key, valuation.currency)
                 )
-                if (
-                    valuation.product_type == ProductType.CRYPTO
-                    and snapshot.source in _RECONSTRUCTED_HOLDING_SOURCES
-                ):
-                    coins[(snapshot.holder, valuation.asset_key)].append(
-                        (snapshot.moment, valuation.currency)
-                    )
-        for saves in coins.values():
-            saves.sort()
+                if valuation.product_type == ProductType.CRYPTO:
+                    saves[(snapshot.holder, valuation.asset_key)][
+                        snapshot.moment.date()
+                    ].append(valuation.currency)
+        save_days = {coin: sorted(days) for coin, days in saves.items()}
+        never_seen: dict[tuple[str, str], list[GainsFlow]] = defaultdict(list)
         for item in [*flows, *settlements]:
+            is_coin = item.product_type == ProductType.CRYPTO
             holders = virtual.get(item.entity_id) if item.entity_id else None
-            if not holders:
+            if not holders and not is_coin:
                 continue
+            holders = holders or {}
             own = holders.get(item.source)
             candidates = [own] if own is not None else []
             candidates.append(item.holder)
             candidates.extend(
                 holder for _, holder in sorted(holders.items()) if holder != own
             )
-            asset = (item.product_type, item.asset_key, item.currency)
-            holder = next(
-                (holder for holder in candidates if asset in held[holder]), None
+            # the coins an account shows are explained by its own legs, whatever
+            # the currency
+            shown_by_account = (
+                is_coin and own is None and (item.holder, item.asset_key) in save_days
             )
-            if holder is not None:
-                item.holder = holder
+            if not shown_by_account:
+                asset = (item.product_type, item.asset_key, item.currency)
+                holder = next(
+                    (holder for holder in candidates if asset in held[holder]), None
+                )
+                if holder is not None:
+                    item.holder = holder
+                    continue
+            if not is_coin:
                 continue
-            saves = coins.get((own, item.asset_key)) if own is not None else None
-            if not saves or item.product_type != ProductType.CRYPTO:
+            holder = next(
+                (
+                    holder
+                    for holder in candidates
+                    if (holder, item.asset_key) in save_days
+                ),
+                None,
+            )
+            if holder is None:
+                never_seen[(item.holder, item.asset_key)].append(item)
                 continue
             # the save that shows the leg tells the currency it is valued in
-            item.holder = own
-            valued_in[id(item)] = next(
-                (
-                    currency
-                    for moment, currency in saves
-                    if moment.date() >= item.moment.date()
-                ),
-                saves[-1][1],
-            )
+            item.holder = holder
+            days = save_days[(holder, item.asset_key)]
+            index = min(bisect_left(days, item.moment.date()), len(days) - 1)
+            currencies = saves[(holder, item.asset_key)][days[index]]
+            self._bring_to(item, currencies, valued_in)
+        for legs in never_seen.values():
+            # sold without any save showing it: its legs have to match
+            if self._ends_empty(legs):
+                paid_in = {self._dollars_if_pegged(leg.currency) for leg in legs}
+                currency = paid_in.pop() if len(paid_in) == 1 else FX_HISTORY_BASE
+                for leg in legs:
+                    self._bring_to(leg, [currency], valued_in)
         return valued_in
+
+    def _ends_empty(self, legs: list[GainsFlow]) -> bool:
+        """Whether the last leg left nothing. A sale of units nobody recorded
+        coming in does not make up for a later purchase."""
+        held = Dezimal(0)
+        for leg in sorted(legs, key=lambda leg: leg.moment):
+            if leg.transaction_type not in _POSITION_CHANGING_TYPES:
+                continue
+            quantity = self._signed_flow_quantity(leg)
+            if quantity is None:
+                return False
+            held = max(held + quantity, Dezimal(0))
+        return held == 0
+
+    @staticmethod
+    def _dollars_if_pegged(currency: str) -> str:
+        return "USD" if currency.upper() in USD_STABLECOINS else currency
+
+    @classmethod
+    def _bring_to(
+        cls, leg: GainsFlow, currencies: list[str], valued_in: dict[int, str]
+    ) -> None:
+        if leg.currency in currencies:
+            return
+        leg.currency = cls._dollars_if_pegged(leg.currency)
+        if leg.currency not in currencies:
+            valued_in[id(leg)] = currencies[0]
 
     def _restate_flows(
         self,
@@ -4639,9 +4738,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         """Brings the legs of a coin paid in another currency to the one it is
         valued in, at the rate of their day."""
         for flow in flows:
-            currency = valued_in.get(id(flow))
-            if currency is None:
-                continue
+            currency = valued_in[id(flow)]
             day = flow.moment.date()
 
             def restated(value: Optional[Dezimal]) -> Optional[Dezimal]:
