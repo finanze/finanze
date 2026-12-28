@@ -69,11 +69,12 @@ def _stored(ref, type_, amount, retentions="0", name=PROJECT):
     )
 
 
-async def _fetch(raw_txs, projects, stored=()):
+async def _fetch(raw_txs, projects, stored=(), country="ESP"):
     fetcher = UrbanitaeFetcher()
     fetcher._client = AsyncMock()
     fetcher._client.get_transactions.return_value = raw_txs
     fetcher._client.get_investments.return_value = projects
+    fetcher._client.get_project_detail.return_value = {"fiscalCountry": country}
     return await fetcher.transactions(
         {tx.ref for tx in stored}, FetchOptions(stored_investment_txs=list(stored))
     )
@@ -189,6 +190,34 @@ class TestPayoutSplit:
         )
 
         assert list(_amounts(result)) == ["p1-INTEREST"]
+
+
+class TestAppreciation:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "country, name, expected",
+        [
+            ("ESP", PROJECT, ("100.00", "81.00", "19.00", True)),
+            (None, PROJECT, ("100.00", "81.00", "19.00", True)),
+            ("ITA", "Unknown", ("100.00", "81.00", "19.00", True)),
+            ("ITA", PROJECT, ("81.00", "81.00", "0.00", False)),
+        ],
+        ids=["spanish", "no-country", "unknown-project", "foreign"],
+    )
+    async def test_withholding_is_only_assumed_in_spain(self, country, name, expected):
+        result = await _fetch(
+            [_tx("a1", "APPRECIATION", 81.0, "2025-12-01", name=name)],
+            [_project()],
+            country=country,
+        )
+
+        [tx] = result.investment
+        assert (
+            str(tx.amount),
+            str(tx.net_amount),
+            str(tx.retentions),
+            tx.retentions_estimated,
+        ) == expected
 
 
 class TestRenamedProject:

@@ -24,6 +24,7 @@ import {
   formatNumber,
   formatIban,
 } from "@/lib/formatters"
+import { EstimatedRetentionsNote } from "@/components/transactions/EstimatedRetentionsNote"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { Sensitive } from "@/components/ui/Sensitive"
 import {
@@ -934,6 +935,7 @@ function DayDetailModal({
                     tx.currency,
                   )}
                 </Sensitive>
+                <EstimatedRetentionsNote tx={accountTx} />
               </div>
             )}
             {accountTx.interest_rate !== undefined &&
@@ -1000,6 +1002,7 @@ function DayDetailModal({
                     tx.currency,
                   )}
                 </Sensitive>
+                <EstimatedRetentionsNote tx={simpleTx} />
               </div>
             )}
           </div>

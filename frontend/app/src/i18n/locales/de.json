@@ -1917,7 +1917,9 @@
     "pendingPaymentsLegend": "Prognostizierte ausstehende Barzahlungen von {amount} (künftige Abflüsse, die noch nicht im Gesamtvermögen berücksichtigt sind)",
     "negativeCashWarningTitle": "Nicht realisierbare Prognose",
     "negativeCashWarning": "Die prognostizierte Liquidität läge bei {amount} (negativ). Sparpläne, Ausgaben oder Schuldenzahlungen übersteigen die künftig verfügbare Liquidität. Passe die Annahmen oder Zahlungsflüsse an.",
-    "includeRealEstateTaxes": "Immobiliensteuern einbeziehen"
+    "includeRealEstateTaxes": "Immobiliensteuern einbeziehen",
+    "interestWithholding": "Steuerabzug auf Zinsen",
+    "interestWithholdingHint": "Wird von den Zinsen der Einlagen, des Factorings und des Immobilien-Crowdfundings abgezogen, die bis zu diesem Datum fällig werden."
   },
   "netWorthTimeline": {
     "title": "Nettovermögen",
@@ -2558,6 +2560,7 @@
     "fees": "Gebühren",
     "market": "Markt",
     "retentions": "Steuereinbehalte",
+    "estimatedRetentions": "Geschätzt mit dem in Spanien üblichen Steuerabzug, da {entity} den Betrag nicht angibt.",
     "interests": "Zinsen",
     "avgBalance": "Ø-Saldo",
     "interestRate": "Zinssatz",

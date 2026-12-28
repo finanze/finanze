@@ -97,6 +97,7 @@ import {
   unitWords,
   withUnits,
 } from "@/components/manual/holdings/holdingUtils"
+import { EstimatedRetentionsNote } from "@/components/transactions/EstimatedRetentionsNote"
 import { TransactionsCalendarView } from "@/components/transactions/TransactionsCalendarView"
 import { useLocation, useNavigate } from "react-router-dom"
 import { Input } from "@/components/ui/Input"
@@ -1576,6 +1577,7 @@ export default function TransactionsPage() {
                     tx.currency,
                   )}
                 </Sensitive>
+                <EstimatedRetentionsNote tx={accountTx} />
               </div>
             )}
             {accountTx.interest_rate && (
@@ -1677,6 +1679,7 @@ export default function TransactionsPage() {
                     tx.currency,
                   )}
                 </Sensitive>
+                <EstimatedRetentionsNote tx={realEstateTx} />
               </div>
             )}
           </>

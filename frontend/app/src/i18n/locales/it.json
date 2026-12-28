@@ -1916,7 +1916,9 @@
     "pendingPaymentsLegend": "Pagamenti in contanti in sospeso proiettati di {amount} (uscite future non ancora conteggiate nel totale beni)",
     "negativeCashWarningTitle": "Proiezione non fattibile",
     "negativeCashWarning": "Il contante proiettato sarebbe {amount} (negativo). I contributi automatici, le spese o i pagamenti del debito superano il contante futuro disponibile. Modifica le ipotesi o i flussi.",
-    "includeRealEstateTaxes": "Includi tasse immobiliari"
+    "includeRealEstateTaxes": "Includi tasse immobiliari",
+    "interestWithholding": "Ritenuta sugli interessi",
+    "interestWithholdingHint": "Si sottrae dagli interessi dei depositi, del factoring e del crowdfunding immobiliare che scadono entro quella data."
   },
   "netWorthTimeline": {
     "title": "Patrimonio Netto",
@@ -2557,6 +2559,7 @@
     "fees": "Commissioni",
     "market": "Mercato",
     "retentions": "Ritenute",
+    "estimatedRetentions": "Importo stimato con la ritenuta abituale in Spagna, perché {entity} non lo indica.",
     "interests": "Interessi",
     "avgBalance": "Saldo Medio",
     "interestRate": "Tasso di Interesse",

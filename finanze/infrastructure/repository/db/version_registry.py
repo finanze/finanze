@@ -278,6 +278,9 @@ from infrastructure.repository.db.versions.v0.v13.v0130_6_crescenta_keychain imp
     V01306CrescentaKeychain,
 )
 from infrastructure.repository.db.versions.v0.v13.v0130_7_kraken import V01307Kraken
+from infrastructure.repository.db.versions.v0.v13.v0130_8_estimated_retentions import (
+    V01308EstimatedRetentions,
+)
 
 versions = [
     V0Genesis(),
@@ -383,6 +386,7 @@ versions = [
     V01305ClearUnansweredPriceGaps(),
     V01306CrescentaKeychain(),
     V01307Kraken(),
+    V01308EstimatedRetentions(),
 ]
 
 

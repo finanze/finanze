@@ -240,6 +240,7 @@ class B100Fetcher(FinancialEntityFetcher):
             product_type=ProductType.ACCOUNT,
             fees=Dezimal(0),
             retentions=round(retentions, 2),
+            retentions_estimated=True,
             net_amount=round(net, 2),
         )
 

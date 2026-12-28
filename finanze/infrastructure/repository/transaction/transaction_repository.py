@@ -123,6 +123,7 @@ def map_account_row(row) -> AccountTx:
         else None,
         fees=Dezimal(row["fees"]),
         retentions=Dezimal(row["retentions"]),
+        retentions_estimated=bool(row["retentions_estimated"]),
         interest_rate=Dezimal(row["interest_rate"]) if row["interest_rate"] else None,
         avg_balance=Dezimal(row["avg_balance"]) if row["avg_balance"] else None,
         net_amount=Dezimal(row["net_amount"]) if row["net_amount"] else None,
@@ -254,6 +255,7 @@ def _map_investment_row(
             net_amount=Dezimal(row["net_amount"]),
             fees=Dezimal(row["fees"]),
             retentions=Dezimal(row["retentions"]),
+            retentions_estimated=bool(row["retentions_estimated"]),
         )
     elif row["product_type"] == ProductType.DEPOSIT.value:
         return DepositTx(
@@ -308,6 +310,8 @@ class TransactionSQLRepository(TransactionPort):
                     "net_amount": None,
                     "fees": None,
                     "retentions": None,
+                    "retentions_estimated": isinstance(tx, RealEstateCFTx)
+                    and tx.retentions_estimated,
                     "order_date": None,
                     "linked_tx": None,
                     "interests": None,
@@ -457,6 +461,7 @@ class TransactionSQLRepository(TransactionPort):
                         tx.iban,
                         tx.linked_tx,
                         tx.labels_locked,
+                        tx.retentions_estimated,
                     ),
                 )
 
