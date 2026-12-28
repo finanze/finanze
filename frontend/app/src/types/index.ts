@@ -1319,6 +1319,7 @@ export interface ForecastRequest {
   avg_annual_crypto_increase?: number | null
   avg_annual_commodity_increase?: number | null
   include_real_estate_taxes?: boolean
+  interest_withholding_rate?: number | null
 }
 
 export interface CashDelta {

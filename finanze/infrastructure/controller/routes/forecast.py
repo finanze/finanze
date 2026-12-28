@@ -1,5 +1,6 @@
 from datetime import date
 
+from domain.constants import CAPITAL_GAINS_BASE_TAX
 from domain.dezimal import Dezimal
 from domain.forecast import ForecastRequest
 from domain.use_cases.forecast import Forecast
@@ -26,6 +27,8 @@ async def forecast(forecast_uc: Forecast):
     avg_commodity_increase_val = body.get("avg_annual_commodity_increase")
     avg_commodity_increase = Dezimal(0)
     include_re_taxes = body.get("include_real_estate_taxes", True)
+    withholding_rate_val = body.get("interest_withholding_rate")
+    withholding_rate = CAPITAL_GAINS_BASE_TAX
     try:
         avg_increase = (
             Dezimal(avg_increase_val) if avg_increase_val is not None else None
@@ -40,6 +43,8 @@ async def forecast(forecast_uc: Forecast):
             if avg_commodity_increase_val is not None
             else Dezimal(0)
         )
+        if withholding_rate_val is not None:
+            withholding_rate = Dezimal(withholding_rate_val)
     except Exception as e:
         return jsonify(
             {
@@ -56,6 +61,7 @@ async def forecast(forecast_uc: Forecast):
                 avg_annual_crypto_increase=avg_crypto_increase,
                 avg_annual_commodity_increase=avg_commodity_increase,
                 include_real_estate_taxes=bool(include_re_taxes),
+                interest_withholding_rate=withholding_rate,
             )
         )
     except ValueError as e:
