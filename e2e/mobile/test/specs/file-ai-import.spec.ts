@@ -145,6 +145,10 @@ describe('AI file import', () => {
     it('renders every page of a scanned statement PDF on the device and reads them with AI', async () => {
         const firstCall = server.calls.length
         const movement = (page: number) => `Mobile Scan ${id} page ${page}`
+        // Debug builds log the whole result of each plugin. The rendered pages are so big that they can cut the adb connection.
+        await browser.execute(() => {
+            ;(window as any).Capacitor.isLoggingEnabled = false
+        })
         server.setRows((call) => [
             {
                 ref: null,

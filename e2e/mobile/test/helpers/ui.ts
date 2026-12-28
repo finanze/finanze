@@ -355,11 +355,16 @@ export async function dismissShareSheet(timeout = 15_000): Promise<void> {
                 })
                 .catch(() => false)
             if (opened) {
-                // Android swallows the back key while the share sheet is still opening.
+                // The share sheet can stop answering to the back key for good, so its process is closed instead.
+                // Before Android 14 it has none of its own, and only the back key closes it.
                 await browser.waitUntil(
                     async () => {
-                        if (await appInFront()) return true
-                        await driver.back()
+                        const inFront = await driver.getCurrentPackage()
+                        if (inFront === APP_PACKAGE) return true
+                        const closed = await driver
+                            .execute('mobile: terminateApp', { appId: inFront })
+                            .catch(() => true)
+                        if (!closed) await driver.back()
                         return browser
                             .waitUntil(appInFront, {
                                 timeout: 5_000,
