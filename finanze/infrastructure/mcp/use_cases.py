@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from domain.use_cases.add_manual_transaction import AddManualTransaction
 from domain.use_cases.calculate_loan import CalculateLoan
+from domain.use_cases.calculate_rental import CalculateRental
 from domain.use_cases.calculate_savings import CalculateSavings
 from domain.use_cases.connect_crypto_wallet import ConnectCryptoWallet
 from domain.use_cases.connect_external_integration import ConnectExternalIntegration
@@ -148,5 +149,6 @@ class McpUseCases:
     delete_real_estate: DeleteRealEstate
     calculate_savings: CalculateSavings
     calculate_loan: CalculateLoan
+    calculate_rental: CalculateRental
     forecast: Forecast
     fetch_financial_data: FetchFinancialData

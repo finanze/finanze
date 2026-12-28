@@ -35,7 +35,7 @@ from domain.networth_timeline import (
     NetworthTimelineState,
     PositionSnapshot,
 )
-from domain.real_estate import RealEstate, RealEstateFlowSubtype
+from domain.real_estate import RealEstate, RealEstateFlow, RealEstateFlowSubtype
 from domain.use_cases.get_networth_timeline import GetNetworthTimeline
 
 _DEBT_TYPES = {ProductType.CARD, ProductType.LOAN, ProductType.CREDIT}
@@ -706,6 +706,11 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
         )
         return series
 
+    @staticmethod
+    def _loan_currency(real_estate: RealEstate, flow: RealEstateFlow) -> str:
+        payment = flow.periodic_flow
+        return payment.currency if payment else real_estate.currency
+
     def _real_estate_cache_signature(
         self,
         real_estate_list: list[RealEstate],
@@ -721,7 +726,8 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
                 outstanding = getattr(flow.payload, "principal_outstanding", None)
                 flows.append(
                     f"{flow.linked_loan_hash or ''}:"
-                    f"{'' if outstanding is None else outstanding}"
+                    f"{'' if outstanding is None else outstanding}:"
+                    f"{self._loan_currency(real_estate, flow)}"
                 )
             market_valuations = ";".join(
                 sorted(
@@ -799,7 +805,10 @@ class GetNetworthTimelineImpl(GetNetworthTimeline):
                 raw_outstanding = getattr(flow.payload, "principal_outstanding", None)
                 if raw_outstanding is not None:
                     fallback_outstanding = self._convert(
-                        raw_outstanding, real_estate.currency, target_currency, rates
+                        raw_outstanding,
+                        self._loan_currency(real_estate, flow),
+                        target_currency,
+                        rates,
                     )
                 mortgages.append(
                     {

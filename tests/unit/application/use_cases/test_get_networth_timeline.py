@@ -88,7 +88,7 @@ def _mortgage(loan_ref, day, outstanding, currency="EUR", origination=None):
     )
 
 
-def _re_loan_flow(linked_hash, outstanding=None):
+def _re_loan_flow(linked_hash, outstanding=None, currency="EUR"):
     payload = SimpleNamespace(
         principal_outstanding=Dezimal(outstanding) if outstanding is not None else None
     )
@@ -96,6 +96,7 @@ def _re_loan_flow(linked_hash, outstanding=None):
         flow_subtype=RealEstateFlowSubtype.LOAN,
         linked_loan_hash=linked_hash,
         payload=payload,
+        periodic_flow=SimpleNamespace(currency=currency),
     )
 
 
@@ -656,9 +657,12 @@ class TestMergeAndRealEstate:
 
     @pytest.mark.asyncio
     async def test_unlinked_mortgage_currency_converted(self):
-        # The unlinked mortgage outstanding is expressed in the property currency
-        # and must be converted into the target currency before netting.
-        flows = [_re_loan_flow(None, outstanding="11000")]
+        # The unlinked mortgage outstanding is expressed in its own currency and
+        # must be converted into the target currency before netting.
+        flows = [
+            _re_loan_flow(None, outstanding="11000", currency="USD"),
+            _re_loan_flow(None, outstanding="5000"),
+        ]
         real_estate = [
             _real_estate(
                 date(2025, 1, 1), "30000", "30000", flows=flows, currency="USD"
@@ -670,10 +674,10 @@ class TestMergeAndRealEstate:
         result = await use_case.execute(NetworthTimelineQuery(no_calculation=True))
 
         by_day = {p.date: p for p in result.points}
-        # value 30000/1.1 = 27272.72..., outstanding 11000/1.1 = 10000
+        # value 30000/1.1 = 27272.72..., outstanding 11000/1.1 + 5000 = 15000
         assert by_day[date(2025, 1, 1)].breakdown["REAL_ESTATE"] == Dezimal(
             "30000"
-        ) / Dezimal("1.1") - Dezimal(10000)
+        ) / Dezimal("1.1") - Dezimal(15000)
 
 
 class TestCommodityRevaluation:

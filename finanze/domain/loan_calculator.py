@@ -3,6 +3,7 @@ from datetime import date
 from typing import Optional
 
 from domain.dezimal import Dezimal
+from domain.earnings_expenses import FlowFrequency
 from domain.global_position import InstallmentFrequency, InterestType
 
 
@@ -28,3 +29,29 @@ class LoanCalculationResult:
     current_installment_interests: Optional[Dezimal]
     principal_outstanding: Optional[Dezimal]
     installment_date: Optional[date] = None
+
+
+@dataclass
+class LoanPaymentsParams:
+    """A loan as it stands today. Without an outstanding principal the
+    installment is still paid, but nothing is known about the debt."""
+
+    installment: Dezimal
+    frequency: FlowFrequency
+    start: date
+    end: Optional[date] = None
+    principal_outstanding: Optional[Dezimal] = None
+    installment_interests: Optional[Dezimal] = None
+    interest_rate: Optional[Dezimal] = None
+    interest_type: InterestType = InterestType.FIXED
+    euribor_rate: Optional[Dezimal] = None
+    fixed_years: Optional[int] = None
+    fixed_interest_rate: Optional[Dezimal] = None
+
+
+@dataclass
+class LoanPayment:
+    date: date
+    amount: Dezimal
+    interests: Dezimal
+    outstanding: Dezimal

@@ -29,6 +29,10 @@
     --chart-3: 197 37% 24%;
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
+    --scenario-1: 221 83% 53%;
+    --scenario-2: 21 90% 48%;
+    --scenario-3: 175 84% 32%;
+    --scenario-4: 293 69% 49%;
 
     --safe-area-inset-top: env(safe-area-inset-top, 0px);
     --safe-area-inset-right: env(safe-area-inset-right, 0px);
@@ -61,6 +65,7 @@
     --chart-3: 30 80% 55%;
     --chart-4: 280 65% 60%;
     --chart-5: 340 75% 55%;
+    --scenario-1: 217 91% 60%;
   }
 }
 

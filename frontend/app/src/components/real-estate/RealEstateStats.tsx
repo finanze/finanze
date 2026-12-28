@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react"
+import { useState } from "react"
 import { useI18n } from "@/i18n"
 import { Card } from "@/components/ui/Card"
 import { DecimalInput } from "@/components/ui/DecimalInput"
@@ -11,14 +11,11 @@ import {
 } from "@/components/ui/Popover"
 import { formatCurrency } from "@/lib/formatters"
 import { Sensitive } from "@/components/ui/Sensitive"
-import type {
-  RealEstateFlow,
-  RealEstateFlowSubtype,
-  LoanPayload,
-  PurchaseExpense,
-  FlowFrequency,
-  PeriodicFlow,
-} from "@/types"
+import { VacancyToggle } from "@/components/real-estate/VacancyToggle"
+import { useCountVacancy } from "@/hooks/useCountVacancy"
+import { cn } from "@/lib/utils"
+import { pickRentalReturns } from "@/utils/rental"
+import type { RentalAnalysis } from "@/types/rental"
 import {
   Plus,
   Minus,
@@ -32,263 +29,52 @@ import {
 type Props = {
   currency: string
   isRented: boolean
-  flows: RealEstateFlow[]
-  purchasePrice: number
-  purchaseExpenses: PurchaseExpense[]
-  estimatedMarketValue: number
+  analysis: RentalAnalysis | null | undefined
+  /** The figures still belong to what was typed before. */
+  isUpdating?: boolean
   marginalTaxRate?: number
-  amortizationsAnnual?: { amount: number }[]
   onChangeMarginalTaxRate?: (value: number | undefined) => void
   cardClassName?: string
-  vacancyRate?: number
 }
+
+const isNegative = (value: number | null | undefined) => (value ?? 0) < 0
 
 export function RealEstateStats({
   currency,
   isRented,
-  flows,
-  purchasePrice,
-  purchaseExpenses,
-  estimatedMarketValue,
+  analysis,
+  isUpdating = false,
   marginalTaxRate,
-  amortizationsAnnual,
   onChangeMarginalTaxRate,
   cardClassName,
-  vacancyRate,
 }: Props) {
   const { t, locale } = useI18n()
   const [annual, setAnnual] = useState(false)
-  // Alias to avoid union key narrowing between locales for recently added keys
-  const labelsAny = t.realEstate.labels as any
+  const [countVacancy] = useCountVacancy()
 
-  const purchaseTotal = useMemo(() => {
-    const expensesTotal = (purchaseExpenses || []).reduce(
-      (s, e) => s + (e.amount || 0),
-      0,
-    )
-    return (purchasePrice || 0) + expensesTotal
-  }, [purchasePrice, purchaseExpenses])
+  const returns = pickRentalReturns(analysis, countVacancy)
+  const hasOwnCapital = (analysis?.own_capital ?? 0) > 0
+  const months = annual ? 12 : 1
 
-  const totalFinanced = useMemo(() => {
-    return (flows || [])
-      .filter(f => f.flow_subtype === ("LOAN" as RealEstateFlowSubtype))
-      .reduce(
-        (sum, f) => sum + ((f.payload as LoanPayload)?.loan_amount || 0),
-        0,
-      )
-  }, [flows])
-
-  const totalOutstanding = useMemo(() => {
-    return (flows || [])
-      .filter(f => f.flow_subtype === ("LOAN" as RealEstateFlowSubtype))
-      .reduce(
-        (sum, f) =>
-          sum + ((f.payload as LoanPayload)?.principal_outstanding || 0),
-        0,
-      )
-  }, [flows])
-
-  const capitalContributed = useMemo(
-    () => purchaseTotal - totalFinanced,
-    [purchaseTotal, totalFinanced],
-  )
-
-  const equity = useMemo(
-    () => (estimatedMarketValue || 0) - (totalOutstanding || 0),
-    [estimatedMarketValue, totalOutstanding],
-  )
-
-  const getMonthlyCost = (flow: PeriodicFlow | null | undefined) => {
-    if (!flow) return 0
-    let amount = flow.amount || 0
-    switch (flow.frequency as FlowFrequency) {
-      case "DAILY":
-        amount = amount * 30
-        break
-      case "WEEKLY":
-        amount = amount * 4.33
-        break
-      case "BIWEEKLY":
-        amount = amount * (26 / 12)
-        break
-      case "SEMIMONTHLY":
-        amount = amount * 2
-        break
-      case "EVERY_TWO_MONTHS":
-        amount = amount / 2
-        break
-      case "QUARTERLY":
-        amount = amount / 3
-        break
-      case "EVERY_FOUR_MONTHS":
-        amount = amount / 4
-        break
-      case "SEMIANNUALLY":
-        amount = amount / 6
-        break
-      case "YEARLY":
-        amount = amount / 12
-        break
-    }
-    return amount
-  }
-
-  const monthlyCosts = useMemo(() => {
-    return (flows || [])
-      .filter(
-        f =>
-          f.flow_subtype === ("COST" as RealEstateFlowSubtype) ||
-          f.flow_subtype === ("SUPPLY" as RealEstateFlowSubtype),
-      )
-      .reduce((sum, f) => {
-        const pf = f.periodic_flow
-        return sum + getMonthlyCost(pf)
-      }, 0)
-  }, [flows])
-
-  // Gross rent income per month (sum of rents)
-  const monthlyIncomeGross = useMemo(() => {
-    return (flows || [])
-      .filter(f => f.flow_subtype === ("RENT" as RealEstateFlowSubtype))
-      .reduce((sum, f) => sum + (f.periodic_flow?.amount || 0), 0)
-  }, [flows])
-  // Apply vacancy rate if provided
-  const monthlyIncome = useMemo(() => {
-    const rate = vacancyRate ?? 0
-    const adj = Math.max(0, 1 - rate)
-    return monthlyIncomeGross * adj
-  }, [monthlyIncomeGross, vacancyRate])
-
-  const monthlyLoanPayments = useMemo(() => {
-    return (flows || [])
-      .filter(f => f.flow_subtype === ("LOAN" as RealEstateFlowSubtype))
-      .reduce((sum, f) => sum + (f.periodic_flow?.amount || 0), 0)
-  }, [flows])
-
-  // Monthly interests only (sum of loan interests if available)
-  const monthlyLoanInterests = useMemo(() => {
-    return (flows || [])
-      .filter(f => f.flow_subtype === ("LOAN" as RealEstateFlowSubtype))
-      .reduce((sum, f) => {
-        const payload = f.payload as LoanPayload
-        return sum + (payload?.monthly_interests || 0)
-      }, 0)
-  }, [flows])
-
-  const monthlyTaxDeductibleRaw = useMemo(() => {
-    const flowCosts = (flows || [])
-      .filter(
-        f =>
-          f.flow_subtype === ("COST" as RealEstateFlowSubtype) ||
-          f.flow_subtype === ("SUPPLY" as RealEstateFlowSubtype),
-      )
-      .reduce((sum, f) => {
-        if ((f.payload as any)?.tax_deductible ?? false) {
-          return sum + getMonthlyCost(f.periodic_flow)
-        }
-        return sum
-      }, 0)
-
-    const loanInterests = (flows || [])
-      .filter(f => f.flow_subtype === ("LOAN" as RealEstateFlowSubtype))
-      .reduce((sum, f) => {
-        const payload = f.payload as LoanPayload
-        if (payload?.monthly_interests) return sum + payload.monthly_interests
-        return sum
-      }, 0)
-    // Annual amortizations reduce taxable base; convert to monthly equivalent
-    const monthlyAmorts = (amortizationsAnnual || []).reduce(
-      (s, a) => s + (a.amount || 0) / 12,
-      0,
-    )
-    return flowCosts + loanInterests + monthlyAmorts
-  }, [flows, amortizationsAnnual])
-
-  // Deductible cannot exceed taxable base; taxable cannot be negative
-  const taxableBaseMonthly = useMemo(() => {
-    const base = monthlyIncome
-    return Math.max(0, base)
-  }, [monthlyIncome])
-
-  const monthlyTaxDeductible = useMemo(() => {
-    return Math.min(monthlyTaxDeductibleRaw, taxableBaseMonthly)
-  }, [monthlyTaxDeductibleRaw, taxableBaseMonthly])
-
-  const totalMonthlyPayments = useMemo(
-    () => monthlyCosts + monthlyLoanPayments,
-    [monthlyCosts, monthlyLoanPayments],
-  )
-  const netMonthlyProfit = useMemo(
-    () => monthlyIncome - totalMonthlyPayments,
-    [monthlyIncome, totalMonthlyPayments],
-  )
-  const taxesAnnual = useMemo(() => {
-    const taxableMonthly = Math.max(0, monthlyIncome - monthlyTaxDeductible)
-    return taxableMonthly * 12 * (marginalTaxRate ?? 0)
-  }, [monthlyIncome, monthlyTaxDeductible, marginalTaxRate])
-  const profitAfterTaxAnnual = useMemo(
-    () => netMonthlyProfit * 12 - taxesAnnual,
-    [netMonthlyProfit, taxesAnnual],
-  )
-
-  // Break-even: months to recover invested capital (use NET cashflow: after-tax if available)
-  const netAfterTaxMonthly = useMemo(() => {
-    return profitAfterTaxAnnual / 12
-  }, [profitAfterTaxAnnual])
-  const breakEvenMonths = useMemo(() => {
-    if (!capitalContributed || capitalContributed <= 0) return undefined
-    const ref =
-      typeof marginalTaxRate !== "undefined"
-        ? netAfterTaxMonthly
-        : netMonthlyProfit
-    if (!ref || ref <= 0) return undefined
-    return capitalContributed / ref
-  }, [
-    capitalContributed,
-    netAfterTaxMonthly,
-    netMonthlyProfit,
-    marginalTaxRate,
-  ])
-  const breakEvenYears = useMemo(() => {
-    if (!breakEvenMonths) return undefined
-    return breakEvenMonths / 12
-  }, [breakEvenMonths])
-
-  // ---- Calculators (extracted helpers) ----
-  const calcROI = (
-    totalPurchase: number,
-    monthlyInc: number,
-    monthlyCost: number,
-  ) => {
-    const denom = totalPurchase || 1
-    return (((monthlyInc - monthlyCost) * 12) / denom) * 100
-  }
-
-  const calcCoC = (employedCapital: number, monthlyNet: number) => {
-    if (!employedCapital || employedCapital <= 0) return undefined
-    return ((monthlyNet * 12) / employedCapital) * 100
-  }
-
-  // Total Return (CoC + Amortization): exclude only loan interests from costs
-  const calcTotalReturn = (
-    employedCapital: number,
-    monthlyInc: number,
-    monthlyCost: number,
-    monthlyLoanInt: number,
-  ) => {
-    if (!employedCapital || employedCapital <= 0) return undefined
-    const annual = (monthlyInc - monthlyCost - monthlyLoanInt) * 12
-    return (annual / employedCapital) * 100
-  }
-
-  // Net CoC: after-tax annual profit divided by employed capital
-  const calcNetCoC = (employedCapital: number, afterTaxAnnual: number) => {
-    if (!employedCapital || employedCapital <= 0) return undefined
-    return (afterTaxAnnual / employedCapital) * 100
-  }
+  const money = (value: number | null | undefined) =>
+    value == null
+      ? t.common.notAvailable
+      : formatCurrency(value, locale, currency)
+  const perPeriod = (monthly: number | null | undefined) =>
+    money(monthly == null ? monthly : monthly * months)
+  const percent = (fraction: number | null | undefined) =>
+    fraction == null ? t.common.notAvailable : `${(fraction * 100).toFixed(2)}%`
 
   return (
-    <Card className={cardClassName ?? "p-4"}>
+    <Card
+      aria-busy={isUpdating}
+      className={cn(
+        cardClassName ?? "p-4",
+        "transition-opacity",
+        // only fades when the answer takes long, so typing does not flicker
+        isUpdating && "opacity-60 delay-500",
+      )}
+    >
       <h4 className="font-medium mb-3">{t.realEstate.summary}</h4>
 
       <div className="grid grid-cols-2 gap-4 text-sm mb-4">
@@ -297,9 +83,7 @@ export function RealEstateStats({
             {t.realEstate.labels.totalPurchaseCost}:
           </span>
           <div className="font-medium">
-            <Sensitive>
-              {formatCurrency(purchaseTotal, locale, currency)}
-            </Sensitive>
+            <Sensitive>{money(analysis?.total_cost)}</Sensitive>
           </div>
         </div>
         <div>
@@ -307,9 +91,7 @@ export function RealEstateStats({
             {t.realEstate.labels.estimatedValue}:
           </span>
           <div className="font-medium">
-            <Sensitive>
-              {formatCurrency(estimatedMarketValue || 0, locale, currency)}
-            </Sensitive>
+            <Sensitive>{money(analysis?.market_value)}</Sensitive>
           </div>
         </div>
         <div>
@@ -317,9 +99,7 @@ export function RealEstateStats({
             {t.realEstate.labels.equity}:
           </span>
           <div className="font-medium">
-            <Sensitive>
-              {formatCurrency(equity || 0, locale, currency)}
-            </Sensitive>
+            <Sensitive>{money(analysis?.equity)}</Sensitive>
           </div>
         </div>
         <div>
@@ -327,9 +107,7 @@ export function RealEstateStats({
             {t.realEstate.loans.capitalContributed}:
           </span>
           <div className="font-medium">
-            <Sensitive>
-              {formatCurrency(capitalContributed, locale, currency)}
-            </Sensitive>
+            <Sensitive>{money(analysis?.own_capital)}</Sensitive>
           </div>
         </div>
         <div>
@@ -337,9 +115,7 @@ export function RealEstateStats({
             {t.realEstate.loans.totalFinanced}:
           </span>
           <div className="font-medium">
-            <Sensitive>
-              {formatCurrency(totalFinanced, locale, currency)}
-            </Sensitive>
+            <Sensitive>{money(analysis?.financed)}</Sensitive>
           </div>
         </div>
       </div>
@@ -353,7 +129,7 @@ export function RealEstateStats({
               </span>
               <span className="font-medium text-red-600 text-lg">
                 <Sensitive className="text-red-600">
-                  {formatCurrency(totalMonthlyPayments, locale, currency)}
+                  {money(analysis?.total_expenses)}
                 </Sensitive>
               </span>
             </div>
@@ -394,14 +170,20 @@ export function RealEstateStats({
                 </span>
                 <span className="font-medium text-green-600 text-lg">
                   <Sensitive className="text-green-600">
-                    {formatCurrency(
-                      annual ? monthlyIncome * 12 : monthlyIncome,
-                      locale,
-                      currency,
-                    )}
+                    {perPeriod(returns?.income)}
                   </Sensitive>
                 </span>
               </div>
+              {analysis?.with_vacancy && (
+                <VacancyToggle
+                  rate={analysis.vacancy_rate}
+                  loss={{
+                    amount: (analysis.vacancy_loss ?? 0) * months,
+                    currency,
+                  }}
+                  className="mt-2 text-green-700 dark:text-green-300"
+                />
+              )}
             </div>
 
             <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-lg">
@@ -414,11 +196,7 @@ export function RealEstateStats({
                 </span>
                 <span className="font-medium text-red-600 text-lg">
                   <Sensitive className="text-red-600">
-                    {formatCurrency(
-                      annual ? totalMonthlyPayments * 12 : totalMonthlyPayments,
-                      locale,
-                      currency,
-                    )}
+                    {perPeriod(analysis?.total_expenses)}
                   </Sensitive>
                 </span>
               </div>
@@ -426,11 +204,7 @@ export function RealEstateStats({
                 <span>
                   {t.realEstate.labels.taxDeductible}:{" "}
                   <Sensitive className="text-red-600 dark:text-red-400">
-                    {formatCurrency(
-                      annual ? monthlyTaxDeductible * 12 : monthlyTaxDeductible,
-                      locale,
-                      currency,
-                    )}
+                    {perPeriod(returns?.tax_deductible)}
                   </Sensitive>
                 </span>
               </div>
@@ -445,29 +219,15 @@ export function RealEstateStats({
                     : t.realEstate.analysis.monthlyCashflow}
                 </span>
                 <span
-                  className={`font-bold text-lg ${netMonthlyProfit >= 0 ? "text-green-600" : "text-red-600"}`}
+                  className={`font-bold text-lg ${isNegative(returns?.cashflow) ? "text-red-600" : "text-green-600"}`}
                 >
-                  <Sensitive>
-                    {formatCurrency(
-                      annual ? netMonthlyProfit * 12 : netMonthlyProfit,
-                      locale,
-                      currency,
-                    )}
-                  </Sensitive>
+                  <Sensitive>{perPeriod(returns?.cashflow)}</Sensitive>
                 </span>
               </div>
               <div className="text-xs text-muted-foreground mt-1 flex justify-end">
                 <span>
                   {t.realEstate.labels.taxableAmount}:{" "}
-                  <Sensitive>
-                    {formatCurrency(
-                      annual
-                        ? Math.max(0, monthlyIncome - monthlyTaxDeductible) * 12
-                        : Math.max(0, monthlyIncome - monthlyTaxDeductible),
-                      locale,
-                      currency,
-                    )}
-                  </Sensitive>
+                  <Sensitive>{perPeriod(returns?.taxable_base)}</Sensitive>
                 </span>
               </div>
             </div>
@@ -483,12 +243,7 @@ export function RealEstateStats({
                   </span>
                   <div className="font-bold text-lg text-blue-600 dark:text-blue-400">
                     <Sensitive className="text-blue-600 dark:text-blue-400">
-                      {calcROI(
-                        purchaseTotal,
-                        monthlyIncome,
-                        monthlyCosts,
-                      )?.toFixed(2)}
-                      %
+                      {percent(returns?.roi)}
                     </Sensitive>
                   </div>
                 </div>
@@ -501,7 +256,7 @@ export function RealEstateStats({
                   <span className="text-purple-700 dark:text-purple-300 flex items-center gap-2 font-medium">
                     <Calculator className="h-4 w-4" />
                     {t.realEstate.labels.coc}
-                    {capitalContributed <= 0 && (
+                    {analysis && !hasOwnCapital && (
                       <Popover>
                         <PopoverTrigger asChild>
                           <span
@@ -519,13 +274,9 @@ export function RealEstateStats({
                     )}
                   </span>
                   <div
-                    className={`font-bold text-lg ${capitalContributed > 0 ? (netMonthlyProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400") : "text-muted-foreground"}`}
+                    className={`font-bold text-lg ${returns?.coc != null ? (isNegative(returns.coc) ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400") : "text-muted-foreground"}`}
                   >
-                    <Sensitive>
-                      {capitalContributed > 0
-                        ? `${calcCoC(capitalContributed, netMonthlyProfit)!.toFixed(2)}%`
-                        : t.common.notAvailable}
-                    </Sensitive>
+                    <Sensitive>{percent(returns?.coc)}</Sensitive>
                   </div>
                 </div>
                 <div className="text-xs text-purple-600 dark:text-purple-400 mt-1">
@@ -540,17 +291,10 @@ export function RealEstateStats({
                     {t.realEstate.labels.totalReturn}
                   </span>
                   <div
-                    className={`font-bold text-lg ${capitalContributed > 0 ? "text-teal-600 dark:text-teal-400" : "text-muted-foreground"}`}
+                    className={`font-bold text-lg ${returns?.coc_with_amortization != null ? "text-teal-600 dark:text-teal-400" : "text-muted-foreground"}`}
                   >
                     <Sensitive className="text-teal-600 dark:text-teal-400">
-                      {capitalContributed > 0
-                        ? `${calcTotalReturn(
-                            capitalContributed,
-                            monthlyIncome,
-                            monthlyCosts,
-                            monthlyLoanInterests,
-                          )!.toFixed(2)}%`
-                        : t.common.notAvailable}
+                      {percent(returns?.coc_with_amortization)}
                     </Sensitive>
                   </div>
                 </div>
@@ -566,12 +310,10 @@ export function RealEstateStats({
                     {t.realEstate.labels.roe}
                   </span>
                   <div
-                    className={`font-bold text-lg ${equity > 0 ? "text-indigo-600 dark:text-indigo-400" : "text-muted-foreground"}`}
+                    className={`font-bold text-lg ${returns?.roe != null ? "text-indigo-600 dark:text-indigo-400" : "text-muted-foreground"}`}
                   >
                     <Sensitive className="text-indigo-600 dark:text-indigo-400">
-                      {equity > 0
-                        ? `${(((netMonthlyProfit * 12) / equity) * 100).toFixed(2)}%`
-                        : t.common.notAvailable}
+                      {percent(returns?.roe)}
                     </Sensitive>
                   </div>
                 </div>
@@ -588,13 +330,9 @@ export function RealEstateStats({
                       {t.realEstate.labels.netCoC}
                     </span>
                     <div
-                      className={`font-bold text-lg ${capitalContributed > 0 ? (profitAfterTaxAnnual >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400") : "text-muted-foreground"}`}
+                      className={`font-bold text-lg ${returns?.net_coc != null ? (isNegative(returns.net_coc) ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400") : "text-muted-foreground"}`}
                     >
-                      <Sensitive>
-                        {capitalContributed > 0
-                          ? `${calcNetCoC(capitalContributed, profitAfterTaxAnnual)!.toFixed(2)}%`
-                          : t.common.notAvailable}
-                      </Sensitive>
+                      <Sensitive>{percent(returns?.net_coc)}</Sensitive>
                     </div>
                   </div>
                   <div className="text-xs text-amber-600 dark:text-amber-400 mt-1">
@@ -604,14 +342,7 @@ export function RealEstateStats({
               )}
             </div>
 
-            {(() => {
-              // Show fiscal section if editing (onChange provided) and it's rented, even if marginalTaxRate is undefined.
-              // In read-only, show only when marginalTaxRate is provided.
-              const showSection = onChangeMarginalTaxRate
-                ? isRented
-                : typeof marginalTaxRate !== "undefined"
-              return showSection
-            })() && (
+            {(onChangeMarginalTaxRate || marginalTaxRate !== undefined) && (
               <div className="border-t pt-4">
                 <h5 className="font-medium mb-3 text-foreground">
                   {t.realEstate.analysis.fiscalEstimation}
@@ -674,11 +405,7 @@ export function RealEstateStats({
                         </span>
                         <span className="font-medium text-orange-600">
                           <Sensitive className="text-orange-600">
-                            {formatCurrency(
-                              annual ? taxesAnnual : taxesAnnual / 12,
-                              locale,
-                              currency,
-                            )}
+                            {perPeriod(returns?.tax)}
                           </Sensitive>
                         </span>
                       </div>
@@ -691,31 +418,25 @@ export function RealEstateStats({
                               : t.realEstate.analysis.monthlyAfterTaxProfit}
                           </span>
                           <span
-                            className={`font-bold text-lg ${profitAfterTaxAnnual >= 0 ? "text-green-600" : "text-red-600"}`}
+                            className={`font-bold text-lg ${isNegative(returns?.net_cashflow) ? "text-red-600" : "text-green-600"}`}
                           >
                             <Sensitive>
-                              {formatCurrency(
-                                annual
-                                  ? profitAfterTaxAnnual
-                                  : profitAfterTaxAnnual / 12,
-                                locale,
-                                currency,
-                              )}
+                              {perPeriod(returns?.net_cashflow)}
                             </Sensitive>
                           </span>
                         </div>
                         {/* Break-even (discreet) under NET cashflow */}
                         <div className="text-xs text-muted-foreground mt-1 flex justify-end">
                           <span className="inline-flex items-center gap-1">
-                            {labelsAny.breakEven}{" "}
-                            {breakEvenMonths ? (
+                            {t.realEstate.labels.breakEven}{" "}
+                            {returns?.payback_months != null ? (
                               <Sensitive className="text-muted-foreground">
-                                {`${Math.ceil(breakEvenMonths)} ${labelsAny.months} (~${(breakEvenYears as number).toFixed(1)} ${labelsAny.years})`}
+                                {`${Math.ceil(returns.payback_months)} ${t.realEstate.labels.months} (~${(returns.payback_months / 12).toFixed(1)} ${t.realEstate.labels.years})`}
                               </Sensitive>
                             ) : (
                               <>
                                 {t.common.notAvailable}
-                                {capitalContributed <= 0 && (
+                                {analysis && !hasOwnCapital && (
                                   <Popover>
                                     <PopoverTrigger asChild>
                                       <span

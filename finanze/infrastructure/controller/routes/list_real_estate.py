@@ -1,3 +1,5 @@
+from dataclasses import asdict
+
 from domain.real_estate import (
     CostPayload,
     LoanPayload,
@@ -80,6 +82,9 @@ def _serialize_real_estate(real_estate: RealEstate) -> dict:
                 "flow_subtype": flow.flow_subtype,
                 "description": flow.description,
                 "linked_loan_hash": flow.linked_loan_hash,
+                "outdated_since": flow.outdated_since.isoformat()
+                if flow.outdated_since
+                else None,
                 "payload": _serialize_flow_payload(flow.payload),
                 "periodic_flow": {
                     "id": str(flow.periodic_flow.id),
@@ -129,6 +134,7 @@ def _serialize_real_estate(real_estate: RealEstate) -> dict:
             if real_estate.rental_data is not None
             else None
         ),
+        "analysis": asdict(real_estate.analysis) if real_estate.analysis else None,
     }
 
 

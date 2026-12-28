@@ -429,6 +429,7 @@ class TestMcpTools:
         assert real_estate["basic_info"]["name"] == "Beach flat"
         assert real_estate["purchase_info"]["price"] == 200000
         assert real_estate["valuation_info"]["estimated_market_value"] == 250000
+        assert real_estate["analysis"]["equity"] == 250000
 
     @pytest.mark.asyncio
     async def test_real_estate_requires_market_valuation(self, tools):
@@ -454,6 +455,71 @@ class TestMcpTools:
         )
 
         assert 900 < result["current_installment_payment"] < 1000
+
+    @pytest.mark.asyncio
+    async def test_rental_calculation(self, tools):
+        result = await tools.ok(
+            "calculate_rental",
+            currency="EUR",
+            purchase_price="180000",
+            purchase_expenses="18000",
+            rents=[{"amount": "1000"}],
+            costs=[{"amount": "360", "frequency": "YEARLY", "tax_deductible": True}],
+            loans=[{"amount": "600", "loan_amount": "140000"}],
+            vacancy_rate="0.05",
+        )
+
+        assert result["own_capital"] == 58000
+        assert result["market_value"] == 180000
+        assert result["full_occupancy"]["cashflow"] == 370
+        assert result["with_vacancy"]["cashflow"] == 320
+
+    @pytest.mark.asyncio
+    async def test_rental_calculation_of_an_offer(self, tools):
+        result = await tools.ok(
+            "calculate_rental",
+            currency="EUR",
+            purchase_price="180000",
+            purchase_expense_rate="0.1",
+            rents=[{"amount": "1000"}],
+            loans=[{"financed_rate": "0.8", "interest_rate": "0.03", "years": 30}],
+            projection={"years": 10, "value_growth": "0.02"},
+            target_coc="0.08",
+        )
+
+        assert result["own_capital"] == 54000
+        assert result["loan_payments"] == pytest.approx(607.11, abs=0.01)
+        assert len(result["projection"]["periods"]) == 10
+        assert result["projection"]["irr"] > 0.1
+        assert result["targets"]["max_purchase_price"] > 180000
+        assert result["targets"]["min_rent"] < 1000
+
+    @pytest.mark.asyncio
+    async def test_rental_calculation_of_several_financings(self, tools):
+        mortgage = {"financed_rate": "0.8", "interest_rate": "0.03", "years": 30}
+        personal = {
+            "loan_amount": "10000",
+            "interest_rate": "0.06",
+            "years": 8,
+            "pledged": "12000",
+        }
+        result = await tools.ok(
+            "calculate_rental",
+            currency="EUR",
+            purchase_price="180000",
+            rents=[{"amount": "1000"}],
+            buyer={"income": "2000", "available_cash": "30000"},
+            financings=[[], [mortgage], [mortgage, personal]],
+        )
+
+        financings = result["financings"]
+        assert [f["own_capital"] for f in financings] == [180000, 36000, 26000]
+        assert financings[2]["pledged"] == 12000
+        assert [f["affordability"]["within_limits"] for f in financings] == [
+            False,
+            False,
+            True,
+        ]
 
     @pytest.mark.asyncio
     async def test_fetch_requests_two_factor_without_leaking_details(

@@ -3,9 +3,10 @@ from datetime import date
 import pytest
 
 from domain.dezimal import Dezimal
+from domain.earnings_expenses import FlowFrequency
 from domain.exception.exceptions import MissingFieldsError
 from domain.global_position import InstallmentFrequency, InterestType
-from domain.loan_calculator import LoanCalculationParams
+from domain.loan_calculator import LoanCalculationParams, LoanPaymentsParams
 from infrastructure.calculations.loan_calculator import LoanCalculator
 
 
@@ -524,3 +525,121 @@ class TestInterestBreakdown:
         )
 
         assert low.current_installment_interests < high.current_installment_interests
+
+
+# ---------------------------------------------------------------------------
+# TestPayments
+# ---------------------------------------------------------------------------
+
+
+class TestPayments:
+    @staticmethod
+    def _payments(until=date(2027, 1, 1), **overrides):
+        loan = LoanPaymentsParams(
+            **{
+                "installment": Dezimal(1000),
+                "frequency": FlowFrequency.MONTHLY,
+                "start": date(2020, 1, 1),
+                "principal_outstanding": Dezimal(100000),
+                "interest_rate": Dezimal("0.03"),
+                **overrides,
+            }
+        )
+        return _calculator().payments(loan, date(2026, 1, 1), until)
+
+    def test_interests_fall_as_the_debt_is_paid(self):
+        payments = self._payments()
+
+        assert len(payments) == 12
+        assert payments[0].date == date(2026, 2, 1)
+        assert payments[0].interests == 250
+        assert payments[0].outstanding == 99250
+        assert float(payments[1].interests) == pytest.approx(248.125)
+        assert all(p.amount == 1000 for p in payments)
+        assert float(payments[-1].outstanding) == pytest.approx(90875.21, abs=0.01)
+
+    def test_quarterly_installments(self):
+        payments = self._payments(
+            installment=Dezimal(3000), frequency=FlowFrequency.QUARTERLY
+        )
+
+        assert [p.date.month for p in payments] == [4, 7, 10, 1]
+        assert payments[0].interests == 750
+        assert payments[0].outstanding == 97750
+
+    def test_the_last_installment_only_pays_what_is_left(self):
+        payments = self._payments(principal_outstanding=Dezimal(1500))
+
+        assert len(payments) == 2
+        assert float(payments[1].amount) == pytest.approx(505.01, abs=0.01)
+        assert payments[1].outstanding == 0
+
+    def test_stops_at_the_end_of_the_loan_with_the_debt_left(self):
+        payments = self._payments(end=date(2026, 3, 1))
+
+        assert len(payments) == 2
+        assert payments[-1].outstanding > 98000
+
+    def test_an_installment_below_the_interests_does_not_raise_the_debt(self):
+        payments = self._payments(installment=Dezimal(100))
+
+        assert payments[-1].interests == 100
+        assert payments[-1].outstanding == 100000
+
+    def test_variable_rate_adds_the_euribor(self):
+        payments = self._payments(
+            interest_type=InterestType.VARIABLE,
+            interest_rate=Dezimal("0.01"),
+            euribor_rate=Dezimal("0.02"),
+        )
+
+        assert payments[0].interests == 250
+
+    def test_mixed_rate_changes_after_the_fixed_years(self):
+        payments = self._payments(
+            interest_type=InterestType.MIXED,
+            start=date(2025, 7, 1),
+            fixed_years=1,
+            fixed_interest_rate=Dezimal("0.012"),
+            interest_rate=Dezimal("0.01"),
+            euribor_rate=Dezimal("0.02"),
+        )
+
+        assert payments[0].interests == 100
+        assert payments[5].date == date(2026, 7, 1)
+        assert float(payments[5].interests) == pytest.approx(
+            float(payments[4].outstanding) * 0.012 / 12
+        )
+        assert float(payments[6].interests) == pytest.approx(
+            float(payments[5].outstanding) * 0.03 / 12
+        )
+
+    def test_a_negative_rate_earns_nothing(self):
+        payments = self._payments(
+            interest_type=InterestType.VARIABLE,
+            interest_rate=Dezimal("0.001"),
+            euribor_rate=Dezimal("-0.005"),
+        )
+
+        assert payments[0].interests == 0
+        assert payments[-1].outstanding == 88000
+
+    def test_without_rate_uses_the_one_of_the_current_interests(self):
+        payments = self._payments(
+            interest_rate=None, installment_interests=Dezimal(250)
+        )
+
+        assert payments[0].interests == 250
+        assert float(payments[1].interests) == pytest.approx(248.125)
+
+    def test_without_debt_keeps_paying_the_installment(self):
+        payments = self._payments(
+            principal_outstanding=None, installment_interests=Dezimal(40)
+        )
+
+        assert len(payments) == 12
+        assert {(float(p.amount), float(p.interests)) for p in payments} == {(1000, 40)}
+        assert payments[-1].outstanding == 0
+
+    def test_a_finished_loan_has_no_payments(self):
+        assert self._payments(end=date(2025, 12, 1)) == []

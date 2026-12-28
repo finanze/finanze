@@ -1,11 +1,38 @@
+import { useEffect, useState } from "react"
 import { motion } from "framer-motion"
-import { useI18n } from "@/i18n"
+import { House, PiggyBank } from "lucide-react"
+import { RentalCalculator } from "@/components/calculations/rental/RentalCalculator"
 import { SavingsCalculator } from "@/components/calculations/SavingsCalculator"
+import {
+  PageTabs,
+  useTabSearchParam,
+  type PageTab,
+} from "@/components/ui/PageTabs"
+import { useI18n } from "@/i18n"
 import { useSkipMountAnimation } from "@/lib/animations"
+
+const CALCULATION_TABS = ["savings", "rental"] as const
+type CalculationTab = (typeof CALCULATION_TABS)[number]
+
+const CALCULATORS = { savings: SavingsCalculator, rental: RentalCalculator }
 
 export default function CalculationsPage() {
   const { t } = useI18n()
   const skipAnimations = useSkipMountAnimation(true)
+  const [tab, setTab] = useTabSearchParam(CALCULATION_TABS, "savings")
+  // the ones already opened stay mounted, so nothing typed is lost
+  const [opened, setOpened] = useState<CalculationTab[]>([tab])
+
+  useEffect(() => {
+    setOpened(previous =>
+      previous.includes(tab) ? previous : [...previous, tab],
+    )
+  }, [tab])
+
+  const tabs: PageTab<CalculationTab>[] = [
+    { key: "savings", label: t.calculations.tabs.savings, Icon: PiggyBank },
+    { key: "rental", label: t.calculations.tabs.rental, Icon: House },
+  ]
 
   return (
     <motion.div
@@ -20,7 +47,24 @@ export default function CalculationsPage() {
         </h1>
       </div>
 
-      <SavingsCalculator />
+      <PageTabs
+        tabs={tabs}
+        active={tab}
+        onChange={setTab}
+        layoutId="calculations-tab-indicator"
+        className="-mt-2"
+      />
+
+      {CALCULATION_TABS.filter(key => key === tab || opened.includes(key)).map(
+        key => {
+          const Calculator = CALCULATORS[key]
+          return (
+            <div key={key} className={key === tab ? undefined : "hidden"}>
+              <Calculator />
+            </div>
+          )
+        },
+      )}
     </motion.div>
   )
 }

@@ -7,22 +7,13 @@ from pydantic.dataclasses import dataclass
 
 from domain.auto_contributions import ContributionFrequency, PeriodicContribution
 from domain.dezimal import Dezimal
-from domain.earnings_expenses import FlowFrequency, FlowType, PeriodicFlow
+from domain.earnings_expenses import (
+    MONTHLY_MULTIPLIERS,
+    FlowType,
+    PeriodicFlow,
+)
 from domain.global_position import ProductType
 from domain.transactions import AccountTx, BaseInvestmentTx, TxType
-
-MONTHLY_MULTIPLIERS = {
-    FlowFrequency.DAILY: Dezimal("30"),
-    FlowFrequency.WEEKLY: Dezimal("4.33"),
-    FlowFrequency.BIWEEKLY: Dezimal(26) / Dezimal(12),
-    FlowFrequency.SEMIMONTHLY: Dezimal("2"),
-    FlowFrequency.MONTHLY: Dezimal("1"),
-    FlowFrequency.EVERY_TWO_MONTHS: Dezimal(1) / Dezimal(2),
-    FlowFrequency.QUARTERLY: Dezimal(1) / Dezimal(3),
-    FlowFrequency.EVERY_FOUR_MONTHS: Dezimal(1) / Dezimal(4),
-    FlowFrequency.SEMIANNUALLY: Dezimal(1) / Dezimal(6),
-    FlowFrequency.YEARLY: Dezimal(1) / Dezimal(12),
-}
 
 CONTRIBUTION_MONTHLY_MULTIPLIERS = {
     ContributionFrequency.WEEKLY: Dezimal(52) / Dezimal(12),

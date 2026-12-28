@@ -46,6 +46,7 @@ import {
   formatPercentTick,
 } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
+import { useCoverScreen } from "@/context/LayoutScrollContext"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 import { useBenchmarkHistory } from "@/hooks/useBenchmarkHistory"
 import { useBenchmarkPreference } from "@/hooks/useBenchmarkPreference"
@@ -320,6 +321,7 @@ export default function NetWorthTimelineCard({
   }, [chartType, showTotal, fitYAxis, hiddenTypes, view])
 
   useModalBackHandler(expanded, () => setExpanded(false))
+  useCoverScreen(expanded)
 
   const loadedRef = useRef(false)
   const fetchSeqRef = useRef(0)

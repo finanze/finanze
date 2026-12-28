@@ -7,9 +7,18 @@ from decimal import ROUND_HALF_UP
 from application.ports.loan_calculator_port import LoanCalculatorPort
 from dateutil.relativedelta import relativedelta
 from domain.dezimal import Dezimal
+from domain.earnings_expenses import PAYMENTS_PER_YEAR
 from domain.exception.exceptions import MissingFieldsError
 from domain.global_position import InstallmentFrequency, InterestType
-from domain.loan_calculator import LoanCalculationParams, LoanCalculationResult
+from domain.loan_calculator import (
+    LoanCalculationParams,
+    LoanCalculationResult,
+    LoanPayment,
+    LoanPaymentsParams,
+)
+from domain.payment_dates import payment_dates
+
+_SETTLED = Dezimal("0.005")
 
 
 class LoanCalculator(LoanCalculatorPort):
@@ -53,7 +62,7 @@ class LoanCalculator(LoanCalculatorPort):
                 - 1,
             )
 
-            A = self._amortizing_payment(p.loan_amount, period_rate, total_periods)
+            A = self.installment(p.loan_amount, period_rate, total_periods)
 
             if (
                 p.tracking_ref_outstanding is not None
@@ -334,28 +343,21 @@ class LoanCalculator(LoanCalculatorPort):
 
         return outstanding
 
-    def _annual_rate_at(self, p: LoanCalculationParams, when: date) -> Dezimal:
-        base = p.interest_rate
+    def _annual_rate_at(
+        self, p: LoanCalculationParams | LoanPaymentsParams, when: date
+    ) -> Dezimal:
+        base = p.interest_rate or Dezimal(0)
         if p.interest_type == InterestType.FIXED:
             return base
-        if p.interest_type == InterestType.VARIABLE:
-            return base + p.euribor_rate  # type: ignore[arg-type]
-        # MIXED
-        assert p.fixed_years is not None
-        fixed_end = p.start + relativedelta(years=p.fixed_years)
-        if when < fixed_end:
-            return p.fixed_interest_rate if p.fixed_interest_rate is not None else base
-        return base + p.euribor_rate  # type: ignore[arg-type]
+        if p.interest_type == InterestType.MIXED and p.fixed_years is not None:
+            fixed_end = p.start + relativedelta(years=p.fixed_years)
+            if when < fixed_end:
+                return (
+                    p.fixed_interest_rate if p.fixed_interest_rate is not None else base
+                )
+        return base + (p.euribor_rate or Dezimal(0))
 
     # Finance helpers
-    def _amortizing_payment(self, P: Dezimal, r: Dezimal, n: int) -> Dezimal:
-        if n <= 0:
-            return P
-        if r == Dezimal(0):
-            return P / n
-        denom = Dezimal(1) - (Dezimal(1) + r) ** (-n)
-        return P * r / denom
-
     def _remaining_balance(
         self, P: Dezimal, r: Dezimal, n: int, k: int, A: Dezimal | None = None
     ) -> Dezimal:
@@ -370,7 +372,7 @@ class LoanCalculator(LoanCalculatorPort):
         if r == Dezimal(0):
             A = A or (P / n)
             return max(Dezimal(0), P - A * k)
-        A = A or self._amortizing_payment(P, r, n)
+        A = A or self.installment(P, r, n)
         factor = (Dezimal(1) + r) ** k
         return max(Dezimal(0), P * factor - A * ((factor - Dezimal(1)) / r))
 
@@ -394,6 +396,53 @@ class LoanCalculator(LoanCalculatorPort):
             candidate = candidate + step
 
         return min(candidate, p.end)
+
+    def installment(
+        self, principal: Dezimal, period_rate: Dezimal, payments: int
+    ) -> Dezimal:
+        if payments <= 0:
+            return principal
+        if period_rate == Dezimal(0):
+            return principal / payments
+        denom = Dezimal(1) - (Dezimal(1) + period_rate) ** (-payments)
+        return principal * period_rate / denom
+
+    def payments(
+        self, loan: LoanPaymentsParams, after: date, until: date
+    ) -> list[LoanPayment]:
+        """Installments due from the day after `after`, with the current one kept
+        until the debt is paid or the loan ends. Interests that are not covered
+        by it do not increase the debt."""
+        zero = Dezimal(0)
+        outstanding = max(loan.principal_outstanding or zero, zero)
+        known_interests = loan.installment_interests or zero
+        has_debt = outstanding > zero
+        known_rate = known_interests / outstanding if has_debt else zero
+
+        payments: list[LoanPayment] = []
+        period_start = after
+        for day in payment_dates(loan.start, loan.frequency, loan.end, after, until):
+            if not has_debt:
+                payments.append(
+                    LoanPayment(day, loan.installment, known_interests, zero)
+                )
+                continue
+            annual_rate = self._annual_rate_at(loan, period_start)
+            rate = (
+                self._to_period_rate(annual_rate, PAYMENTS_PER_YEAR[loan.frequency])
+                if annual_rate > zero
+                else known_rate
+            )
+            interests = min(outstanding * rate, loan.installment)
+            principal = min(loan.installment - interests, outstanding)
+            outstanding = outstanding - principal
+            payments.append(
+                LoanPayment(day, interests + principal, interests, outstanding)
+            )
+            if outstanding < _SETTLED:
+                break
+            period_start = day
+        return payments
 
     def next_installment_date(
         self, start: date, end: date, frequency: InstallmentFrequency, today: date

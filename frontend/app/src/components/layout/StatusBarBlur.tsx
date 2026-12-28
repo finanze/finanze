@@ -25,20 +25,18 @@ const BLUR_LAYERS = [
 ]
 
 export function StatusBarBlur() {
-  const { atTop } = useLayoutScroll()
+  const { atTop, covered } = useLayoutScroll()
   const { resolvedTheme } = useTheme()
   const isMobile = isNativeMobile()
   const isPWA = isPWAStandalone()
 
   useEffect(() => {
     if (!isMobile) return
-    const style = !atTop
-      ? Style.Dark
-      : resolvedTheme === "dark"
-        ? Style.Dark
-        : Style.Light
+    const isOverGradient = !atTop && !covered
+    const style =
+      isOverGradient || resolvedTheme === "dark" ? Style.Dark : Style.Light
     StatusBar.setStyle({ style })
-  }, [atTop, resolvedTheme, isMobile])
+  }, [atTop, covered, resolvedTheme, isMobile])
 
   const isDark = resolvedTheme === "dark"
 

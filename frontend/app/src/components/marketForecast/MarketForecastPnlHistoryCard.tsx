@@ -42,6 +42,7 @@ import {
   formatGainLoss,
 } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
+import { useCoverScreen } from "@/context/LayoutScrollContext"
 import { useModalBackHandler } from "@/hooks/useModalBackHandler"
 
 export type MarketForecastPnlRange = "1w" | "1m" | "6m" | "1y" | "ytd" | "all"
@@ -192,6 +193,7 @@ export default function MarketForecastPnlHistoryCard({
   const [expanded, setExpanded] = useState(false)
 
   useModalBackHandler(expanded, () => setExpanded(false))
+  useCoverScreen(expanded)
 
   const sortedPoints = useMemo(
     () => [...points].sort((a, b) => a.timestamp - b.timestamp),

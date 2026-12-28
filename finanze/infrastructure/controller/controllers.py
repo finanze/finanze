@@ -2,6 +2,7 @@ from domain.use_cases.add_entity_credentials import AddEntityCredentials
 from domain.use_cases.add_manual_transaction import AddManualTransaction
 from domain.use_cases.cancel_entity_login import CancelEntityLogin
 from domain.use_cases.calculate_loan import CalculateLoan
+from domain.use_cases.calculate_rental import CalculateRental
 from domain.use_cases.calculate_savings import CalculateSavings
 from domain.use_cases.change_user_password import ChangeUserPassword
 from domain.use_cases.complete_external_entity_connection import (
@@ -204,6 +205,7 @@ from infrastructure.controller.routes.add_manual_transaction import (
 )
 from infrastructure.controller.routes.cancel_entity_login import cancel_entity_login
 from infrastructure.controller.routes.calculate_loan import calculate_loan
+from infrastructure.controller.routes.calculate_rental import calculate_rental
 from infrastructure.controller.routes.calculate_savings import calculate_savings
 from infrastructure.controller.routes.change_user_password import change_user_password
 from infrastructure.controller.routes.complete_external_entity_connection import (
@@ -435,6 +437,7 @@ async def register_routes(
     delete_real_estate_uc: DeleteRealEstate,
     list_real_estate_uc: ListRealEstate,
     calculate_loan_uc: CalculateLoan,
+    calculate_rental_uc: CalculateRental,
     calculate_savings_uc: CalculateSavings,
     forecast_uc: Forecast,
     update_contributions_uc: UpdateContributions,
@@ -1041,6 +1044,10 @@ async def register_routes(
     @app.route("/api/v1/templates/suggest", methods=["POST"])
     async def suggest_template_fields_route():
         return await suggest_template_fields(suggest_template_fields_uc)
+
+    @app.route("/api/v1/calculations/rental", methods=["POST"])
+    async def calculate_rental_route():
+        return await calculate_rental(calculate_rental_uc)
 
     @app.route("/api/v1/calculations/savings", methods=["POST"])
     async def calculate_savings_route():

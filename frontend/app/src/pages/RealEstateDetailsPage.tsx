@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react"
+import { useEffect, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { useParams, useNavigate } from "react-router-dom"
 import { useI18n } from "@/i18n"
@@ -37,6 +37,8 @@ import {
 } from "lucide-react"
 import { Icon } from "@/components/ui/icon-picker"
 import RealEstateStats from "@/components/real-estate/RealEstateStats"
+import { RentalCashflow } from "@/components/real-estate/RentalCashflow"
+import { VacancyToggle } from "@/components/real-estate/VacancyToggle"
 import { DeletePropertyDialog } from "@/components/ui/DeletePropertyDialog"
 import {
   Popover,
@@ -113,51 +115,6 @@ export default function RealEstateDetailsPage() {
     }
     load()
   }, [id])
-
-  const monthlyCashflow = useMemo(() => {
-    if (!property) return 0
-    let income = 0
-    let expenses = 0
-    for (const flow of property.flows) {
-      if (!flow.periodic_flow?.enabled) continue
-      const amount = flow.periodic_flow.amount
-      const freq = flow.periodic_flow.frequency
-      let monthly: number
-      switch (freq) {
-        case "DAILY":
-          monthly = amount * 30
-          break
-        case "WEEKLY":
-          monthly = amount * 4.33
-          break
-        case "EVERY_TWO_MONTHS":
-          monthly = amount / 2
-          break
-        case "QUARTERLY":
-          monthly = amount / 3
-          break
-        case "EVERY_FOUR_MONTHS":
-          monthly = amount / 4
-          break
-        case "SEMIANNUALLY":
-          monthly = amount / 6
-          break
-        case "YEARLY":
-          monthly = amount / 12
-          break
-        default:
-          monthly = amount
-      }
-      if (flow.flow_subtype === "RENT") income += monthly
-      if (
-        flow.flow_subtype === "COST" ||
-        flow.flow_subtype === "SUPPLY" ||
-        flow.flow_subtype === "LOAN"
-      )
-        expenses += monthly
-    }
-    return income - expenses
-  }, [property])
 
   const handleEdit = () => {
     if (!property) return
@@ -327,13 +284,14 @@ export default function RealEstateDetailsPage() {
               <div className="text-sm text-gray-600 dark:text-gray-400">
                 {t.realEstate.analysis.monthlyCashflow}
               </div>
-              <div
-                className={`font-semibold mt-1 ${monthlyCashflow >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}
-              >
-                <Sensitive>
-                  {monthlyCashflow >= 0 ? "+" : ""}
-                  {formatCurrency(monthlyCashflow, locale, property.currency)}
-                </Sensitive>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <RentalCashflow
+                  analysis={property.analysis}
+                  currency={property.currency}
+                />
+                {property.analysis?.with_vacancy && (
+                  <VacancyToggle rate={property.analysis.vacancy_rate} />
+                )}
               </div>
             </Card>
 
@@ -632,6 +590,14 @@ export default function RealEstateDetailsPage() {
                             </Badge>
                           )}
                         </div>
+                        {f.outdated_since && (
+                          <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                            {t.realEstate.loans.outdatedPrincipal.replace(
+                              "{date}",
+                              formatDate(f.outdated_since, locale),
+                            )}
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm text-gray-900 dark:text-white font-semibold">
@@ -1100,19 +1066,10 @@ export default function RealEstateDetailsPage() {
           <RealEstateStats
             currency={property.currency}
             isRented={property.basic_info.is_rented}
-            flows={property.flows}
-            purchasePrice={property.purchase_info.price}
-            purchaseExpenses={property.purchase_info.expenses}
-            estimatedMarketValue={
-              property.valuation_info.estimated_market_value
-            }
+            analysis={property.analysis}
             marginalTaxRate={
               property.rental_data?.marginal_tax_rate ?? undefined
             }
-            amortizationsAnnual={(
-              property.rental_data?.amortizations || []
-            ).map(a => ({ amount: a.amount }))}
-            vacancyRate={property.rental_data?.vacancy_rate ?? undefined}
             cardClassName="p-4 rounded-none md:rounded-lg border-x-0 md:border-x"
           />
         </div>
