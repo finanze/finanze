@@ -2,6 +2,7 @@ import * as React from "react"
 import * as SliderPrimitive from "@radix-ui/react-slider"
 import { cn } from "@/lib/utils"
 import { prepareHaptic, triggerHaptic } from "@/lib/capacitor/haptics"
+import { useSlideGesture } from "@/hooks/useSlideGesture"
 
 export interface StepSliderOption<T extends string> {
   value: T
@@ -65,31 +66,34 @@ function StepSlider<T extends string>({
     if (option && option.value !== value) onValueChange(option.value)
   }
 
-  const handlePointerDown = () => {
-    if (disabled) return
-    triggerHaptic("grab")
-    prepareHaptic("selection")
-  }
+  const slideProps = useSlideGesture({
+    disabled,
+    onGrab: () => {
+      triggerHaptic("grab")
+      prepareHaptic("selection")
+    },
+    onSlide: index => {
+      triggerHaptic("selection")
+      setDragIndex(index)
+    },
+    onCommit: commit,
+    onRelease: () => {
+      setDragIndex(null)
+      triggerHaptic("grab", RELEASE_HAPTIC_GAP_MS)
+    },
+  })
 
   return (
     <div className={cn("px-3", className)} data-testid={testId}>
       <SliderPrimitive.Root
+        {...slideProps}
         value={[shownIndex]}
-        onValueChange={([index]) => {
-          triggerHaptic("selection")
-          setDragIndex(index)
-        }}
-        onValueCommit={([index]) => commit(index)}
-        onPointerDown={handlePointerDown}
-        onLostPointerCapture={() =>
-          triggerHaptic("grab", RELEASE_HAPTIC_GAP_MS)
-        }
         min={0}
         max={Math.max(count - 1, 0)}
         step={1}
         disabled={disabled}
         className={cn(
-          "relative flex h-6 w-full touch-none select-none items-center data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+          "relative flex h-6 w-full touch-pan-y select-none items-center data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
           "[&>span:nth-child(2)]:transition-[left] [&>span:nth-child(2)]:ease-out motion-reduce:[&>span:nth-child(2)]:transition-none",
           dragging
             ? "[&>span:nth-child(2)]:duration-100"

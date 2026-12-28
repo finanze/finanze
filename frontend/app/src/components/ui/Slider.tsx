@@ -3,6 +3,7 @@ import * as SliderPrimitive from "@radix-ui/react-slider"
 import { cn } from "@/lib/utils"
 import { createGroupedNumberFormatter } from "@/lib/formatters"
 import { prepareHaptic, triggerHaptic } from "@/lib/capacitor/haptics"
+import { useSlideGesture } from "@/hooks/useSlideGesture"
 import { useI18n } from "@/i18n"
 
 export type SliderScale = "linear" | "exponential"
@@ -111,27 +112,24 @@ function Slider({
     else if (tickAt(from) !== tickAt(to)) triggerHaptic("tick")
   }
 
-  const handlePointerDown = () => {
-    if (disabled) return
-    triggerHaptic("grab")
-    prepareHaptic("tick")
-  }
-
-  const handleRelease = () => {
-    setDragPosition(null)
-    triggerHaptic("grab", RELEASE_HAPTIC_GAP_MS)
-  }
-
-  const handleSlide = ([position]: number[]) => {
-    slideHaptic(dragPosition ?? toPosition(current ?? min), position)
-    setDragPosition(position)
-    const next = snap(fromPosition(position))
-    if (next !== current) onValueChange(next)
-  }
-
-  const handleSlideCommit = ([position]: number[]) => {
-    onValueCommit?.(snap(fromPosition(position)))
-  }
+  const slideProps = useSlideGesture({
+    disabled,
+    onGrab: () => {
+      triggerHaptic("grab")
+      prepareHaptic("tick")
+    },
+    onSlide: position => {
+      slideHaptic(dragPosition ?? toPosition(current ?? min), position)
+      setDragPosition(position)
+      const next = snap(fromPosition(position))
+      if (next !== current) onValueChange(next)
+    },
+    onCommit: position => onValueCommit?.(snap(fromPosition(position))),
+    onRelease: () => {
+      setDragPosition(null)
+      triggerHaptic("grab", RELEASE_HAPTIC_GAP_MS)
+    },
+  })
 
   const stepFrom = (base: number, direction: number) => {
     if (!exponential) return snap(base + direction * step)
@@ -173,18 +171,15 @@ function Slider({
     <div className={cn("flex items-center gap-3", className)}>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <SliderPrimitive.Root
+          {...slideProps}
           value={[dragPosition ?? toPosition(current ?? min)]}
-          onValueChange={handleSlide}
-          onValueCommit={handleSlideCommit}
           onKeyDown={handleKeyDown}
-          onPointerDown={handlePointerDown}
-          onLostPointerCapture={handleRelease}
           min={0}
           max={POSITION_STEPS}
           step={1}
           disabled={disabled}
           className={cn(
-            "relative flex h-6 w-full touch-none select-none items-center data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+            "relative flex h-6 w-full touch-pan-y select-none items-center data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
             // Glide to the snapped value after a drag, a key press or a typed amount
             !dragging &&
               "[&>span:nth-child(2)]:transition-[left] [&>span:nth-child(2)]:duration-150 [&>span:nth-child(2)]:ease-out motion-reduce:[&>span:nth-child(2)]:transition-none",

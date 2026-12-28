@@ -109,4 +109,41 @@ describe("StepSlider", () => {
     expect(onChange).not.toHaveBeenCalled()
     expect(triggerHaptic).not.toHaveBeenCalled()
   })
+
+  it("only changes under a finger when it taps or slides sideways", () => {
+    const onChange = vi.fn()
+    render(<Harness onChange={onChange} />)
+    const root = thumb().closest(".touch-pan-y") as HTMLElement
+    root.getBoundingClientRect = () =>
+      ({ left: 0, width: 100, top: 0, height: 24 }) as DOMRect
+    root.setPointerCapture = vi.fn()
+    root.releasePointerCapture = vi.fn()
+    root.hasPointerCapture = () => true
+    const touch = (clientX: number) => ({
+      pointerId: 1,
+      pointerType: "touch",
+      clientX,
+      clientY: 10,
+    })
+    const release = () =>
+      fireEvent(root, new Event("lostpointercapture", { bubbles: true }))
+
+    fireEvent.pointerDown(root, touch(100))
+    fireEvent.pointerCancel(root, touch(100))
+    release()
+    expect(thumb()).toHaveAttribute("aria-valuetext", "1 h")
+
+    fireEvent.pointerDown(root, touch(50))
+    fireEvent.pointerMove(root, touch(100))
+    expect(thumb()).toHaveAttribute("aria-valuetext", "1 day")
+    fireEvent.pointerCancel(root, touch(100))
+    release()
+    expect(thumb()).toHaveAttribute("aria-valuetext", "1 h")
+    expect(onChange).not.toHaveBeenCalled()
+
+    fireEvent.pointerDown(root, touch(100))
+    fireEvent.pointerUp(root, touch(100))
+    release()
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("LONG")
+  })
 })
