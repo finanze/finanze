@@ -4487,7 +4487,7 @@
         "vacancyRate": "Vacance",
         "yearlyCosts": "Charges par an",
         "marginalTaxRate": "Taux marginal",
-        "yearlyAmortization": "Amortissement fiscal par an",
+        "yearlyAmortization": "Autres amortissements par an",
         "marketValue": "Valeur de marché",
         "saleYears": "Vendre dans",
         "saleExpenses": "Frais de vente",
@@ -4562,8 +4562,7 @@
       },
       "fieldHints": {
         "yearlyCosts": "Taxe foncière, copropriété, assurance et entretien",
-        "marginalTaxRate": "Si votre pays n'impose qu'une partie des revenus locatifs, indiquez le taux déjà réduit. En Espagne, avec la réduction de 50 %, la moitié.",
-        "yearlyAmortization": "Usure du bâtiment qui réduit l'impôt, pas le remboursement du prêt. En Espagne, 3 % de la construction, sans le terrain.",
+        "yearlyAmortization": "Meubles et travaux, par exemple, sans le bâtiment.",
         "saleExpenses": "Agence et remboursement anticipé du prêt"
       },
       "loan": {
@@ -5011,9 +5010,6 @@
     "labels": {
       "amount": "Montant",
       "frequency": "Fréquence",
-      "marginalTaxRate": "Taux marginal d'imposition (%) :",
-      "estimatedMonthlyTax": "Impôt mensuel estimé :",
-      "estimatedAnnualTax": "Impôt annuel estimé :",
       "monthlyPayment": "Échéance actuelle",
       "monthlyAmount": "Montant mensuel",
       "monthlyIncomeGross": "Revenu mensuel (brut) :",
@@ -5054,6 +5050,104 @@
         "principalOutstandingManualNote": "Si vous avez effectué des remboursements anticipés, il est préférable de saisir ce montant manuellement."
       }
     },
+    "taxes": {
+      "regime": "Type de location",
+      "country": "Pays du bien",
+      "unknownCountry": "Nous n'avons pas encore les règles de ce pays. Dans « Ajuster », vous pouvez choisir ce qui est déduit.",
+      "marginalRate": "Votre tranche marginale",
+      "marginalRateHint": "Le taux le plus élevé de votre impôt sur le revenu.",
+      "fixedRate": "Taux d'imposition",
+      "adjust": "Ajuster",
+      "deducted": "Ce qui est déduit du loyer",
+      "deductions": {
+        "costs": "Charges",
+        "interests": "Intérêts",
+        "amortizations": "Amortissement"
+      },
+      "whileVacant": "Aussi pendant que le bien est vacant",
+      "amortizationRate": "Amortissement par an",
+      "buildingShare": "Part du bâti",
+      "amortizationHint": "Usure du bâtiment, sur ce qu'il a coûté et sans le terrain.",
+      "ownAmortizationHint": "Les amortissements que vous avez saisis sont déjà déduits. Ajoutez un taux seulement s'ils n'incluent pas le bâtiment.",
+      "buildingShareHints": {
+        "ES": "La part bâtie figure sur l'avis de taxe foncière (IBI) : la valeur de la construction divisée par la valeur cadastrale."
+      },
+      "reduction": "Part non imposée",
+      "reductionBase": "Sur quoi elle se calcule",
+      "reductionBases": {
+        "PROFIT": "du bénéfice",
+        "INCOME": "du loyer"
+      },
+      "surcharge": "Supplément sur le taux",
+      "losses": "Les pertes réduisent l'impôt sur d'autres revenus",
+      "lossesExceptInterests": "Sauf les intérêts qui dépassent le loyer.",
+      "rent": "Loyer",
+      "base": "Base imposable",
+      "appliedRate": "Taux appliqué",
+      "tax": {
+        "monthly": "Impôt par mois",
+        "yearly": "Impôt par an"
+      },
+      "savedTax": {
+        "monthly": "Économie d'impôt par mois",
+        "yearly": "Économie d'impôt par an"
+      },
+      "savedTaxHint": "Seulement si vous avez d'autres revenus dont déduire la perte.",
+      "addRate": "Ajoutez votre tranche",
+      "summary": {
+        "deducts": "Moins {items}",
+        "nothing": "Aucune charge n'est déduite",
+        "PROFIT": "{rate} du bénéfice non imposés",
+        "INCOME": "{rate} du loyer non imposés",
+        "surcharge": "{rate} de supplément"
+      },
+      "regimes": {
+        "home": "Résidence principale du locataire",
+        "homeBelowIndex": "Résidence principale, sous l'indice des prix",
+        "homeOld": "Résidence principale, ancien contrat",
+        "noReduction": "Saisonnier, touristique ou grand propriétaire",
+        "navarreHome": "Résidence principale en Navarre",
+        "basqueHome": "Résidence principale au Pays basque",
+        "leaseShort": "Logement, moins de 5 ans",
+        "leaseMedium": "Logement, de 5 à 10 ans",
+        "leaseLong": "Logement, de 10 à 20 ans",
+        "flatRate": "Cedolare secca",
+        "flatRateAgreed": "Cedolare secca, canone concordato",
+        "ordinary": "Régime ordinaire (IRPEF)",
+        "emptyMicro": "Vide, micro-foncier",
+        "emptyReal": "Vide, régime réel",
+        "furnishedMicro": "Meublé, micro-BIC",
+        "furnishedReal": "Meublé, régime réel",
+        "general": "Régime général",
+        "custom": "Personnalisé"
+      },
+      "regimeHints": {
+        "home": "Le cas général depuis le 26 mai 2023. Pour les contrats depuis décembre 2026, il passe à 15-40 % si vous augmentez le loyer du contrat précédent.",
+        "homeBelowIndex": "Contrats depuis décembre 2026, sans être grand propriétaire, si le logement est loué pour la première fois ou si vous baissez le loyer de plus de 5 %. Il passe à 80 % lors des prolongations.",
+        "homeOld": "Contrats antérieurs au 26 mai 2023.",
+        "noReduction": "Pour les séjours de 30 nuits au plus, saisissez le loyer sans les 10 % de TVA.",
+        "navarreHome": "En zone tendue. Ailleurs il n'y a pas de réduction, retirez-la dans « Ajuster ».",
+        "basqueHome": "Imposé comme l'épargne : 19 % sur les premiers 7 500 €. Avec un loyer dans l'indice officiel, la part non imposée monte à 70 %.",
+        "leaseShort": "Les loyers de 2026 jusqu'à 2 300 € par mois paient 10 %.",
+        "leaseMedium": "Si le loyer ne dépasse pas de plus de moitié le plafond de la commune.",
+        "leaseLong": "Si le loyer ne dépasse pas de plus de moitié le plafond de la commune. À partir de 20 ans, 5 %.",
+        "flatRate": "Le loyer ne peut pas augmenter tant qu'elle dure. En location courte, 26 % à partir du deuxième logement.",
+        "flatRateAgreed": "Loyer fixé par l'accord local, dans les communes très demandées.",
+        "ordinary": "Ajoutez les surtaxes régionale et communale à votre tranche.",
+        "emptyMicro": "Jusqu'à 15 000 € de loyer par an. Avec un prêt, le régime réel est souvent plus avantageux.",
+        "emptyReal": "Les pertes réduisent d'autres revenus jusqu'à 10 700 € par an.",
+        "furnishedMicro": "Longue durée, jusqu'à 83 600 € de loyer par an. En meublé de tourisme non classé, 30 % et jusqu'à 15 000 €."
+      },
+      "countryHints": {
+        "DE": "L'amortissement est de 2,5 % avant 1925 et de 3 % après 2022. Si vous payez la surtaxe de solidarité, ajoutez-la à votre tranche.",
+        "LU": "Ajoutez la contribution au fonds pour l'emploi à votre tranche.",
+        "IE": "Ajoutez l'USC et le PRSI à votre tranche. La Local Property Tax n'est pas déductible.",
+        "BE": "En Belgique, si vous louez à un particulier, c'est le revenu cadastral qui est imposé et non le loyer, donc ce calcul ne s'applique pas."
+      },
+      "perYear": "{amount} par an",
+      "noCountry": "Choisissez le pays pour appliquer ses règles.",
+      "customHint": "Avec vos propres règles. Choisissez un type de location pour appliquer celles du pays."
+    },
     "amortizations": {
       "title": "Amortissements",
       "add": "Ajouter",
@@ -5061,7 +5155,8 @@
       "base": "Base",
       "percentage": "Pourcentage",
       "annual": "Annuel",
-      "empty": "Aucun amortissement ajouté"
+      "empty": "Aucun amortissement ajouté",
+      "buildingIncluded": "Le bâtiment est déjà amorti dans l'estimation fiscale. Ajoutez ici les meubles ou d'autres biens."
     },
     "placeholders": {
       "propertyName": "Nom du bien",

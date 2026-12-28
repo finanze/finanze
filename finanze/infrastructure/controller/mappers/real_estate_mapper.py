@@ -21,6 +21,7 @@ from domain.real_estate import (
     RentalData,
     Amortization,
 )
+from domain.rental_calculator import RentalTax
 
 
 def _empty_loan_payload():
@@ -181,10 +182,12 @@ def map_real_estate(body: dict, real_estate_id: UUID = None) -> RealEstate:
             ]
         mtr = rental_data.get("marginal_tax_rate")
         vr = rental_data.get("vacancy_rate")
+        tax = rental_data.get("tax")
         rental_data_obj = RentalData(
             amortizations=amortizations,
             marginal_tax_rate=Dezimal(mtr) if mtr is not None else None,
             vacancy_rate=Dezimal(vr) if vr is not None else None,
+            tax=RentalTax(**tax) if tax else None,
         )
 
     # Create real estate entity

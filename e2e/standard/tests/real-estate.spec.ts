@@ -1,6 +1,9 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from '../fixtures/auth'
 import { sessionHeaders } from '../helpers/session'
+
+// where the taxes are paid while it is not set
+test.use({ timezoneId: 'Europe/Madrid' })
 
 const NAME = 'E2E Rented Flat'
 const CALCULATION = '**/api/v1/calculations/rental'
@@ -150,9 +153,22 @@ test.describe('Real estate', () => {
         await price.fill('190000')
         await expect(summary).toContainText('€208,000.00')
 
+        // 30% of 210, until half of it is left out as in a main home in Spain
+        const tax = (scope: Page | Locator) =>
+            scope.getByRole('button', { name: /^Tax per month/ })
+        const kind = form.getByLabel('Kind of rental')
+        await expect(kind).toHaveValue('custom')
+        await expect(tax(form)).toContainText('€63.00')
+        await kind.selectOption({ label: 'Main home of the tenant' })
+        await expect(tax(form)).toContainText('€31.50')
+
         await form.getByRole('button', { name: 'Save', exact: true }).click()
         await expect(form).toBeHidden()
         await expect(page.getByText('5.47%', { exact: true })).toBeVisible()
+        await expect(tax(page)).toContainText('€31.50')
+        await expect(
+            page.getByText('Main home of the tenant', { exact: true }),
+        ).toBeVisible()
 
         await page.locator('button:has(svg.lucide-trash-2)').first().click()
         await page.getByRole('button', { name: 'Confirm', exact: true }).click()

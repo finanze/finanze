@@ -26,6 +26,7 @@ import {
 import { useAppContext } from "@/context/AppContext"
 import { useFinancialData } from "@/context/FinancialDataContext"
 import { useRentalAnalyses } from "@/hooks/useRentalAnalysis"
+import { useTaxCountry } from "@/hooks/useTaxCountry"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
 import type { RealEstate } from "@/types"
@@ -39,6 +40,7 @@ import {
   MAX_SCENARIOS,
   propertyFromScenario,
   scenarioFromProperty,
+  withUsualTax,
   type RentalScenario,
   type RentalScenarioInputs,
 } from "@/utils/rentalScenario"
@@ -69,7 +71,16 @@ export function RentalCalculator() {
   const { realEstateList } = useFinancialData()
   const currency = settings.general.defaultCurrency
 
-  const [scenarios, setScenarios] = useState(() => [newScenario(0)])
+  const taxCountry = useTaxCountry()
+  const [typed, setScenarios] = useState(() => [newScenario(0)])
+  const scenarios = useMemo(
+    () =>
+      typed.map(scenario => ({
+        ...scenario,
+        inputs: withUsualTax(scenario.inputs, taxCountry),
+      })),
+    [typed, taxCountry],
+  )
   const [selectedId, setSelectedId] = useState(scenarios[0].id)
   const [target, setTarget] = useState("6")
   const [buyer, setBuyer] = useState(DEFAULT_BUYER)
@@ -121,27 +132,30 @@ export function RentalCalculator() {
     )
     if (slot === undefined) return
     const added = newScenario(slot, inputs, name, mixId)
-    setScenarios([...scenarios, added])
+    setScenarios([...typed, added])
     setSelectedId(added.id)
   }
 
   // as a new one in the same place, so its fields and figures start over
   const clearActive = () => {
     const cleared = newScenario(active.slot)
-    setScenarios(scenarios.map(s => (s === active ? cleared : s)))
+    setScenarios(typed.map(s => (s.id === active.id ? cleared : s)))
     setSelectedId(cleared.id)
   }
 
   const removeActive = () => {
     const index = scenarios.indexOf(active)
-    const rest = scenarios.filter(s => s !== active)
+    const rest = typed.filter(s => s.id !== active.id)
     setScenarios(rest)
     setSelectedId(rest[Math.max(index - 1, 0)].id)
   }
 
   const loadProperty = (property: RealEstate) => {
-    const inputs = scenarioFromProperty(property, amount =>
-      convertCurrency(amount, property.currency, currency, exchangeRates),
+    const inputs = scenarioFromProperty(
+      property,
+      amount =>
+        convertCurrency(amount, property.currency, currency, exchangeRates),
+      taxCountry,
     )
     const { name } = property.basic_info
     if (isPriced(active.inputs)) addScenario(inputs, name)
@@ -221,6 +235,7 @@ export function RentalCalculator() {
             scenario={active}
             defaultName={defaultName(active)}
             currency={currency}
+            analysis={activeColumn.analysis}
             onChange={updateActive}
             buyer={buyer}
             onBuyerChange={setBuyer}
@@ -230,7 +245,10 @@ export function RentalCalculator() {
                 : () => addScenario(active.inputs, undefined, active.mixId)
             }
             onClear={
-              active.inputs === DEFAULT_INPUTS && !active.name
+              typed.some(
+                ({ id, inputs, name }) =>
+                  id === active.id && inputs === DEFAULT_INPUTS && !name,
+              )
                 ? undefined
                 : clearActive
             }

@@ -11,16 +11,25 @@ import { Button } from "@/components/ui/Button"
 import { Card, CardContent } from "@/components/ui/Card"
 import { Collapse } from "@/components/ui/Collapse"
 import { Input } from "@/components/ui/Input"
+import { Sensitive } from "@/components/ui/Sensitive"
 import { Slider } from "@/components/ui/Slider"
+import { RentalTaxFields } from "@/components/real-estate/RentalTaxFields"
+import { RentalTaxResult } from "@/components/real-estate/RentalTaxResult"
 import { useI18n } from "@/i18n"
+import { formatCurrency } from "@/lib/formatters"
 import { cn, getCurrencySymbol } from "@/lib/utils"
+import type { RentalAnalysis } from "@/types/rental"
 import { parseNumberInput } from "@/utils/manualData"
+import { pickRentalReturns } from "@/utils/rental"
 import {
   BUYER_RANGES,
   FIELD_RANGES,
   getInvalidBuyerFields,
   getInvalidFields,
+  hasBuildingAmortized,
+  taxSettingsOf,
   toggleUnit,
+  withTaxSettings,
   type BuyerInputs,
   type RentalScenario,
   type RentalScenarioInputs,
@@ -31,6 +40,7 @@ interface ScenarioFormProps {
   scenario: RentalScenario
   defaultName: string
   currency: string
+  analysis: RentalAnalysis | null
   onChange: (changes: Partial<RentalScenario>) => void
   /** The same for every scenario. */
   buyer: BuyerInputs
@@ -49,10 +59,11 @@ interface FieldProps {
   /** The currency by default. */
   suffix?: string
   placeholder?: string
+  /** Null to leave out the usual one. */
+  hint?: string | null
   className?: string
 }
 
-const TAX_FIELDS: ScenarioField[] = ["marginalTaxRate", "yearlyAmortization"]
 const SALE_FIELDS: ScenarioField[] = [
   "saleYears",
   "saleExpenses",
@@ -66,6 +77,7 @@ export function ScenarioForm({
   scenario,
   defaultName,
   currency,
+  analysis,
   onChange,
   buyer,
   onBuyerChange,
@@ -75,11 +87,13 @@ export function ScenarioForm({
   summary,
   footer,
 }: ScenarioFormProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const texts = t.calculations.rental
   const { inputs } = scenario
   const symbol = getCurrencySymbol(currency)
   const invalid = getInvalidFields(inputs)
+  const taxSettings = taxSettingsOf(inputs)
+  const returns = pickRentalReturns(analysis, true)
   const invalidBuyer = getInvalidBuyerFields(buyer)
   const fieldHints: Partial<Record<ScenarioField, string>> = texts.fieldHints
   const buyerHints: Partial<Record<keyof BuyerInputs, string>> =
@@ -92,6 +106,7 @@ export function ScenarioForm({
     field,
     suffix = symbol,
     placeholder,
+    hint = fieldHints[field],
     className,
   }: FieldProps) => {
     const hasUnit = field === "expenses" || field === "financed"
@@ -105,7 +120,7 @@ export function ScenarioForm({
         value={inputs[field]}
         onChange={value => setInputs({ [field]: value })}
         suffix={suffix}
-        hint={fieldHints[field]}
+        hint={hint ?? undefined}
         placeholder={placeholder}
         range={FIELD_RANGES[field]}
         isInvalid={invalid.has(field)}
@@ -233,17 +248,42 @@ export function ScenarioForm({
         <Section
           title={texts.sections.taxes}
           collapsible
-          forceOpen={TAX_FIELDS.some(field => invalid.has(field))}
+          aside={
+            taxSettings.rate === null ? (
+              t.realEstate.taxes.addRate
+            ) : returns?.tax != null ? (
+              <Sensitive>
+                {t.realEstate.taxes.perYear.replace(
+                  "{amount}",
+                  formatCurrency(returns.tax * 12, locale, currency),
+                )}
+              </Sensitive>
+            ) : null
+          }
         >
-          {renderField({
-            field: "marginalTaxRate",
-            suffix: "%",
-            className: "col-span-2",
-          })}
-          {renderField({
-            field: "yearlyAmortization",
-            className: "col-span-2",
-          })}
+          <div className="col-span-2 space-y-3">
+            <RentalTaxFields
+              key={scenario.id}
+              settings={taxSettings}
+              onChange={settings =>
+                onChange({ inputs: withTaxSettings(inputs, settings) })
+              }
+              hasBuildingAmortized={hasBuildingAmortized(inputs)}
+              otherAmortization={renderField({
+                field: "yearlyAmortization",
+                className: "col-span-2",
+                ...(hasBuildingAmortized(inputs) && { hint: null }),
+              })}
+            />
+            {returns && taxSettings.rate !== null && (
+              <RentalTaxResult
+                returns={returns}
+                settings={taxSettings}
+                currency={currency}
+                months={12}
+              />
+            )}
+          </div>
         </Section>
 
         <Section
@@ -289,9 +329,17 @@ interface SectionProps {
   collapsible?: boolean
   /** Keeps it open while something inside needs to be corrected. */
   forceOpen?: boolean
+  /** What it comes to, while it is closed. */
+  aside?: ReactNode
 }
 
-function Section({ title, children, collapsible, forceOpen }: SectionProps) {
+function Section({
+  title,
+  children,
+  collapsible,
+  forceOpen,
+  aside,
+}: SectionProps) {
   const [open, setOpen] = useState(false)
   const contentId = useId()
   const fields = <div className="grid grid-cols-2 gap-3">{children}</div>
@@ -314,9 +362,14 @@ function Section({ title, children, collapsible, forceOpen }: SectionProps) {
           onClick={() => setOpen(!isOpen)}
           aria-expanded={isOpen}
           aria-controls={contentId}
-          className="flex w-full items-center justify-between text-sm font-medium"
+          className="flex w-full items-center gap-2 text-sm font-medium"
         >
-          {title}
+          <span className="flex-1 text-left">{title}</span>
+          {!isOpen && aside && (
+            <span className="text-xs font-normal text-muted-foreground">
+              {aside}
+            </span>
+          )}
           <ChevronDown
             className={cn(
               "h-4 w-4 text-muted-foreground transition-transform",

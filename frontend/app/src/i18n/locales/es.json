@@ -4575,7 +4575,7 @@
         "vacancyRate": "Vacancia",
         "yearlyCosts": "Gastos al año",
         "marginalTaxRate": "Tramo marginal",
-        "yearlyAmortization": "Amortización fiscal al año",
+        "yearlyAmortization": "Otras amortizaciones al año",
         "marketValue": "Valor de mercado",
         "saleYears": "Vender en",
         "saleExpenses": "Gastos de venta",
@@ -4650,8 +4650,7 @@
       },
       "fieldHints": {
         "yearlyCosts": "IBI, comunidad, seguro y mantenimiento",
-        "marginalTaxRate": "Si tu país reduce el rendimiento del alquiler, pon el tramo ya reducido. En España, con la reducción del 50 %, la mitad.",
-        "yearlyAmortization": "Desgaste del edificio que se resta del impuesto, no lo que devuelves del préstamo. En España, el 3 % de la construcción, sin el suelo.",
+        "yearlyAmortization": "Muebles y reformas, por ejemplo, sin contar el edificio.",
         "saleExpenses": "Agencia y cancelar el préstamo"
       },
       "loan": {
@@ -5100,9 +5099,6 @@
     "labels": {
       "amount": "Importe",
       "frequency": "Frecuencia",
-      "marginalTaxRate": "Tramo marginal (%):",
-      "estimatedMonthlyTax": "Impuestos estimados mensuales:",
-      "estimatedAnnualTax": "Impuestos estimados anuales:",
       "monthlyPayment": "Cuota actual",
       "monthlyAmount": "Importe mensual",
       "monthlyIncomeGross": "Ingresos mensuales (bruto):",
@@ -5143,6 +5139,104 @@
         "principalOutstandingManualNote": "Si has hecho amortizaciones anticipadas, es mejor introducir este importe manualmente."
       }
     },
+    "taxes": {
+      "regime": "Tipo de alquiler",
+      "country": "País del inmueble",
+      "unknownCountry": "Aún no tenemos las reglas de este país. En «Ajustar» puedes elegir qué se resta.",
+      "marginalRate": "Tu tramo marginal",
+      "marginalRateHint": "El porcentaje más alto que pagas en la renta.",
+      "fixedRate": "Tipo del impuesto",
+      "adjust": "Ajustar",
+      "deducted": "Qué se resta del alquiler",
+      "deductions": {
+        "costs": "Gastos",
+        "interests": "Intereses",
+        "amortizations": "Amortización"
+      },
+      "whileVacant": "También mientras el piso está vacío",
+      "amortizationRate": "Amortización al año",
+      "buildingShare": "Parte construida",
+      "amortizationHint": "Desgaste del edificio, sobre lo que costó y sin contar el suelo.",
+      "ownAmortizationHint": "Ya se restan las amortizaciones que pusiste a mano. Añade un porcentaje solo si no incluyen el edificio.",
+      "buildingShareHints": {
+        "ES": "La parte construida sale del recibo del IBI: el valor de la construcción entre el valor catastral."
+      },
+      "reduction": "Parte sin impuestos",
+      "reductionBase": "Sobre qué se calcula",
+      "reductionBases": {
+        "PROFIT": "del beneficio",
+        "INCOME": "del alquiler"
+      },
+      "surcharge": "Recargo sobre el tipo",
+      "losses": "Si hay pérdidas, rebajan el impuesto de otras rentas",
+      "lossesExceptInterests": "Salvo los intereses que superen el alquiler.",
+      "rent": "Alquiler",
+      "base": "Base imponible",
+      "appliedRate": "Tipo aplicado",
+      "tax": {
+        "monthly": "Impuesto al mes",
+        "yearly": "Impuesto al año"
+      },
+      "savedTax": {
+        "monthly": "Ahorro de impuestos al mes",
+        "yearly": "Ahorro de impuestos al año"
+      },
+      "savedTaxHint": "Solo si tienes otras rentas de las que restar la pérdida.",
+      "addRate": "Añade tu tramo",
+      "summary": {
+        "deducts": "Se restan {items}",
+        "nothing": "No se resta ningún gasto",
+        "PROFIT": "{rate} del beneficio sin impuestos",
+        "INCOME": "{rate} del alquiler sin impuestos",
+        "surcharge": "{rate} de recargo"
+      },
+      "regimes": {
+        "home": "Vivienda habitual",
+        "homeBelowIndex": "Vivienda habitual, bajo el índice de precios",
+        "homeOld": "Vivienda habitual, contrato antiguo",
+        "noReduction": "Temporada, turístico o gran tenedor",
+        "navarreHome": "Vivienda habitual en Navarra",
+        "basqueHome": "Vivienda habitual en el País Vasco",
+        "leaseShort": "Vivienda, menos de 5 años",
+        "leaseMedium": "Vivienda, de 5 a 10 años",
+        "leaseLong": "Vivienda, de 10 a 20 años",
+        "flatRate": "Cedolare secca",
+        "flatRateAgreed": "Cedolare secca, canone concordato",
+        "ordinary": "Régimen ordinario (IRPEF)",
+        "emptyMicro": "Vacío, micro-foncier",
+        "emptyReal": "Vacío, régimen real",
+        "furnishedMicro": "Amueblado, micro-BIC",
+        "furnishedReal": "Amueblado, régimen real",
+        "general": "Régimen general",
+        "custom": "Personalizado"
+      },
+      "regimeHints": {
+        "home": "El caso general desde el 26 de mayo de 2023. En contratos desde diciembre de 2026 baja al 15-40 % si subes la renta respecto al contrato anterior.",
+        "homeBelowIndex": "Contratos desde diciembre de 2026, sin ser gran tenedor, si es el primer alquiler del piso o bajas la renta más de un 5 %. En las prórrogas baja al 80 %.",
+        "homeOld": "Contratos anteriores al 26 de mayo de 2023.",
+        "noReduction": "En estancias de hasta 30 noches, escribe el alquiler sin el 10 % de IVA.",
+        "navarreHome": "En zona tensionada. Fuera de ella no hay reducción, así que quítala en «Ajustar».",
+        "basqueHome": "Tributa como ahorro: el 19 % en los primeros 7.500 €. Con la renta dentro del índice oficial, la parte sin impuestos sube al 70 %.",
+        "leaseShort": "Las rentas de 2026 de hasta 2.300 € al mes pagan el 10 %.",
+        "leaseMedium": "Si el alquiler no supera en más de la mitad el límite del municipio.",
+        "leaseLong": "Si el alquiler no supera en más de la mitad el límite del municipio. Desde 20 años, el 5 %.",
+        "flatRate": "No deja subir el alquiler mientras dura. En alquileres cortos, el 26 % desde el segundo piso.",
+        "flatRateAgreed": "Alquiler fijado por el acuerdo local, en municipios con mucha demanda.",
+        "ordinary": "Suma a tu tramo las adicionales regional y municipal.",
+        "emptyMicro": "Hasta 15.000 € de alquiler al año. Con hipoteca suele convenir el régimen real.",
+        "emptyReal": "Las pérdidas rebajan otras rentas hasta 10.700 € al año.",
+        "furnishedMicro": "Larga duración, hasta 83.600 € de alquiler al año. En turístico sin clasificar, el 30 % y hasta 15.000 €."
+      },
+      "countryHints": {
+        "DE": "Se amortiza el 2,5 % si es anterior a 1925 y el 3 % si es posterior a 2022. Si pagas el recargo de solidaridad, súmalo a tu tramo.",
+        "LU": "Suma a tu tramo la contribución al fondo para el empleo.",
+        "IE": "Suma el USC y el PRSI a tu tramo. El Local Property Tax no se puede restar.",
+        "BE": "En Bélgica, si alquilas a un particular, no tributa el alquiler sino la renta catastral, así que esta cuenta no sirve."
+      },
+      "perYear": "{amount} al año",
+      "noCountry": "Elige el país para aplicar sus reglas.",
+      "customHint": "Con tus propias reglas. Si eliges un tipo de alquiler, se aplican las del país."
+    },
     "amortizations": {
       "title": "Amortizaciones",
       "add": "Añadir",
@@ -5150,7 +5244,8 @@
       "base": "Base",
       "percentage": "Porcentaje",
       "annual": "Anual",
-      "empty": "No hay amortizaciones"
+      "empty": "No hay amortizaciones",
+      "buildingIncluded": "El edificio ya se amortiza en la estimación fiscal. Añade aquí los muebles u otros bienes."
     },
     "placeholders": {
       "propertyName": "Nombre de la propiedad",

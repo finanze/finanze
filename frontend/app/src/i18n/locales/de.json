@@ -4563,7 +4563,7 @@
         "vacancyRate": "Leerstand",
         "yearlyCosts": "Kosten pro Jahr",
         "marginalTaxRate": "Grenzsteuersatz",
-        "yearlyAmortization": "Steuerliche Abschreibung pro Jahr",
+        "yearlyAmortization": "Weitere Abschreibungen pro Jahr",
         "marketValue": "Marktwert",
         "saleYears": "Verkauf in",
         "saleExpenses": "Verkaufskosten",
@@ -4638,8 +4638,7 @@
       },
       "fieldHints": {
         "yearlyCosts": "Grundsteuer, Hausgeld, Versicherung und Instandhaltung",
-        "marginalTaxRate": "Wenn dein Land nur einen Teil der Mieteinkünfte besteuert, gib den reduzierten Satz ein. In Spanien bei 50 % Ermäßigung die Hälfte.",
-        "yearlyAmortization": "Abnutzung des Gebäudes, die die Steuer senkt, nicht die Tilgung. In Spanien 3 % des Gebäudewerts, ohne Grundstück.",
+        "yearlyAmortization": "Zum Beispiel Möbel und Renovierungen, ohne das Gebäude.",
         "saleExpenses": "Makler und vorzeitige Kreditablösung"
       },
       "loan": {
@@ -5087,9 +5086,6 @@
     "labels": {
       "amount": "Betrag",
       "frequency": "Häufigkeit",
-      "marginalTaxRate": "Grenzsteuersatz (%):",
-      "estimatedMonthlyTax": "Geschätzte monatliche Steuer:",
-      "estimatedAnnualTax": "Geschätzte jährliche Steuer:",
       "monthlyPayment": "Aktuelle Rate",
       "monthlyAmount": "Monatlicher Betrag",
       "monthlyIncomeGross": "Monatliche Einnahmen (brutto):",
@@ -5130,6 +5126,104 @@
         "principalOutstandingManualNote": "Wenn du Sondertilgungen geleistet hast, gib diesen Betrag besser manuell ein."
       }
     },
+    "taxes": {
+      "regime": "Art der Vermietung",
+      "country": "Land der Immobilie",
+      "unknownCountry": "Für dieses Land haben wir noch keine Regeln. Unter „Anpassen“ kannst du wählen, was abgezogen wird.",
+      "marginalRate": "Dein Grenzsteuersatz",
+      "marginalRateHint": "Der höchste Satz, den du bei der Einkommensteuer zahlst.",
+      "fixedRate": "Steuersatz",
+      "adjust": "Anpassen",
+      "deducted": "Was von der Miete abgezogen wird",
+      "deductions": {
+        "costs": "Kosten",
+        "interests": "Zinsen",
+        "amortizations": "Abschreibung"
+      },
+      "whileVacant": "Auch während die Immobilie leer steht",
+      "amortizationRate": "Abschreibung pro Jahr",
+      "buildingShare": "Gebäudeanteil",
+      "amortizationHint": "Abnutzung des Gebäudes, auf die Gesamtkosten ohne Grundstück.",
+      "ownAmortizationHint": "Die von dir eingegebenen Abschreibungen werden bereits abgezogen. Gib nur dann einen Satz ein, wenn sie das Gebäude nicht enthalten.",
+      "buildingShareHints": {
+        "ES": "Der Gebäudeanteil steht im Grundsteuerbescheid (IBI): der Gebäudewert geteilt durch den Katasterwert."
+      },
+      "reduction": "Steuerfreier Teil",
+      "reductionBase": "Wovon er berechnet wird",
+      "reductionBases": {
+        "PROFIT": "des Gewinns",
+        "INCOME": "der Miete"
+      },
+      "surcharge": "Zuschlag auf den Satz",
+      "losses": "Verluste senken die Steuer auf andere Einkünfte",
+      "lossesExceptInterests": "Außer den Zinsen, die die Miete übersteigen.",
+      "rent": "Miete",
+      "base": "Bemessungsgrundlage",
+      "appliedRate": "Angewandter Satz",
+      "tax": {
+        "monthly": "Steuer pro Monat",
+        "yearly": "Steuer pro Jahr"
+      },
+      "savedTax": {
+        "monthly": "Steuerersparnis pro Monat",
+        "yearly": "Steuerersparnis pro Jahr"
+      },
+      "savedTaxHint": "Nur wenn du andere Einkünfte hast, von denen der Verlust abgezogen wird.",
+      "addRate": "Satz eingeben",
+      "summary": {
+        "deducts": "Abzüglich {items}",
+        "nothing": "Es werden keine Kosten abgezogen",
+        "PROFIT": "{rate} des Gewinns steuerfrei",
+        "INCOME": "{rate} der Miete steuerfrei",
+        "surcharge": "{rate} Zuschlag"
+      },
+      "regimes": {
+        "home": "Hauptwohnung des Mieters",
+        "homeBelowIndex": "Hauptwohnung, unter dem Preisindex",
+        "homeOld": "Hauptwohnung, alter Vertrag",
+        "noReduction": "Auf Zeit, Ferienwohnung oder Großvermieter",
+        "navarreHome": "Hauptwohnung in Navarra",
+        "basqueHome": "Hauptwohnung im Baskenland",
+        "leaseShort": "Wohnung, unter 5 Jahren",
+        "leaseMedium": "Wohnung, 5 bis 10 Jahre",
+        "leaseLong": "Wohnung, 10 bis 20 Jahre",
+        "flatRate": "Cedolare secca",
+        "flatRateAgreed": "Cedolare secca, canone concordato",
+        "ordinary": "Normale Besteuerung (IRPEF)",
+        "emptyMicro": "Unmöbliert, micro-foncier",
+        "emptyReal": "Unmöbliert, régime réel",
+        "furnishedMicro": "Möbliert, micro-BIC",
+        "furnishedReal": "Möbliert, régime réel",
+        "general": "Allgemeine Regelung",
+        "custom": "Benutzerdefiniert"
+      },
+      "regimeHints": {
+        "home": "Der Normalfall seit dem 26. Mai 2023. Bei Verträgen ab Dezember 2026 sinkt er auf 15-40 %, wenn du die Miete gegenüber dem vorherigen Vertrag erhöhst.",
+        "homeBelowIndex": "Verträge ab Dezember 2026, nicht für Großvermieter, bei der ersten Vermietung der Wohnung oder wenn du die Miete um mehr als 5 % senkst. Bei Verlängerungen sinkt er auf 80 %.",
+        "homeOld": "Verträge vor dem 26. Mai 2023.",
+        "noReduction": "Bei Aufenthalten bis 30 Nächte gib die Miete ohne die 10 % MwSt. ein.",
+        "navarreHome": "In angespannten Gebieten. Außerhalb gibt es keine Ermäßigung, entferne sie dann unter „Anpassen“.",
+        "basqueHome": "Wird wie Ersparnisse besteuert: 19 % auf die ersten 7.500 €. Mit einer Miete innerhalb des offiziellen Index steigt der steuerfreie Teil auf 70 %.",
+        "leaseShort": "Mieten von 2026 bis 2.300 € im Monat zahlen 10 %.",
+        "leaseMedium": "Wenn die Miete die Obergrenze der Gemeinde um höchstens die Hälfte übersteigt.",
+        "leaseLong": "Wenn die Miete die Obergrenze der Gemeinde um höchstens die Hälfte übersteigt. Ab 20 Jahren 5 %.",
+        "flatRate": "Die Miete darf solange nicht erhöht werden. Bei Kurzzeitmiete 26 % ab der zweiten Wohnung.",
+        "flatRateAgreed": "Durch die örtliche Vereinbarung festgelegte Miete, in Gemeinden mit hoher Nachfrage.",
+        "ordinary": "Rechne die regionalen und kommunalen Zuschläge zu deinem Satz hinzu.",
+        "emptyMicro": "Bis 15.000 € Miete pro Jahr. Mit Hypothek ist das régime réel meist günstiger.",
+        "emptyReal": "Verluste senken andere Einkünfte um bis zu 10.700 € pro Jahr.",
+        "furnishedMicro": "Langzeitmiete, bis 83.600 € Miete pro Jahr. Für nicht klassifizierte Ferienwohnungen 30 % und bis 15.000 €."
+      },
+      "countryHints": {
+        "DE": "Vor 1925 gebaut werden 2,5 % abgeschrieben, nach 2022 gebaut 3 %. Falls du den Solidaritätszuschlag zahlst, rechne ihn zu deinem Satz hinzu.",
+        "LU": "Rechne den Beitrag zum Beschäftigungsfonds zu deinem Satz hinzu.",
+        "IE": "Rechne USC und PRSI zu deinem Satz hinzu. Die Local Property Tax ist nicht abziehbar.",
+        "BE": "In Belgien wird bei Vermietung an Privatpersonen nicht die Miete, sondern der Katasterertrag besteuert, daher gilt diese Schätzung nicht."
+      },
+      "perYear": "{amount} pro Jahr",
+      "noCountry": "Wähle das Land, um seine Regeln anzuwenden.",
+      "customHint": "Mit deinen eigenen Regeln. Wähle eine Art der Vermietung, um die des Landes anzuwenden."
+    },
     "amortizations": {
       "title": "Abschreibungen",
       "add": "Hinzufügen",
@@ -5137,7 +5231,8 @@
       "base": "Basis",
       "percentage": "Prozentsatz",
       "annual": "Jährlich",
-      "empty": "Keine Abschreibungen hinzugefügt"
+      "empty": "Keine Abschreibungen hinzugefügt",
+      "buildingIncluded": "Das Gebäude wird in der Steuerschätzung schon abgeschrieben. Füge hier Möbel oder andere Güter hinzu."
     },
     "placeholders": {
       "propertyName": "Name der Immobilie",

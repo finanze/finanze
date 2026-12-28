@@ -1,4 +1,5 @@
 import json
+from dataclasses import asdict
 from datetime import datetime
 from typing import Optional
 from uuid import UUID, uuid4
@@ -30,6 +31,7 @@ from domain.real_estate import (
     Valuation,
     ValuationInfo,
 )
+from domain.rental_calculator import RentalTax
 from infrastructure.repository.db.client import DBClient
 from infrastructure.repository.real_estate.queries import RealEstateQueries
 
@@ -158,6 +160,12 @@ def _serialize_rental_data(rental_data: Optional[RentalData]) -> Optional[dict]:
         if rental_data.vacancy_rate is not None
         else None,
         "amortizations": amortizations,
+        "tax": {
+            name: str(value) if isinstance(value, Dezimal) else value
+            for name, value in asdict(rental_data.tax).items()
+        }
+        if rental_data.tax
+        else None,
     }
 
 
@@ -188,10 +196,12 @@ def _deserialize_rental_data(data: Optional[str | bytes]) -> Optional[RentalData
         ]
     mtr = parsed.get("marginal_tax_rate")
     vr = parsed.get("vacancy_rate")
+    tax = parsed.get("tax")
     return RentalData(
         amortizations=amortizations,
         marginal_tax_rate=Dezimal(mtr) if mtr is not None else None,
         vacancy_rate=Dezimal(vr) if vr is not None else None,
+        tax=RentalTax(**tax) if tax else None,
     )
 
 

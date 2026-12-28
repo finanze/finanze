@@ -18,6 +18,7 @@ from domain.rental_calculator import (
     RentalFlow,
     RentalLoan,
     RentalParams,
+    RentalTax,
 )
 from pydantic.dataclasses import dataclass
 
@@ -136,6 +137,7 @@ class RentalData:
     amortizations: List[Amortization]
     marginal_tax_rate: Optional[Dezimal] = None
     vacancy_rate: Optional[Dezimal] = None
+    tax: Optional[RentalTax] = None
 
 
 @dataclass
@@ -237,6 +239,7 @@ class RealEstate:
             if rental_data
             else [],
             marginal_tax_rate=rental_data.marginal_tax_rate if rental_data else None,
+            tax=(rental_data and rental_data.tax) or RentalTax(),
         )
 
 

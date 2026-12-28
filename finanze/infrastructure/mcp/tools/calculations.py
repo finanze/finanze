@@ -13,10 +13,11 @@ from domain.earnings_expenses import FlowFrequency
 from domain.forecast import ForecastRequest
 from domain.global_position import InstallmentFrequency, InterestType
 from domain.loan_calculator import LoanCalculationParams
-from domain.rental_calculator import RentalParams
+from domain.rental_calculator import RentalParams, RentalTax
 from pydantic import BaseModel, Field
 
 from infrastructure.mcp.registry import ToolRegistry
+from infrastructure.mcp.tools.rental_tax import RentalTaxInput
 from infrastructure.mcp.use_cases import McpUseCases
 
 Rate = Annotated[
@@ -226,6 +227,12 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         marginal_tax_rate: Annotated[
             Optional[Decimal], Field(ge=0, le=1, description="As a fraction.")
         ] = None,
+        tax: Annotated[
+            Optional[RentalTaxInput],
+            Field(
+                description="How the rent is taxed. If omitted, the marginal rate applies to the rent minus costs, interests and depreciation."
+            ),
+        ] = None,
         projection: Annotated[
             Optional[RentalProjectionInput],
             Field(
@@ -266,6 +273,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 vacancy_rate=vacancy_rate,
                 annual_amortizations=[annual_amortization],
                 marginal_tax_rate=marginal_tax_rate,
+                tax=RentalTax(**tax.model_dump()) if tax else RentalTax(),
                 projection=projection.model_dump() if projection else None,
                 target_coc=target_coc,
                 buyer=buyer.model_dump() if buyer else None,

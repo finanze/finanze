@@ -1,6 +1,9 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from '../fixtures/auth'
 
+// where the taxes are paid while it is not set
+test.use({ timezoneId: 'Europe/Madrid' })
+
 const NAME = 'E2E Simulated Flat'
 const CALCULATION = '**/api/v1/calculations/rental'
 
@@ -280,5 +283,36 @@ test.describe('Rental calculator', () => {
             page.getByRole('columnheader', { name: '70% at 3%, 30 years' }),
         ).toBeVisible()
         await expect(field(page, 'Term').first()).toHaveValue('30')
+    })
+
+    test('estimates the taxes with the rules of the country', async ({
+        authenticatedPage: page,
+    }) => {
+        await openCalculator(page)
+        await field(page, 'Price').fill('150000')
+        await field(page, 'Monthly rent').fill('900')
+        await field(page, 'Yearly costs').fill('1200')
+
+        const section = page.getByRole('button', { name: /^Taxes/ })
+        const tax = page.getByRole('button', { name: /^Tax per year/ })
+        await expect(section).toContainText('Add your rate')
+        await section.click()
+        await expect(tax).toHaveCount(0)
+
+        // half of 10,800 less costs, interests and 3% of the building
+        await field(page, 'Your marginal tax rate').fill('36')
+        await expect(tax).toContainText('€715.50')
+
+        // a flat 21% of the rent, or of what is left when the costs count
+        await page.getByTestId('country-select').click()
+        await page.getByTestId('country-option-IT').click()
+        await expect(field(page, 'Tax rate')).toHaveValue('21')
+        await expect(tax).toContainText('€2,268.00')
+        await page.getByRole('button', { name: /Adjust/ }).click()
+        await page.getByRole('button', { name: 'Costs', exact: true }).click()
+        await expect(tax).toContainText('€2,016.00')
+        await expect(page.getByLabel('Kind of rental')).toHaveValue('custom')
+        await section.click()
+        await expect(section).toContainText('€2,016.00 a year')
     })
 })

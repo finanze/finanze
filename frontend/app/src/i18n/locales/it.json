@@ -4556,7 +4556,7 @@
         "vacancyRate": "Sfitto",
         "yearlyCosts": "Costi all'anno",
         "marginalTaxRate": "Aliquota marginale",
-        "yearlyAmortization": "Ammortamento fiscale all'anno",
+        "yearlyAmortization": "Altri ammortamenti all'anno",
         "marketValue": "Valore di mercato",
         "saleYears": "Vendere tra",
         "saleExpenses": "Spese di vendita",
@@ -4631,8 +4631,7 @@
       },
       "fieldHints": {
         "yearlyCosts": "IMU, condominio, assicurazione e manutenzione",
-        "marginalTaxRate": "Se il tuo paese tassa solo una parte del reddito da affitto, inserisci l'aliquota già ridotta. In Spagna, con la riduzione del 50%, la metà.",
-        "yearlyAmortization": "Usura dell'edificio che riduce l'imposta, non il rimborso del prestito. In Spagna, il 3% della costruzione, senza il terreno.",
+        "yearlyAmortization": "Mobili e ristrutturazioni, per esempio, senza l'edificio.",
         "saleExpenses": "Agenzia ed estinzione anticipata del prestito"
       },
       "loan": {
@@ -5080,9 +5079,6 @@
     "labels": {
       "amount": "Importo",
       "frequency": "Frequenza",
-      "marginalTaxRate": "Aliquota marginale (%):",
-      "estimatedMonthlyTax": "Imposta mensile stimata:",
-      "estimatedAnnualTax": "Imposta annua stimata:",
       "monthlyPayment": "Rata attuale",
       "monthlyAmount": "Importo mensile",
       "monthlyIncomeGross": "Reddito mensile (lordo):",
@@ -5123,6 +5119,104 @@
         "principalOutstandingManualNote": "Se hai effettuato rimborsi anticipati, è meglio inserire questo importo manualmente."
       }
     },
+    "taxes": {
+      "regime": "Tipo di affitto",
+      "country": "Paese dell'immobile",
+      "unknownCountry": "Non abbiamo ancora le regole di questo paese. In «Modifica» puoi scegliere cosa si detrae.",
+      "marginalRate": "La tua aliquota marginale",
+      "marginalRateHint": "L'aliquota più alta che paghi sul reddito.",
+      "fixedRate": "Aliquota",
+      "adjust": "Modifica",
+      "deducted": "Cosa si sottrae dall'affitto",
+      "deductions": {
+        "costs": "Spese",
+        "interests": "Interessi",
+        "amortizations": "Ammortamento"
+      },
+      "whileVacant": "Anche mentre l'immobile è vuoto",
+      "amortizationRate": "Ammortamento annuo",
+      "buildingShare": "Quota dell'edificio",
+      "amortizationHint": "Usura dell'edificio, su quanto è costato e senza il terreno.",
+      "ownAmortizationHint": "Gli ammortamenti che hai inserito si sottraggono già. Aggiungi una percentuale solo se non includono l'edificio.",
+      "buildingShareHints": {
+        "ES": "La parte costruita è nella bolletta dell'imposta sugli immobili (IBI): il valore della costruzione diviso per il valore catastale."
+      },
+      "reduction": "Parte esente",
+      "reductionBase": "Su cosa si calcola",
+      "reductionBases": {
+        "PROFIT": "dell'utile",
+        "INCOME": "dell'affitto"
+      },
+      "surcharge": "Supplemento sull'aliquota",
+      "losses": "Le perdite riducono le tasse su altri redditi",
+      "lossesExceptInterests": "Tranne gli interessi che superano l'affitto.",
+      "rent": "Affitto",
+      "base": "Base imponibile",
+      "appliedRate": "Aliquota applicata",
+      "tax": {
+        "monthly": "Imposta al mese",
+        "yearly": "Imposta all'anno"
+      },
+      "savedTax": {
+        "monthly": "Risparmio fiscale al mese",
+        "yearly": "Risparmio fiscale all'anno"
+      },
+      "savedTaxHint": "Solo se hai altri redditi da cui sottrarre la perdita.",
+      "addRate": "Aggiungi l'aliquota",
+      "summary": {
+        "deducts": "Si sottraggono {items}",
+        "nothing": "Non si sottrae nessuna spesa",
+        "PROFIT": "{rate} dell'utile esente",
+        "INCOME": "{rate} dell'affitto esente",
+        "surcharge": "{rate} di supplemento"
+      },
+      "regimes": {
+        "home": "Abitazione principale dell'inquilino",
+        "homeBelowIndex": "Abitazione principale, sotto l'indice dei prezzi",
+        "homeOld": "Abitazione principale, vecchio contratto",
+        "noReduction": "Stagionale, turistico o grande proprietario",
+        "navarreHome": "Abitazione principale in Navarra",
+        "basqueHome": "Abitazione principale nei Paesi Baschi",
+        "leaseShort": "Abitazione, meno di 5 anni",
+        "leaseMedium": "Abitazione, da 5 a 10 anni",
+        "leaseLong": "Abitazione, da 10 a 20 anni",
+        "flatRate": "Cedolare secca",
+        "flatRateAgreed": "Cedolare secca, canone concordato",
+        "ordinary": "Regime ordinario (IRPEF)",
+        "emptyMicro": "Vuoto, micro-foncier",
+        "emptyReal": "Vuoto, régime réel",
+        "furnishedMicro": "Arredato, micro-BIC",
+        "furnishedReal": "Arredato, régime réel",
+        "general": "Regime generale",
+        "custom": "Personalizzato"
+      },
+      "regimeHints": {
+        "home": "Il caso generale dal 26 maggio 2023. Nei contratti da dicembre 2026 scende al 15-40% se aumenti l'affitto rispetto al contratto precedente.",
+        "homeBelowIndex": "Contratti da dicembre 2026, senza essere un grande proprietario, se è il primo affitto della casa o se riduci l'affitto di oltre il 5%. Nelle proroghe scende all'80%.",
+        "homeOld": "Contratti precedenti al 26 maggio 2023.",
+        "noReduction": "Per soggiorni fino a 30 notti, inserisci l'affitto senza il 10% di IVA.",
+        "navarreHome": "Nelle zone ad alta tensione abitativa. Altrove non c'è riduzione, quindi toglila in «Modifica».",
+        "basqueHome": "Tassato come risparmio: 19% sui primi 7.500 €. Con un affitto entro l'indice ufficiale, la parte esente sale al 70%.",
+        "leaseShort": "Gli affitti del 2026 fino a 2.300 € al mese pagano il 10%.",
+        "leaseMedium": "Se l'affitto non supera di oltre la metà il limite del comune.",
+        "leaseLong": "Se l'affitto non supera di oltre la metà il limite del comune. Da 20 anni, il 5%.",
+        "flatRate": "Finché dura non si può aumentare l'affitto. Negli affitti brevi, 26% dalla seconda casa.",
+        "flatRateAgreed": "Canone fissato dall'accordo locale, nei comuni ad alta tensione abitativa.",
+        "ordinary": "Aggiungi alla tua aliquota le addizionali regionale e comunale.",
+        "emptyMicro": "Fino a 15.000 € di affitto all'anno. Con un mutuo conviene spesso il régime réel.",
+        "emptyReal": "Le perdite riducono altri redditi fino a 10.700 € all'anno.",
+        "furnishedMicro": "Lunga durata, fino a 83.600 € di affitto all'anno. Per gli alloggi turistici non classificati, 30% e fino a 15.000 €."
+      },
+      "countryHints": {
+        "DE": "L'ammortamento è del 2,5% prima del 1925 e del 3% dopo il 2022. Se paghi il contributo di solidarietà, aggiungilo alla tua aliquota.",
+        "LU": "Aggiungi alla tua aliquota il contributo al fondo per l'occupazione.",
+        "IE": "Aggiungi USC e PRSI alla tua aliquota. La Local Property Tax non è deducibile.",
+        "BE": "In Belgio, se affitti a un privato, si tassa la rendita catastale e non l'affitto, quindi questo calcolo non vale."
+      },
+      "perYear": "{amount} all'anno",
+      "noCountry": "Scegli il paese per applicare le sue regole.",
+      "customHint": "Con le tue regole. Scegli un tipo di affitto per applicare quelle del paese."
+    },
     "amortizations": {
       "title": "Ammortamenti",
       "add": "Aggiungi",
@@ -5130,7 +5224,8 @@
       "base": "Base",
       "percentage": "Percentuale",
       "annual": "Annuo",
-      "empty": "Nessun ammortamento aggiunto"
+      "empty": "Nessun ammortamento aggiunto",
+      "buildingIncluded": "L'edificio si ammortizza già nella stima fiscale. Aggiungi qui i mobili o altri beni."
     },
     "placeholders": {
       "propertyName": "Nome della proprietà",

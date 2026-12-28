@@ -104,6 +104,37 @@ class TestCalculateRental:
         assert body["with_vacancy"]["net_cashflow"] == pytest.approx(127)
 
     @pytest.mark.asyncio
+    async def test_with_the_taxes_of_a_country(self, client):
+        response = await client.post(
+            RENTAL_URL,
+            json=_body(
+                annual_amortizations=[],
+                tax={
+                    "country": "ES",
+                    "regime": "home",
+                    "building_amortization_rate": 0.03,
+                    "building_share": 0.5,
+                    "reduction_rate": 0.5,
+                    "losses": "COMPENSATED_EXCEPT_INTERESTS",
+                },
+            ),
+        )
+
+        assert response.status_code == 200
+        returns = (await response.get_json())["full_occupancy"]
+        # 1000 of rent, 90 of costs, 250 of interests and 198000 * 1.5 % / 12
+        assert returns["tax_detail"] == pytest.approx(
+            {
+                "costs": 90,
+                "interests": 250,
+                "amortizations": 247.5,
+                "reduction": 206.25,
+                "base": 206.25,
+            }
+        )
+        assert returns["tax"] == pytest.approx(61.875)
+
+    @pytest.mark.asyncio
     async def test_an_offer_with_its_projection_and_targets(self, client):
         response = await client.post(
             RENTAL_URL,
@@ -255,6 +286,7 @@ class TestCalculateRental:
             _body(loans=[{"loan_amount": 100000}]),
             _body(projection={"years": 0}),
             _body(projection={"rent_growth": 0.02}),
+            _body(tax={"losses": "SOMETIMES"}),
         ],
     )
     async def test_invalid_requests(self, client, body):
@@ -300,3 +332,36 @@ class TestSavedProperty:
 
         assert listed["analysis"] == calculated
         assert all(flow["outdated_since"] is None for flow in listed["flows"])
+
+    @pytest.mark.asyncio
+    async def test_keeps_its_taxes(self, client):
+        await client.post(
+            SIGNUP_URL, json={"username": "testuser", "password": "securePass123"}
+        )
+        tax = {
+            "country": "FR",
+            "regime": "emptyMicro",
+            "deduct_costs": False,
+            "deduct_interests": False,
+            "deduct_amortizations": False,
+            "deduct_while_vacant": False,
+            "building_amortization_rate": None,
+            "building_share": None,
+            "reduction_rate": 0.3,
+            "reduction_base": "INCOME",
+            "surcharge_rate": 0.172,
+            "losses": "NOT_COMPENSATED",
+        }
+        entry = _property([_flow("RENT", {}, amount=1000)])
+        entry["rental_data"]["tax"] = tax
+
+        created = await client.post(
+            REAL_ESTATE_URL, form={"data": json.dumps(entry)}, files={}
+        )
+        assert created.status_code < 300
+        [saved] = await (await client.get(REAL_ESTATE_URL)).get_json()
+
+        assert saved["rental_data"]["tax"] == tax
+        returns = saved["analysis"]["full_occupancy"]
+        assert returns["taxable_base"] == pytest.approx(700)
+        assert returns["tax"] == pytest.approx(700 * 0.472)

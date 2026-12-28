@@ -85,7 +85,7 @@ export function CountrySelect({
       <PopoverContent
         align="start"
         aria-labelledby={labelId}
-        className="flex max-h-[--radix-popover-content-available-height] w-[--radix-popover-trigger-width] flex-col p-0"
+        className="flex max-h-[--radix-popover-content-available-height] w-[max(var(--radix-popover-trigger-width),16rem)] flex-col p-0"
         onOpenAutoFocus={event => {
           if (isNativeMobile()) event.preventDefault()
         }}

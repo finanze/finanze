@@ -15,8 +15,15 @@ import type {
   RentalBuyerRequest,
   RentalCalculationRequest,
   RentalLoanRequest,
+  RentalTax,
 } from "@/types/rental"
 import { parseNumberInput } from "@/utils/manualData"
+import {
+  customTax,
+  defaultTaxSettings,
+  isBuildingAmortized,
+  type RentalTaxSettings,
+} from "@/utils/rentalTax"
 
 /** One colour each, so the lines of the chart can be told apart. */
 export const MAX_SCENARIOS = 4
@@ -54,8 +61,12 @@ export interface RentalScenarioInputs {
   rent: string
   vacancyRate: string
   yearlyCosts: string
+  /** Null until it is known where the taxes are paid. */
+  tax: RentalTax | null
   marginalTaxRate: string
+  /** Of anything but the building, unless it says so. */
   yearlyAmortization: string
+  isBuildingAmortized: boolean
   marketValue: string
   saleYears: string
   saleExpenses: string
@@ -66,7 +77,12 @@ export interface RentalScenarioInputs {
 
 export type ScenarioField = Exclude<
   keyof RentalScenarioInputs,
-  "expensesUnit" | "financedUnit" | "pledged" | "extraLoans"
+  | "expensesUnit"
+  | "financedUnit"
+  | "pledged"
+  | "extraLoans"
+  | "tax"
+  | "isBuildingAmortized"
 >
 
 /** Who buys, the same for every option. */
@@ -105,8 +121,10 @@ export const DEFAULT_INPUTS: RentalScenarioInputs = {
   rent: "",
   vacancyRate: "",
   yearlyCosts: "",
+  tax: null,
   marginalTaxRate: "",
   yearlyAmortization: "",
+  isBuildingAmortized: false,
   marketValue: "",
   saleYears: "10",
   saleExpenses: "",
@@ -169,6 +187,39 @@ const numberOf = (text: string) => parseNumberInput(text) ?? 0
 
 const toText = (value: number | null | undefined, decimals = 2) =>
   value ? String(Number(value.toFixed(decimals))) : ""
+
+/** The taxes of the country, until others are chosen. */
+export function withUsualTax(
+  inputs: RentalScenarioInputs,
+  country: string | null,
+): RentalScenarioInputs {
+  if (inputs.tax || !country) return inputs
+  return withTaxSettings(
+    inputs,
+    defaultTaxSettings(country, rate(inputs.marginalTaxRate), {
+      hasBuildingAmortized: hasBuildingAmortized(inputs),
+    }),
+  )
+}
+
+export const taxSettingsOf = (
+  inputs: RentalScenarioInputs,
+): RentalTaxSettings => ({
+  tax: inputs.tax ?? customTax(null),
+  rate: rate(inputs.marginalTaxRate),
+})
+
+export const withTaxSettings = (
+  inputs: RentalScenarioInputs,
+  { tax, rate }: RentalTaxSettings,
+): RentalScenarioInputs => ({
+  ...inputs,
+  tax,
+  marginalTaxRate: rate === null ? "" : String(Number((rate * 100).toFixed(4))),
+})
+
+export const hasBuildingAmortized = (inputs: RentalScenarioInputs) =>
+  inputs.isBuildingAmortized && numberOf(inputs.yearlyAmortization) > 0
 
 const amountOf = (text: string, unit: AmountUnit, price: number) =>
   unit === "amount" ? numberOf(text) : (price * numberOf(text)) / 100
@@ -334,6 +385,7 @@ export function buildScenarioRequest(
     vacancy_rate: rate(inputs.vacancyRate),
     annual_amortizations: [numberOf(inputs.yearlyAmortization)],
     marginal_tax_rate: rate(inputs.marginalTaxRate),
+    ...(inputs.tax && { tax: inputs.tax }),
     projection:
       saleYears === null
         ? null
@@ -543,12 +595,13 @@ const currentRate = (loan: Partial<LoanPayload>) => {
 }
 
 /**
- * A saved property as if it were bought today at the same price, which is why
- * its current value and debt are left out.
+ * A saved property as if it were bought today at the same price, but worth what
+ * it is worth now. What has been paid of its loans is left out.
  */
 export function scenarioFromProperty(
   property: RealEstate,
   convert: (amount: number) => number,
+  taxCountry: string | null,
 ): RentalScenarioInputs {
   const { analysis, rental_data: rental, purchase_info: purchase } = property
   const amount = (value: number | null | undefined) =>
@@ -585,10 +638,15 @@ export function scenarioFromProperty(
     rent: amount(analysis?.full_occupancy.income),
     vacancyRate: toText((rental?.vacancy_rate ?? 0) * 100),
     yearlyCosts: amount((analysis?.costs ?? 0) * 12),
+    // the ones saved before their taxes could be set keep the same figures
+    tax:
+      rental?.tax ?? (rental?.marginal_tax_rate ? customTax(taxCountry) : null),
     marginalTaxRate: toText((rental?.marginal_tax_rate ?? 0) * 100),
     yearlyAmortization: amount(
       rental?.amortizations.reduce((sum, a) => sum + a.amount, 0),
     ),
+    isBuildingAmortized: isBuildingAmortized(rental),
+    marketValue: amount(property.valuation_info.estimated_market_value),
     valueGrowth: toText(
       (property.valuation_info.annual_appreciation ?? 0) * 100,
     ),
@@ -731,6 +789,7 @@ export function propertyFromScenario(
       ),
     ],
     rental_data: {
+      tax: inputs.tax,
       marginal_tax_rate: someRate(inputs.marginalTaxRate),
       vacancy_rate: someRate(inputs.vacancyRate) ?? null,
       amortizations:

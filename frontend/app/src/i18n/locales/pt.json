@@ -4490,7 +4490,7 @@
         "vacancyRate": "Desocupação",
         "yearlyCosts": "Custos por ano",
         "marginalTaxRate": "Taxa marginal",
-        "yearlyAmortization": "Amortização fiscal por ano",
+        "yearlyAmortization": "Outras depreciações por ano",
         "marketValue": "Valor de mercado",
         "saleYears": "Vender em",
         "saleExpenses": "Despesas de venda",
@@ -4565,8 +4565,7 @@
       },
       "fieldHints": {
         "yearlyCosts": "IMI, condomínio, seguro e manutenção",
-        "marginalTaxRate": "Se o teu país só tributa parte do rendimento da renda, indica a taxa já reduzida. Em Espanha, com a redução de 50 %, metade.",
-        "yearlyAmortization": "Desgaste do edifício que reduz o imposto, não o que devolves do empréstimo. Em Espanha, 3 % da construção, sem o terreno.",
+        "yearlyAmortization": "Móveis e obras, por exemplo, sem o edifício.",
         "saleExpenses": "Agência e cancelar o empréstimo"
       },
       "loan": {
@@ -5011,9 +5010,6 @@
     "labels": {
       "amount": "Montante",
       "frequency": "Frequência",
-      "marginalTaxRate": "Taxa marginal de imposto (%):",
-      "estimatedMonthlyTax": "Imposto mensal estimado:",
-      "estimatedAnnualTax": "Imposto anual estimado:",
       "monthlyPayment": "Prestação atual",
       "monthlyAmount": "Montante mensal",
       "monthlyIncomeGross": "Receita mensal (bruta):",
@@ -5054,6 +5050,104 @@
         "principalOutstandingManualNote": "Se fez reembolsos antecipados, é preferível introduzir este montante manualmente."
       }
     },
+    "taxes": {
+      "regime": "Tipo de arrendamento",
+      "country": "País do imóvel",
+      "unknownCountry": "Ainda não temos as regras deste país. Em «Ajustar» podes escolher o que se subtrai.",
+      "marginalRate": "O teu escalão marginal",
+      "marginalRateHint": "A taxa mais alta que pagas no IRS.",
+      "fixedRate": "Taxa do imposto",
+      "adjust": "Ajustar",
+      "deducted": "O que se subtrai da renda",
+      "deductions": {
+        "costs": "Despesas",
+        "interests": "Juros",
+        "amortizations": "Depreciação"
+      },
+      "whileVacant": "Também enquanto o imóvel está vazio",
+      "amortizationRate": "Depreciação por ano",
+      "buildingShare": "Parte construída",
+      "amortizationHint": "Desgaste do edifício, sobre o que custou e sem contar o terreno.",
+      "ownAmortizationHint": "As depreciações que escreveste já se subtraem. Acrescenta uma percentagem só se não incluírem o edifício.",
+      "buildingShareHints": {
+        "ES": "A parte construída está no recibo do imposto sobre imóveis (IBI): o valor da construção a dividir pelo valor cadastral."
+      },
+      "reduction": "Parte sem imposto",
+      "reductionBase": "Sobre o que se calcula",
+      "reductionBases": {
+        "PROFIT": "do lucro",
+        "INCOME": "da renda"
+      },
+      "surcharge": "Acréscimo sobre a taxa",
+      "losses": "As perdas reduzem o imposto de outros rendimentos",
+      "lossesExceptInterests": "Exceto os juros que ultrapassem a renda.",
+      "rent": "Renda",
+      "base": "Matéria coletável",
+      "appliedRate": "Taxa aplicada",
+      "tax": {
+        "monthly": "Imposto por mês",
+        "yearly": "Imposto por ano"
+      },
+      "savedTax": {
+        "monthly": "Poupança fiscal por mês",
+        "yearly": "Poupança fiscal por ano"
+      },
+      "savedTaxHint": "Só se tiveres outros rendimentos dos quais subtrair a perda.",
+      "addRate": "Adiciona o teu escalão",
+      "summary": {
+        "deducts": "Subtraem-se {items}",
+        "nothing": "Não se subtrai nenhuma despesa",
+        "PROFIT": "{rate} do lucro sem imposto",
+        "INCOME": "{rate} da renda sem imposto",
+        "surcharge": "{rate} de acréscimo"
+      },
+      "regimes": {
+        "home": "Habitação principal do inquilino",
+        "homeBelowIndex": "Habitação principal, abaixo do índice de preços",
+        "homeOld": "Habitação principal, contrato antigo",
+        "noReduction": "Temporada, turístico ou grande proprietário",
+        "navarreHome": "Habitação principal em Navarra",
+        "basqueHome": "Habitação principal no País Basco",
+        "leaseShort": "Habitação, menos de 5 anos",
+        "leaseMedium": "Habitação, de 5 a 10 anos",
+        "leaseLong": "Habitação, de 10 a 20 anos",
+        "flatRate": "Cedolare secca",
+        "flatRateAgreed": "Cedolare secca, canone concordato",
+        "ordinary": "Regime ordinário (IRPEF)",
+        "emptyMicro": "Vazio, micro-foncier",
+        "emptyReal": "Vazio, régime réel",
+        "furnishedMicro": "Mobilado, micro-BIC",
+        "furnishedReal": "Mobilado, régime réel",
+        "general": "Regime geral",
+        "custom": "Personalizado"
+      },
+      "regimeHints": {
+        "home": "O caso geral desde 26 de maio de 2023. Nos contratos desde dezembro de 2026 desce para 15-40 % se subires a renda face ao contrato anterior.",
+        "homeBelowIndex": "Contratos desde dezembro de 2026, sem ser grande proprietário, se for o primeiro arrendamento da casa ou se desceres a renda mais de 5 %. Nas prorrogações desce para 80 %.",
+        "homeOld": "Contratos anteriores a 26 de maio de 2023.",
+        "noReduction": "Em estadias até 30 noites, escreve a renda sem os 10 % de IVA.",
+        "navarreHome": "Em zona de pressão habitacional. Fora dela não há redução, por isso retira-a em «Ajustar».",
+        "basqueHome": "Tributa como poupança: 19 % nos primeiros 7500 €. Com a renda dentro do índice oficial, a parte sem imposto sobe para 70 %.",
+        "leaseShort": "As rendas de 2026 até 2300 € por mês pagam 10 %.",
+        "leaseMedium": "Se a renda não ultrapassar em mais de metade o limite do concelho.",
+        "leaseLong": "Se a renda não ultrapassar em mais de metade o limite do concelho. A partir de 20 anos, 5 %.",
+        "flatRate": "Não deixa subir a renda enquanto dura. Em arrendamentos curtos, 26 % a partir da segunda casa.",
+        "flatRateAgreed": "Renda fixada pelo acordo local, em municípios com muita procura.",
+        "ordinary": "Soma ao teu escalão as adicionais regional e municipal.",
+        "emptyMicro": "Até 15 000 € de renda por ano. Com hipoteca costuma compensar o régime réel.",
+        "emptyReal": "As perdas reduzem outros rendimentos até 10 700 € por ano.",
+        "furnishedMicro": "Longa duração, até 83 600 € de renda por ano. Em alojamento turístico não classificado, 30 % e até 15 000 €."
+      },
+      "countryHints": {
+        "DE": "A depreciação é de 2,5 % antes de 1925 e de 3 % depois de 2022. Se pagas a sobretaxa de solidariedade, soma-a ao teu escalão.",
+        "LU": "Soma ao teu escalão a contribuição para o fundo de emprego.",
+        "IE": "Soma o USC e o PRSI ao teu escalão. O Local Property Tax não se pode subtrair.",
+        "BE": "Na Bélgica, se arrendares a um particular, tributa o rendimento cadastral e não a renda, por isso este cálculo não serve."
+      },
+      "perYear": "{amount} por ano",
+      "noCountry": "Escolhe o país para aplicar as suas regras.",
+      "customHint": "Com as tuas próprias regras. Escolhe um tipo de arrendamento para aplicar as do país."
+    },
     "amortizations": {
       "title": "Amortizações",
       "add": "Adicionar",
@@ -5061,7 +5155,8 @@
       "base": "Base",
       "percentage": "Percentagem",
       "annual": "Anual",
-      "empty": "Não foram adicionadas amortizações"
+      "empty": "Não foram adicionadas amortizações",
+      "buildingIncluded": "O edifício já se deprecia na estimativa fiscal. Adiciona aqui os móveis ou outros bens."
     },
     "placeholders": {
       "propertyName": "Nome do imóvel",

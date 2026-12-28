@@ -21,6 +21,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
 from infrastructure.mcp.registry import ToolRegistry
+from infrastructure.mcp.tools.rental_tax import RentalTaxInput
 from infrastructure.mcp.use_cases import McpUseCases
 
 
@@ -86,6 +87,10 @@ class RentalDataInput(BaseModel):
         default=None, description="e.g. 0.05 for 5%."
     )
     amortizations: list[AmortizationInput] = Field(default_factory=list)
+    tax: Optional[RentalTaxInput] = Field(
+        default=None,
+        description="How the rent is taxed. On update, the current one is kept if omitted.",
+    )
 
 
 def _section(model: Optional[BaseModel], cls):
@@ -146,6 +151,8 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             updated = replace(
                 current, **{k: v for k, v in changes.items() if v is not None}
             )
+            if rental_data and rental_data.tax is None and current.rental_data:
+                updated.rental_data.tax = current.rental_data.tax
             await ucs.update_real_estate.execute(
                 UpdateRealEstateRequest(
                     real_estate=updated, remove_unassigned_flows=False, photo=None

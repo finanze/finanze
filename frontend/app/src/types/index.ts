@@ -21,7 +21,7 @@ import type {
 } from "./release"
 import { Transactions } from "./transactions"
 import type { AccountAssetConfig } from "./accountExclusions"
-import type { RentalAnalysis } from "./rental"
+import type { RentalAnalysis, RentalTax } from "./rental"
 
 export enum EntityStatus {
   CONNECTED = "CONNECTED",
@@ -1244,6 +1244,7 @@ export interface RentalData {
   marginal_tax_rate?: number | null
   amortizations: Amortization[]
   vacancy_rate?: number | null
+  tax?: RentalTax | null
 }
 
 export interface RealEstate {

@@ -1,5 +1,6 @@
 from dataclasses import field
 from datetime import date
+from enum import Enum
 from itertools import chain
 from typing import Optional
 
@@ -65,6 +66,41 @@ class RentalBuyer:
     available_cash: Optional[Dezimal] = None
 
 
+class RentalTaxReductionBase(str, Enum):
+    INCOME = "INCOME"
+    PROFIT = "PROFIT"
+
+
+class RentalTaxLosses(str, Enum):
+    NOT_COMPENSATED = "NOT_COMPENSATED"
+    COMPENSATED = "COMPENSATED"
+    # interests are only deducted from the rent of the property
+    COMPENSATED_EXCEPT_INTERESTS = "COMPENSATED_EXCEPT_INTERESTS"
+
+
+@dataclass
+class RentalTax:
+    """What the taxes on rents of most countries have in common. Rates are
+    fractions. The reduction is the part that is not taxed, of the rent or of
+    what is left of it, and the surcharge is added to the tax rate. The building
+    is depreciated by its rate over its share of what the property cost, on top
+    of the other amortizations. Without deductions while vacant, they only count
+    for the time it is rented. Losses lower the tax of other income."""
+
+    country: Optional[str] = None
+    regime: Optional[str] = None
+    deduct_costs: bool = True
+    deduct_interests: bool = True
+    deduct_amortizations: bool = True
+    deduct_while_vacant: bool = True
+    building_amortization_rate: Optional[Dezimal] = None
+    building_share: Optional[Dezimal] = None
+    reduction_rate: Dezimal = Dezimal(0)
+    reduction_base: RentalTaxReductionBase = RentalTaxReductionBase.PROFIT
+    surcharge_rate: Dezimal = Dezimal(0)
+    losses: RentalTaxLosses = RentalTaxLosses.NOT_COMPENSATED
+
+
 @dataclass
 class RentalProjectionParams:
     """Growth rates are yearly. The sale expenses are a fraction of the value.
@@ -96,6 +132,7 @@ class RentalParams:
     vacancy_rate: Optional[Dezimal] = None
     annual_amortizations: list[Dezimal] = field(default_factory=list)
     marginal_tax_rate: Optional[Dezimal] = None
+    tax: RentalTax = field(default_factory=RentalTax)
     projection: Optional[RentalProjectionParams] = None
     target_coc: Optional[Dezimal] = None
     buyer: Optional[RentalBuyer] = None
@@ -115,10 +152,23 @@ class RentalParams:
 
 
 @dataclass
+class RentalTaxDetail:
+    """How the taxable base is reached from the rent. It is below zero when
+    there is a loss that lowers the tax of other income."""
+
+    costs: Dezimal
+    interests: Dezimal
+    amortizations: Dezimal
+    reduction: Dezimal
+    base: Dezimal
+
+
+@dataclass
 class RentalReturns:
     """Amounts are monthly and rates are fractions. What depends on the
     marginal tax rate is empty without it, and so is a rate over an amount
-    that is not positive. The payback counts from the purchase, with the rent
+    that is not positive. The tax is below zero when it is saved from other
+    income. The payback counts from the purchase, with the rent
     alone and the growth of the projection; without growth it only comes when
     there is some."""
 
@@ -134,6 +184,7 @@ class RentalReturns:
     net_coc: Optional[Dezimal]
     roe: Optional[Dezimal]
     debt_coverage: Optional[Dezimal]
+    tax_detail: RentalTaxDetail
     payback_months: Optional[Dezimal] = None
     payback_months_without_growth: Optional[Dezimal] = None
 
