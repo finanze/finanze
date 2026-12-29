@@ -13,9 +13,15 @@ from infrastructure.client.depositary_receipt.depositary_receipt_dataset_client 
 TSMC, ALIBABA = "US8740391003", "US01609W1027"
 
 
-def _raw(isins, age=timedelta(days=1)):
+def _raw(isins, age=timedelta(days=1), **extra):
     updated_at = (datetime.now(timezone.utc) - age).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return {"v": 1, "updated_at": updated_at, "source": "esma-firds", "isins": isins}
+    return {
+        "v": 1,
+        "updated_at": updated_at,
+        "source": "esma-firds",
+        "isins": isins,
+        **extra,
+    }
 
 
 def _client(raw=None, error=None, status=200, stored=None):
@@ -36,8 +42,8 @@ def _client(raw=None, error=None, status=200, stored=None):
 async def test_downloads_the_list_and_keeps_it():
     client, get, store = _client(_raw([TSMC, ALIBABA]))
 
-    assert await client.get_isins() == {TSMC, ALIBABA}
-    assert await client.get_isins() == {TSMC, ALIBABA}
+    assert await client.get_shares() == {TSMC: None, ALIBABA: None}
+    assert await client.get_shares() == {TSMC: None, ALIBABA: None}
 
     assert get.await_count == 1
     assert get.await_args.args[0].endswith("/depositary-receipts/v1/list.json")
@@ -45,10 +51,17 @@ async def test_downloads_the_list_and_keeps_it():
 
 
 @pytest.mark.asyncio
+async def test_tells_the_share_behind_the_ones_that_have_it():
+    client, _, _ = _client(_raw([TSMC, ALIBABA], underlyings={TSMC: "TW0002330008"}))
+
+    assert await client.get_shares() == {TSMC: "TW0002330008", ALIBABA: None}
+
+
+@pytest.mark.asyncio
 async def test_uses_the_stored_list_while_it_is_recent():
     client, get, _ = _client(stored=_raw([TSMC]))
 
-    assert await client.get_isins() == {TSMC}
+    assert await client.get_shares() == {TSMC: None}
 
     get.assert_not_awaited()
 
@@ -59,7 +72,7 @@ async def test_an_old_list_is_better_than_none_when_it_cannot_be_downloaded():
         error=httpx.ConnectError("offline"), stored=_raw([TSMC], timedelta(days=90))
     )
 
-    assert await client.get_isins() == {TSMC}
+    assert await client.get_shares() == {TSMC: None}
 
     get.assert_awaited_once()
 
@@ -71,7 +84,7 @@ async def test_an_old_list_is_better_than_none_when_it_cannot_be_downloaded():
 async def test_is_empty_when_it_was_never_downloaded(failure):
     client, _, _ = _client(**failure)
 
-    assert await client.get_isins() == frozenset()
+    assert await client.get_shares() == {}
 
 
 @pytest.mark.parametrize(

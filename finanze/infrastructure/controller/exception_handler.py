@@ -25,7 +25,9 @@ from domain.exception.exceptions import (
     IntegrationSetupError,
     IntegrationSetupErrorCode,
     InvalidBudgetLabel,
+    InstrumentNotFound,
     InvalidGoal,
+    InvalidInstrumentExposure,
     InvalidLabelingRule,
     InvalidProvidedCredentials,
     InvalidSavedCalculation,
@@ -128,6 +130,14 @@ def handle_goal_already_exists(e):
 
 def handle_invalid_goal(e: InvalidGoal):
     return jsonify({"code": "INVALID_GOAL", "message": e.details}), 400
+
+
+def handle_instrument_not_found(e):
+    return jsonify({"code": "INSTRUMENT_NOT_FOUND"}), 404
+
+
+def handle_invalid_instrument_exposure(e: InvalidInstrumentExposure):
+    return jsonify({"code": "INVALID_INSTRUMENT_EXPOSURE", "message": e.details}), 400
 
 
 def handle_saved_calculation_not_found(e):
@@ -285,6 +295,10 @@ def register_exception_handlers(
     app.register_error_handler(GoalNotFound, handle_goal_not_found)
     app.register_error_handler(GoalAlreadyExists, handle_goal_already_exists)
     app.register_error_handler(InvalidGoal, handle_invalid_goal)
+    app.register_error_handler(InstrumentNotFound, handle_instrument_not_found)
+    app.register_error_handler(
+        InvalidInstrumentExposure, handle_invalid_instrument_exposure
+    )
     app.register_error_handler(
         SavedCalculationNotFound, handle_saved_calculation_not_found
     )

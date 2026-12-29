@@ -7,9 +7,9 @@ one does is told by rules with their source, never worked out here.
 
 import datetime as dt
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
+from typing import Mapping, Optional
 from uuid import UUID
 
 from domain.dezimal import Dezimal
@@ -25,7 +25,8 @@ ZERO = Dezimal(0)
 _WITHHELD_TOLERANCE = Dezimal("0.001")
 # certificates of foreign shares, property companies and partnerships have the
 # ISIN of any other share and are taxed in another way
-_TAXED_APART = re.compile(r"\b(ADRS?|ADS|GDRS?|REITS?)\b|\bL\.?P\.?$", re.IGNORECASE)
+_DEPOSITARY_RECEIPT = re.compile(r"\b(ADRS?|ADS|GDRS?)\b", re.IGNORECASE)
+_TAXED_APART = re.compile(r"\bREITS?\b|\bL\.?P\.?$", re.IGNORECASE)
 _CANADIAN_UNITS = re.compile(r"[.\-]UN\b", re.IGNORECASE)
 
 
@@ -60,6 +61,12 @@ class DividendPayer:
     @property
     def country(self) -> str:
         return self.isin[:2]
+
+    @property
+    def looks_a_receipt(self) -> bool:
+        return self.kind == PayerKind.STOCK and bool(
+            _DEPOSITARY_RECEIPT.search(self.name)
+        )
 
     @property
     def taxed_apart(self) -> bool:
@@ -133,18 +140,21 @@ class DividendWithholdingRules:
     # what entities withhold for the country of the user. The ones without an
     # entity are for those that have none, and tell all they may do
     residence: list[WithholdingRule]
-    # ISINs of the certificates of foreign shares, whose name may not tell it
-    depositary_receipts: frozenset[str] = frozenset()
+    # the certificates of foreign shares, whose name may not tell it, with the
+    # ISIN of the share behind each one, or None when it is not known
+    depositary_receipts: Mapping[str, Optional[str]] = field(default_factory=dict)
 
-    def taxed_apart(self, payer: DividendPayer) -> bool:
-        return payer.taxed_apart or (
+    def _is_receipt(self, payer: DividendPayer) -> bool:
+        return payer.looks_a_receipt or (
             payer.kind == PayerKind.STOCK and payer.isin in self.depositary_receipts
         )
 
     def taxed_as_its_country(self, payer: DividendPayer) -> bool:
         """Whether what was withheld from it tells about others of its country."""
-        return not self.taxed_apart(payer) and all(
-            rule.isin != payer.isin for rule in self.issuers
+        return (
+            not payer.taxed_apart
+            and not self._is_receipt(payer)
+            and all(rule.isin != payer.isin for rule in self.issuers)
         )
 
     def estimates(
@@ -152,7 +162,7 @@ class DividendWithholdingRules:
     ) -> list[WithholdingEstimate]:
         """The ways it may have been withheld that day: none when it cannot be
         told, and more than one when only the user can tell."""
-        if self.taxed_apart(payer):
+        if payer.taxed_apart:
             return []
         at_entity = [rule for rule in self.residence if rule.entity_id == entity_id]
         by_entity = [
@@ -164,7 +174,7 @@ class DividendWithholdingRules:
         if not by_entity:
             return []
         estimates = []
-        for origin in self._origin(entity_id, payer, day):
+        for origin in self._origin(residence, entity_id, payer, day):
             own_taxes = [None] if origin.country == residence else by_entity
             estimates.extend(
                 WithholdingEstimate(origin, own_tax, self.checked_on)
@@ -173,10 +183,12 @@ class DividendWithholdingRules:
         return estimates
 
     def _origin(
-        self, entity_id: UUID, payer: DividendPayer, day: dt.date
+        self, residence: str, entity_id: UUID, payer: DividendPayer, day: dt.date
     ) -> list[WithholdingRule]:
+        if self._is_receipt(payer):
+            return self._origin_of_receipt(residence, payer, day)
         rules = (
-            [rule for rule in self.issuers if rule.isin == payer.isin]
+            self._of_issuer(payer)
             or _of_country(
                 [rule for rule in self.origin_at_entity if rule.entity_id == entity_id],
                 payer,
@@ -185,6 +197,26 @@ class DividendWithholdingRules:
             or _of_country(self.origin, payer, day)
         )
         return [rule for rule in rules if rule.rate is not None]
+
+    def _origin_of_receipt(
+        self, residence: str, receipt: DividendPayer, day: dt.date
+    ) -> list[WithholdingRule]:
+        """Whoever gives it out takes off the tax of the share behind it, the
+        same at every entity. What happens with a share of the country of the
+        user is not known."""
+        isin = self.depositary_receipts.get(receipt.isin)
+        if isin is None:
+            return []
+        share = DividendPayer(isin, receipt.kind)
+        rules = self._of_issuer(share) or _of_country(self.origin, share, day)
+        return [
+            rule
+            for rule in rules
+            if rule.rate is not None and rule.country != residence
+        ]
+
+    def _of_issuer(self, payer: DividendPayer) -> list[WithholdingRule]:
+        return [rule for rule in self.issuers if rule.isin == payer.isin]
 
 
 def _of_country(

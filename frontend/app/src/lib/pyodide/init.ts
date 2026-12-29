@@ -326,6 +326,16 @@ async function backgroundUpdateLoans(): Promise<unknown> {
   return callBackgroundPythonFunction("init_background", "update_loans")
 }
 
+async function backgroundUpdateInstrumentProfiles(): Promise<unknown> {
+  if (backgroundConnectedPromise) {
+    await backgroundConnectedPromise
+  }
+  return callBackgroundPythonFunction(
+    "init_background",
+    "update_instrument_profiles",
+  )
+}
+
 async function backgroundGetNetworthTimeline(query?: {
   base_currency?: string
   from_date?: string
@@ -375,6 +385,7 @@ export {
   isBackgroundReady,
   backgroundUpdateQuotes,
   backgroundUpdateLoans,
+  backgroundUpdateInstrumentProfiles,
   backgroundGetNetworthTimeline,
   backgroundGetGainsTimeline,
 }

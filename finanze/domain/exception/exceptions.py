@@ -443,6 +443,16 @@ class InvalidGoal(Exception):
         super().__init__(details)
 
 
+class InstrumentNotFound(Exception):
+    pass
+
+
+class InvalidInstrumentExposure(Exception):
+    def __init__(self, details: str):
+        self.details = details
+        super().__init__(details)
+
+
 class SavedCalculationNotFound(Exception):
     pass
 

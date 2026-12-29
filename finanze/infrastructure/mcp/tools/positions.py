@@ -4,6 +4,7 @@ from domain.auto_contributions import ContributionQueryRequest
 from domain.gains_timeline import GainsAssetFilter, GainsTimelineQuery
 from domain.global_position import PositionQueryRequest, ProductType
 from domain.historic import HistoricQueryRequest, HistoricSortBy, SortOrder
+from domain.instrument_exposure import ExposureQuery
 from domain.networth_summary import NetworthSummaryQuery
 from domain.networth_timeline import NetworthTimelineQuery
 from pydantic import Field
@@ -97,6 +98,39 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             "currency": timeline.currency,
             "points": sample(timeline.points, granularity, lambda p: p.date),
         }
+
+    @registry.read("Get investment exposure", category="positions")
+    async def get_investment_exposure(
+        currency: CurrencyCode = None,
+        entities: EntityIds = None,
+        product_types: Annotated[
+            Optional[list[ProductType]],
+            Field(description="STOCK_ETF and/or FUND. Omit for both."),
+        ] = None,
+        include_holdings: Annotated[
+            bool,
+            Field(
+                description="Include every stock, ETF and fund with its own weights by region and sector, their source and their date."
+            ),
+        ] = False,
+    ):
+        """Get where the companies behind the current stocks, ETFs and funds are (region) and what they do (sector), looking through what each fund holds. Bonds, cash, commodities and crypto held by them count apart, and UNKNOWN is the part nobody could tell."""
+        exposure = await ucs.get_portfolio_exposure.execute(
+            ExposureQuery(
+                currency=await resolve_currency(ucs, currency),
+                products=product_types,
+                entities=entities,
+            )
+        )
+        result = {
+            "currency": exposure.currency,
+            "total": exposure.total,
+            "regions": exposure.regions,
+            "sectors": exposure.sectors,
+        }
+        if include_holdings:
+            result["holdings"] = exposure.holdings
+        return result
 
     @registry.read("Get gains timeline", category="positions")
     async def get_gains_timeline(

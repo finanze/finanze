@@ -11,8 +11,47 @@ from domain.instrument import (
     InstrumentOverview,
     InstrumentType,
 )
+from domain.instrument_exposure import (
+    AssetBucket,
+    ExposureSource,
+    InstrumentComposition,
+    InstrumentKind,
+    Region,
+    Sector,
+)
 from domain.instrument_history import InstrumentPricePoint
 from infrastructure.client.http.http_session import get_http_session
+from infrastructure.client.instrument.compositions import add_up
+
+_COMPOSITION_PATHS = {
+    InstrumentKind.ETF: "etfs",
+    InstrumentKind.PENSION_FUND: "plans",
+}
+_ASSETS = {
+    "Stock": AssetBucket.EQUITY,
+    "Bond": AssetBucket.FIXED_INCOME,
+    "Convertible": AssetBucket.FIXED_INCOME,
+    "Cash": AssetBucket.CASH,
+    "PreferredActions": AssetBucket.OTHER,
+    "Other": AssetBucket.OTHER,
+}
+# it adds up some of them again as developed and emerging markets
+_REGIONS = {
+    "Estados Unidos": Region.UNITED_STATES,
+    "Canadá": Region.CANADA,
+    "Iberoamérica": Region.LATIN_AMERICA,
+    "Reino Unido": Region.UNITED_KINGDOM,
+    "Zona Euro": Region.EUROZONE,
+    "Europa (ex-Zona Euro)": Region.REST_OF_EUROPE,
+    "Europa Emergente": Region.EMERGING_EUROPE,
+    "Oriente Medio": Region.MIDDLE_EAST,
+    "África": Region.AFRICA,
+    "Japón": Region.JAPAN,
+    "Australasia": Region.AUSTRALASIA,
+    "Asia Desarrollada": Region.DEVELOPED_ASIA,
+    "Asia Emergente": Region.EMERGING_ASIA,
+}
+_SECTORS = {sector.value.replace("_", " ").title(): sector for sector in Sector}
 
 
 class FinectClient:
@@ -291,3 +330,38 @@ class FinectClient:
             price=price,
             symbol=None,
         )
+
+    async def get_composition(
+        self, code: str, kind: InstrumentKind
+    ) -> Optional[InstrumentComposition]:
+        """None when it does not know the product or what it holds. It knows
+        pension plans by the number the supervisor gave them."""
+        path = _COMPOSITION_PATHS.get(kind, "funds")
+        response = await self._session.get(
+            f"{self.BASE_URL}/products/collectives/{path}/{code}",
+            params={"expand": "breakdown"},
+            timeout=15,
+        )
+        if response.status == 404:
+            return None
+        response.raise_for_status()
+        item = (await response.json()).get("data") or {}
+        breakdown = {
+            part["type"]: [
+                (row["drawer"], _net(row["values"])) for row in part["items"]
+            ]
+            for part in item.get("breakdown") or []
+        }
+        composition = InstrumentComposition(
+            source=ExposureSource.FINECT,
+            assets=add_up(breakdown.get("asset-allocation", []), _ASSETS.get),
+            regions=add_up(breakdown.get("regional-exposure", []), _REGIONS.get),
+            sectors=add_up(breakdown.get("stock-sector", []), _SECTORS.get),
+        )
+        return composition if composition.assets else None
+
+
+def _net(values: dict) -> Dezimal:
+    return Dezimal(str(values.get("long") or 0)) - Dezimal(
+        str(values.get("short") or 0)
+    )

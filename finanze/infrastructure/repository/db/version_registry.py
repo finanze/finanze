@@ -284,6 +284,9 @@ from infrastructure.repository.db.versions.v0.v13.v0130_8_estimated_retentions i
 from infrastructure.repository.db.versions.v0.v13.v0130_9_saved_calculations import (
     V01309SavedCalculations,
 )
+from infrastructure.repository.db.versions.v0.v13.v0130_10_instruments import (
+    V013010Instruments,
+)
 
 versions = [
     V0Genesis(),
@@ -391,6 +394,7 @@ versions = [
     V01307Kraken(),
     V01308EstimatedRetentions(),
     V01309SavedCalculations(),
+    V013010Instruments(),
 ]
 
 

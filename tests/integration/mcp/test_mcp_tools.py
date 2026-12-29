@@ -73,6 +73,16 @@ from domain.historic import (
     PartialAmortizeManualInvestmentRequest,
     SettleManualInvestmentRequest,
 )
+from domain.instrument_exposure import (
+    ExposureDimension,
+    ExposureHolding,
+    ExposureQuery,
+    ExposureSlice,
+    ExposureSource,
+    InstrumentExposure,
+    InstrumentKind,
+    PortfolioExposure,
+)
 from domain.manual_deposit import SettleManualDepositRequest
 from domain.transactions import (
     TransactionQueryRequest,
@@ -1470,6 +1480,62 @@ class TestTransactionSearch:
             assert name not in schema.get("required", [])
             definition = schema["$defs"][field["$ref"].removeprefix("#/$defs/")]
             assert definition["enum"] == choices
+
+
+class TestExposureTool:
+    EXPOSURE = PortfolioExposure(
+        currency="USD",
+        total=Dezimal(100),
+        regions=[ExposureSlice("UNITED_STATES", Dezimal(100), Dezimal(100))],
+        sectors=[ExposureSlice("UNKNOWN", Dezimal(100), Dezimal(100))],
+        holdings=[
+            ExposureHolding(
+                key="US0378331005",
+                kind=InstrumentKind.STOCK,
+                name="Apple",
+                value=Dezimal(100),
+                region=InstrumentExposure(
+                    ExposureDimension.REGION,
+                    {"UNITED_STATES": Dezimal(100)},
+                    ExposureSource.FINANCE_DATABASE,
+                    NOW,
+                ),
+            )
+        ],
+    )
+
+    @pytest.mark.asyncio
+    async def test_gives_the_shares_and_the_holdings_only_when_asked(
+        self, tools, mcp_env
+    ):
+        get_exposure = mcp_env.ucs.get_portfolio_exposure.execute
+        get_exposure.return_value = self.EXPOSURE
+        entity_id = uuid4()
+
+        result = await tools.ok("get_investment_exposure")
+        detailed = await tools.ok(
+            "get_investment_exposure",
+            currency="usd",
+            entities=[str(entity_id)],
+            product_types=["FUND"],
+            include_holdings=True,
+        )
+
+        assert [call.args[0] for call in get_exposure.await_args_list] == [
+            ExposureQuery(currency="EUR"),
+            ExposureQuery(
+                currency="USD", products=[ProductType.FUND], entities=[entity_id]
+            ),
+        ]
+        assert result == {
+            "currency": "USD",
+            "total": 100,
+            "regions": [{"code": "UNITED_STATES", "value": 100, "percentage": 100}],
+            "sectors": [{"code": "UNKNOWN", "value": 100, "percentage": 100}],
+        }
+        [holding] = detailed["holdings"]
+        assert holding["name"] == "Apple"
+        assert holding["region"]["weights"] == {"UNITED_STATES": 100}
 
 
 class TestHistoricTools:

@@ -42,6 +42,7 @@ class MobileBackgroundApp:
         self.up_tracked_loans = None
         self.get_networth_timeline_uc = None
         self.get_gains_timeline_uc = None
+        self.up_instrument_profiles = None
 
         self._connected = False
         self._user: User | None = None
@@ -128,6 +129,22 @@ class MobileBackgroundApp:
             GetNetworthTimelineImpl,
         )
         from application.use_cases.get_gains_timeline import GetGainsTimelineImpl
+        from application.use_cases.update_instrument_profiles import (
+            UpdateInstrumentProfilesImpl,
+        )
+        from infrastructure.client.instrument.extraetf_client import ExtraEtfClient
+        from infrastructure.client.instrument.finect_client import FinectClient
+        from infrastructure.client.instrument.instrument_exposure_adapter import (
+            InstrumentExposureAdapter,
+        )
+        from infrastructure.client.instrument.local_etf_client import LocalEtfClient
+        from infrastructure.client.instrument.yfinance_client import YFinanceClient
+        from infrastructure.client.stock_profile.stock_profile_dataset_client import (
+            StockProfileDatasetClient,
+        )
+        from infrastructure.repository.instrument.instrument_repository import (
+            InstrumentRepository,
+        )
 
         apply_httpx_patch()
 
@@ -212,6 +229,27 @@ class MobileBackgroundApp:
             inst_provider,
             instrument_history_repo,
             historic_exchange_rate_provider=historic_fx_client,
+        )
+
+        ft_client = None
+        if INCLUDE_CONNECTIONS:
+            from infrastructure.client.instrument.ft_client import FtClient
+
+            ft_client = FtClient()
+        self.up_instrument_profiles = UpdateInstrumentProfilesImpl(
+            InstrumentRepository(client=self.db_client),
+            InstrumentExposureAdapter(
+                stock_profiles=StockProfileDatasetClient(
+                    store=MobileStaticDatasetStore("stock-profiles")
+                ),
+                yahoo=YFinanceClient(),
+                etf_list=LocalEtfClient(),
+                finect=FinectClient(),
+                extraetf=ExtraEtfClient(),
+                ft=ft_client,
+            ),
+            position_repo,
+            entity_repo,
         )
 
         await self.ex_storage.initialize()
@@ -309,6 +347,12 @@ class MobileBackgroundApp:
             raise RuntimeError("Background worker not connected")
         result = await self.up_tracked_loans.execute()
         return self._serialize_result(result)
+
+    async def update_instrument_profiles(self) -> dict:
+        if not self._connected:
+            raise RuntimeError("Background worker not connected")
+        result = await self.up_instrument_profiles.execute()
+        return {"registered": result.registered, "updated": result.updated}
 
     async def get_networth_timeline(
         self,

@@ -31,6 +31,10 @@ async def update_loans() -> dict:
     return await app.update_loans()
 
 
+async def update_instrument_profiles() -> dict:
+    return await app.update_instrument_profiles()
+
+
 async def get_networth_timeline(
     base_currency: str | None = None,
     from_date: str | None = None,

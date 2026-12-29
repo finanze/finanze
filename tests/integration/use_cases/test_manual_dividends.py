@@ -129,7 +129,7 @@ async def dividends(env):  # noqa: F811
     prices = InstrumentPriceHistorySQLRepository(env.db)
     settings = SettingsRepository(env.db, AsyncMock())
     receipts = AsyncMock()
-    receipts.get_isins.return_value = frozenset({"US8740391003"})
+    receipts.get_shares.return_value = {"US8740391003": None}
 
     async def request_of(entity_id, product_type=ProductType.STOCK_ETF, assumed=None):
         entry = await env.entry(entity_id, product_type)

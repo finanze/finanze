@@ -46,6 +46,9 @@ from infrastructure.repository.entity.entity_repository import EntitySQLReposito
 from infrastructure.repository.entity_account.entity_account_repository import (
     EntityAccountRepository,
 )
+from infrastructure.repository.instrument.stock_identity_repository import (
+    StockIdentityRepository,
+)
 from infrastructure.repository.labeling.transaction_label_repository import (
     TransactionLabelRepository,
 )
@@ -399,6 +402,7 @@ async def test_native_fetch_filters_snapshots_and_deep_history_with_real_reposit
         fetch_pointers_port=AsyncMock(),
         transaction_label_port=env.classifications,
         transaction_labeler=env.labeler,
+        stock_identity_port=StockIdentityRepository(env.db),
     )
 
     async def native_fetch(deep=False):

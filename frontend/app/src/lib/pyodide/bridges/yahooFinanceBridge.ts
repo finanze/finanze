@@ -77,6 +77,9 @@ async function yfQuote(symbols: string[]): Promise<any[]> {
   return data.quoteResponse?.result ?? []
 }
 
+/** Yahoo answered that it has nothing, which is not failing to ask it. */
+class NoQuoteSummaryError extends Error {}
+
 async function yfQuoteSummary(symbol: string, modules: string[]): Promise<any> {
   const crumb = await ensureCrumb()
   const params = new URLSearchParams({
@@ -97,12 +100,16 @@ async function yfQuoteSummary(symbol: string, modules: string[]): Promise<any> {
       resetCrumb()
       throw new Error("Crumb expired, retry needed")
     }
+    const answer = await res.json().catch(() => null)
+    if (res.status === 404 && answer?.quoteSummary?.error) {
+      throw new NoQuoteSummaryError(symbol)
+    }
     throw new Error(`QuoteSummary failed: ${res.status}`)
   }
 
   const data = await res.json()
   const result = data.quoteSummary?.result?.[0]
-  if (!result) throw new Error(`No quoteSummary data for ${symbol}`)
+  if (!result) throw new NoQuoteSummaryError(`No data for ${symbol}`)
   return result
 }
 
@@ -416,6 +423,24 @@ async function getDividends(
   }
 }
 
+/** The country and sector of a company, empty when Yahoo does not know it, or
+ * null when it could not be asked. */
+async function getProfile(symbol: string): Promise<string> {
+  try {
+    const { assetProfile } = await yfQuoteSummary(symbol, ["assetProfile"])
+    return JSON.stringify({
+      country: assetProfile?.country ?? null,
+      sector: assetProfile?.sector ?? null,
+    })
+  } catch (error) {
+    if (error instanceof NoQuoteSummaryError) {
+      return JSON.stringify({ country: null, sector: null })
+    }
+    appConsole.warn("[YahooFinanceBridge] getProfile failed", symbol, error)
+    return JSON.stringify(null)
+  }
+}
+
 /** The symbols of an instrument, or null when Yahoo could not be asked. */
 async function searchSymbols(
   query: string,
@@ -446,4 +471,5 @@ export const yahooFinanceBridge = {
   getSplits,
   getDividends,
   searchSymbols,
+  getProfile,
 }

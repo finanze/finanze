@@ -93,6 +93,7 @@ from application.use_cases.authorize_mcp_access import AuthorizeMcpAccessImpl
 from application.use_cases.authorize_api_access import AuthorizeApiAccessImpl
 from application.use_cases.get_instrument_info import GetInstrumentInfoImpl
 from application.use_cases.get_instrument_price import GetInstrumentPriceImpl
+from application.use_cases.get_portfolio_exposure import GetPortfolioExposureImpl
 from application.use_cases.get_commodity_price import GetCommodityPriceImpl
 from application.use_cases.get_instruments import GetInstrumentsImpl
 from application.use_cases.get_market_forecast_closed_positions import (
@@ -150,6 +151,10 @@ from application.use_cases.update_settings import UpdateSettingsImpl
 from application.use_cases.get_telemetry_consent import GetTelemetryConsentImpl
 from application.use_cases.update_telemetry_consent import UpdateTelemetryConsentImpl
 from application.use_cases.update_template import UpdateTemplateImpl
+from application.use_cases.set_instrument_exposure import SetInstrumentExposureImpl
+from application.use_cases.update_instrument_profiles import (
+    UpdateInstrumentProfilesImpl,
+)
 from application.use_cases.update_tracked_quotes import UpdateTrackedQuotesImpl
 from application.use_cases.update_tracked_loans import UpdateTrackedLoansImpl
 from application.use_cases.upload_backup import UploadBackupImpl
@@ -322,8 +327,19 @@ from infrastructure.client.financial.gocardless.gocardless_client import (
 from infrastructure.client.financial.enablebanking.enablebanking_client import (
     EnableBankingClient,
 )
+from infrastructure.client.instrument.extraetf_client import ExtraEtfClient
+from infrastructure.client.instrument.finect_client import FinectClient
+from infrastructure.client.instrument.ft_client import FtClient
+from infrastructure.client.instrument.instrument_exposure_adapter import (
+    InstrumentExposureAdapter,
+)
 from infrastructure.client.instrument.instrument_provider_adapter import (
     InstrumentProviderAdapter,
+)
+from infrastructure.client.instrument.local_etf_client import LocalEtfClient
+from infrastructure.client.instrument.yfinance_client import YFinanceClient
+from infrastructure.client.stock_profile.stock_profile_dataset_client import (
+    StockProfileDatasetClient,
 )
 from infrastructure.client.rates.crypto.crypto_price_client import CryptoAssetInfoClient
 from infrastructure.client.benchmark.benchmark_dataset_client import (
@@ -451,6 +467,12 @@ from infrastructure.repository.suggestion.discarded_suggestion_repository import
     DiscardedSuggestionRepository,
 )
 from infrastructure.repository.goals.goal_repository import GoalRepository
+from infrastructure.repository.instrument.instrument_repository import (
+    InstrumentRepository,
+)
+from infrastructure.repository.instrument.stock_identity_repository import (
+    StockIdentityRepository,
+)
 from infrastructure.repository.saved_calculations.saved_calculation_repository import (
     SavedCalculationRepository,
 )
@@ -777,6 +799,7 @@ class FinanzeServer:
         label_repository = LabelRepository(client=db_client)
         goal_repository = GoalRepository(client=db_client)
         saved_calculation_repository = SavedCalculationRepository(client=db_client)
+        instrument_repository = InstrumentRepository(client=db_client)
         discarded_suggestion_repository = DiscardedSuggestionRepository(
             client=db_client
         )
@@ -924,6 +947,7 @@ class FinanzeServer:
             fetch_pointers_port=fetch_pointers_repository,
             transaction_label_port=transaction_label_repository,
             transaction_labeler=transaction_labeler,
+            stock_identity_port=StockIdentityRepository(client=db_client),
             error_reporter=self._error_reporter,
         )
         fetch_crypto_data = FetchCryptoDataImpl(
@@ -1173,6 +1197,30 @@ class FinanzeServer:
         )
         get_commodity_price = GetCommodityPriceImpl(
             metal_history_client, historic_exchange_rate_client
+        )
+        get_portfolio_exposure = GetPortfolioExposureImpl(
+            instrument_repository,
+            position_repository,
+            entity_repository,
+            exchange_rate_storage,
+        )
+        set_instrument_exposure = SetInstrumentExposureImpl(
+            instrument_repository, position_repository
+        )
+        update_instrument_profiles = UpdateInstrumentProfilesImpl(
+            instrument_repository,
+            InstrumentExposureAdapter(
+                stock_profiles=StockProfileDatasetClient(
+                    store=FileStaticDatasetStore(str(args.data_dir), "stock-profiles")
+                ),
+                yahoo=YFinanceClient(),
+                etf_list=LocalEtfClient(),
+                finect=FinectClient(),
+                extraetf=ExtraEtfClient(),
+                ft=FtClient(),
+            ),
+            position_repository,
+            entity_repository,
         )
         search_crypto_assets = SearchCryptoAssetsImpl(crypto_asset_info_client)
         get_crypto_asset_details = GetCryptoAssetDetailsImpl(
@@ -1794,6 +1842,9 @@ class FinanzeServer:
             get_instrument_price_uc=get_instrument_price,
             get_benchmark_history_uc=get_benchmark_history,
             get_commodity_price_uc=get_commodity_price,
+            get_portfolio_exposure_uc=get_portfolio_exposure,
+            set_instrument_exposure_uc=set_instrument_exposure,
+            update_instrument_profiles_uc=update_instrument_profiles,
         )
 
         self._log.info("Setting up MCP server...")
@@ -1814,6 +1865,7 @@ class FinanzeServer:
             partial_amortize_manual_investment=partial_amortize_manual_investment,
             unsettle_manual_investment=unsettle_manual_investment,
             delete_manual_historic_entry=delete_manual_historic_entry,
+            get_portfolio_exposure=get_portfolio_exposure,
             get_networth_timeline=get_networth_timeline,
             get_gains_timeline=get_gains_timeline,
             get_transactions=get_transactions,

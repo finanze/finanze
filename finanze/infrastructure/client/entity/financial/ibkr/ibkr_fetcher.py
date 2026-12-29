@@ -27,8 +27,18 @@ from domain.native_entities import IBKR
 from domain.transactions import AccountTx, StockTx, Transactions, TxType
 from infrastructure.client.entity.financial.ibkr.ibkr_client import IBKRClient
 from infrastructure.client.entity.financial.ibkr.ibkr_dividends import parse_dividends
+from infrastructure.client.entity.financial.ibkr.ibkr_instruments import (
+    IBKRInstruments,
+    equity_type_of,
+)
 
 INITIAL_FETCH_YEARS = 5
+_STATEMENT_LENGTH = timedelta(days=364)
+
+
+def _last_closed_day() -> date:
+    """Statements do not cover the current day."""
+    return date.today() - timedelta(days=1)
 
 
 def _tx_ref(date_str: str, symbol: str, qty: str, price: str, currency: str) -> str:
@@ -39,15 +49,42 @@ def _tx_ref(date_str: str, symbol: str, qty: str, price: str, currency: str) -> 
 class IBKRFetcher(FinancialEntityFetcher):
     def __init__(self):
         self._client = IBKRClient()
+        self._statements: dict[tuple[date, date], str] = {}
         self._log = logging.getLogger(__name__)
 
     async def login(self, login_params: EntityLoginParams) -> EntityLoginResult:
+        self._statements.clear()
         return await self._client.complete_login(
             login_params.credentials, login_params.options, login_params.session
         )
 
     async def close(self) -> None:
+        self._statements.clear()
         await self._client.close()
+
+    async def _statement(self, from_date: date, to_date: date) -> str:
+        """Kept until the end of the fetch: each one takes long to be ready, and
+        the position and the transactions read the same one."""
+        period = (from_date, to_date)
+        if period not in self._statements:
+            self._statements[period] = await self._client.download_activity_statement(
+                from_date, to_date
+            )
+        return self._statements[period]
+
+    async def _held_instruments(self) -> IBKRInstruments:
+        """The positions do not tell their ISIN, only the statements do."""
+        instruments = IBKRInstruments()
+        to_date = _last_closed_day()
+        try:
+            instruments.read(
+                await self._statement(to_date - _STATEMENT_LENGTH, to_date)
+            )
+        except Exception as e:
+            self._log.warning(
+                "Fetching IBKR positions without their ISINs: %s", type(e).__name__
+            )
+        return instruments
 
     async def global_position(self) -> GlobalPosition:
         account_id = self._client.account_id
@@ -92,7 +129,7 @@ class IBKRFetcher(FinancialEntityFetcher):
         return accounts
 
     async def _build_stocks(self, positions: list[dict]) -> list[StockDetail]:
-        if not positions:
+        if not any(p.get("secType") == "STK" for p in positions):
             return []
 
         conids = [p.get("conid") for p in positions if p.get("conid")]
@@ -101,6 +138,7 @@ class IBKRFetcher(FinancialEntityFetcher):
             secdefs = await self._client.get_secdef(conids)
             for sd in secdefs:
                 secdef_map[sd.get("conid")] = sd
+        instruments = await self._held_instruments()
 
         stocks = []
         for pos in positions:
@@ -123,6 +161,11 @@ class IBKRFetcher(FinancialEntityFetcher):
             name = sd.get("name") or sd.get("fullName") or description
             exchange = sd.get("listingExchange", "")
 
+            instrument = instruments.by_conid(conid)
+            equity_type = (
+                instrument.type if instrument else equity_type_of(sd.get("type"))
+            )
+
             initial_investment = shares * avg_price
 
             stocks.append(
@@ -130,13 +173,13 @@ class IBKRFetcher(FinancialEntityFetcher):
                     id=uuid4(),
                     name=name,
                     ticker=ticker,
-                    isin=ticker,
+                    isin=(instrument and instrument.isin) or "",
                     shares=round(shares, 4),
                     initial_investment=round(initial_investment, 4),
                     average_buy_price=round(avg_price, 4),
                     market_value=round(abs(market_value), 4),
                     currency=currency,
-                    type=EquityType.STOCK,
+                    type=equity_type,
                     market=exchange,
                 )
             )
@@ -145,9 +188,8 @@ class IBKRFetcher(FinancialEntityFetcher):
     async def transactions(
         self, registered_txs: set[str], options: FetchOptions
     ) -> Transactions:
-        # Statements only cover closed days, the current one is not reportable yet
-        to_date = date.today() - timedelta(days=1)
-        all_isin_map: dict[str, str] = {}
+        to_date = _last_closed_day()
+        all_instruments = IBKRInstruments()
         all_investment_txs: list[StockTx] = []
         all_account_txs: list[AccountTx] = []
         dividends: list[StockTx] = []
@@ -156,21 +198,22 @@ class IBKRFetcher(FinancialEntityFetcher):
         # Statements API supports max 365 days per request; loop in yearly chunks
         for year_offset in range(INITIAL_FETCH_YEARS):
             chunk_to = to_date - timedelta(days=year_offset * 365)
-            chunk_from = chunk_to - timedelta(days=364)
+            chunk_from = chunk_to - _STATEMENT_LENGTH
 
-            csv_text = await self._client.download_activity_statement(
-                chunk_from, chunk_to
-            )
+            csv_text = await self._statement(chunk_from, chunk_to)
             if not csv_text:
                 break
 
-            all_isin_map.update(_parse_financial_instrument_info(csv_text))
-            chunk_trades = _parse_trades(csv_text, all_isin_map, registered_txs)
+            # a symbol can have been of another company in other years
+            instruments = IBKRInstruments()
+            instruments.read(csv_text)
+            all_instruments.read(csv_text)
+            chunk_trades = _parse_trades(csv_text, instruments, registered_txs)
             chunk_account = _parse_deposits_and_interest(csv_text, registered_txs)
             statements.append(csv_text)
             known_dividends = {tx.ref for tx in dividends}
             dividends = self._dividends(
-                statements, chunk_from, all_isin_map, registered_txs
+                statements, chunk_from, all_instruments, registered_txs
             )
             has_new_dividends = any(tx.ref not in known_dividends for tx in dividends)
             if (
@@ -191,11 +234,11 @@ class IBKRFetcher(FinancialEntityFetcher):
         self,
         statements: list[str],
         since: date,
-        isin_map: dict[str, str],
+        instruments: IBKRInstruments,
         registered_txs: set[str],
     ) -> list[StockTx]:
         try:
-            return parse_dividends(statements, since, isin_map, registered_txs)
+            return parse_dividends(statements, since, instruments, registered_txs)
         except Exception as e:
             self._log.warning(
                 "Skipping IBKR dividends, could not read them: %s", type(e).__name__
@@ -203,39 +246,9 @@ class IBKRFetcher(FinancialEntityFetcher):
             return []
 
 
-def _parse_financial_instrument_info(csv_text: str) -> dict[str, str]:
-    """Parse the Financial Instrument Information section to map symbols to ISINs."""
-    isin_map: dict[str, str] = {}
-    reader = csv.reader(io.StringIO(csv_text))
-    header: Optional[list[str]] = None
-
-    for row in reader:
-        if len(row) < 3:
-            continue
-        section = row[0].strip()
-        if section != "Financial Instrument Information":
-            header = None
-            continue
-
-        row_type = row[1].strip()
-        if row_type == "Header":
-            header = [h.strip() for h in row[2:]]
-            continue
-        if row_type != "Data" or not header:
-            continue
-
-        fields = dict(zip(header, row[2:]))
-        symbol = fields.get("Symbol", "").strip()
-        security_id = fields.get("Security ID", "").strip()
-        if symbol and security_id:
-            isin_map[symbol] = security_id
-
-    return isin_map
-
-
 def _parse_trades(
     csv_text: str,
-    isin_map: dict[str, str],
+    instruments: IBKRInstruments,
     registered_txs: set[str],
 ) -> list[StockTx]:
     txs: list[StockTx] = []
@@ -266,7 +279,7 @@ def _parse_trades(
         if asset_category != "Stocks":
             continue
 
-        tx = _map_trade(fields, isin_map, registered_txs)
+        tx = _map_trade(fields, instruments, registered_txs)
         if tx:
             txs.append(tx)
 
@@ -275,7 +288,7 @@ def _parse_trades(
 
 def _map_trade(
     fields: dict,
-    isin_map: dict[str, str],
+    instruments: IBKRInstruments,
     registered_txs: set[str],
 ) -> Optional[StockTx]:
     symbol = fields.get("Symbol", "").strip()
@@ -332,7 +345,7 @@ def _map_trade(
 
     net_amount = proceeds + fees if tx_type == TxType.BUY else proceeds
 
-    isin = isin_map.get(symbol)
+    instrument = instruments.by_symbol(symbol)
 
     return StockTx(
         id=uuid4(),
@@ -345,7 +358,7 @@ def _map_trade(
         type=tx_type,
         order_date=tx_date,
         entity=IBKR,
-        isin=isin,
+        isin=instrument.isin if instrument else None,
         shares=round(shares, 4),
         price=round(price, 4),
         market=None,
@@ -355,7 +368,7 @@ def _map_trade(
         product_type=ProductType.STOCK_ETF,
         source=DataSource.REAL,
         linked_tx=None,
-        equity_type=EquityType.STOCK,
+        equity_type=instrument.type if instrument else EquityType.STOCK,
     )
 
 

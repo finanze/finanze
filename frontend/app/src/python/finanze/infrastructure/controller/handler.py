@@ -22,7 +22,9 @@ from domain.exception.exceptions import (
     ExternalLabelingUnavailable,
     GoalNotFound,
     GoalAlreadyExists,
+    InstrumentNotFound,
     InvalidGoal,
+    InvalidInstrumentExposure,
     SavedCalculationNotFound,
     InvalidSavedCalculation,
     BenchmarkHistoryUnavailable,
@@ -203,6 +205,12 @@ async def handle_request(router, method, path, body, headers):
         elif isinstance(e, InvalidGoal):
             status = 400
             data = {"code": "INVALID_GOAL", "message": e.details}
+        elif isinstance(e, InstrumentNotFound):
+            status = 404
+            data = {"code": "INSTRUMENT_NOT_FOUND"}
+        elif isinstance(e, InvalidInstrumentExposure):
+            status = 400
+            data = {"code": "INVALID_INSTRUMENT_EXPOSURE", "message": e.details}
         elif isinstance(e, SavedCalculationNotFound):
             status = 404
             data = {"code": "SAVED_CALCULATION_NOT_FOUND"}
