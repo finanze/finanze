@@ -2,10 +2,10 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
@@ -24,8 +24,32 @@ import type {
 
 type LoadStatus = "loading" | "ready" | "failed"
 
+interface Session {
+  values: Map<string, unknown>
+  set: (key: string, value: unknown) => void
+  subscribe: (listener: () => void) => () => void
+}
+
+const newSession = (): Session => {
+  const values = new Map<string, unknown>()
+  const listeners = new Set<() => void>()
+  return {
+    values,
+    set: (key, value) => {
+      values.set(key, value)
+      listeners.forEach(listener => listener())
+    },
+    subscribe: listener => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}
+
+const noSubscription = () => () => {}
+
 interface CalculationsContextType {
-  session: Map<string, unknown>
+  session: Session
   saved: SavedCalculation[]
   status: LoadStatus
   refresh: () => Promise<void>
@@ -46,7 +70,7 @@ const CalculationsContext = createContext<CalculationsContextType | undefined>(
  * the user logs out, as this does.
  */
 export function CalculationsProvider({ children }: { children: ReactNode }) {
-  const [session] = useState(() => new Map<string, unknown>())
+  const [session] = useState(newSession)
   const [saved, setSaved] = useState<SavedCalculation[]>([])
   const [status, setStatus] = useState<LoadStatus>("loading")
   // Bumped by every local change, so a response requested before it is dropped
@@ -109,25 +133,36 @@ export function useCalculations() {
 }
 
 /**
- * A state that is still there after leaving the page and coming back. Without
- * a key it is like any other.
+ * A state that is still there after leaving the page and coming back, with
+ * what arrived in between, such as the answer to a save. Without a key it is
+ * like any other.
  */
 export function useSessionState<T>(
   key: string | null,
   initial: T | (() => T),
 ): [T, Dispatch<SetStateAction<T>>] {
   const session = useContext(CalculationsContext)?.session
-  const [value, setValue] = useState<T>(() =>
-    key !== null && session?.has(key)
-      ? (session.get(key) as T)
-      : initial instanceof Function
-        ? initial()
-        : initial,
+  const kept = key !== null && session ? { key, session } : null
+  const [own, setOwn] = useState<T>(() => {
+    const first = initial instanceof Function ? initial() : initial
+    if (kept && !kept.session.values.has(kept.key)) {
+      kept.session.values.set(kept.key, first)
+    }
+    return first
+  })
+  const value = useSyncExternalStore(
+    kept?.session.subscribe ?? noSubscription,
+    () => (kept ? (kept.session.values.get(kept.key) as T) : own),
   )
 
-  useEffect(() => {
-    if (key !== null) session?.set(key, value)
-  }, [session, key, value])
+  const setValue = useCallback(
+    (action: SetStateAction<T>) => {
+      if (key === null || !session) return setOwn(action)
+      const previous = session.values.get(key) as T
+      session.set(key, action instanceof Function ? action(previous) : action)
+    },
+    [key, session],
+  )
 
   return [value, setValue]
 }

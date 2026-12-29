@@ -88,6 +88,22 @@ test.describe('Saved calculations', () => {
         await expect(field(page, 'Price')).toHaveValue('140000')
         await expect(field(page, 'Scenario name')).toHaveValue('Cheaper')
 
+        // changes over a saved one are still there, and still not saved in it
+        await field(page, 'Price').fill('145000')
+        await goTo(page, 'Transactions')
+        await expect(page).toHaveURL(/\/transactions/)
+        await goTo(page, 'Calculations')
+        await expect(field(page, 'Price')).toHaveValue('145000')
+        await expect(field(page, 'Scenario name')).toHaveValue('Cheaper')
+        await expect(list(page)).toHaveText(FLAT)
+        await expect(page.getByText('Unsaved changes')).toBeVisible()
+        await list(page).click()
+        await expect(saved(page, FLAT)).toContainText('€140,000 · 2 scenarios')
+        await saved(page, FLAT).getByRole('button').first().click()
+        await button(page, 'Discard').click()
+        await expect(field(page, 'Price')).toHaveValue('140000')
+        await expect(page.getByText('Unsaved changes')).toHaveCount(0)
+
         // asks before losing something
         await field(page, 'Price').fill('1')
         await list(page).click()
@@ -161,6 +177,20 @@ test.describe('Saved calculations', () => {
         await saved(page, PLAN).getByRole('button').first().click()
         await expect(page.locator('#years')).toHaveValue('10')
         await expect(total).toContainText('€60,000.00')
+
+        // changes over a saved one are still there, and still not saved in it
+        await page.locator('#years').fill('20')
+        await goTo(page, 'Transactions')
+        await expect(page).toHaveURL(/\/transactions/)
+        await goTo(page, 'Calculations')
+        await expect(page.locator('#years')).toHaveValue('20')
+        await expect(list(page)).toHaveText(PLAN)
+        await expect(page.getByText('Unsaved changes')).toBeVisible()
+        await list(page).click()
+        await expect(saved(page, PLAN)).toContainText('€10,000 · 10 years')
+        await saved(page, PLAN).getByRole('button').first().click()
+        await button(page, 'Discard').click()
+        await expect(page.locator('#years')).toHaveValue('10')
 
         // each calculator has its own ones
         await page.getByRole('tab', { name: 'Rental', exact: true }).click()

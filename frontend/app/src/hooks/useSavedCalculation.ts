@@ -113,7 +113,12 @@ export function useSavedCalculation<D extends object>({
           },
           isNew ? undefined : current.id,
         )
-        setOpened({ id: stored.id, fingerprint, currency })
+        // unless another one was opened meanwhile
+        setOpened(previous =>
+          previous === opened
+            ? { id: stored.id, fingerprint, currency }
+            : previous,
+        )
         showToast(texts.saved, "success")
       }, texts.errors.save),
     rename: ({ id, data: savedData }: SavedCalculation, name: string) =>

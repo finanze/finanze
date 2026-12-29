@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -31,6 +32,7 @@ import { SavedCalculationsBar } from "@/components/calculations/SavedCalculation
 import {
   CalculationsProvider,
   useCalculations,
+  useSessionState,
 } from "@/context/CalculationsContext"
 import { ModalRegistryProvider } from "@/context/ModalRegistryContext"
 import { useSavedCalculation } from "@/hooks/useSavedCalculation"
@@ -65,7 +67,7 @@ interface Typed {
 /** A calculator with a single field. */
 function Calculator() {
   const { refresh } = useCalculations()
-  const [data, setData] = useState<Typed>({ price: "" })
+  const [data, setData] = useSessionState<Typed>("data", { price: "" })
   const controls = useSavedCalculation<Typed>({
     type: RENTAL,
     data,
@@ -98,6 +100,17 @@ function Calculator() {
   )
 }
 
+/** The calculator, and another section to go to. */
+function Sections() {
+  const [isShown, setIsShown] = useState(true)
+  return (
+    <>
+      <button onClick={() => setIsShown(!isShown)}>Other section</button>
+      {isShown && <Calculator />}
+    </>
+  )
+}
+
 const button = (name: string) => screen.getByRole("button", { name })
 const press = (name: string) => fireEvent.click(button(name))
 const typePrice = (value: string) =>
@@ -112,7 +125,7 @@ const show = async () => {
     <I18nProvider>
       <ModalRegistryProvider>
         <CalculationsProvider>
-          <Calculator />
+          <Sections />
         </CalculationsProvider>
       </ModalRegistryProvider>
     </I18nProvider>,
@@ -216,7 +229,7 @@ describe("saving", () => {
 
   it("leaves the one that was open alone when saving as a new one", async () => {
     await open("Flat")
-    expect(button("Save as new")).toBeDisabled()
+    expect(screen.queryByRole("button", { name: "Save as new" })).toBeNull()
     typePrice("100")
 
     press("Save as new")
@@ -251,7 +264,93 @@ describe("saving", () => {
   })
 })
 
+describe("going to another section and coming back", () => {
+  const leave = () => {
+    press("Other section")
+    expect(screen.queryByLabelText("price")).toBeNull()
+  }
+
+  it("keeps the changes over a saved one, still without saving them", async () => {
+    await open("House")
+    typePrice("100")
+
+    leave()
+    press("Other section")
+
+    expect(price()).toHaveValue("100")
+    expect(screen.getByText("House")).toBeInTheDocument()
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument()
+    expect(screen.getByRole("status")).toHaveTextContent("USD")
+    expect(api.updateSavedCalculation).not.toHaveBeenCalled()
+
+    // and they are saved in it, not as another one
+    press("Save")
+    await waitFor(() => expect(button("Save")).toBeDisabled())
+    expect(api.updateSavedCalculation).toHaveBeenCalledWith(
+      "house",
+      expect.objectContaining({ name: "House" }),
+    )
+    expect(api.createSavedCalculation).not.toHaveBeenCalled()
+  })
+
+  it("can still go back to how it was saved", async () => {
+    await open("Flat")
+    typePrice("100")
+    leave()
+    press("Other section")
+
+    fireEvent.click(screen.getByText("Flat"))
+    fireEvent.click(row("Flat"))
+    fireEvent.click(screen.getAllByRole("button", { name: "Discard" }).at(-1)!)
+
+    expect(price()).toHaveValue("Flat price")
+    expect(screen.queryByText("Unsaved changes")).toBeNull()
+  })
+
+  it("knows that it was saved although the answer came later", async () => {
+    let answer = () => {}
+    const store = api.updateSavedCalculation.getMockImplementation()!
+    api.updateSavedCalculation.mockImplementation(async (id, request) => {
+      await new Promise<void>(resolve => (answer = resolve))
+      return store(id, request)
+    })
+    await open("Flat")
+    typePrice("100")
+    press("Save")
+
+    leave()
+    await act(async () => answer())
+    press("Other section")
+
+    expect(price()).toHaveValue("100")
+    expect(screen.getByText("Flat")).toBeInTheDocument()
+    expect(screen.queryByText("Unsaved changes")).toBeNull()
+    expect(button("Save")).toBeDisabled()
+  })
+})
+
 describe("the saved ones", () => {
+  it("is not mixed up with the one opened while another is saved", async () => {
+    let answer = () => {}
+    const store = api.updateSavedCalculation.getMockImplementation()!
+    api.updateSavedCalculation.mockImplementation(async (id, request) => {
+      await new Promise<void>(resolve => (answer = resolve))
+      return store(id, request)
+    })
+    await open("Flat")
+    typePrice("100")
+    press("Save")
+
+    fireEvent.click(screen.getByText("Flat"))
+    fireEvent.click(row("House"))
+    fireEvent.click(screen.getAllByRole("button", { name: "Discard" }).at(-1)!)
+    await act(async () => answer())
+
+    expect(price()).toHaveValue("House price")
+    expect(screen.getByText("House")).toBeInTheDocument()
+    expect(button("Save")).toBeDisabled()
+  })
+
   it("lists the ones of its calculator, the last one first", async () => {
     await showSaved()
 

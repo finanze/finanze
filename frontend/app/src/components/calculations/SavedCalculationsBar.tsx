@@ -1,6 +1,16 @@
 import { useState, type ReactNode } from "react"
-import { ChevronDown, FolderOpen, MoreHorizontal, Plus } from "lucide-react"
+import {
+  ChevronDown,
+  CopyPlus,
+  FolderOpen,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Save,
+  Trash2,
+} from "lucide-react"
 
+import { BADGE_BUTTON_CLASS } from "@/components/ui/badgeButton"
 import { Button } from "@/components/ui/Button"
 import { Collapse } from "@/components/ui/Collapse"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
@@ -17,6 +27,9 @@ import { cn } from "@/lib/utils"
 import type { SavedCalculation } from "@/types/savedCalculation"
 
 const MAX_NAME_LENGTH = 80
+
+const ICON_ACTION_CLASS =
+  "inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
 
 type OpenDialog =
   | { kind: "save" }
@@ -94,17 +107,25 @@ export function SavedCalculationsBar({
   const isNaming = dialog?.kind === "save" || dialog?.kind === "rename"
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex items-center gap-2">
       {hasMenu ? (
         <Popover open={isMenuOpen} onOpenChange={changeMenu}>
           <PopoverTrigger asChild>
             <Button
               variant="outline"
               size="sm"
-              className={cn("min-w-0 max-w-full", current && "font-semibold")}
+              className={cn("min-w-0", current && "font-semibold")}
             >
               <FolderOpen className="mr-1.5 h-4 w-4 shrink-0" />
               <span className="truncate">{current?.name ?? texts.title}</span>
+              {current && isDirty && (
+                <span
+                  role="img"
+                  aria-label={texts.unsaved}
+                  title={texts.unsaved}
+                  className="ml-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-500 sm:hidden"
+                />
+              )}
               <ChevronDown className="ml-1 h-4 w-4 shrink-0" />
             </Button>
           </PopoverTrigger>
@@ -191,47 +212,54 @@ export function SavedCalculationsBar({
                         </Button>
                       </div>
                       <Collapse open={isExpanded}>
-                        <div className="-mt-2 flex flex-wrap gap-1.5 px-3 pb-3">
+                        <div className="flex items-center px-1.5 pb-2 pl-3">
                           {onAdd && (
-                            <Button
-                              variant="outline"
-                              size="sm"
+                            <button
+                              type="button"
                               disabled={!canAdd}
                               onClick={() => {
                                 changeMenu(false)
                                 onAdd(calculation)
                               }}
-                              className="h-8 px-2.5 text-xs"
+                              className={BADGE_BUTTON_CLASS}
                             >
+                              <Plus className="h-3 w-3" />
                               {texts.addToComparison}
-                            </Button>
+                            </button>
                           )}
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              show(
-                                { kind: "rename", calculation },
-                                calculation.name,
-                              )
-                            }
-                            className="h-8 px-2.5 text-xs"
-                          >
-                            {texts.rename}
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              show(
-                                { kind: "delete", calculation },
-                                calculation.name,
-                              )
-                            }
-                            className="h-8 px-2.5 text-xs text-red-600 dark:text-red-400"
-                          >
-                            {t.common.delete}
-                          </Button>
+                          <div className="ml-auto flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={texts.rename}
+                              title={texts.rename}
+                              onClick={() =>
+                                show(
+                                  { kind: "rename", calculation },
+                                  calculation.name,
+                                )
+                              }
+                              className={ICON_ACTION_CLASS}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={t.common.delete}
+                              title={t.common.delete}
+                              onClick={() =>
+                                show(
+                                  { kind: "delete", calculation },
+                                  calculation.name,
+                                )
+                              }
+                              className={cn(
+                                ICON_ACTION_CLASS,
+                                "hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400",
+                              )}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </Collapse>
                     </li>
@@ -245,27 +273,35 @@ export function SavedCalculationsBar({
         <p className="text-xs text-muted-foreground">{texts.hint}</p>
       )}
       {current && isDirty && (
-        <p className="text-xs text-muted-foreground">{texts.unsaved}</p>
+        <p className="hidden text-xs text-muted-foreground sm:block">
+          {texts.unsaved}
+        </p>
       )}
-      <div className={cn("ml-auto flex gap-2", current && "max-sm:w-full")}>
-        {current && (
+      <div className="ml-auto flex shrink-0 gap-2">
+        {current && isDirty && (
           <Button
             variant="outline"
             size="sm"
-            disabled={!isDirty || !canSave || isBusy}
+            disabled={!canSave || isBusy}
             onClick={askName}
-            className="max-sm:flex-1"
+            aria-label={texts.saveAsNew}
+            title={texts.saveAsNew}
+            className="max-sm:w-9 max-sm:px-0"
           >
-            {texts.saveAsNew}
+            <CopyPlus className="h-4 w-4 sm:mr-1.5" />
+            <span className="max-sm:hidden">{texts.saveAsNew}</span>
           </Button>
         )}
         <Button
           size="sm"
           disabled={!isDirty || !canSave || isBusy}
           onClick={() => (current ? void controls.save() : askName())}
-          className={cn(current && "max-sm:flex-1")}
+          aria-label={t.common.save}
+          title={t.common.save}
+          className="max-sm:w-9 max-sm:px-0"
         >
-          {t.common.save}
+          <Save className="h-4 w-4 sm:mr-1.5" />
+          <span className="max-sm:hidden">{t.common.save}</span>
         </Button>
       </div>
 
