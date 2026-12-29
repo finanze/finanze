@@ -242,6 +242,27 @@ class TestStoredInvestmentTxs:
         port.get_by_entity.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_a_full_read_that_missed_something_only_replaces_what_it_read(self):
+        uc, *_ = _build_use_case()
+        account_id = uuid4()
+        uc._transaction_label_port.get_classifications_by_entity_account.return_value = {}
+        fetcher = MagicMock(uses_stored_investment_txs=False)
+        fetcher.transactions = AsyncMock(
+            return_value=Transactions(
+                investment=[self._movement("read", account_id)], incomplete=True
+            )
+        )
+
+        await uc._fetch_and_store_transactions(
+            URBANITAE, fetcher, FetchOptions(deep=True), account_id
+        )
+
+        uc._transaction_port.delete_by_entity_account_id.assert_awaited_once_with(
+            account_id, only_refs={"read"}
+        )
+        uc._transaction_port.save.assert_awaited_once()
+
+    @pytest.mark.asyncio
     async def test_applies_renames(self):
         port, _, account_id, _ = await self._run(
             uses_stored=True, renamed={"own": "New"}

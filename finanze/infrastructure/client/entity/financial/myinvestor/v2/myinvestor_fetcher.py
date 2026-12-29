@@ -270,6 +270,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
         self._pending_signature: Optional[_PendingSignature] = None
         self._signed_request_id: Optional[str] = None
         self._cancel_event = asyncio.Event()
+        self._has_unread_txs = False
         self._log = logging.getLogger(__name__)
 
     def cancel_login(self) -> None:
@@ -341,6 +342,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
 
         investment_txs = []
         account_txs = []
+        self._has_unread_txs = False
 
         min_creation_date = date.today()
         for account in target_accounts:
@@ -392,10 +394,15 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
                 raise
             except Exception as e:
                 self._log.exception(f"Error getting pension fund txs: {e}")
+                self._has_unread_txs = True
 
         investment_txs += pension_fund_txs
 
-        return Transactions(investment=investment_txs, account=account_txs)
+        return Transactions(
+            investment=investment_txs,
+            account=account_txs,
+            incomplete=self._has_unread_txs,
+        )
 
     async def _fetch_old_account_txs(
         self, registered_txs: set[str], options: FetchOptions
@@ -518,6 +525,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             raise
         except Exception as e:
             self._log.exception(f"Error getting fund txs: {e}")
+            self._has_unread_txs = True
 
         try:
             stock_txs = await self.fetch_stock_txs(
@@ -527,6 +535,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             raise
         except Exception as e:
             self._log.exception(f"Error getting stock txs: {e}")
+            self._has_unread_txs = True
 
         investment_txs = fund_txs + stock_txs
 
@@ -1113,11 +1122,13 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             raise
         except Exception:
             self._log.exception("Could not fetch MyInvestor dividend events")
+            self._has_unread_txs = True
             return []
         if not isinstance(events, list) or any(
             not isinstance(event, dict) for event in events
         ):
             self._log.warning("Invalid MyInvestor dividend events response")
+            self._has_unread_txs = True
             return []
         details_by_id = {}
         matches = {}
@@ -1141,6 +1152,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
                         self._log.exception(
                             "Could not fetch MyInvestor dividend details"
                         )
+                        self._has_unread_txs = True
                         details_by_id[event_id] = None
                 details = details_by_id[event_id]
                 if not isinstance(details, dict):
