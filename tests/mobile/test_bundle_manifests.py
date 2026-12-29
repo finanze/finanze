@@ -121,6 +121,36 @@ def test_every_import_ships_with_its_worker(worker):
     assert _unresolved(worker, available) == set()
 
 
+def test_the_instrument_providers_start_without_the_files_that_come_last():
+    """They are created before the lazy files are on the phone."""
+    script = SCRIPT.read_text()
+    comes_last = _patterns(script, "LAZY_PATTERNS")
+    background_only = _patterns(script, "BACKGROUND_ONLY_PATTERNS")
+    at_start = {
+        name: path
+        for name, path in _workers()["main"].items()
+        if _matches(name, _patterns(script, "CORE_PATTERNS"))
+        or not _matches(name, comes_last + background_only)
+    }
+    providers = {
+        name: path
+        for name, path in at_start.items()
+        if "infrastructure/client/instrument/" in name
+    }
+
+    missing = {
+        (name, node.module)
+        for name, path in providers.items()
+        for node in ast.parse(path.read_text()).body
+        if isinstance(node, ast.ImportFrom)
+        and node.module.split(".")[0] in PACKAGES
+        and not _resolves(node.module, at_start)
+    }
+
+    assert providers
+    assert missing == set()
+
+
 def test_the_gains_timeline_and_hand_kept_holdings_ship_where_they_run():
     workers = _workers()
 

@@ -431,9 +431,8 @@ const LAZY_PATTERNS = [
   "finanze/application/use_cases/get_instrument_price.py",
   "finanze/infrastructure/controller/routes/instrument_price.py",
   // Where the stocks, ETFs and funds held are and what they do. The background
-  // worker loads part of them too, as it is the one that looks for it
-  "finanze/domain/instrument_code.py",
-  "finanze/domain/instrument_exposure.py",
+  // worker loads part of them too, as it is the one that looks for it. Its domain
+  // is not here because the clients of the providers need it from the start
   "finanze/domain/stock_identity.py",
   "finanze/domain/use_cases/get_portfolio_exposure.py",
   "finanze/domain/use_cases/set_instrument_exposure.py",
