@@ -51,6 +51,20 @@ describe("ExposureEditor of a company", () => {
     ])
   })
 
+  it("tells the countries of the region it is put in", () => {
+    open(company)
+    pick(en.exposure.region, "EMERGING_ASIA")
+
+    const countries = screen.getByTestId("region-countries")
+    expect(countries).toHaveTextContent(/^China, India, Indonesia/)
+    expect(countries).not.toHaveTextContent("Vietnam")
+    fireEvent.click(screen.getByRole("button", { name: "Show +12" }))
+    expect(countries).toHaveTextContent(/Vietnam$/)
+
+    pick(en.exposure.region, "JAPAN")
+    expect(screen.queryByTestId("region-countries")).toBeNull()
+  })
+
   it("goes back to what was found", async () => {
     open({
       ...company,

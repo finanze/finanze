@@ -19,6 +19,7 @@ import type { ExposureByKey, ExposurePart } from "@/utils/instrumentExposure"
 import { shareText } from "./exposureText"
 import { ExposureMark } from "./ExposureMark"
 import { HoldingLogo } from "./HoldingLogo"
+import { RegionCountries } from "./RegionCountries"
 
 interface ExposureSliceDialogProps {
   code: ExposureCode
@@ -58,10 +59,12 @@ export function ExposureSliceDialog({
           <p className="text-sm text-muted-foreground">
             <Sensitive>{formatCurrency(total, locale, currency)}</Sensitive>
           </p>
+          <RegionCountries code={code} />
         </div>
         <Button
           variant="ghost"
           size="icon"
+          className="shrink-0"
           onClick={onClose}
           aria-label={t.common.close}
         >

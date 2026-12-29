@@ -1,4 +1,6 @@
+import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -19,6 +21,7 @@ from domain.global_position import (
     StockInvestments,
 )
 from domain.instrument_exposure import (
+    _REGION_BY_COUNTRY,
     EXPOSURE_CODES,
     UNKNOWN,
     AssetBucket,
@@ -255,6 +258,28 @@ def test_every_country_is_in_a_single_region():
     assert region_of("TW") == Region.DEVELOPED_ASIA
     assert region_of("CN") == Region.EMERGING_ASIA
     assert region_of("XX") is region_of(None) is None
+
+
+def test_the_app_tells_the_countries_each_region_really_has():
+    app = Path(__file__).parents[3] / "frontend/app/src"
+    shown = re.findall(
+        r'(\w+):\s*"([A-Z]{2}(?: [A-Z]{2})+)"',
+        (app / "components/exposure/RegionCountries.tsx").read_text(),
+    )
+
+    assert {region for region, _ in shown} == {region.value for region in Region} - {
+        "UNITED_STATES",
+        "CANADA",
+        "UNITED_KINGDOM",
+        "JAPAN",
+    }
+    for region, countries in shown:
+        listed = countries.split()
+        assert len(set(listed)) == len(listed)
+        # the Netherlands Antilles are only in old ISINs, and named as Curaçao
+        assert set(listed) == {
+            country for country, of in _REGION_BY_COUNTRY.items() if of == region
+        } - {"AN"}
 
 
 def test_equity_is_no_region_nor_sector():

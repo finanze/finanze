@@ -37,6 +37,7 @@ import {
 } from "@/utils/instrumentExposure"
 import { kindLabel, sourceText } from "./exposureText"
 import { ExposureMark } from "./ExposureMark"
+import { RegionCountries } from "./RegionCountries"
 import { HoldingLogo } from "./HoldingLogo"
 
 interface Row {
@@ -130,6 +131,7 @@ function SingleField({
         </option>
         <CodeOptions dimension={dimension} except={[]} />
       </select>
+      {rows.length > 0 && <RegionCountries code={rows[0].code} />}
       {!touched && exposure && (
         <p className="text-xs text-muted-foreground">
           {sourceText(t, locale, exposure)}
