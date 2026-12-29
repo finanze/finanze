@@ -40,6 +40,7 @@ import { Sensitive } from "@/components/ui/Sensitive"
 import { EntityOrigin, DataDisplayMode } from "@/types"
 import { useEntityImages } from "@/hooks/useEntityImages"
 import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
+import { ExposureLegend } from "@/components/exposure/ExposureLegend"
 import { ExposureMark } from "@/components/exposure/ExposureMark"
 import { shareText } from "@/components/exposure/exposureText"
 import { useExposureView } from "@/components/exposure/useExposureChart"
@@ -155,8 +156,6 @@ export function PortfolioDonutChart({
       : []),
   ]
   const isCrowded = views.length > 3
-  const namedColor = (id: string) =>
-    dimension ? exposureColor(id) : entityColorMap.get(id)
 
   const specialEntityIds = new Set([
     "pending-flows",
@@ -234,9 +233,7 @@ export function PortfolioDonutChart({
   const handleLegendItemClick = (
     item: DistributionItem | EntityDistributionItem,
   ) => {
-    if (dimension) {
-      exposure.select((item as EntityDistributionItem).id as ExposureCode)
-    } else if (distributionView === "by-asset") {
+    if (distributionView === "by-asset") {
       const route = getInvestmentRoute((item as DistributionItem).type)
       if (route) navigate(route)
     }
@@ -254,7 +251,7 @@ export function PortfolioDonutChart({
             ) : isEntity ? (
               <div
                 className="w-3 h-3 rounded-full"
-                style={{ backgroundColor: namedColor(data.id) }}
+                style={{ backgroundColor: entityColorMap.get(data.id) }}
               />
             ) : (
               getIconForAssetType(data.type)
@@ -317,7 +314,7 @@ export function PortfolioDonutChart({
     const assetType = isEntity ? null : (item as DistributionItem).type
     const hasRoute = assetType ? getInvestmentRoute(assetType) !== null : false
     const color = isEntity
-      ? namedColor((item as EntityDistributionItem).id)
+      ? entityColorMap.get((item as EntityDistributionItem).id)
       : getPieSliceColorForAssetType((item as DistributionItem).type)
     const label = isEntity
       ? (item as EntityDistributionItem).name
@@ -331,15 +328,6 @@ export function PortfolioDonutChart({
     const iconClass = isLongLabel ? "h-3.5 w-3.5" : "h-4 w-4"
 
     const renderEntityIcon = () => {
-      if (dimension) {
-        return (
-          <ExposureMark
-            code={entityId as ExposureCode}
-            dimension={dimension}
-            className={iconSize}
-          />
-        )
-      }
       if (!entityIcon) return null
       if (entityIcon.type === "asset") {
         return (
@@ -391,13 +379,13 @@ export function PortfolioDonutChart({
           (hasRoute || isEntity) && "hover:bg-muted cursor-pointer",
         )}
       >
-        {isEntity && !dimension && (
+        {isEntity && (
           <div
             className="absolute bottom-0 left-1/2 -translate-x-1/2 h-0.5 w-1/2 rounded-t-sm"
             style={{ backgroundColor: color }}
           />
         )}
-        <div className="flex max-w-full items-center gap-1.5 mb-1">
+        <div className="flex items-center gap-1.5 mb-1">
           {isEntity ? (
             renderEntityIcon()
           ) : (
@@ -407,7 +395,7 @@ export function PortfolioDonutChart({
           )}
           <span
             className={cn(
-              "font-medium min-w-0 max-w-[90px] whitespace-normal break-words leading-tight",
+              "font-medium max-w-[90px] whitespace-normal break-words leading-tight",
               isLongLabel ? "text-[10px]" : "text-xs",
             )}
           >
@@ -421,11 +409,9 @@ export function PortfolioDonutChart({
           )}
         >
           <Sensitive>
-            {dimension
-              ? shareText(item.percentage, locale)
-              : isPrivate
-                ? formatCurrency(item.value, locale, currency)
-                : formatCompactCurrency(item.value, locale, currency)}
+            {isPrivate
+              ? formatCurrency(item.value, locale, currency)
+              : formatCompactCurrency(item.value, locale, currency)}
           </Sensitive>
         </span>
       </button>
@@ -444,7 +430,7 @@ export function PortfolioDonutChart({
       const isEntity = "name" in item && "id" in item
       const entityId = isEntity ? (item as EntityDistributionItem).id : null
       const color = isEntity
-        ? namedColor((item as EntityDistributionItem).id)
+        ? entityColorMap.get((item as EntityDistributionItem).id)
         : getPieSliceColorForAssetType((item as DistributionItem).type)
       const marginStyle = {
         marginLeft: idx > 0 ? "-2.5px" : 0,
@@ -452,23 +438,6 @@ export function PortfolioDonutChart({
         ...(isDarkMode && { filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.4))" }),
       }
 
-      if (dimension) {
-        return (
-          <span
-            key={idx}
-            className={cn(
-              "relative flex h-5 shrink-0 items-center justify-center",
-              dimension === "SECTOR" ? "w-5" : "w-2.5",
-            )}
-            style={marginStyle}
-          >
-            <ExposureMark
-              code={entityId as ExposureCode}
-              dimension={dimension}
-            />
-          </span>
-        )
-      }
       if (isEntity && entityId) {
         const entityIcon = getEntityIcon(entityId)
         if (entityIcon.type === "asset") {
@@ -552,14 +521,9 @@ export function PortfolioDonutChart({
         </div>
         <span className="text-xs font-semibold">
           <Sensitive>
-            {dimension
-              ? shareText(
-                  overflowItems.reduce((sum, item) => sum + item.percentage, 0),
-                  locale,
-                )
-              : isPrivate
-                ? formatCurrency(overflowTotal, locale, currency)
-                : formatCompactCurrency(overflowTotal, locale, currency)}
+            {isPrivate
+              ? formatCurrency(overflowTotal, locale, currency)
+              : formatCompactCurrency(overflowTotal, locale, currency)}
           </Sensitive>
         </span>
       </button>
@@ -845,7 +809,13 @@ export function PortfolioDonutChart({
                               ? getPieSliceColorForAssetType(
                                   (entry as DistributionItem).type,
                                 )
-                              : namedColor((entry as EntityDistributionItem).id)
+                              : dimension
+                                ? exposureColor(
+                                    (entry as EntityDistributionItem).id,
+                                  )
+                                : entityColorMap.get(
+                                    (entry as EntityDistributionItem).id,
+                                  )
                           }
                           style={{ outline: "none" }}
                         />
@@ -976,18 +946,32 @@ export function PortfolioDonutChart({
         </div>
 
         <div className="w-full mt-4 xl:mt-0 xl:w-auto xl:flex-1 xl:pl-6 xl:max-w-[520px] xl:self-center">
-          <div className="grid grid-cols-3 min-[500px]:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-3 gap-2 xl:justify-end">
-            {visibleItems.map((item, index) => renderLegendItem(item, index))}
-            {!legendExpanded && renderOverflowBox()}
-          </div>
-          {legendExpanded && currentDistribution.length > VISIBLE_ITEMS && (
-            <button
-              onClick={() => setLegendExpanded(false)}
-              className="flex items-center justify-center gap-1 w-full mt-2 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ChevronUp className="h-3.5 w-3.5" />
-              {t.common.showLess}
-            </button>
+          {dimension ? (
+            <ExposureLegend
+              key={dimension}
+              compact
+              dimension={dimension}
+              slices={exposure.slices}
+              onSelect={exposure.select}
+            />
+          ) : (
+            <>
+              <div className="grid grid-cols-3 min-[500px]:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-3 gap-2 xl:justify-end">
+                {visibleItems.map((item, index) =>
+                  renderLegendItem(item, index),
+                )}
+                {!legendExpanded && renderOverflowBox()}
+              </div>
+              {legendExpanded && currentDistribution.length > VISIBLE_ITEMS && (
+                <button
+                  onClick={() => setLegendExpanded(false)}
+                  className="flex items-center justify-center gap-1 w-full mt-2 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  {t.common.showLess}
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>

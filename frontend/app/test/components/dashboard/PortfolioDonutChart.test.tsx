@@ -97,6 +97,36 @@ describe("PortfolioDonutChart by region and by sector", () => {
     expect(tile("Japan").querySelector("svg")).toBeNull()
   })
 
+  it("shows only the largest ones until the rest are asked for", () => {
+    exposures.holdings = [
+      holding({
+        key: "WORLD",
+        sector: known("SECTOR", {
+          TECHNOLOGY: 28,
+          FINANCIAL_SERVICES: 16,
+          INDUSTRIALS: 12,
+          CONSUMER_CYCLICAL: 11,
+          HEALTHCARE: 10,
+          COMMUNICATION_SERVICES: 8,
+          CONSUMER_DEFENSIVE: 6,
+          ENERGY: 5,
+          UTILITIES: 4,
+        }),
+      }),
+    ]
+    render(<Chart positions={[world]} />)
+    show(en.exposure.sector)
+    expect(screen.queryByRole("button", { name: /Utilities/ })).toBeNull()
+
+    const rest = tile(String.raw`Show \+2`)
+    expect(rest).toHaveTextContent("9.0%")
+    fireEvent.click(rest)
+    expect(tile("Utilities")).toHaveTextContent("4.0%")
+
+    fireEvent.click(tile(en.common.showLess))
+    expect(screen.queryByRole("button", { name: /Utilities/ })).toBeNull()
+  })
+
   it("lists what is in one, to classify it from there", () => {
     render(<Chart positions={[world, unknown]} />)
     show(en.exposure.sector)
