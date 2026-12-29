@@ -150,12 +150,12 @@ async def test_feature_services_are_created_only_in_lazy(
     )
     for name in ("CreateGoalImpl", "UpdateGoalImpl", "DeleteGoalImpl"):
         components.constructors[name].assert_called_once_with(goal_repo)
-    # benchmarks, and the exchange rates and metal prices of past days for
-    # suggested prices
+    # benchmarks, the shares whose dividends are taxed apart, and the exchange
+    # rates and metal prices of past days for suggested prices
     assert sorted(
         call.args[0]
         for call in components.constructors["MobileStaticDatasetStore"].call_args_list
-    ) == ["benchmarks", "fx", "metals"]
+    ) == ["benchmarks", "depositary-receipts", "fx", "metals"]
     components.constructors["BenchmarkDatasetClient"].assert_called_once_with(
         store=components.constructors["MobileStaticDatasetStore"].return_value
     )
@@ -199,6 +199,9 @@ async def test_feature_services_are_created_only_in_lazy(
         components.constructors["HistoricExchangeRateClient"].return_value,
         components.constructors["BundledDividendWithholdingRules"].return_value,
         deferred.settings_repository,
+    )
+    components.constructors["BundledDividendWithholdingRules"].assert_called_once_with(
+        components.constructors["DepositaryReceiptDatasetClient"].return_value
     )
     components.constructors["RecordManualDividendsImpl"].assert_called_once_with(
         ledger,

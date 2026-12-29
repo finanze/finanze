@@ -126,6 +126,8 @@ class BaseInvestmentTx(BaseTx):
 class AccountTx(BaseTx):
     fees: Dezimal
     retentions: Dezimal
+    # the entity does not say what it withheld, so it is worked out
+    retentions_estimated: bool = False
     interest_rate: Optional[Dezimal] = None
     avg_balance: Optional[Dezimal] = None
     net_amount: Optional[Dezimal] = None
@@ -210,6 +212,7 @@ class FactoringTx(BaseInvestmentTx):
 class RealEstateCFTx(BaseInvestmentTx):
     fees: Dezimal
     retentions: Dezimal
+    retentions_estimated: bool = False
     net_amount: Optional[Dezimal] = None
 
 

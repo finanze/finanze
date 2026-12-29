@@ -1,4 +1,5 @@
 from datetime import date
+from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -28,6 +29,8 @@ from infrastructure.tax.bundled_dividend_withholding_rules import (
     read_dividend_withholding_rules,
 )
 from infrastructure.tax.dividend_withholding_data import RULES
+
+TSMC = "US8740391003"
 
 D = Dezimal
 DAY = date(2026, 12, 1)
@@ -302,10 +305,14 @@ class TestData:
 
 
 @pytest.mark.asyncio
-async def test_they_are_read_once():
-    bundled = BundledDividendWithholdingRules()
+async def test_they_come_with_the_depositary_receipts_known_by_then():
+    receipts = MagicMock()
+    receipts.get_isins = AsyncMock(side_effect=[frozenset(), frozenset({TSMC})])
+    bundled = BundledDividendWithholdingRules(receipts)
 
-    rules = await bundled.get()
+    before, after = await bundled.get(), await bundled.get()
 
-    assert rules.checked_on == date.fromisoformat(RULES["checked_on"])
-    assert await bundled.get() is rules
+    assert before == read_dividend_withholding_rules(RULES)
+    assert before.depositary_receipts == frozenset()
+    assert after.depositary_receipts == {TSMC}
+    assert after.origin == before.origin

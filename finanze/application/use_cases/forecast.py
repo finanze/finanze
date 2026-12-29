@@ -22,7 +22,6 @@ from domain.auto_contributions import (
     ContributionTargetType,
     PeriodicContribution,
 )
-from domain.constants import CAPITAL_GAINS_BASE_TAX
 from domain.dezimal import Dezimal, sum_of
 from domain.earnings_expenses import FlowFrequency, FlowStatus, FlowType
 from domain.exception.exceptions import CalculationInputError
@@ -438,20 +437,27 @@ class ForecastImpl(Forecast):
         self,
         forecast_positions: Dict[str, GlobalPosition],
         target: date,
+        withholding_rate: Dezimal,
         cash_delta: Dict[str, Dezimal],
     ) -> None:
         for gp in forecast_positions.values():
-            self._liquidate_deposits(gp, target, cash_delta)
-            self._liquidate_factoring(gp, target, cash_delta)
-            self._liquidate_recf(gp, target, cash_delta)
+            self._liquidate_deposits(gp, target, withholding_rate, cash_delta)
+            self._liquidate_factoring(gp, target, withholding_rate, cash_delta)
+            self._liquidate_recf(gp, target, withholding_rate, cash_delta)
 
-    def _net_profit(self, profit: Optional[Dezimal]) -> Dezimal:
+    def _net_profit(
+        self, profit: Optional[Dezimal], withholding_rate: Dezimal
+    ) -> Dezimal:
         if profit is None or profit <= Dezimal(0):
             return Dezimal(0)
-        return profit * (Dezimal(1) - CAPITAL_GAINS_BASE_TAX)
+        return profit * (Dezimal(1) - withholding_rate)
 
     def _liquidate_deposits(
-        self, gp: GlobalPosition, target: date, cash_delta: Dict[str, Dezimal]
+        self,
+        gp: GlobalPosition,
+        target: date,
+        withholding_rate: Dezimal,
+        cash_delta: Dict[str, Dezimal],
     ) -> None:
         if ProductType.DEPOSIT not in gp.products:
             return
@@ -464,14 +470,18 @@ class ForecastImpl(Forecast):
                     if d.expected_interests is not None
                     else Dezimal(0)
                 )
-                payout = d.amount + self._net_profit(profit)
+                payout = d.amount + self._net_profit(profit, withholding_rate)
                 self._add_cash_to_account_or_delta(gp, d.currency, payout, cash_delta)
             else:
                 remaining.append(d)
         deposits.entries = remaining
 
     def _liquidate_factoring(
-        self, gp: GlobalPosition, target: date, cash_delta: Dict[str, Dezimal]
+        self,
+        gp: GlobalPosition,
+        target: date,
+        withholding_rate: Dezimal,
+        cash_delta: Dict[str, Dezimal],
     ) -> None:
         if ProductType.FACTORING not in gp.products:
             return
@@ -486,14 +496,18 @@ class ForecastImpl(Forecast):
                 else:
                     rate = f.interest_rate
                 profit = f.amount * rate if rate is not None else Dezimal(0)
-                payout = f.amount + self._net_profit(profit)
+                payout = f.amount + self._net_profit(profit, withholding_rate)
                 self._add_cash_to_account_or_delta(gp, f.currency, payout, cash_delta)
             else:
                 remaining.append(f)
         factoring.entries = remaining
 
     def _liquidate_recf(
-        self, gp: GlobalPosition, target: date, cash_delta: Dict[str, Dezimal]
+        self,
+        gp: GlobalPosition,
+        target: date,
+        withholding_rate: Dezimal,
+        cash_delta: Dict[str, Dezimal],
     ) -> None:
         if ProductType.REAL_ESTATE_CF not in gp.products:
             return
@@ -510,7 +524,7 @@ class ForecastImpl(Forecast):
                     r.profitability if r.profitability is not None else r.interest_rate
                 )
                 profit = r.amount * rate if rate is not None else Dezimal(0)
-                payout = r.amount + self._net_profit(profit)
+                payout = r.amount + self._net_profit(profit, withholding_rate)
                 self._add_cash_to_account_or_delta(gp, r.currency, payout, cash_delta)
             else:
                 remaining.append(r)
@@ -666,6 +680,8 @@ class ForecastImpl(Forecast):
         today = date.today()
         if target <= today:
             raise ValueError("target_date must be in the future")
+        if not Dezimal(0) <= request.interest_withholding_rate <= Dezimal(1):
+            raise ValueError("interest_withholding_rate must be between 0 and 1")
 
         positions_by_entity = await self._position_port.get_last_grouped_by_entity()
         forecast_positions: Dict[str, GlobalPosition] = {}
@@ -702,7 +718,9 @@ class ForecastImpl(Forecast):
             )
 
         # Liquidate matured investments
-        self._liquidate_maturing_investments(forecast_positions, target, cash_delta)
+        self._liquidate_maturing_investments(
+            forecast_positions, target, request.interest_withholding_rate, cash_delta
+        )
 
         # Amortize standalone loans (linked mortgages are handled via real estate equity)
         linked_hashes = {h for estate in real_estate for h in estate.linked_loan_hashes}

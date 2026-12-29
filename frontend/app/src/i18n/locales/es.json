@@ -1916,7 +1916,9 @@
     "pendingPaymentsLegend": "Pagos de efectivo pendientes proyectados de {amount} (salidas futuras no contadas aún en activos totales)",
     "negativeCashWarningTitle": "Proyección inviable",
     "negativeCashWarning": "El efectivo proyectado sería {amount} (negativo). Las aportaciones automáticas, gastos o pagos de deuda superan el efectivo futuro disponible.",
-    "includeRealEstateTaxes": "Incluir impuestos inmobiliarios"
+    "includeRealEstateTaxes": "Incluir impuestos inmobiliarios",
+    "interestWithholding": "Retención sobre intereses",
+    "interestWithholdingHint": "Se descuenta de los intereses de los depósitos, el factoring y el crowdfunding inmobiliario que venzan hasta esa fecha."
   },
   "netWorthTimeline": {
     "title": "Patrimonio",
@@ -2557,6 +2559,7 @@
     "fees": "Comisiones",
     "market": "Mercado",
     "retentions": "Retenciones",
+    "estimatedRetentions": "Importe estimado con la retención habitual en España, porque {entity} no lo indica.",
     "interests": "Intereses",
     "avgBalance": "Saldo Promedio",
     "interestRate": "Tasa de Interés",

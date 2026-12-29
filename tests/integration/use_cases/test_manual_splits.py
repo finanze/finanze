@@ -106,7 +106,7 @@ async def splits(env):  # noqa: F811
         provider,
         env.prices,
         None,
-        BundledDividendWithholdingRules(),
+        BundledDividendWithholdingRules(AsyncMock()),
         SettingsRepository(env.db, AsyncMock()),
     )
 

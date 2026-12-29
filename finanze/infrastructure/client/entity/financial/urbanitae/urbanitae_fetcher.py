@@ -57,6 +57,7 @@ TERM_PATTERN = re.compile(
 # Withholdings above this share of the interest mean the figures do not add up
 MAX_WITHHOLDING_RATE = Dezimal("0.35")
 AMOUNT_TOLERANCE = Dezimal("0.05")
+SPAIN = "ESP"
 
 
 @dataclass
@@ -317,11 +318,11 @@ class UrbanitaeFetcher(FinancialEntityFetcher):
                 continue
 
             amount = net_amount
-            retentions = Dezimal(0)
-
-            if tx_type == TxType.INTEREST:
-                amount = net_amount / (1 - CAPITAL_GAINS_BASE_TAX)
-                retentions = amount - net_amount
+            is_estimated = tx_type == TxType.INTEREST and await self._is_spanish(
+                self._find_project(tx, projects)
+            )
+            if is_estimated:
+                amount = round(net_amount / (1 - CAPITAL_GAINS_BASE_TAX), 2)
 
             txs.append(
                 RealEstateCFTx(
@@ -335,7 +336,8 @@ class UrbanitaeFetcher(FinancialEntityFetcher):
                     entity=URBANITAE,
                     product_type=ProductType.REAL_ESTATE_CF,
                     fees=fee,
-                    retentions=retentions,
+                    retentions=amount - net_amount,
+                    retentions_estimated=is_estimated,
                     net_amount=net_amount,
                     source=DataSource.REAL,
                 )
@@ -347,6 +349,12 @@ class UrbanitaeFetcher(FinancialEntityFetcher):
             if tx.ref in names and tx.name != names[tx.ref]
         }
         return Transactions(investment=txs, renamed_investments=renamed)
+
+    async def _is_spanish(self, project: Optional[dict]) -> bool:
+        if not project:
+            return True
+        details = await self._client.get_project_detail(project["projectId"])
+        return (details.get("fiscalCountry") or SPAIN) == SPAIN
 
     @staticmethod
     def _projects_by_name(investments: list[dict], raw_txs: list[dict]) -> dict:

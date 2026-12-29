@@ -163,11 +163,11 @@ describe("SettleDepositDialog", () => {
     )
   })
 
-  it("remembers a newly offered withholding rate", () => {
-    localStorage.setItem("manualDeposits.retentionPercent", "30")
+  it("remembers a withholding rate with decimals", () => {
+    localStorage.setItem("manualDeposits.retentionPercent", "31.4")
     renderDialog()
 
-    expect(screen.getByTestId("settle-deposit-retention-30")).toHaveAttribute(
+    expect(screen.getByTestId("settle-deposit-retention-31.4")).toHaveAttribute(
       "aria-pressed",
       "true",
     )

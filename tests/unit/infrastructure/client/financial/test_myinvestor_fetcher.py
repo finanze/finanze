@@ -58,6 +58,7 @@ async def test_reversed_interest_preserves_negative_amount():
     assert interest_tx.amount == Dezimal("-0.18")
     assert interest_tx.retentions == Dezimal("-0.03")
     assert interest_tx.net_amount == Dezimal("-0.15")
+    assert interest_tx.retentions_estimated
 
 
 def _pointer_options(pointer=None):

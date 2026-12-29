@@ -6,18 +6,24 @@ import {
   WITHHOLDING_PRESETS,
 } from "@/components/manual/PercentPresets"
 
+const i18n = vi.hoisted(() => ({ locale: "en-US" }))
+vi.mock("@/i18n", () => ({ useI18n: () => i18n }))
+
 describe("PercentPresets", () => {
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    i18n.locale = "en-US"
+  })
 
   it("offers the usual withholding rates in ascending order", () => {
-    expect(WITHHOLDING_PRESETS).toEqual([19, 26, 28, 30, 33])
+    expect(WITHHOLDING_PRESETS).toEqual([19, 26, 28, 31.4, 33])
     render(<PercentPresets selected={null} onSelect={() => {}} />)
 
     expect(screen.getAllByRole("button").map(b => b.textContent)).toEqual([
       "19%",
       "26%",
       "28%",
-      "30%",
+      "31.4%",
       "33%",
     ])
   })
@@ -44,10 +50,17 @@ describe("PercentPresets", () => {
       </form>,
     )
 
-    fireEvent.click(screen.getByRole("button", { name: "30%" }))
+    fireEvent.click(screen.getByRole("button", { name: "31.4%" }))
 
-    expect(onSelect).toHaveBeenCalledWith(30)
+    expect(onSelect).toHaveBeenCalledWith(31.4)
     expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it("writes the decimals as the language does", () => {
+    i18n.locale = "es-ES"
+    render(<PercentPresets selected={null} onSelect={() => {}} />)
+
+    expect(screen.getAllByRole("button")[3].textContent).toMatch(/^31,4\s?%$/)
   })
 
   it("takes custom presets", () => {

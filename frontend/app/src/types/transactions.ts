@@ -87,6 +87,7 @@ export interface TransferPair {
 export interface AccountTx extends BaseTx {
   fees: number
   retentions: number
+  retentions_estimated?: boolean
   interest_rate?: number
   avg_balance?: number
   net_amount?: number
@@ -167,6 +168,7 @@ export interface RealEstateCFTx extends BaseInvestmentTx {
   net_amount: number
   fees: number
   retentions: number
+  retentions_estimated?: boolean
 }
 
 // Deposit transaction interface

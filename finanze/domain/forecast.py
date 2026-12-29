@@ -2,6 +2,7 @@ from datetime import date
 from typing import Optional
 from uuid import UUID
 
+from domain.constants import CAPITAL_GAINS_BASE_TAX
 from domain.dezimal import Dezimal
 from domain.global_position import EntitiesPosition
 from pydantic.dataclasses import dataclass
@@ -14,6 +15,8 @@ class ForecastRequest:
     avg_annual_crypto_increase: Optional[Dezimal] = None
     avg_annual_commodity_increase: Optional[Dezimal] = None
     include_real_estate_taxes: bool = True
+    # as a fraction, taken from the interests of what matures until then
+    interest_withholding_rate: Dezimal = CAPITAL_GAINS_BASE_TAX
 
 
 @dataclass

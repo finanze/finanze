@@ -240,6 +240,7 @@ def _map_account_tx(ref, name, amount, currency, tx_date, retentions, iban=None)
         entity=MY_INVESTOR,
         fees=Dezimal(0),
         retentions=retentions,
+        retentions_estimated=True,
         net_amount=net_amount,
         interest_rate=None,
         avg_balance=None,
