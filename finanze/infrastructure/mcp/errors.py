@@ -5,6 +5,7 @@ from application.ports.error_reporter_port import ErrorReporterPort
 from domain.data_init import DataEncryptedError
 from domain.exception.exceptions import (
     AddressNotFound,
+    BenchmarkHistoryUnavailable,
     CalculationInputError,
     CryptoAssetsUnavailable,
     EntityNameAlreadyExists,
@@ -120,7 +121,7 @@ def map_error(
         return ToolError(_with_detail("Permission denied", error))
     if isinstance(error, InstrumentProviderUnavailable):
         return ToolError("The instrument data provider is unavailable. Retry later.")
-    if isinstance(error, CryptoAssetsUnavailable):
+    if isinstance(error, (CryptoAssetsUnavailable, BenchmarkHistoryUnavailable)):
         return ToolError(f"{error}. Retry later.")
     if isinstance(error, _INVALID_INPUT):
         return ToolError(_with_detail("Invalid input", error))
