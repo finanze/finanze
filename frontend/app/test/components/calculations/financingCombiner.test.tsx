@@ -17,12 +17,15 @@ vi.mock("@/context/DataDisplayModeContext", () => ({
   useDataDisplayMode: () => ({ mode: "NORMAL" }),
 }))
 
+import { useState } from "react"
+
 import { FinancingCombiner } from "@/components/calculations/rental/FinancingCombiner"
 import { I18nProvider } from "@/i18n"
 import type {
   RentalCalculationRequest,
   RentalLoanRequest,
 } from "@/types/rental"
+import type { FinancingMix } from "@/utils/rentalCalculation"
 import { DEFAULT_BUYER, DEFAULT_INPUTS } from "@/utils/rentalScenario"
 
 const PRICE = 100000
@@ -69,12 +72,16 @@ const analyze = (
 
 const INPUTS = { ...DEFAULT_INPUTS, price: String(PRICE), rent: "1000" }
 
-const combiner = (
-  props: Partial<React.ComponentProps<typeof FinancingCombiner>>,
-) => (
-  <I18nProvider>
+type CombinerProps = Partial<React.ComponentProps<typeof FinancingCombiner>>
+
+// what the calculator keeps of each mix
+function WithMixes({ mixId = "flat", ...props }: CombinerProps) {
+  const [mixes, setMixes] = useState<Record<string, FinancingMix>>({})
+  return (
     <FinancingCombiner
-      mixId="flat"
+      mixId={mixId}
+      mix={mixes[mixId]}
+      onMixChange={mix => setMixes({ ...mixes, [mixId]: mix })}
       name="Flat"
       inputs={INPUTS}
       buyer={DEFAULT_BUYER}
@@ -83,6 +90,12 @@ const combiner = (
       onOpen={vi.fn()}
       {...props}
     />
+  )
+}
+
+const combiner = (props: CombinerProps) => (
+  <I18nProvider>
+    <WithMixes {...props} />
   </I18nProvider>
 )
 

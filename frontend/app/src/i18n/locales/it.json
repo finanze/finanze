@@ -4530,6 +4530,35 @@
       "savings": "Risparmio",
       "rental": "Affitto"
     },
+    "saved": {
+      "title": "Calcoli salvati",
+      "hint": "Salvalo per ritrovarlo un altro giorno.",
+      "new": "Nuovo calcolo",
+      "save": "Salva calcolo",
+      "saveAsNew": "Salva come nuovo",
+      "rename": "Rinomina",
+      "unsaved": "Modifiche non salvate",
+      "saved": "Calcolo salvato",
+      "actions": "Azioni per {name}",
+      "addToComparison": "Aggiungi al confronto",
+      "scenarios": {
+        "single": "1 scenario",
+        "plural": "{count} scenari"
+      },
+      "discard": {
+        "title": "Scartare le modifiche?",
+        "message": "Ciò che hai scritto e non hai salvato andrà perso."
+      },
+      "delete": {
+        "title": "Eliminare «{name}»?",
+        "message": "L’operazione non può essere annullata."
+      },
+      "errors": {
+        "load": "Impossibile caricare i calcoli salvati.",
+        "save": "Impossibile salvare il calcolo.",
+        "delete": "Impossibile eliminare il calcolo."
+      }
+    },
     "rental": {
       "duplicate": "Duplica scenario",
       "clear": "Svuota scenario",

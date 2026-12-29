@@ -8,6 +8,7 @@ import {
   useTabSearchParam,
   type PageTab,
 } from "@/components/ui/PageTabs"
+import { useCalculations, useSessionState } from "@/context/CalculationsContext"
 import { useI18n } from "@/i18n"
 import { useSkipMountAnimation } from "@/lib/animations"
 
@@ -19,15 +20,26 @@ const CALCULATORS = { savings: SavingsCalculator, rental: RentalCalculator }
 export default function CalculationsPage() {
   const { t } = useI18n()
   const skipAnimations = useSkipMountAnimation(true)
-  const [tab, setTab] = useTabSearchParam(CALCULATION_TABS, "savings")
+  const [lastTab, setLastTab] = useSessionState<CalculationTab>(
+    "calculations.tab",
+    "savings",
+  )
+  const [tab, setTab] = useTabSearchParam(CALCULATION_TABS, lastTab)
   // the ones already opened stay mounted, so nothing typed is lost
   const [opened, setOpened] = useState<CalculationTab[]>([tab])
 
+  const { refresh } = useCalculations()
+
   useEffect(() => {
+    setLastTab(tab)
     setOpened(previous =>
       previous.includes(tab) ? previous : [...previous, tab],
     )
-  }, [tab])
+  }, [tab, setLastTab])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
 
   const tabs: PageTab<CalculationTab>[] = [
     { key: "savings", label: t.calculations.tabs.savings, Icon: PiggyBank },

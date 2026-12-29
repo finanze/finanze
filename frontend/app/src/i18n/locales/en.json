@@ -4537,6 +4537,35 @@
       "savings": "Savings",
       "rental": "Rental"
     },
+    "saved": {
+      "title": "Saved calculations",
+      "hint": "Save it to come back to it another day.",
+      "new": "New calculation",
+      "save": "Save calculation",
+      "saveAsNew": "Save as new",
+      "rename": "Rename",
+      "unsaved": "Unsaved changes",
+      "saved": "Calculation saved",
+      "actions": "Actions for {name}",
+      "addToComparison": "Add to the comparison",
+      "scenarios": {
+        "single": "1 scenario",
+        "plural": "{count} scenarios"
+      },
+      "discard": {
+        "title": "Discard the changes?",
+        "message": "What you have typed and not saved will be lost."
+      },
+      "delete": {
+        "title": "Delete “{name}”?",
+        "message": "This cannot be undone."
+      },
+      "errors": {
+        "load": "The saved calculations could not be loaded.",
+        "save": "The calculation could not be saved.",
+        "delete": "The calculation could not be deleted."
+      }
+    },
     "rental": {
       "duplicate": "Duplicate scenario",
       "clear": "Clear scenario",

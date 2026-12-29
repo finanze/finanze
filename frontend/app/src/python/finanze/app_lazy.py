@@ -318,6 +318,21 @@ class LazyComponents:
         from application.use_cases.update_goal import UpdateGoalImpl
         from application.use_cases.delete_goal import DeleteGoalImpl
         from infrastructure.repository.goals.goal_repository import GoalRepository
+        from application.use_cases.get_saved_calculations import (
+            GetSavedCalculationsImpl,
+        )
+        from application.use_cases.create_saved_calculation import (
+            CreateSavedCalculationImpl,
+        )
+        from application.use_cases.update_saved_calculation import (
+            UpdateSavedCalculationImpl,
+        )
+        from application.use_cases.delete_saved_calculation import (
+            DeleteSavedCalculationImpl,
+        )
+        from infrastructure.repository.saved_calculations.saved_calculation_repository import (
+            SavedCalculationRepository,
+        )
         from infrastructure.repository.tracked_updates.tracked_updates_repository import (
             TrackedUpdatesRepository,
         )
@@ -806,6 +821,18 @@ class LazyComponents:
         self.create_goal = CreateGoalImpl(goal_repo)
         self.update_goal = UpdateGoalImpl(goal_repo)
         self.delete_goal = DeleteGoalImpl(goal_repo)
+
+        saved_calculation_repo = SavedCalculationRepository(client=db_client)
+        self.get_saved_calculations = GetSavedCalculationsImpl(saved_calculation_repo)
+        self.create_saved_calculation = CreateSavedCalculationImpl(
+            saved_calculation_repo
+        )
+        self.update_saved_calculation = UpdateSavedCalculationImpl(
+            saved_calculation_repo
+        )
+        self.delete_saved_calculation = DeleteSavedCalculationImpl(
+            saved_calculation_repo
+        )
 
         self.forecast = ForecastImpl(
             d.position_repo,

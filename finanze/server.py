@@ -159,9 +159,15 @@ from application.use_cases.poll_external_integration_connection import (
     PollExternalIntegrationConnectionImpl,
 )
 from application.use_cases.create_goal import CreateGoalImpl
+from application.use_cases.create_saved_calculation import (
+    CreateSavedCalculationImpl,
+)
 from application.use_cases.create_label import CreateLabelImpl
 from application.use_cases.create_labeling_rule import CreateLabelingRuleImpl
 from application.use_cases.delete_goal import DeleteGoalImpl
+from application.use_cases.delete_saved_calculation import (
+    DeleteSavedCalculationImpl,
+)
 from application.use_cases.delete_label import DeleteLabelImpl
 from application.use_cases.delete_labeling_rule import DeleteLabelingRuleImpl
 from application.use_cases.get_ai_providers import GetAIProvidersImpl
@@ -175,10 +181,14 @@ from application.use_cases.list_hugging_face_quants import (
 from application.use_cases.import_local_model import ImportLocalModelImpl
 from application.use_cases.get_labeling_rules import GetLabelingRulesImpl
 from application.use_cases.get_goals import GetGoalsImpl
+from application.use_cases.get_saved_calculations import GetSavedCalculationsImpl
 from application.use_cases.get_labels import GetLabelsImpl
 from application.use_cases.preview_labeling_rule import PreviewLabelingRuleImpl
 from application.use_cases.relabel_transactions import RelabelTransactionsImpl
 from application.use_cases.update_goal import UpdateGoalImpl
+from application.use_cases.update_saved_calculation import (
+    UpdateSavedCalculationImpl,
+)
 from application.use_cases.update_label import UpdateLabelImpl
 from application.use_cases.update_labeling_rule import UpdateLabelingRuleImpl
 from application.use_cases.update_transaction_labels import (
@@ -441,6 +451,9 @@ from infrastructure.repository.suggestion.discarded_suggestion_repository import
     DiscardedSuggestionRepository,
 )
 from infrastructure.repository.goals.goal_repository import GoalRepository
+from infrastructure.repository.saved_calculations.saved_calculation_repository import (
+    SavedCalculationRepository,
+)
 from infrastructure.repository.labeling.label_repository import LabelRepository
 from infrastructure.repository.mcp.mcp_config_repository import McpConfigRepository
 from infrastructure.repository.cashflow.ignored_recurring_movement_repository import (
@@ -763,6 +776,7 @@ class FinanzeServer:
         entity_account_repository = EntityAccountRepository(client=db_client)
         label_repository = LabelRepository(client=db_client)
         goal_repository = GoalRepository(client=db_client)
+        saved_calculation_repository = SavedCalculationRepository(client=db_client)
         discarded_suggestion_repository = DiscardedSuggestionRepository(
             client=db_client
         )
@@ -1223,6 +1237,16 @@ class FinanzeServer:
         create_goal = CreateGoalImpl(goal_repository)
         update_goal = UpdateGoalImpl(goal_repository)
         delete_goal = DeleteGoalImpl(goal_repository)
+        get_saved_calculations = GetSavedCalculationsImpl(saved_calculation_repository)
+        create_saved_calculation = CreateSavedCalculationImpl(
+            saved_calculation_repository
+        )
+        update_saved_calculation = UpdateSavedCalculationImpl(
+            saved_calculation_repository
+        )
+        delete_saved_calculation = DeleteSavedCalculationImpl(
+            saved_calculation_repository
+        )
         get_benchmark_history = GetBenchmarkHistoryImpl(
             BenchmarkDataAdapter(benchmark_dataset_client, metal_history_client)
         )
@@ -1751,6 +1775,10 @@ class FinanzeServer:
             create_goal_uc=create_goal,
             update_goal_uc=update_goal,
             delete_goal_uc=delete_goal,
+            get_saved_calculations_uc=get_saved_calculations,
+            create_saved_calculation_uc=create_saved_calculation,
+            update_saved_calculation_uc=update_saved_calculation,
+            delete_saved_calculation_uc=delete_saved_calculation,
             settle_manual_deposit_uc=settle_manual_deposit,
             get_manual_deposit_transactions_uc=get_manual_deposit_transactions,
             trade_manual_position_uc=trade_manual_position,

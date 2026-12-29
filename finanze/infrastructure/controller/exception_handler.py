@@ -28,12 +28,14 @@ from domain.exception.exceptions import (
     InvalidGoal,
     InvalidLabelingRule,
     InvalidProvidedCredentials,
+    InvalidSavedCalculation,
     InvalidTemplateDefaultValue,
     InvalidToken,
     LabelingRuleNotFound,
     LabelNotFound,
     LocalModelError,
     LocalModelErrorCode,
+    SavedCalculationNotFound,
     TemplateNotFound,
     TooManyRequests,
     TransactionNotFound,
@@ -126,6 +128,14 @@ def handle_goal_already_exists(e):
 
 def handle_invalid_goal(e: InvalidGoal):
     return jsonify({"code": "INVALID_GOAL", "message": e.details}), 400
+
+
+def handle_saved_calculation_not_found(e):
+    return jsonify({"code": "SAVED_CALCULATION_NOT_FOUND"}), 404
+
+
+def handle_invalid_saved_calculation(e: InvalidSavedCalculation):
+    return jsonify({"code": "INVALID_SAVED_CALCULATION", "message": e.details}), 400
 
 
 def handle_benchmark_history_unavailable(e: BenchmarkHistoryUnavailable):
@@ -275,6 +285,12 @@ def register_exception_handlers(
     app.register_error_handler(GoalNotFound, handle_goal_not_found)
     app.register_error_handler(GoalAlreadyExists, handle_goal_already_exists)
     app.register_error_handler(InvalidGoal, handle_invalid_goal)
+    app.register_error_handler(
+        SavedCalculationNotFound, handle_saved_calculation_not_found
+    )
+    app.register_error_handler(
+        InvalidSavedCalculation, handle_invalid_saved_calculation
+    )
     app.register_error_handler(
         BenchmarkHistoryUnavailable, handle_benchmark_history_unavailable
     )
