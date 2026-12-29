@@ -97,6 +97,10 @@ class ExternalProviderAppNotLinked(Exception):
     pass
 
 
+class ExternalProviderRedirectNotAllowed(Exception):
+    """The user's application at the provider does not list our redirect URL."""
+
+
 class IntegrationSetupErrorCode(str, Enum):
     UNKNOWN = "UNKNOWN"
     INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
@@ -114,6 +118,7 @@ class IntegrationSetupErrorCode(str, Enum):
     RUNTIME_OUTDATED = "RUNTIME_OUTDATED"
     RUNTIME_NOT_AUTHENTICATED = "RUNTIME_NOT_AUTHENTICATED"
     WORKSPACE_REQUIRED = "WORKSPACE_REQUIRED"
+    REDIRECT_URL_NOT_ALLOWED = "REDIRECT_URL_NOT_ALLOWED"
 
 
 INTEGRATION_SETUP_UNAUTHORIZED_CODES = (
@@ -132,6 +137,7 @@ INTEGRATION_SETUP_BAD_REQUEST_CODES = (
     IntegrationSetupErrorCode.RUNTIME_OUTDATED,
     IntegrationSetupErrorCode.RUNTIME_NOT_AUTHENTICATED,
     IntegrationSetupErrorCode.WORKSPACE_REQUIRED,
+    IntegrationSetupErrorCode.REDIRECT_URL_NOT_ALLOWED,
 )
 
 

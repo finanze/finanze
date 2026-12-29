@@ -582,6 +582,7 @@
     "RUNTIME_OUTDATED": "Le programme nécessaire à {integration} est trop ancien. Mettez-le à jour et réessayez.",
     "RUNTIME_NOT_AUTHENTICATED": "Le programme nécessaire à {integration} n'est pas connecté. Connectez-vous à celui-ci sur cet ordinateur et réessayez.",
     "WORKSPACE_REQUIRED": "Cette clé API {integration} fonctionne dans plusieurs espaces de travail. Saisissez l'ID de l'espace de travail à utiliser.",
+    "REDIRECT_URL_NOT_ALLOWED": "Votre application {integration} ne contient pas l'URL de redirection de Finanze. Ajoutez-la dans son tableau de bord, comme l'explique le guide de configuration, puis enregistrez à nouveau.",
     "REAUTHENTICATION_REQUIRED": "Votre connexion à {integration} a expiré. Reconnectez-vous dans Intégrations."
   },
   "errorBoundary": {
@@ -682,6 +683,16 @@
       "openPanel": "Ouvrir Enable Banking",
       "retry": "C'est fait, connecter",
       "unknownBank": "bancaires"
+    },
+    "redirectUrl": {
+      "title": "Enable Banking a refusé la connexion",
+      "description": "Il manque dans votre application l'URL qui vous ramène à Finanze après la connexion à la banque.",
+      "addTitle": "Ajoutez cette URL de redirection",
+      "addText": "Ouvrez votre application dans le tableau de bord Enable Banking et collez-la exactement comme ici.",
+      "returnTitle": "Revenez et connectez-vous à nouveau",
+      "returnText": "Une fois l'URL enregistrée, la page de votre banque s'ouvrira.",
+      "openPanel": "Ouvrir Enable Banking",
+      "retry": "C'est fait, connecter"
     },
     "psuTypeTitle": "Type de compte",
     "psuTypePersonal": "Personnel",

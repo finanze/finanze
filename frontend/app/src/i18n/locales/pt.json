@@ -582,6 +582,7 @@
     "RUNTIME_OUTDATED": "O programa necessário para {integration} está desatualizado. Atualize-o e tente novamente.",
     "RUNTIME_NOT_AUTHENTICATED": "Não há uma sessão iniciada no programa necessário para {integration}. Inicie sessão no programa neste computador e tente novamente.",
     "WORKSPACE_REQUIRED": "Esta chave de API de {integration} funciona em vários espaços de trabalho. Introduza o ID do espaço de trabalho a utilizar.",
+    "REDIRECT_URL_NOT_ALLOWED": "A sua aplicação do {integration} não inclui o URL de redirecionamento do Finanze. Adicione-o no painel, como explica o guia de configuração, e guarde novamente.",
     "REAUTHENTICATION_REQUIRED": "A sessão de {integration} expirou. Inicie sessão novamente em Integrações."
   },
   "errorBoundary": {
@@ -682,6 +683,16 @@
       "openPanel": "Abrir Enable Banking",
       "retry": "Já as adicionei, ligar",
       "unknownBank": "o seu banco"
+    },
+    "redirectUrl": {
+      "title": "O Enable Banking recusou a ligação",
+      "description": "Falta na sua aplicação o URL que permite voltar ao Finanze depois de entrar no banco.",
+      "addTitle": "Adicione este URL de redirecionamento",
+      "addText": "Abra a sua aplicação no painel do Enable Banking e cole-o exatamente como aparece aqui.",
+      "returnTitle": "Volte e ligue novamente",
+      "returnText": "Depois de o guardar, abrirá a página do seu banco.",
+      "openPanel": "Abrir Enable Banking",
+      "retry": "Já o adicionei, ligar"
     },
     "psuTypeTitle": "Tipo de conta",
     "psuTypePersonal": "Pessoal",

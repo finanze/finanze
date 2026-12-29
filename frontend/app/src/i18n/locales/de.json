@@ -582,6 +582,7 @@
     "RUNTIME_OUTDATED": "Das von {integration} benötigte Programm ist zu alt. Aktualisiere es und versuche es erneut.",
     "RUNTIME_NOT_AUTHENTICATED": "Das von {integration} benötigte Programm ist nicht angemeldet. Melde dich auf diesem Computer dort an und versuche es erneut.",
     "WORKSPACE_REQUIRED": "Dieser API-Schlüssel für {integration} gilt für mehrere Workspaces. Gib die ID des Workspace ein, der verwendet werden soll.",
+    "REDIRECT_URL_NOT_ALLOWED": "Deine Anwendung bei {integration} enthält die Weiterleitungs-URL von Finanze nicht. Füge sie im Dashboard hinzu, wie in der Anleitung beschrieben, und speichere erneut.",
     "REAUTHENTICATION_REQUIRED": "Deine Anmeldung bei {integration} ist abgelaufen. Melde dich unter Integrationen erneut an."
   },
   "errorBoundary": {
@@ -682,6 +683,16 @@
       "openPanel": "Enable Banking öffnen",
       "retry": "Hinzugefügt, jetzt verbinden",
       "unknownBank": "deine Bank"
+    },
+    "redirectUrl": {
+      "title": "Enable Banking hat die Verbindung abgelehnt",
+      "description": "In deiner Anwendung fehlt die URL, die dich nach der Anmeldung bei der Bank zu Finanze zurückbringt.",
+      "addTitle": "Füge diese Weiterleitungs-URL hinzu",
+      "addText": "Öffne deine Anwendung im Enable-Banking-Dashboard und füge die URL genau so ein, wie sie hier steht.",
+      "returnTitle": "Komm zurück und verbinde erneut",
+      "returnText": "Sobald sie gespeichert ist, öffnet sich die Seite deiner Bank.",
+      "openPanel": "Enable Banking öffnen",
+      "retry": "Hinzugefügt, jetzt verbinden"
     },
     "psuTypeTitle": "Kontotyp",
     "psuTypePersonal": "Privat",

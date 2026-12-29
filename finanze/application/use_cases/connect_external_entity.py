@@ -17,7 +17,6 @@ from domain.exception.exceptions import (
     ExecutionConflict,
     ExternalEntityLinkError,
     ProviderInstitutionNotFound,
-    ProviderPsuTypeNotSupported,
 )
 from domain.external_entity import (
     ConnectExternalEntityRequest,
@@ -171,11 +170,9 @@ class ConnectExternalEntityImpl(ConnectExternalEntity):
 
             try:
                 response = await provider.create_or_link(fetch_request)
-            except ExternalEntityLinkError as e:
-                if e.orphan_external_entity and external_entity:
+            except Exception as e:
+                if isinstance(e, ExternalEntityLinkError) and e.orphan_external_entity:
                     await self._external_entity_port.delete_by_id(external_entity.id)
-                raise
-            except ProviderPsuTypeNotSupported:
                 if created_entity:
                     await self._entity_port.delete_by_id(entity.id)
                 raise
@@ -202,6 +199,8 @@ class ConnectExternalEntityImpl(ConnectExternalEntity):
                             self._log.error(
                                 f"Failed to unlink provider instance {response.provider_instance_id} after error during setup: {e}"
                             )
+                    if created_entity:
+                        await self._entity_port.delete_by_id(entity.id)
                     raise
 
             return response

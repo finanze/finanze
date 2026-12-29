@@ -582,6 +582,7 @@
     "RUNTIME_OUTDATED": "The program required by {integration} is too old. Update it and try again.",
     "RUNTIME_NOT_AUTHENTICATED": "The program required by {integration} is not signed in. Sign in to it on this computer and try again.",
     "WORKSPACE_REQUIRED": "This {integration} API key works in several workspaces. Enter the ID of the workspace to use.",
+    "REDIRECT_URL_NOT_ALLOWED": "Your {integration} application doesn't include Finanze's redirect URL. Add it in its dashboard, as the setup guide explains, and save again.",
     "REAUTHENTICATION_REQUIRED": "Your {integration} sign-in expired. Sign in again in Integrations."
   },
   "errorBoundary": {
@@ -682,6 +683,16 @@
       "openPanel": "Open Enable Banking",
       "retry": "I've added them, connect",
       "unknownBank": "bank"
+    },
+    "redirectUrl": {
+      "title": "Enable Banking rejected the connection",
+      "description": "Your application is missing the URL that brings you back to Finanze after signing in to the bank.",
+      "addTitle": "Add this redirect URL",
+      "addText": "Open your application in the Enable Banking dashboard and paste it exactly as it is here.",
+      "returnTitle": "Come back and connect again",
+      "returnText": "Once it is saved, your bank's page will open.",
+      "openPanel": "Open Enable Banking",
+      "retry": "I've added it, connect"
     },
     "psuTypeTitle": "Account type",
     "psuTypePersonal": "Personal",

@@ -1,41 +1,87 @@
-import { useMemo, useState } from "react"
-import { ExternalLink, Landmark, Unlink } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+import { Check, Copy, ExternalLink, Landmark, Unlink } from "lucide-react"
 import { AdaptiveLogo } from "@/components/ui/AdaptiveLogo"
 import { Button } from "@/components/ui/Button"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import { useEntityImages } from "@/hooks/useEntityImages"
 import { useI18n } from "@/i18n"
+import { copyToClipboard } from "@/lib/clipboard"
 import { openExternalAuthPage } from "@/lib/externalAuth"
 import { cn } from "@/lib/utils"
 import type { Entity } from "@/types"
 
 export const ENABLE_BANKING_PANEL_URL =
   "https://enablebanking.com/cp/applications"
+export const ENABLE_BANKING_REDIRECT_URL =
+  "https://finanze.me/eb/v1/entity/callback/"
+const COPIED_FEEDBACK_MS = 1500
+
+export type EnableBankingProblem = "sharedAccounts" | "redirectUrl"
 
 const LOGO_CLASS =
   "flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-border"
 
-interface SharedAccountsGuideProps {
+function RedirectUrlCopy() {
+  const { t } = useI18n()
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  const Icon = copied ? Check : Copy
+  return (
+    <button
+      type="button"
+      title={copied ? t.common.copied : t.common.copy}
+      onClick={async () =>
+        setCopied(await copyToClipboard(ENABLE_BANKING_REDIRECT_URL))
+      }
+      className="mt-2 flex w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-left transition-colors hover:bg-muted"
+    >
+      <span className="min-w-0 flex-1 select-text break-all font-mono text-xs">
+        {ENABLE_BANKING_REDIRECT_URL}
+      </span>
+      <Icon
+        aria-hidden
+        className={cn(
+          "h-4 w-4 shrink-0 text-muted-foreground",
+          copied && "text-green-600 dark:text-green-400",
+        )}
+      />
+    </button>
+  )
+}
+
+interface EnableBankingGuideProps {
+  problem: EnableBankingProblem
   bank?: Entity
   retrying: boolean
   onRetry: () => void
 }
 
-export function SharedAccountsGuide({
+export function EnableBankingGuide({
+  problem,
   bank,
   retrying,
   onRetry,
-}: SharedAccountsGuideProps) {
+}: EnableBankingGuideProps) {
   const { t } = useI18n()
-  const copy = t.entities.sharedAccounts
+  const copy = t.entities[problem]
   const [panelOpened, setPanelOpened] = useState(false)
   const banks = useMemo(() => (bank ? [bank] : []), [bank])
   const bankLogo = useEntityImages(banks)[bank?.id ?? ""]
   const withBank = (text: string) =>
-    text.replace("{bank}", bank?.name ?? copy.unknownBank)
+    text.replace("{bank}", bank?.name ?? t.entities.sharedAccounts.unknownBank)
 
   const steps = [
-    { title: withBank(copy.addTitle), text: copy.addText },
+    {
+      title: withBank(copy.addTitle),
+      text: copy.addText,
+      extra: problem === "redirectUrl" && <RedirectUrlCopy />,
+    },
     { title: copy.returnTitle, text: copy.returnText },
   ]
 
@@ -92,11 +138,12 @@ export function SharedAccountsGuide({
             >
               {index + 1}
             </span>
-            <div className="min-w-0 pt-0.5">
+            <div className="min-w-0 flex-1 pt-0.5">
               <p className="text-sm font-medium">{step.title}</p>
               <p className="mt-0.5 text-sm text-muted-foreground">
                 {step.text}
               </p>
+              {step.extra}
             </div>
           </li>
         ))}
