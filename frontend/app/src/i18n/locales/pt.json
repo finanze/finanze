@@ -1893,7 +1893,9 @@
     "pendingPaymentsLegend": "Pagamentos em dinheiro pendentes projetados de {amount} (saídas futuras ainda não contabilizadas no total de ativos)",
     "negativeCashWarningTitle": "Projeção inviável",
     "negativeCashWarning": "A liquidez projetada seria de {amount} (negativa). As contribuições automáticas, despesas ou pagamentos de dívidas excedem a liquidez futura disponível. Ajuste os pressupostos ou fluxos.",
-    "includeRealEstateTaxes": "Incluir impostos imobiliários"
+    "includeRealEstateTaxes": "Incluir impostos imobiliários",
+    "interestWithholding": "Retenção sobre juros",
+    "interestWithholdingHint": "É descontada dos juros dos depósitos, do factoring e do crowdfunding imobiliário que vencem até essa data."
   },
   "netWorthTimeline": {
     "title": "Património líquido",
@@ -2534,6 +2536,7 @@
     "fees": "Comissões",
     "market": "Mercado",
     "retentions": "Retenções",
+    "estimatedRetentions": "Valor estimado com a retenção habitual em Espanha, porque {entity} não o indica.",
     "interests": "Juros",
     "avgBalance": "Saldo médio",
     "interestRate": "Taxa de juro",
@@ -4936,7 +4939,7 @@
         "notary": "Notário",
         "propertyRegistry": "Registo predial",
         "realEstate": "Agência imobiliária",
-        "transferTax": "Imposto sobre transmissão de imóveis (ITP)",
+        "transferTax": "Imposto sobre transmissão de imóveis",
         "management": "Gestão",
         "appraisal": "Avaliação",
         "bankCommission": "Comissão bancária",

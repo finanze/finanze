@@ -361,6 +361,9 @@ class LazyComponents:
         from application.use_cases.find_manual_splits import FindManualSplitsImpl
         from application.use_cases.apply_manual_split import ApplyManualSplitImpl
         from application.use_cases.discard_manual_split import DiscardManualSplitImpl
+        from infrastructure.client.depositary_receipt.depositary_receipt_dataset_client import (
+            DepositaryReceiptDatasetClient,
+        )
         from infrastructure.tax.bundled_dividend_withholding_rules import (
             BundledDividendWithholdingRules,
         )
@@ -888,7 +891,11 @@ class LazyComponents:
             holding_events_provider,
             InstrumentPriceHistorySQLRepository(client=db_client),
             historic_fx,
-            BundledDividendWithholdingRules(),
+            BundledDividendWithholdingRules(
+                DepositaryReceiptDatasetClient(
+                    store=MobileStaticDatasetStore("depositary-receipts")
+                )
+            ),
             d.settings_repository,
         )
         self.record_manual_dividends = RecordManualDividendsImpl(

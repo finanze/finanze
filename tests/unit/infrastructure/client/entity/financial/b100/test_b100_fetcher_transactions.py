@@ -127,6 +127,7 @@ async def test_maps_income_expense_and_interest_movements_across_pages():
     assert interest.ref != "m3"
     assert interest.net_amount == Dezimal("8.1")
     assert interest.amount == Dezimal("10")
+    assert interest.retentions_estimated
 
     calls = fetcher._client.get_account_movements.await_args_list
     assert [call.kwargs["cursor"] for call in calls] == [None, "cursor-2"]

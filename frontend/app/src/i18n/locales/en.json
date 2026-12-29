@@ -1917,7 +1917,9 @@
     "pendingPaymentsLegend": "Projected pending cash payments of {amount} (future outflows not counted in total assets yet)",
     "negativeCashWarningTitle": "Unfeasible projection",
     "negativeCashWarning": "Projected cash would be {amount} (negative). Automatic contributions, expenses or debt payments exceed future available cash. Adjust assumptions or flows.",
-    "includeRealEstateTaxes": "Include real estate taxes"
+    "includeRealEstateTaxes": "Include real estate taxes",
+    "interestWithholding": "Withholding on interest",
+    "interestWithholdingHint": "Taken from the interest of the deposits, factoring and real estate crowdfunding that mature by that date."
   },
   "netWorthTimeline": {
     "title": "Net Worth",
@@ -2558,6 +2560,7 @@
     "fees": "Fees",
     "market": "Market",
     "retentions": "Retentions",
+    "estimatedRetentions": "Estimated with Spain's usual withholding, because {entity} does not state it.",
     "interests": "Interests",
     "avgBalance": "Avg Balance",
     "interestRate": "Interest Rate",
@@ -5009,7 +5012,7 @@
         "notary": "Notary",
         "propertyRegistry": "Property Registry",
         "realEstate": "Real Estate Agency",
-        "transferTax": "Property Transfer Tax (ITP)",
+        "transferTax": "Property Transfer Tax",
         "management": "Management",
         "appraisal": "Appraisal",
         "bankCommission": "Bank Commission",

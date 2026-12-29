@@ -65,6 +65,7 @@ import {
   getDaysStatus,
   computeAdjustedKpis,
   computeForecastKpis,
+  getAvailableInvestmentTypes,
   filterRealEstateByOptions,
   getTotalCash,
   getTotalCreditCardUsed,
@@ -72,6 +73,8 @@ import {
   getUnlinkedLoansOutstanding,
   getRealEstateOwnedEquityTotal,
 } from "@/utils/financialDataUtils"
+import { useTaxCountry } from "@/hooks/useTaxCountry"
+import { usualInterestWithholding } from "@/utils/interestWithholding"
 import { EntityRefreshDropdown } from "@/components/EntityRefreshDropdown"
 
 export default function DashboardPage() {
@@ -110,6 +113,11 @@ export default function DashboardPage() {
   const [forecastAnnualCommodityIncrease, setForecastAnnualCommodityIncrease] =
     useState<string>("")
   const [forecastIncludeRETaxes, setForecastIncludeRETaxes] = useState(true)
+  const usualWithholding = usualInterestWithholding(useTaxCountry())
+  // null until it is typed, so it follows the country meanwhile
+  const [typedWithholding, setTypedWithholding] = useState<string | null>(null)
+  const forecastWithholding =
+    typedWithholding ?? usualWithholding?.toString() ?? ""
   const [forecastLoading, setForecastLoading] = useState(false)
   const [forecastResult, setForecastResult] = useState<ForecastResult | null>(
     null,
@@ -925,6 +933,17 @@ export default function DashboardPage() {
   )
   const hasCryptoAssets = cryptoPositions.length > 0
   const hasCommodityAssets = commodityPositions.length > 0
+  const hasMaturingAssets = useMemo(
+    () =>
+      getAvailableInvestmentTypes(positionsData).some(type =>
+        [
+          ProductType.DEPOSIT,
+          ProductType.FACTORING,
+          ProductType.REAL_ESTATE_CF,
+        ].includes(type),
+      ),
+    [positionsData],
+  )
   const recentTransactions = useMemo(
     () =>
       getRecentTransactions(
@@ -1666,6 +1685,7 @@ export default function DashboardPage() {
                           setForecastAnnualCryptoIncrease("")
                           setForecastAnnualCommodityIncrease("")
                           setForecastIncludeRETaxes(true)
+                          setTypedWithholding(null)
                         }}
                         className="ml-2 text-xs font-semibold opacity-80 hover:opacity-100 cursor-pointer"
                         aria-label={t.forecast.close}
@@ -1741,6 +1761,25 @@ export default function DashboardPage() {
                         />
                       </div>
                     )}
+                    {hasMaturingAssets && (
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium flex items-center justify-between">
+                          <span>{t.forecast.interestWithholding}</span>
+                          <span className="text-[10px] text-muted-foreground">
+                            %
+                          </span>
+                        </label>
+                        <DecimalInput
+                          value={forecastWithholding}
+                          onStringChange={setTypedWithholding}
+                          className="w-full h-9 px-2 text-sm"
+                          placeholder="0.0"
+                        />
+                        <p className="text-[10px] text-muted-foreground">
+                          {t.forecast.interestWithholdingHint}
+                        </p>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-2">
                       {(realEstateList?.length ?? 0) > 0 && (
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -1768,6 +1807,7 @@ export default function DashboardPage() {
                               setForecastAnnualCryptoIncrease("")
                               setForecastAnnualCommodityIncrease("")
                               setForecastIncludeRETaxes(true)
+                              setTypedWithholding(null)
                             }}
                             className="text-xs"
                           >
@@ -1816,6 +1856,8 @@ export default function DashboardPage() {
                                     : null,
                                 include_real_estate_taxes:
                                   forecastIncludeRETaxes,
+                                interest_withholding_rate:
+                                  (parseFloat(forecastWithholding) || 0) / 100,
                               })
                               setForecastResult(result)
                               setForecastOpen(false)

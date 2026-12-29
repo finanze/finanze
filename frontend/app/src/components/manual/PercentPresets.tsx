@@ -1,7 +1,9 @@
+import { useI18n } from "@/i18n"
+import { formatPercentTick } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 
 /** Common flat withholding rates on interest, in ascending order. */
-export const WITHHOLDING_PRESETS = [19, 26, 28, 30, 33]
+export const WITHHOLDING_PRESETS = [19, 26, 28, 31.4, 33]
 
 interface PercentPresetsProps {
   presets?: number[]
@@ -19,6 +21,7 @@ export function PercentPresets({
   testIdPrefix,
   className,
 }: PercentPresetsProps) {
+  const { locale } = useI18n()
   return (
     <div className={cn("flex flex-wrap gap-1.5", className)}>
       {presets.map(preset => {
@@ -38,7 +41,7 @@ export function PercentPresets({
                 : "border-border text-muted-foreground hover:text-foreground",
             )}
           >
-            {preset}%
+            {formatPercentTick(preset / 100, locale)}
           </button>
         )
       })}

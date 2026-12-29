@@ -23,10 +23,18 @@ from domain.global_position import (
     RealEstateCFInvestments,
 )
 from domain.native_entities import WECITY
-from domain.transactions import RealEstateCFTx, Transactions, TxType
+from domain.transactions import (
+    BaseInvestmentTx,
+    RealEstateCFTx,
+    Transactions,
+    TxType,
+)
 from infrastructure.client.entity.financial.wecity.wecity_client import WecityAPIClient
 
 DATE_FORMAT = "%Y-%m-%d"
+SPAIN = "España"
+AMOUNT_TOLERANCE = Dezimal("0.05")
+PAYOUT_TYPES = (TxType.INTEREST, TxType.DIVIDEND)
 
 INTEREST_SUBCATEGORIES = [
     "intereses ordinarios",
@@ -55,7 +63,38 @@ def _normalize_transactions(raw_txs: list):
     return sorted(txs, key=lambda txx: (txx["date"], txx["amount"]))
 
 
+def _split_withheld(
+    project: dict, payouts: list[RealEstateCFTx], stored: dict[str, BaseInvestmentTx]
+) -> dict[str, Dezimal]:
+    """What was withheld from each new payout. Wecity only gives the total of the
+    project, so what is already stored is discounted from it and the rest is
+    shared out. Empty when that total is not the one of these payouts."""
+    interests = project.get("interests") or {}
+    collected = Dezimal(interests.get("total_netos") or 0)
+    paid = sum((tx.net_amount for tx in payouts), Dezimal(0))
+    if collected <= 0 or abs(collected - paid) > AMOUNT_TOLERANCE:
+        return {}
+
+    withheld = Dezimal((interests.get("retencion") or {}).get("importe") or 0)
+    withheld_left = round(withheld, 2) - sum(
+        (stored[tx.ref].retentions for tx in payouts if tx.ref in stored), Dezimal(0)
+    )
+    withheld_left = max(withheld_left, Dezimal(0))
+    pending = [tx for tx in payouts if tx.ref not in stored]
+    paid_left = sum((tx.net_amount for tx in pending), Dezimal(0))
+
+    split = {}
+    for tx in pending:
+        share = tx.net_amount / paid_left if paid_left > 0 else Dezimal(0)
+        split[tx.ref] = round(withheld_left * share, 2)
+        withheld_left -= split[tx.ref]
+        paid_left -= tx.net_amount
+    return split
+
+
 class WecityFetcher(FinancialEntityFetcher):
+    uses_stored_investment_txs = True
+
     def __init__(self):
         self._client = WecityAPIClient()
         self._log = logging.getLogger(__name__)
@@ -310,37 +349,61 @@ class WecityFetcher(FinancialEntityFetcher):
             amount = round(Dezimal(tx["amount"]), 2)
             tx_date = tx["date"].replace(tzinfo=tzlocal())
 
-            ref = self._calc_tx_id(name, tx_date, amount, tx_type)
-
-            if ref in registered_txs:
-                continue
-
-            retentions = Dezimal(0)
-            net_amount = amount
-            # We assume there are retentions
-            if tx_type == TxType.INTEREST or tx_type == TxType.DIVIDEND:
-                amount = net_amount / (1 - CAPITAL_GAINS_BASE_TAX)
-                retentions = amount - net_amount
-
             txs.append(
                 RealEstateCFTx(
                     id=uuid4(),
-                    ref=ref,
+                    ref=self._calc_tx_id(name, tx_date, amount, tx_type),
                     name=name,
-                    amount=round(amount, 2),
+                    amount=amount,
                     currency="EUR",
                     type=tx_type,
                     date=tx_date,
                     entity=WECITY,
                     product_type=ProductType.REAL_ESTATE_CF,
                     fees=Dezimal(0),
-                    retentions=round(retentions, 2),
-                    net_amount=round(net_amount, 2),
+                    retentions=Dezimal(0),
+                    net_amount=amount,
                     source=DataSource.REAL,
                 )
             )
 
-        return Transactions(investment=txs)
+        await self._add_withheld(txs, registered_txs, options)
+        return Transactions(
+            investment=[tx for tx in txs if tx.ref not in registered_txs]
+        )
+
+    async def _add_withheld(
+        self, txs: list[RealEstateCFTx], registered_txs: set[str], options: FetchOptions
+    ):
+        """Payouts arrive with it deducted."""
+        payouts: dict[str, list[RealEstateCFTx]] = {}
+        for tx in txs:
+            if tx.type in PAYOUT_TYPES:
+                payouts.setdefault(tx.name, []).append(tx)
+        payouts = {
+            name: project_txs
+            for name, project_txs in payouts.items()
+            if any(tx.ref not in registered_txs for tx in project_txs)
+        }
+        if not payouts:
+            return
+
+        stored = {tx.ref: tx for tx in options.stored_investment_txs}
+        projects = {
+            project["opportunity"]["name"].strip(): project
+            for project in (await self._client.get_investments()).values()
+        }
+        for name, project_txs in payouts.items():
+            project = projects.get(name, {})
+            split = _split_withheld(project, project_txs, stored)
+            country = project.get("opportunity", {}).get("pais")
+            for tx in project_txs:
+                if tx.ref in split:
+                    tx.amount = tx.net_amount + split[tx.ref]
+                elif not country or country == SPAIN:
+                    tx.amount = round(tx.net_amount / (1 - CAPITAL_GAINS_BASE_TAX), 2)
+                    tx.retentions_estimated = True
+                tx.retentions = tx.amount - tx.net_amount
 
     @staticmethod
     def _calc_tx_id(

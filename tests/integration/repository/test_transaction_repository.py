@@ -80,7 +80,8 @@ async def setup():
             product_subtype TEXT,
             asset_contract_address TEXT,
             entity_account_id CHAR(36),
-            split_ratio TEXT
+            split_ratio TEXT,
+            retentions_estimated BOOLEAN NOT NULL DEFAULT FALSE
         )
         """
     )
@@ -107,7 +108,8 @@ async def setup():
             counterparty TEXT,
             iban TEXT,
             linked_tx TEXT,
-            labels_locked BOOLEAN NOT NULL DEFAULT FALSE
+            labels_locked BOOLEAN NOT NULL DEFAULT FALSE,
+            retentions_estimated BOOLEAN NOT NULL DEFAULT FALSE
         )
         """
     )
@@ -748,3 +750,61 @@ async def test_rename_investments_only_touches_the_given_account(setup):
         renamed.id: "New name",
         **{tx.id: "Old name" for tx in untouched},
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_estimated", [True, False])
+async def test_keeps_whether_the_withholding_was_worked_out(setup, is_estimated):
+    repository, connection = setup
+    entity = Entity(
+        id=uuid4(),
+        name="Crowdlending",
+        natural_id=None,
+        type=EntityType.FINANCIAL_INSTITUTION,
+        origin=EntityOrigin.NATIVE,
+        icon_url=None,
+    )
+    connection.execute(
+        "INSERT INTO entities (id, name, type, origin) VALUES (?, ?, ?, ?)",
+        (str(entity.id), entity.name, entity.type.value, entity.origin.value),
+    )
+    connection.commit()
+    interest = {
+        "name": "Interest",
+        "amount": Dezimal(100),
+        "currency": "EUR",
+        "type": TxType.INTEREST,
+        "date": datetime(2026, 1, 1, tzinfo=tzlocal()),
+        "entity": entity,
+        "source": DataSource.REAL,
+        "fees": Dezimal(0),
+        "retentions": Dezimal(19),
+        "retentions_estimated": is_estimated,
+        "net_amount": Dezimal(81),
+    }
+    await repository.save(
+        Transactions(
+            investment=[
+                RealEstateCFTx(
+                    **interest,
+                    id=uuid4(),
+                    ref="project",
+                    product_type=ProductType.REAL_ESTATE_CF,
+                )
+            ],
+            account=[
+                AccountTx(
+                    **interest,
+                    id=uuid4(),
+                    ref="account",
+                    product_type=ProductType.ACCOUNT,
+                )
+            ],
+        )
+    )
+
+    stored = await repository.get_by_entity(entity.id)
+    listed = await repository.get_by_filters(TransactionQueryRequest())
+
+    for txs in ([*stored.investment, *stored.account], listed):
+        assert [tx.retentions_estimated for tx in txs] == [is_estimated] * 2

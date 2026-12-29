@@ -299,6 +299,14 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             Optional[Decimal], Field(description="Expected yearly commodity return.")
         ] = None,
         include_real_estate_taxes: bool = True,
+        interest_withholding_rate: Annotated[
+            Decimal,
+            Field(
+                ge=0,
+                le=1,
+                description="Withheld from the interests of the deposits, factoring and real estate crowdfunding that mature, as a fraction. The default is the one of Spain.",
+            ),
+        ] = Decimal("0.19"),
     ):
         """Forecast the net worth and cash at a future date, applying periodic and pending flows, contributions, loan amortizations, fixed income maturities, real estate appreciation and the given expected returns."""
         return await ucs.forecast.execute(
@@ -310,5 +318,6 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 avg_annual_commodity_increase=_dezimal(avg_annual_commodity_increase)
                 or Dezimal(0),
                 include_real_estate_taxes=include_real_estate_taxes,
+                interest_withholding_rate=_dezimal(interest_withholding_rate),
             )
         )

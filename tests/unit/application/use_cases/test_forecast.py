@@ -19,6 +19,10 @@ from domain.entity import Entity, EntityOrigin, EntityType
 from domain.fetch_record import DataSource
 from domain.forecast import ForecastRequest
 from domain.global_position import (
+    Deposit,
+    Deposits,
+    FactoringDetail,
+    FactoringInvestments,
     GlobalPosition,
     InstallmentFrequency,
     InterestType,
@@ -114,7 +118,7 @@ class TestLiquidateRecf:
         gp = _gp_with_recf([entry])
         cash_delta = {}
 
-        _forecast_impl()._liquidate_recf(gp, date(2026, 4, 10), cash_delta)
+        _forecast_impl()._liquidate_recf(gp, date(2026, 4, 10), Dezimal(0), cash_delta)
 
         assert len(gp.products[ProductType.REAL_ESTATE_CF].entries) == 0
         assert "EUR" in cash_delta
@@ -124,7 +128,7 @@ class TestLiquidateRecf:
         gp = _gp_with_recf([entry])
         cash_delta = {}
 
-        _forecast_impl()._liquidate_recf(gp, date(2026, 4, 10), cash_delta)
+        _forecast_impl()._liquidate_recf(gp, date(2026, 4, 10), Dezimal(0), cash_delta)
 
         assert len(gp.products[ProductType.REAL_ESTATE_CF].entries) == 1
         assert cash_delta == {}
@@ -137,7 +141,7 @@ class TestLiquidateRecf:
         gp = _gp_with_recf([entry])
         cash_delta = {}
 
-        _forecast_impl()._liquidate_recf(gp, date(2026, 7, 1), cash_delta)
+        _forecast_impl()._liquidate_recf(gp, date(2026, 7, 1), Dezimal(0), cash_delta)
 
         assert len(gp.products[ProductType.REAL_ESTATE_CF].entries) == 1
         assert cash_delta == {}
@@ -150,7 +154,7 @@ class TestLiquidateRecf:
         gp = _gp_with_recf([entry])
         cash_delta = {}
 
-        _forecast_impl()._liquidate_recf(gp, date(2026, 9, 1), cash_delta)
+        _forecast_impl()._liquidate_recf(gp, date(2026, 9, 1), Dezimal(0), cash_delta)
 
         assert len(gp.products[ProductType.REAL_ESTATE_CF].entries) == 0
         assert "EUR" in cash_delta
@@ -163,7 +167,7 @@ class TestLiquidateRecf:
         gp = _gp_with_recf([entry])
         cash_delta = {}
 
-        _forecast_impl()._liquidate_recf(gp, date(2026, 7, 1), cash_delta)
+        _forecast_impl()._liquidate_recf(gp, date(2026, 7, 1), Dezimal(0), cash_delta)
 
         assert len(gp.products[ProductType.REAL_ESTATE_CF].entries) == 1
         assert cash_delta == {}
@@ -177,11 +181,77 @@ class TestLiquidateRecf:
         gp = _gp_with_recf([kept, liquidated])
         cash_delta = {}
 
-        _forecast_impl()._liquidate_recf(gp, date(2026, 6, 1), cash_delta)
+        _forecast_impl()._liquidate_recf(gp, date(2026, 6, 1), Dezimal(0), cash_delta)
 
         assert len(gp.products[ProductType.REAL_ESTATE_CF].entries) == 1
         assert gp.products[ProductType.REAL_ESTATE_CF].entries[0] is kept
         assert "EUR" in cash_delta
+
+
+class TestInterestWithholding:
+    async def _cash(self, **request):
+        target = date.today() + relativedelta(months=6)
+        due = dict(
+            id=uuid4(),
+            name="Due",
+            amount=Dezimal(1000),
+            currency="EUR",
+            interest_rate=Dezimal("0.10"),
+            maturity=target - relativedelta(days=1),
+        )
+        started = datetime.now() - relativedelta(years=1)
+        deposit = Deposit(**due, creation=started, expected_interests=Dezimal(100))
+        factoring = FactoringDetail(**due, start=started, type="LOAN", state="ACTIVE")
+        crowdfunding = _recf(maturity=due["maturity"])
+        factoring.profitability = crowdfunding.profitability = Dezimal("0.10")
+        products = {
+            ProductType.DEPOSIT: Deposits([deposit]),
+            ProductType.FACTORING: FactoringInvestments([factoring]),
+            ProductType.REAL_ESTATE_CF: RealEstateCFInvestments([crowdfunding]),
+        }
+        entity = _entity()
+        ports = {
+            "position_port": AsyncMock(spec=PositionPort),
+            "auto_contributions_port": AsyncMock(spec=AutoContributionsPort),
+            "periodic_flow_port": AsyncMock(spec=PeriodicFlowPort),
+            "pending_flow_port": AsyncMock(spec=PendingFlowPort),
+            "real_estate_port": AsyncMock(spec=RealEstatePort),
+            "entity_port": AsyncMock(spec=EntityPort),
+        }
+        ports["position_port"].get_last_grouped_by_entity.return_value = {
+            entity: GlobalPosition(id=uuid4(), entity=entity, products=products)
+        }
+        ports["auto_contributions_port"].get_all_grouped_by_entity.return_value = {}
+        ports["periodic_flow_port"].get_all.return_value = []
+        ports["pending_flow_port"].get_all.return_value = []
+        ports["real_estate_port"].get_all.return_value = []
+        ports["entity_port"].get_disabled_entities.return_value = []
+
+        result = await _forecast_impl(**ports).execute(
+            ForecastRequest(target_date=target, **request)
+        )
+        (cash,) = result.cash_delta
+        return cash.amount
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "rate, expected",
+        [("0.19", "3243"), ("0.314", "3205.8"), ("0", "3300"), ("1", "3000")],
+    )
+    async def test_is_taken_from_all_that_matures(self, rate, expected):
+        cash = await self._cash(interest_withholding_rate=Dezimal(rate))
+
+        assert cash == Dezimal(expected)
+
+    @pytest.mark.asyncio
+    async def test_is_the_one_of_spain_when_not_told(self):
+        assert await self._cash() == Dezimal(3243)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("rate", ["-0.01", "19"])
+    async def test_has_to_be_a_fraction(self, rate):
+        with pytest.raises(ValueError, match="interest_withholding_rate"):
+            await self._cash(interest_withholding_rate=Dezimal(rate))
 
 
 def _loan(

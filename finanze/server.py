@@ -322,6 +322,9 @@ from infrastructure.client.benchmark.benchmark_dataset_client import (
 from infrastructure.client.dataset.file_static_dataset_store import (
     FileStaticDatasetStore,
 )
+from infrastructure.client.depositary_receipt.depositary_receipt_dataset_client import (
+    DepositaryReceiptDatasetClient,
+)
 from infrastructure.client.rates.crypto.crypto_price_history_adapter import (
     CryptoPriceHistoryAdapter,
 )
@@ -1310,7 +1313,13 @@ class FinanzeServer:
             instrument_history_provider=instrument_provider,
             instrument_price_history=instrument_price_history_repository,
             historic_exchange_rate_provider=historic_exchange_rate_client,
-            dividend_withholding_rules=BundledDividendWithholdingRules(),
+            dividend_withholding_rules=BundledDividendWithholdingRules(
+                DepositaryReceiptDatasetClient(
+                    store=FileStaticDatasetStore(
+                        str(args.data_dir), "depositary-receipts"
+                    )
+                )
+            ),
             config_port=settings_repository,
         )
         record_manual_dividends = RecordManualDividendsImpl(

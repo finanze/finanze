@@ -8,21 +8,22 @@ class TransactionQueries(str, Enum):
                                              isin, ticker, market, shares, price, net_amount,
                                              fees, retentions, order_date, linked_tx, interests,
                                              iban, portfolio_name, product_subtype, asset_contract_address,
-                                             entity_account_id, split_ratio)
+                                             entity_account_id, split_ratio, retentions_estimated)
         VALUES (:id, :ref, :name, :amount, :currency, :type, :date,
                 :entity_id, :is_real, :source, :product_type, :created_at,
                 :isin, :ticker, :market, :shares, :price, :net_amount,
                 :fees, :retentions, :order_date, :linked_tx, :interests,
                 :iban, :portfolio_name, :product_subtype, :asset_contract_address,
-                :entity_account_id, :split_ratio)
+                :entity_account_id, :split_ratio, :retentions_estimated)
     """
 
     INSERT_ACCOUNT = """
         INSERT INTO account_transactions (id, ref, name, amount, currency, type, date,
                                           entity_id, is_real, source, created_at,
                                           fees, retentions, interest_rate, avg_balance, net_amount,
-                                          entity_account_id, counterparty, iban, linked_tx, labels_locked)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                          entity_account_id, counterparty, iban, linked_tx, labels_locked,
+                                          retentions_estimated)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
 
     INVESTMENT_SELECT_BASE = """
@@ -179,6 +180,7 @@ class TransactionQueries(str, Enum):
                    product_type,
                    fees,
                    retentions,
+                   retentions_estimated,
                    NULL AS interest_rate,
                    NULL AS avg_balance,
                    isin,
@@ -213,6 +215,7 @@ class TransactionQueries(str, Enum):
                    'ACCOUNT' AS product_type,
                    fees,
                    retentions,
+                   retentions_estimated,
                    interest_rate,
                    avg_balance,
                    NULL      AS isin,
