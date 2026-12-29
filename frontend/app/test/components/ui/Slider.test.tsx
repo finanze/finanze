@@ -128,7 +128,7 @@ describe("Slider", () => {
           <Harness initial={2} min={0} max={10} step={1} />
         </form>,
       )
-      const root = thumb().closest(".touch-none") as HTMLElement
+      const root = thumb().closest(".touch-pan-y") as HTMLElement
       root.getBoundingClientRect = () =>
         ({ left: 0, width: 100, top: 0, height: 24 }) as DOMRect
       const handle = root.children[1] as HTMLElement
@@ -159,7 +159,7 @@ describe("Slider", () => {
   ])("ticks on %s while it is dragged", (_, step, nextTick, expected) => {
     withPointerCapture(() => {
       render(<Harness initial={5} min={0} max={10} step={step} />)
-      const root = thumb().closest(".touch-none") as HTMLElement
+      const root = thumb().closest(".touch-pan-y") as HTMLElement
       root.getBoundingClientRect = () =>
         ({ left: 0, width: 100, top: 0, height: 24 }) as DOMRect
 
@@ -171,6 +171,77 @@ describe("Slider", () => {
       fireEvent(root, new Event("lostpointercapture", { bubbles: true }))
 
       expect(triggerHaptic.mock.calls.map(([type]) => type)).toEqual(expected)
+    })
+  })
+
+  describe("under a finger", () => {
+    const touch = (clientX: number, clientY = 10) => ({
+      pointerId: 1,
+      pointerType: "touch",
+      clientX,
+      clientY,
+    })
+    const release = (root: HTMLElement) =>
+      fireEvent(root, new Event("lostpointercapture", { bubbles: true }))
+
+    function touchSlider(gesture: (root: HTMLElement) => void) {
+      const onCommit = vi.fn()
+      withPointerCapture(() => {
+        render(
+          <Harness initial={2} min={0} max={10} step={1} onCommit={onCommit} />,
+        )
+        const root = thumb().closest(".touch-pan-y") as HTMLElement
+        root.getBoundingClientRect = () =>
+          ({ left: 0, width: 100, top: 0, height: 24 }) as DOMRect
+        gesture(root)
+      })
+      return onCommit
+    }
+
+    it.each([
+      ["the browser takes it", []],
+      ["there is nothing to scroll", [touch(82, 40)]],
+    ])("keeps its value while the page scrolls and %s", (_, moves) => {
+      const onCommit = touchSlider(root => {
+        fireEvent.pointerDown(root, touch(80))
+        moves.forEach(move => fireEvent.pointerMove(root, move))
+        if (moves.length) fireEvent.pointerUp(root, moves.at(-1))
+        else fireEvent.pointerCancel(root, touch(80))
+        release(root)
+      })
+
+      expect(thumb()).toHaveAttribute("aria-valuenow", "2")
+      expect(onCommit).not.toHaveBeenCalled()
+      expect(triggerHaptic).not.toHaveBeenCalled()
+    })
+
+    it("follows it once it slides sideways", () => {
+      const onCommit = touchSlider(root => {
+        fireEvent.pointerDown(root, touch(20))
+        fireEvent.pointerMove(root, touch(26))
+        expect(thumb()).toHaveAttribute("aria-valuenow", "2")
+        fireEvent.pointerMove(root, touch(50, 14))
+        expect(thumb()).toHaveAttribute("aria-valuenow", "5")
+        fireEvent.pointerMove(root, touch(70, 60))
+        fireEvent.pointerUp(root, touch(70, 60))
+        release(root)
+      })
+
+      expect(thumb()).toHaveAttribute("aria-valuenow", "7")
+      expect(onCommit).toHaveBeenCalledExactlyOnceWith(7)
+    })
+
+    it("goes to where it taps", () => {
+      const onCommit = touchSlider(root => {
+        fireEvent.pointerDown(root, touch(80))
+        expect(thumb()).toHaveAttribute("aria-valuenow", "2")
+        fireEvent.pointerMove(root, touch(83, 12))
+        fireEvent.pointerUp(root, touch(83, 12))
+        release(root)
+      })
+
+      expect(thumb()).toHaveAttribute("aria-valuenow", "8")
+      expect(onCommit).toHaveBeenCalledExactlyOnceWith(8)
     })
   })
 })

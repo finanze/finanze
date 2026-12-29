@@ -4537,6 +4537,35 @@
       "savings": "Sparen",
       "rental": "Vermietung"
     },
+    "saved": {
+      "title": "Gespeicherte Berechnungen",
+      "hint": "Speichere sie, um später darauf zurückzukommen.",
+      "new": "Neue Berechnung",
+      "save": "Berechnung speichern",
+      "saveAsNew": "Als neue speichern",
+      "rename": "Umbenennen",
+      "unsaved": "Ungespeicherte Änderungen",
+      "saved": "Berechnung gespeichert",
+      "actions": "Aktionen für {name}",
+      "addToComparison": "Zum Vergleich hinzufügen",
+      "scenarios": {
+        "single": "1 Szenario",
+        "plural": "{count} Szenarien"
+      },
+      "discard": {
+        "title": "Änderungen verwerfen?",
+        "message": "Was du eingegeben und nicht gespeichert hast, geht verloren."
+      },
+      "delete": {
+        "title": "„{name}“ löschen?",
+        "message": "Das lässt sich nicht rückgängig machen."
+      },
+      "errors": {
+        "load": "Die gespeicherten Berechnungen konnten nicht geladen werden.",
+        "save": "Die Berechnung konnte nicht gespeichert werden.",
+        "delete": "Die Berechnung konnte nicht gelöscht werden."
+      }
+    },
     "rental": {
       "duplicate": "Szenario duplizieren",
       "clear": "Szenario leeren",

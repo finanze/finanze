@@ -1,7 +1,10 @@
-import { useState, useMemo, useCallback } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { useI18n } from "@/i18n"
+import { SavedCalculationsBar } from "@/components/calculations/SavedCalculationsBar"
 import { useAppContext } from "@/context/AppContext"
+import { useSessionState } from "@/context/CalculationsContext"
+import { useSavedCalculation } from "@/hooks/useSavedCalculation"
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { DecimalInput } from "@/components/ui/DecimalInput"
@@ -45,20 +48,24 @@ import { calculateSavings } from "@/services/api"
 import { parseNumberInput } from "@/utils/manualData"
 import {
   SavingsPeriodicity,
-  SavingsCalculationRequest,
   SavingsCalculationResult,
   SavingsScenarioResult,
 } from "@/types"
-
-type CalculationMode = "contribution" | "target" | "years" | "retirement"
-
-interface ScenarioFormData {
-  id: string
-  name: string
-  annualReturn: string
-  contribution: string
-  targetAmount: string
-}
+import {
+  SavedCalculationType,
+  type SavedCalculation,
+  type SavedData,
+} from "@/types/savedCalculation"
+import {
+  buildSavingsRequest,
+  newSavingsCalculation,
+  newSavingsScenario,
+  restoreSavingsCalculation,
+  savingsFingerprint,
+  type SavingsCalculation,
+  type SavingsErrors,
+  type SavingsScenario,
+} from "@/utils/savingsCalculation"
 
 const SCENARIO_COLORS = [
   "hsl(var(--chart-1))",
@@ -98,69 +105,71 @@ const getPeriodsPerYear = (periodicity: SavingsPeriodicity): number => {
 
 export function SavingsCalculator() {
   const { t, locale } = useI18n()
-  const { settings, showToast } = useAppContext()
-  const defaultCurrency = settings?.general?.defaultCurrency || "EUR"
-  const currencySymbol = getCurrencySymbol(defaultCurrency)
+  const { showToast } = useAppContext()
 
-  const [baseAmount, setBaseAmount] = useState("")
-  const [years, setYears] = useState("")
-  const [periodicity, setPeriodicity] = useState<SavingsPeriodicity>(
-    SavingsPeriodicity.MONTHLY,
+  const [calculation, setCalculation] = useSessionState(
+    "savings.calculation",
+    newSavingsCalculation,
   )
-  const [mode, setMode] = useState<CalculationMode>("contribution")
-  const [scenarios, setScenarios] = useState<ScenarioFormData[]>([
-    {
-      id: "1",
-      name: "",
-      annualReturn: "7",
-      contribution: "500",
-      targetAmount: "",
-    },
-  ])
-
-  const [enableRetirement, setEnableRetirement] = useState(false)
-  const [withdrawalAmount, setWithdrawalAmount] = useState("")
-  const [withdrawalYears, setWithdrawalYears] = useState("")
+  const {
+    baseAmount,
+    years,
+    periodicity,
+    mode,
+    scenarios,
+    enableRetirement,
+    withdrawalAmount,
+    withdrawalYears,
+  } = calculation
+  const update = useCallback(
+    (changes: Partial<SavingsCalculation>) =>
+      setCalculation(previous => ({ ...previous, ...changes })),
+    [setCalculation],
+  )
+  const setScenarios = useCallback(
+    (change: (scenarios: SavingsScenario[]) => SavingsScenario[]) =>
+      setCalculation(previous => ({
+        ...previous,
+        scenarios: change(previous.scenarios),
+      })),
+    [setCalculation],
+  )
 
   const [calculating, setCalculating] = useState(false)
-  const [result, setResult] = useState<SavingsCalculationResult | null>(null)
-  const [calculatedParams, setCalculatedParams] = useState<{
+  const [result, setResult] = useSessionState<SavingsCalculationResult | null>(
+    "savings.result",
+    null,
+  )
+  const [calculatedParams, setCalculatedParams] = useSessionState<{
     years: number | null
     periodicity: SavingsPeriodicity
     baseAmount: number
     enableRetirement: boolean
-  } | null>(null)
-  const [expandedScenario, setExpandedScenario] = useState<string | null>(null)
-  const [chartView, setChartView] = useState<"yearly" | "period">("yearly")
-  const [fieldErrors, setFieldErrors] = useState<{
-    years?: boolean
-    scenarios?: Record<
-      string,
-      { annualReturn?: boolean; contribution?: boolean; targetAmount?: boolean }
-    >
-    retirement?: { withdrawalAmount?: boolean; withdrawalYears?: boolean }
-  }>({})
+  } | null>("savings.calculatedParams", null)
+  const [expandedScenario, setExpandedScenario] = useSessionState<
+    string | null
+  >("savings.expandedScenario", null)
+  const [chartView, setChartView] = useSessionState<"yearly" | "period">(
+    "savings.chartView",
+    "yearly",
+  )
+  const [fieldErrors, setFieldErrors] = useState<SavingsErrors>({})
+  // the answer of a calculation that is no longer on the screen is dropped
+  const lastRequest = useRef(0)
 
   const addScenario = useCallback(() => {
-    const newId = String(Date.now())
-    setScenarios(prev => [
-      ...prev,
-      {
-        id: newId,
-        name: "",
-        annualReturn: "5",
-        contribution: "500",
-        targetAmount: "",
-      },
-    ])
-  }, [])
+    setScenarios(prev => [...prev, newSavingsScenario(String(Date.now()), "5")])
+  }, [setScenarios])
 
-  const removeScenario = useCallback((id: string) => {
-    setScenarios(prev => prev.filter(s => s.id !== id))
-  }, [])
+  const removeScenario = useCallback(
+    (id: string) => {
+      setScenarios(prev => prev.filter(s => s.id !== id))
+    },
+    [setScenarios],
+  )
 
   const handleYearsChange = (value: string) => {
-    setYears(value)
+    update({ years: value })
     if (fieldErrors.years) {
       setFieldErrors(prev => ({ ...prev, years: false }))
     }
@@ -180,7 +189,7 @@ export function SavingsCalculator() {
   }
 
   const handleWithdrawalYearsChange = (value: string) => {
-    setWithdrawalYears(value)
+    update({ withdrawalYears: value })
     if (fieldErrors.retirement?.withdrawalYears) {
       setFieldErrors(prev => ({
         ...prev,
@@ -190,152 +199,44 @@ export function SavingsCalculator() {
   }
 
   const updateScenario = useCallback(
-    (id: string, field: keyof ScenarioFormData, value: string) => {
+    (id: string, field: keyof SavingsScenario, value: string) => {
       setScenarios(prev =>
         prev.map(s => (s.id === id ? { ...s, [field]: value } : s)),
       )
     },
-    [],
+    [setScenarios],
   )
 
-  const handleCalculate = async () => {
-    const errors: typeof fieldErrors = {}
-    let hasErrors = false
-
-    if (scenarios.length === 0) {
+  const calculate = async (inputs: SavingsCalculation) => {
+    if (inputs.scenarios.length === 0) {
       showToast(t.calculations.savings.errors.atLeastOneScenario, "error", {
         reportable: false,
       })
       return
     }
 
-    // Years mode calculates the years, so it's optional in that case
-    const yearsNum = parseInt(years.replace(",", "."))
-    if (mode !== "years" && (!years || isNaN(yearsNum) || yearsNum <= 0)) {
-      errors.years = true
-      hasErrors = true
-    }
-
-    const scenarioErrors: Record<
-      string,
-      { annualReturn?: boolean; contribution?: boolean; targetAmount?: boolean }
-    > = {}
-
-    const scenarioRequests = scenarios.map(s => {
-      const annualPerf = parseFloat(s.annualReturn.replace(",", "."))
-      if (isNaN(annualPerf) || s.annualReturn === "") {
-        scenarioErrors[s.id] = { ...scenarioErrors[s.id], annualReturn: true }
-        hasErrors = true
-      }
-
-      // In retirement mode, contribution is calculated by the API
-      // In years mode, both contribution and target are required
-      const contribution =
-        (mode === "contribution" || mode === "years") && s.contribution
-          ? parseFloat(s.contribution.replace(",", "."))
-          : null
-      const target =
-        (mode === "target" || mode === "years") && s.targetAmount
-          ? parseFloat(s.targetAmount.replace(",", "."))
-          : null
-
-      if (
-        mode === "contribution" &&
-        (contribution === null || isNaN(contribution) || s.contribution === "")
-      ) {
-        scenarioErrors[s.id] = { ...scenarioErrors[s.id], contribution: true }
-        hasErrors = true
-      }
-      if (
-        mode === "target" &&
-        (target === null || isNaN(target) || s.targetAmount === "")
-      ) {
-        scenarioErrors[s.id] = { ...scenarioErrors[s.id], targetAmount: true }
-        hasErrors = true
-      }
-      if (mode === "years") {
-        if (
-          contribution === null ||
-          isNaN(contribution) ||
-          s.contribution === ""
-        ) {
-          scenarioErrors[s.id] = { ...scenarioErrors[s.id], contribution: true }
-          hasErrors = true
-        }
-        if (target === null || isNaN(target) || s.targetAmount === "") {
-          scenarioErrors[s.id] = { ...scenarioErrors[s.id], targetAmount: true }
-          hasErrors = true
-        }
-      }
-
-      return {
-        id: s.id,
-        annual_market_performance: isNaN(annualPerf) ? 0 : annualPerf / 100,
-        periodic_contribution: contribution,
-        target_amount: target,
-      }
-    })
-
-    if (Object.keys(scenarioErrors).length > 0) {
-      errors.scenarios = scenarioErrors
-    }
-
-    // Build retirement request - required for retirement mode or when enabled
-    const retirementRequest =
-      enableRetirement && (withdrawalAmount || withdrawalYears)
-        ? {
-            withdrawal_amount: withdrawalAmount
-              ? parseFloat(withdrawalAmount.replace(",", "."))
-              : null,
-            withdrawal_years: withdrawalYears
-              ? parseInt(withdrawalYears.replace(",", "."))
-              : null,
-          }
-        : null
-
-    // Validate retirement fields when enabled (any mode) or in retirement mode
-    if (enableRetirement) {
-      if (
-        !retirementRequest ||
-        (!retirementRequest.withdrawal_amount &&
-          !retirementRequest.withdrawal_years)
-      ) {
-        errors.retirement = {
-          withdrawalAmount: !withdrawalAmount,
-          withdrawalYears: !withdrawalYears,
-        }
-        hasErrors = true
-      }
-    }
-
+    const { request, errors } = buildSavingsRequest(inputs)
     setFieldErrors(errors)
+    if (!request) return
 
-    if (hasErrors) {
-      return
-    }
-
-    const request: SavingsCalculationRequest = {
-      base_amount: baseAmount ? parseFloat(baseAmount.replace(",", ".")) : 0,
-      years: mode === "years" ? null : yearsNum,
-      periodicity,
-      scenarios: scenarioRequests,
-      retirement: retirementRequest,
-    }
-
+    const requestNumber = ++lastRequest.current
+    const isLast = () => requestNumber === lastRequest.current
     setCalculating(true)
     try {
       const response = await calculateSavings(request)
+      if (!isLast()) return
       setResult(response)
       setCalculatedParams({
-        years: mode === "years" ? null : yearsNum,
-        periodicity,
-        baseAmount: baseAmount ? parseFloat(baseAmount.replace(",", ".")) : 0,
-        enableRetirement,
+        years: request.years ?? null,
+        periodicity: request.periodicity,
+        baseAmount: request.base_amount ?? 0,
+        enableRetirement: inputs.enableRetirement,
       })
       if (response.scenarios.length > 0) {
         setExpandedScenario(response.scenarios[0].scenario_id)
       }
     } catch (err) {
+      if (!isLast()) return
       console.error("Calculation error:", err)
       showToast(
         err instanceof Error
@@ -344,8 +245,52 @@ export function SavingsCalculator() {
         "error",
       )
     } finally {
-      setCalculating(false)
+      if (isLast()) setCalculating(false)
     }
+  }
+
+  /** The saved ones come back with their results, as only they were left out. */
+  const load = (loaded: SavingsCalculation) => {
+    lastRequest.current += 1
+    setCalculation(loaded)
+    setCalculating(false)
+    setResult(null)
+    setCalculatedParams(null)
+    setFieldErrors({})
+    if (buildSavingsRequest(loaded).request) void calculate(loaded)
+  }
+  const controls = useSavedCalculation({
+    type: SavedCalculationType.SAVINGS,
+    data: calculation,
+    blank: newSavingsCalculation,
+    restore: restoreSavingsCalculation,
+    fingerprintOf: savingsFingerprint,
+    onLoad: load,
+  })
+  const { currency } = controls
+  const currencySymbol = getCurrencySymbol(currency)
+
+  const describeSaved = ({ data }: SavedCalculation) => {
+    const saved = data as SavedData<SavingsCalculation>
+    const count = saved.scenarios.length
+    const { single, plural } = t.calculations.saved.scenarios
+    return (
+      <>
+        <Sensitive>
+          {formatCurrency(
+            parseNumberInput(saved.baseAmount) ?? 0,
+            locale,
+            saved.currency,
+            undefined,
+            { minimumFractionDigits: 0, maximumFractionDigits: 0 },
+          )}
+        </Sensitive>
+        {saved.mode !== "years" &&
+          ` · ${t.calculations.savings.yearsLabel.replace("{years}", saved.years)}`}
+        {" · "}
+        {count === 1 ? single : plural.replace("{count}", String(count))}
+      </>
+    )
   }
 
   const chartData = useMemo(() => {
@@ -612,7 +557,7 @@ export function SavingsCalculator() {
                     value={formatCurrency(
                       scenario.final_balance,
                       locale,
-                      defaultCurrency,
+                      currency,
                     )}
                     locale={locale}
                   />
@@ -692,7 +637,7 @@ export function SavingsCalculator() {
                         {formatCurrency(
                           scenario.total_contributions,
                           locale,
-                          defaultCurrency,
+                          currency,
                         )}
                       </Sensitive>
                     </p>
@@ -707,7 +652,7 @@ export function SavingsCalculator() {
                         {formatCurrency(
                           scenario.total_revaluation,
                           locale,
-                          defaultCurrency,
+                          currency,
                         )}
                       </Sensitive>
                     </p>
@@ -721,7 +666,7 @@ export function SavingsCalculator() {
                         {formatCurrency(
                           scenario.periodic_contribution,
                           locale,
-                          defaultCurrency,
+                          currency,
                         )}
                       </Sensitive>
                     </p>
@@ -735,7 +680,7 @@ export function SavingsCalculator() {
                         {formatCurrency(
                           scenario.final_balance,
                           locale,
-                          defaultCurrency,
+                          currency,
                         )}
                       </Sensitive>
                     </p>
@@ -758,7 +703,7 @@ export function SavingsCalculator() {
                             {formatCurrency(
                               scenario.retirement.withdrawal_amount,
                               locale,
-                              defaultCurrency,
+                              currency,
                             )}
                           </Sensitive>
                         </p>
@@ -783,7 +728,7 @@ export function SavingsCalculator() {
                             {formatCurrency(
                               scenario.retirement.total_withdrawn,
                               locale,
-                              defaultCurrency,
+                              currency,
                             )}
                           </Sensitive>
                         </p>
@@ -915,7 +860,7 @@ export function SavingsCalculator() {
               <span className="text-muted-foreground/80">{item.name}:</span>
               <span className="font-medium text-foreground/90">
                 <Sensitive>
-                  {formatCurrency(item.value, locale, defaultCurrency)}
+                  {formatCurrency(item.value, locale, currency)}
                 </Sensitive>
               </span>
             </div>
@@ -1090,6 +1035,11 @@ export function SavingsCalculator() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
+      <SavedCalculationsBar
+        controls={controls}
+        canSave={buildSavingsRequest(calculation).request !== null}
+        describe={describeSaved}
+      />
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         <div className="lg:col-span-1 space-y-4">
           <Card className="@container -mx-6 md:mx-0 rounded-none md:rounded-lg border-x-0 md:border-x">
@@ -1114,14 +1064,14 @@ export function SavingsCalculator() {
                   <DecimalInput
                     id="baseAmount"
                     value={baseAmount}
-                    onStringChange={value => setBaseAmount(value)}
+                    onStringChange={value => update({ baseAmount: value })}
                     placeholder={t.calculations.savings.baseAmountPlaceholder}
                     className="pl-8"
                   />
                 </div>
                 <Slider
                   value={parseNumberInput(baseAmount)}
-                  onValueChange={value => setBaseAmount(String(value))}
+                  onValueChange={value => update({ baseAmount: String(value) })}
                   min={0}
                   max={1000000}
                   step={1000}
@@ -1166,7 +1116,7 @@ export function SavingsCalculator() {
                       aria-pressed={periodicity === p}
                       variant={periodicity === p ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setPeriodicity(p)}
+                      onClick={() => update({ periodicity: p })}
                       className="flex-1 h-9"
                     >
                       {t.calculations.savings.periodicities[p]}
@@ -1182,7 +1132,7 @@ export function SavingsCalculator() {
                     aria-pressed={mode === "contribution"}
                     variant={mode === "contribution" ? "default" : "outline"}
                     size="sm"
-                    onClick={() => setMode("contribution")}
+                    onClick={() => update({ mode: "contribution" })}
                     className="justify-start h-8"
                   >
                     <Wallet className="h-4 w-4 mr-2 shrink-0" />
@@ -1194,7 +1144,7 @@ export function SavingsCalculator() {
                     aria-pressed={mode === "target"}
                     variant={mode === "target" ? "default" : "outline"}
                     size="sm"
-                    onClick={() => setMode("target")}
+                    onClick={() => update({ mode: "target" })}
                     className="justify-start h-8"
                   >
                     <Target className="h-4 w-4 mr-2 shrink-0" />
@@ -1206,7 +1156,7 @@ export function SavingsCalculator() {
                     aria-pressed={mode === "years"}
                     variant={mode === "years" ? "default" : "outline"}
                     size="sm"
-                    onClick={() => setMode("years")}
+                    onClick={() => update({ mode: "years" })}
                     className="justify-start h-8"
                   >
                     <Clock className="h-4 w-4 mr-2 shrink-0" />
@@ -1218,10 +1168,9 @@ export function SavingsCalculator() {
                     aria-pressed={mode === "retirement"}
                     variant={mode === "retirement" ? "default" : "outline"}
                     size="sm"
-                    onClick={() => {
-                      setMode("retirement")
-                      setEnableRetirement(true)
-                    }}
+                    onClick={() =>
+                      update({ mode: "retirement", enableRetirement: true })
+                    }
                     className="justify-start h-8"
                   >
                     <CalendarClock className="h-4 w-4 mr-2 shrink-0" />
@@ -1438,7 +1387,9 @@ export function SavingsCalculator() {
                 </CardTitle>
                 <Switch
                   checked={enableRetirement}
-                  onCheckedChange={setEnableRetirement}
+                  onCheckedChange={checked =>
+                    update({ enableRetirement: checked })
+                  }
                   disabled={mode === "retirement"}
                 />
               </div>
@@ -1456,7 +1407,7 @@ export function SavingsCalculator() {
                     <DecimalInput
                       value={withdrawalAmount}
                       onStringChange={value => {
-                        setWithdrawalAmount(value)
+                        update({ withdrawalAmount: value })
                         if (fieldErrors.retirement?.withdrawalAmount) {
                           setFieldErrors(prev => ({
                             ...prev,
@@ -1520,7 +1471,7 @@ export function SavingsCalculator() {
 
           <Button
             className="w-full"
-            onClick={handleCalculate}
+            onClick={() => void calculate(calculation)}
             disabled={calculating || scenarios.length === 0}
           >
             {calculating ? (

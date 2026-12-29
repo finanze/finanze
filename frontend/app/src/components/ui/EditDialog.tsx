@@ -21,6 +21,8 @@ interface EditDialogProps {
   onCancel: () => void
   isLoading?: boolean
   placeholder?: string
+  maxLength?: number
+  isConfirmDisabled?: boolean
 }
 
 export function EditDialog({
@@ -34,6 +36,8 @@ export function EditDialog({
   onCancel,
   isLoading = false,
   placeholder,
+  maxLength,
+  isConfirmDisabled = false,
 }: EditDialogProps) {
   useModalBackHandler(isOpen, onCancel)
   useModalBackLock(isOpen && isLoading)
@@ -52,6 +56,17 @@ export function EditDialog({
             onChange={e => onValueChange(e.target.value)}
             placeholder={placeholder}
             disabled={isLoading}
+            maxLength={maxLength}
+            aria-label={title}
+            onKeyDown={event => {
+              if (
+                event.key === "Enter" &&
+                !event.nativeEvent.isComposing &&
+                !isConfirmDisabled
+              ) {
+                onConfirm()
+              }
+            }}
             autoFocus
           />
         </CardContent>
@@ -59,7 +74,7 @@ export function EditDialog({
           <Button variant="outline" onClick={onCancel} disabled={isLoading}>
             {cancelText}
           </Button>
-          <Button onClick={onConfirm} disabled={isLoading}>
+          <Button onClick={onConfirm} disabled={isLoading || isConfirmDisabled}>
             {confirmText}
           </Button>
         </CardFooter>

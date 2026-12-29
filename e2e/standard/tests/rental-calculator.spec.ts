@@ -139,6 +139,7 @@ test.describe('Rental calculator', () => {
 
         // and a saved property is a starting point for a simulation
         await openCalculator(page)
+        await page.getByRole('button', { name: 'Clear scenario' }).click()
         await page.getByRole('button', { name: 'Load a property' }).click()
         await page.getByRole('button', { name: NAME, exact: true }).click()
         await expect(field(page, 'Price')).toHaveValue('150000')

@@ -150,6 +150,17 @@ async def test_feature_services_are_created_only_in_lazy(
     )
     for name in ("CreateGoalImpl", "UpdateGoalImpl", "DeleteGoalImpl"):
         components.constructors[name].assert_called_once_with(goal_repo)
+    saved_calculations = components.constructors["SavedCalculationRepository"]
+    saved_calculations.assert_called_once_with(client=components.core.db_client)
+    for name in (
+        "GetSavedCalculationsImpl",
+        "CreateSavedCalculationImpl",
+        "UpdateSavedCalculationImpl",
+        "DeleteSavedCalculationImpl",
+    ):
+        components.constructors[name].assert_called_once_with(
+            saved_calculations.return_value
+        )
     # benchmarks, the shares whose dividends are taxed apart, and the exchange
     # rates and metal prices of past days for suggested prices
     assert sorted(
@@ -291,6 +302,12 @@ def test_feature_routes_bind_lazy_services(
     assert bindings[("POST", "/api/v1/goals")] is lazy.create_goal
     assert bindings[("PUT", "/api/v1/goals/<goal_id>")] is lazy.update_goal
     assert bindings[("DELETE", "/api/v1/goals/<goal_id>")] is lazy.delete_goal
+    saved_calculations = "/api/v1/calculations/saved"
+    saved_calculation = f"{saved_calculations}/<calculation_id>"
+    assert bindings[("GET", saved_calculations)] is lazy.get_saved_calculations
+    assert bindings[("POST", saved_calculations)] is lazy.create_saved_calculation
+    assert bindings[("PUT", saved_calculation)] is lazy.update_saved_calculation
+    assert bindings[("DELETE", saved_calculation)] is lazy.delete_saved_calculation
     assert (
         bindings[("GET", "/api/v1/benchmarks/<benchmark_id>/history")]
         is lazy.get_benchmark_history

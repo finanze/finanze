@@ -281,6 +281,9 @@ from infrastructure.repository.db.versions.v0.v13.v0130_7_kraken import V01307Kr
 from infrastructure.repository.db.versions.v0.v13.v0130_8_estimated_retentions import (
     V01308EstimatedRetentions,
 )
+from infrastructure.repository.db.versions.v0.v13.v0130_9_saved_calculations import (
+    V01309SavedCalculations,
+)
 
 versions = [
     V0Genesis(),
@@ -387,6 +390,7 @@ versions = [
     V01306CrescentaKeychain(),
     V01307Kraken(),
     V01308EstimatedRetentions(),
+    V01309SavedCalculations(),
 ]
 
 

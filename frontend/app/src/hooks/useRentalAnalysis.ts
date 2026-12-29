@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo } from "react"
 
+import { useSessionState } from "@/context/CalculationsContext"
 import { calculateRental } from "@/services/api"
 import type { RentalAnalysis, RentalCalculationRequest } from "@/types/rental"
 
@@ -28,17 +29,22 @@ const calculate = async (body: string): Promise<Result> => {
 /**
  * Figures of the rentals that are still being typed, by id. The last ones stay
  * on screen while the next ones arrive, and `isUpdating` tells they no longer
- * match. A rental without request has no figures.
+ * match. A rental without request has no figures. With a session key they are
+ * still there after leaving the page.
  */
 export function useRentalAnalyses(
   requests: Record<string, RentalCalculationRequest | null>,
+  sessionKey: string | null = null,
 ): Record<string, RentalFigures> {
   const wanted = JSON.stringify(
     Object.entries(requests).flatMap(([id, request]) =>
       request ? [[id, JSON.stringify(request)]] : [],
     ),
   )
-  const [results, setResults] = useState<Record<string, Result>>({})
+  const [results, setResults] = useSessionState<Record<string, Result>>(
+    sessionKey,
+    {},
+  )
 
   useEffect(() => {
     const bodies: [string, string][] = JSON.parse(wanted)

@@ -126,6 +126,10 @@ import type {
 import type { GainsTimeline, GainsTimelineQuery } from "../types/gainsTimeline"
 import type { Goal, GoalRequest } from "../types/goal"
 import type {
+  SavedCalculation,
+  SavedCalculationRequest,
+} from "../types/savedCalculation"
+import type {
   BenchmarkCurrency,
   BenchmarkHistory,
   BenchmarkId,
@@ -1497,6 +1501,27 @@ export async function calculateSavings(
   request: SavingsCalculationRequest,
 ): Promise<SavingsCalculationResult> {
   return (await getApiClient()).post("/calculations/savings", request)
+}
+
+export async function getSavedCalculations(): Promise<SavedCalculation[]> {
+  return (await getApiClient()).get("/calculations/saved")
+}
+
+export async function createSavedCalculation(
+  request: SavedCalculationRequest,
+): Promise<SavedCalculation> {
+  return (await getApiClient()).post("/calculations/saved", request)
+}
+
+export async function updateSavedCalculation(
+  id: string,
+  request: SavedCalculationRequest,
+): Promise<SavedCalculation> {
+  return (await getApiClient()).put(`/calculations/saved/${id}`, request)
+}
+
+export async function deleteSavedCalculation(id: string): Promise<void> {
+  return (await getApiClient()).delete(`/calculations/saved/${id}`)
 }
 
 export async function cloudAuth(

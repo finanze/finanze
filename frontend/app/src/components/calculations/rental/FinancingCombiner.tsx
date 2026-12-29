@@ -49,6 +49,7 @@ import { useCoverScreen } from "@/context/LayoutScrollContext"
 import { useRentalAnalyses } from "@/hooks/useRentalAnalysis"
 import { useI18n } from "@/i18n"
 import { cn, getCurrencySymbol } from "@/lib/utils"
+import type { FinancingMix } from "@/utils/rentalCalculation"
 import {
   buildBuyerRequest,
   buildEvolutionRequest,
@@ -58,7 +59,6 @@ import {
   financingOptionsFrom,
   MAX_FINANCINGS,
   type BuyerInputs,
-  type FinancingOptions,
   type RentalScenarioInputs,
 } from "@/utils/rentalScenario"
 
@@ -78,12 +78,7 @@ const LEVERAGED: Metric[] = ["irr", "coc"]
 const EDGES =
   "space-y-5 [&>:not(.overflow-x-auto)]:mx-4 sm:[&>:not(.overflow-x-auto)]:mx-5"
 
-interface Mix {
-  options: FinancingOptions
-  chosen: (string | null)[]
-}
-
-const mixFrom = (inputs: RentalScenarioInputs): Mix => ({
+const mixFrom = (inputs: RentalScenarioInputs): FinancingMix => ({
   options: financingOptionsFrom(inputs),
   chosen: [
     currentFinancingKey(inputs),
@@ -92,8 +87,11 @@ const mixFrom = (inputs: RentalScenarioInputs): Mix => ({
 })
 
 interface FinancingCombinerProps {
-  /** The options and the chosen ones are kept for each of them. */
+  /** Its scenarios share the options and the chosen ones. */
   mixId: string
+  /** Undefined until something of the usual ones is changed. */
+  mix: FinancingMix | undefined
+  onMixChange: (mix: FinancingMix) => void
   name: string
   inputs: RentalScenarioInputs
   buyer: BuyerInputs
@@ -105,6 +103,8 @@ interface FinancingCombinerProps {
 /** Every mix of mortgages, terms and other loans for the same property. */
 export function FinancingCombiner({
   mixId,
+  mix: changedMix,
+  onMixChange,
   name,
   inputs,
   buyer,
@@ -117,7 +117,7 @@ export function FinancingCombiner({
   const contentId = useId()
 
   const [isOpen, setIsOpen] = useState(false)
-  const [mixes, setMixes] = useState<Record<string, Mix>>({})
+  const [usualMixes, setUsualMixes] = useState<Record<string, FinancingMix>>({})
   const [selectedView, setSelectedView] = useState<View>("grid")
   const [selectedMetric, setSelectedMetric] = useState<Metric>("cashflow")
   const [sort, setSort] = useState<FinancingSort>()
@@ -129,15 +129,13 @@ export function FinancingCombiner({
   const contentRef = useRef<HTMLDivElement>(null)
   const expandRef = useRef<HTMLButtonElement>(null)
 
-  if (isOpen && !mixes[mixId]) {
-    setMixes({ ...mixes, [mixId]: mixFrom(inputs) })
+  if (isOpen && !changedMix && !usualMixes[mixId]) {
+    setUsualMixes({ ...usualMixes, [mixId]: mixFrom(inputs) })
   }
-  const { options, chosen } = mixes[mixId] ?? { options: null, chosen: [] }
-  const updateMix = (changes: Partial<Mix>) =>
-    setMixes(previous => ({
-      ...previous,
-      [mixId]: { ...previous[mixId], ...changes },
-    }))
+  const mix = changedMix ?? usualMixes[mixId]
+  const { options, chosen } = mix ?? { options: null, chosen: [] }
+  const updateMix = (changes: Partial<FinancingMix>) =>
+    onMixChange({ ...mix, ...changes })
 
   const combined = useMemo(
     () => (isOpen && options ? combineFinancings(inputs, options) : []),

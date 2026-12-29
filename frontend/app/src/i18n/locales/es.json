@@ -4549,6 +4549,35 @@
       "savings": "Ahorro",
       "rental": "Alquiler"
     },
+    "saved": {
+      "title": "Cálculos guardados",
+      "hint": "Guárdalo para volver a él otro día.",
+      "new": "Nuevo cálculo",
+      "save": "Guardar cálculo",
+      "saveAsNew": "Guardar como nuevo",
+      "rename": "Cambiar nombre",
+      "unsaved": "Cambios sin guardar",
+      "saved": "Cálculo guardado",
+      "actions": "Acciones de {name}",
+      "addToComparison": "Añadir a la comparación",
+      "scenarios": {
+        "single": "1 escenario",
+        "plural": "{count} escenarios"
+      },
+      "discard": {
+        "title": "¿Descartar los cambios?",
+        "message": "Se perderá lo que has escrito y no has guardado."
+      },
+      "delete": {
+        "title": "¿Eliminar «{name}»?",
+        "message": "No se puede deshacer."
+      },
+      "errors": {
+        "load": "No se han podido cargar los cálculos guardados.",
+        "save": "No se ha podido guardar el cálculo.",
+        "delete": "No se ha podido eliminar el cálculo."
+      }
+    },
     "rental": {
       "duplicate": "Duplicar escenario",
       "clear": "Vaciar escenario",

@@ -4461,6 +4461,35 @@
       "savings": "Épargne",
       "rental": "Location"
     },
+    "saved": {
+      "title": "Calculs enregistrés",
+      "hint": "Enregistrez-le pour y revenir un autre jour.",
+      "new": "Nouveau calcul",
+      "save": "Enregistrer le calcul",
+      "saveAsNew": "Enregistrer comme nouveau",
+      "rename": "Renommer",
+      "unsaved": "Modifications non enregistrées",
+      "saved": "Calcul enregistré",
+      "actions": "Actions pour {name}",
+      "addToComparison": "Ajouter à la comparaison",
+      "scenarios": {
+        "single": "1 scénario",
+        "plural": "{count} scénarios"
+      },
+      "discard": {
+        "title": "Abandonner les modifications ?",
+        "message": "Ce que vous avez saisi sans l’enregistrer sera perdu."
+      },
+      "delete": {
+        "title": "Supprimer « {name} » ?",
+        "message": "Cette action est irréversible."
+      },
+      "errors": {
+        "load": "Impossible de charger les calculs enregistrés.",
+        "save": "Impossible d’enregistrer le calcul.",
+        "delete": "Impossible de supprimer le calcul."
+      }
+    },
     "rental": {
       "duplicate": "Dupliquer le scénario",
       "clear": "Vider le scénario",

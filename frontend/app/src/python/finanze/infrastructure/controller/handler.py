@@ -23,6 +23,8 @@ from domain.exception.exceptions import (
     GoalNotFound,
     GoalAlreadyExists,
     InvalidGoal,
+    SavedCalculationNotFound,
+    InvalidSavedCalculation,
     BenchmarkHistoryUnavailable,
     CloudAccessBlocked,
     CryptoAssetsUnavailable,
@@ -201,6 +203,12 @@ async def handle_request(router, method, path, body, headers):
         elif isinstance(e, InvalidGoal):
             status = 400
             data = {"code": "INVALID_GOAL", "message": e.details}
+        elif isinstance(e, SavedCalculationNotFound):
+            status = 404
+            data = {"code": "SAVED_CALCULATION_NOT_FOUND"}
+        elif isinstance(e, InvalidSavedCalculation):
+            status = 400
+            data = {"code": "INVALID_SAVED_CALCULATION", "message": e.details}
         elif isinstance(e, BenchmarkHistoryUnavailable):
             status = 503
             data = {"code": "BENCHMARK_UNAVAILABLE", "message": str(e)}
