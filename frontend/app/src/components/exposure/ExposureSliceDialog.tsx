@@ -17,7 +17,7 @@ import {
 } from "@/types/instrumentExposure"
 import type { ExposureByKey, ExposurePart } from "@/utils/instrumentExposure"
 import { shareText } from "./exposureText"
-import { ExposureDot } from "./ExposureLegend"
+import { ExposureMark } from "./ExposureMark"
 import { HoldingLogo } from "./HoldingLogo"
 
 interface ExposureSliceDialogProps {
@@ -48,7 +48,11 @@ export function ExposureSliceDialog({
       <CardHeader className="flex shrink-0 flex-row items-start justify-between gap-4 space-y-0 pb-3">
         <div className="min-w-0 space-y-1">
           <CardTitle className="flex items-center gap-2 text-xl">
-            <ExposureDot code={code} />
+            <ExposureMark
+              code={code}
+              dimension={dimension}
+              className="h-5 w-5"
+            />
             {t.exposure.codes[code]}
           </CardTitle>
           <p className="text-sm text-muted-foreground">

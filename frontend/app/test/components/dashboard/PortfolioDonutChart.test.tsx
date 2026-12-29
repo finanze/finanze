@@ -86,6 +86,17 @@ describe("PortfolioDonutChart by region and by sector", () => {
     expect(tile("No data")).toHaveTextContent("10.0%")
   })
 
+  it("tells the sectors by an icon and the regions by a dot", () => {
+    render(<Chart positions={[world, unknown]} />)
+
+    show(en.exposure.sector)
+    expect(tile("Technology").querySelector("svg")).not.toBeNull()
+    expect(tile("No data").querySelector("svg")).not.toBeNull()
+
+    show(en.exposure.region)
+    expect(tile("Japan").querySelector("svg")).toBeNull()
+  })
+
   it("lists what is in one, to classify it from there", () => {
     render(<Chart positions={[world, unknown]} />)
     show(en.exposure.sector)

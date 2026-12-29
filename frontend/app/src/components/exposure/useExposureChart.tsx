@@ -145,7 +145,13 @@ export function useExposureChart(
       orbitBubbles: undefined,
       chartHeightClassName: "h-[300px] md:h-[380px]",
       onSliceClick: slice => select(slice.id as ExposureCode),
-      footer: <ExposureLegend slices={slices} onSelect={select} />,
+      footer: (
+        <ExposureLegend
+          dimension={dimension}
+          slices={slices}
+          onSelect={select}
+        />
+      ),
       emptyContent,
     },
     dialogs,

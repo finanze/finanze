@@ -9,6 +9,7 @@ import {
 } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/context/ThemeContext"
+import { FitText } from "@/components/ui/FitText"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import {
   Popover,
@@ -39,6 +40,7 @@ import { Sensitive } from "@/components/ui/Sensitive"
 import { EntityOrigin, DataDisplayMode } from "@/types"
 import { useEntityImages } from "@/hooks/useEntityImages"
 import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
+import { ExposureMark } from "@/components/exposure/ExposureMark"
 import { shareText } from "@/components/exposure/exposureText"
 import { useExposureView } from "@/components/exposure/useExposureChart"
 import type {
@@ -247,7 +249,9 @@ export function PortfolioDonutChart({
       return (
         <div className="bg-popover border border-border rounded-lg shadow-lg p-3 max-w-xs">
           <div className="flex items-center gap-2 mb-2">
-            {isEntity ? (
+            {dimension ? (
+              <ExposureMark code={data.id} dimension={dimension} />
+            ) : isEntity ? (
               <div
                 className="w-3 h-3 rounded-full"
                 style={{ backgroundColor: namedColor(data.id) }}
@@ -327,6 +331,15 @@ export function PortfolioDonutChart({
     const iconClass = isLongLabel ? "h-3.5 w-3.5" : "h-4 w-4"
 
     const renderEntityIcon = () => {
+      if (dimension) {
+        return (
+          <ExposureMark
+            code={entityId as ExposureCode}
+            dimension={dimension}
+            className={iconSize}
+          />
+        )
+      }
       if (!entityIcon) return null
       if (entityIcon.type === "asset") {
         return (
@@ -362,10 +375,7 @@ export function PortfolioDonutChart({
       }
       return (
         <div
-          className={cn(
-            "rounded-full flex-shrink-0",
-            dimension ? "h-2.5 w-2.5" : iconSize,
-          )}
+          className={`${iconSize} rounded-full flex-shrink-0`}
           style={{ backgroundColor: color }}
         />
       )
@@ -387,7 +397,7 @@ export function PortfolioDonutChart({
             style={{ backgroundColor: color }}
           />
         )}
-        <div className="flex items-center gap-1.5 mb-1">
+        <div className="flex max-w-full items-center gap-1.5 mb-1">
           {isEntity ? (
             renderEntityIcon()
           ) : (
@@ -397,7 +407,7 @@ export function PortfolioDonutChart({
           )}
           <span
             className={cn(
-              "font-medium max-w-[90px] whitespace-normal break-words leading-tight",
+              "font-medium min-w-0 max-w-[90px] whitespace-normal break-words leading-tight",
               isLongLabel ? "text-[10px]" : "text-xs",
             )}
           >
@@ -442,6 +452,23 @@ export function PortfolioDonutChart({
         ...(isDarkMode && { filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.4))" }),
       }
 
+      if (dimension) {
+        return (
+          <span
+            key={idx}
+            className={cn(
+              "relative flex h-5 shrink-0 items-center justify-center",
+              dimension === "SECTOR" ? "w-5" : "w-2.5",
+            )}
+            style={marginStyle}
+          >
+            <ExposureMark
+              code={entityId as ExposureCode}
+              dimension={dimension}
+            />
+          </span>
+        )
+      }
       if (isEntity && entityId) {
         const entityIcon = getEntityIcon(entityId)
         if (entityIcon.type === "asset") {
@@ -485,10 +512,7 @@ export function PortfolioDonutChart({
         return (
           <div
             key={idx}
-            className={cn(
-              "relative rounded-full flex-shrink-0",
-              dimension ? "h-2.5 w-2.5 my-[5px]" : "w-4 h-4",
-            )}
+            className="relative w-4 h-4 rounded-full flex-shrink-0"
             style={{ backgroundColor: color, ...marginStyle }}
           />
         )
@@ -839,9 +863,10 @@ export function PortfolioDonutChart({
                       ? t.exposure.stocksAndFunds
                       : t.dashboard.totalValue}
                   </span>
-                  <span
+                  {/* the hole of the ring is 80% of its width */}
+                  <FitText
                     className={cn(
-                      "font-light",
+                      "w-[72%] font-light",
                       dashboardOptions.compactNumbers &&
                         !isPrivate &&
                         "text-4xl",
@@ -862,7 +887,7 @@ export function PortfolioDonutChart({
                         />
                       )}
                     </Sensitive>
-                  </span>
+                  </FitText>
                   {!dimension && gainPercentage !== 0 && (
                     <div className="flex items-center gap-1">
                       <span

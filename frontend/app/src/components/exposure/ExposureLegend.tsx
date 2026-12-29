@@ -1,24 +1,20 @@
 import { Sensitive } from "@/components/ui/Sensitive"
 import { useI18n } from "@/i18n"
-import type { ExposureCode } from "@/types/instrumentExposure"
-import { exposureColor, type ExposureSlice } from "@/utils/instrumentExposure"
+import type {
+  ExposureCode,
+  ExposureDimension,
+} from "@/types/instrumentExposure"
+import type { ExposureSlice } from "@/utils/instrumentExposure"
+import { ExposureMark } from "./ExposureMark"
 import { shareText } from "./exposureText"
-
-export function ExposureDot({ code }: { code: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="h-2.5 w-2.5 shrink-0 rounded-full"
-      style={{ backgroundColor: exposureColor(code) }}
-    />
-  )
-}
 
 /** The slices with their names, as there are too many to tell them by color. */
 export function ExposureLegend({
+  dimension,
   slices,
   onSelect,
 }: {
+  dimension: ExposureDimension
   slices: ExposureSlice[]
   onSelect: (code: ExposureCode) => void
 }) {
@@ -36,7 +32,7 @@ export function ExposureLegend({
             onClick={() => onSelect(code)}
             className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ExposureDot code={code} />
+            <ExposureMark code={code} dimension={dimension} />
             <span className="min-w-0 flex-1 truncate">
               {t.exposure.codes[code]}
             </span>

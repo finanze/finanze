@@ -36,7 +36,7 @@ import {
   roundedWeights,
 } from "@/utils/instrumentExposure"
 import { kindLabel, sourceText } from "./exposureText"
-import { ExposureDot } from "./ExposureLegend"
+import { ExposureMark } from "./ExposureMark"
 import { HoldingLogo } from "./HoldingLogo"
 
 interface Row {
@@ -178,7 +178,7 @@ function WeightsField({
             const name = t.exposure.codes[row.code]
             return (
               <li key={row.code} className="flex items-center gap-2">
-                <ExposureDot code={row.code} />
+                <ExposureMark code={row.code} dimension={dimension} />
                 <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
                 <DecimalInput
                   value={row.text}
