@@ -1530,7 +1530,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
                     market=None,
                     shares=Dezimal(fund.get("shares", 0)),
                     initial_investment=round(Dezimal(fund.get("totalInvested", 0)), 4),
-                    average_buy_price=round(Dezimal(fund.get("averageCost", 0)), 4),
+                    average_buy_price=round(Dezimal(fund.get("averageCost", 0)), 8),
                     market_value=round(Dezimal(fund.get("marketValue", 0)), 4),
                     currency=fund.get("currency", "EUR"),
                     type=FundType.PENSION_FUND,
@@ -1998,7 +1998,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
                         initial_investment=initial_investment,
                         average_buy_price=round(
                             standard_initial_investment / shares,
-                            4,
+                            8,
                         ),  # averageCost
                         market_value=round(market_value, 4),
                         type=FundType.MUTUAL_FUND,
@@ -2062,7 +2062,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
                         average_buy_price=round(
                             Dezimal(stock["initialInvestmentCurrency"])
                             / Dezimal(stock["shares"]),
-                            4,
+                            8,
                         ),
                         market_value=round(market_value, 4),
                         currency=stock["liquidationValueCurrency"],
