@@ -23,7 +23,7 @@ jobs:
   build-ios:
     name: Build iOS App
     if: (inputs.platform || 'both') == 'both' || (inputs.platform || 'both') == 'ios'
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -199,7 +199,7 @@ jobs:
     name: iOS Tests
     needs: build-ios
     if: (inputs.platform || 'both') == 'both' || (inputs.platform || 'both') == 'ios'
-    runs-on: macos-latest
+    runs-on: xcode-27
     env:
       APPIUM_HOME: ${{ github.workspace }}/e2e/mobile
     steps:

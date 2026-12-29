@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
 import { describe, it, expect, beforeEach, vi } from "vitest"
 
 // Keep the REAL ../sqlite/webDev (it only needs @capacitor/core, which we mock
@@ -181,47 +179,30 @@ describe("sqliteBridge secret quoting", () => {
       .getSqliteBridge("main")
       .openDatabase("testdb.db", true, "secret", 1, false, key)
 
-  it.each([
-    ["it's-a-key", "it''s-a-key"],
-    ["Password1';--", "Password1'';--"],
-    ["Password1''", "Password1''''"],
-    ['®h-R-:Ç9>"µËr#»]', '®h-R-:Ç9>"µËr#»]'],
-  ])("escapes %s for the iOS plugin", async (key, escaped) => {
+  it.each(["ios", "android"])(
+    "passes the key as it is on %s, whose plugin already escapes it",
+    async name => {
+      platform.current = name
+
+      await open("Password1';--")
+
+      expect(sqliteMocks.checkEncryptionSecret).toHaveBeenCalledWith(
+        "Password1';--",
+      )
+      expect(sqliteMocks.setEncryptionSecret).toHaveBeenCalledWith(
+        "Password1';--",
+      )
+    },
+  )
+
+  it("replaces the escaped key that older versions stored on iOS", async () => {
     platform.current = "ios"
-
-    await open(key)
-
-    expect(sqliteMocks.checkEncryptionSecret).toHaveBeenCalledWith(escaped)
-    expect(sqliteMocks.setEncryptionSecret).toHaveBeenCalledWith(escaped)
-  })
-
-  it("escapes the first secret stored on iOS", async () => {
-    platform.current = "ios"
-    sqliteMocks.isSecretStored.mockResolvedValue({ result: false })
+    sqliteMocks.checkEncryptionSecret.mockResolvedValue({ result: false })
 
     await open("it's-a-key")
 
-    expect(sqliteMocks.setEncryptionSecret).toHaveBeenCalledWith("it''s-a-key")
-  })
-
-  it("passes the key as it is on Android, which does not build SQL", async () => {
-    await open("it's-a-key")
-
-    expect(sqliteMocks.checkEncryptionSecret).toHaveBeenCalledWith("it's-a-key")
+    expect(sqliteMocks.clearEncryptionSecret).toHaveBeenCalled()
     expect(sqliteMocks.setEncryptionSecret).toHaveBeenCalledWith("it's-a-key")
-  })
-
-  it("is still needed by the installed iOS plugin", () => {
-    const source = readFileSync(
-      resolve(
-        "node_modules/@capacitor-community/sqlite/ios/Plugin/Utils/UtilsSQLCipher.swift",
-      ),
-      "utf-8",
-    )
-
-    // If this fails, the plugin may already escape the key: escaping it twice
-    // would lock out everyone with an apostrophe in it.
-    expect(source).toContain("PRAGMA key = '\\(password)';")
   })
 })
 

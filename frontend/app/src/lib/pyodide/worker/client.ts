@@ -1,6 +1,9 @@
 import { appConsole } from "@/lib/capacitor/appConsole"
+import { ensureLocalNetworkAccess } from "@/lib/capacitor/localNetwork"
 import type { PyodideRuntimeOptions } from "../runtime"
 import { getSqliteBridge, releaseWorkerSpan } from "../bridges/sqliteBridge"
+
+const HTTP_REQUEST_METHOD = "Capacitor.Plugins.CapacitorHttp.request"
 
 type RequestMessage = {
   kind: "req"
@@ -226,6 +229,10 @@ export class PyodideWorkerClient {
       )
     }
 
+    if (methodPath === HTTP_REQUEST_METHOD) {
+      await ensureLocalNetworkAccess(args[0]?.url)
+    }
+
     const callable = this.resolveCallable(methodPath)
     const value = await callable(...args)
 
@@ -234,7 +241,7 @@ export class PyodideWorkerClient {
     }
 
     if (
-      methodPath === "Capacitor.Plugins.CapacitorHttp.request" &&
+      methodPath === HTTP_REQUEST_METHOD &&
       value &&
       typeof value === "object" &&
       "data" in value

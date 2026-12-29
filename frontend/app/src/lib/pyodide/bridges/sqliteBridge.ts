@@ -170,12 +170,6 @@ function stripLeadingSqlComments(sql: string): string {
   }
 }
 
-// The iOS plugin (8.x) pastes the secret into `PRAGMA key = '...'` without
-// escaping it. Version 9 escapes it by itself: remove this when upgrading.
-function escapeSqlLiteral(value: string): string {
-  return value.replace(/'/g, "''")
-}
-
 async function ensureEncryptionSecret(
   passphrase: string,
   dbName: string,
@@ -183,8 +177,6 @@ async function ensureEncryptionSecret(
   const platform = Capacitor.getPlatform()
   if (!passphrase) return
   if (isWebPlatform(platform)) return
-
-  const secret = platform === "ios" ? escapeSqlLiteral(passphrase) : passphrase
 
   try {
     const sqlite = await initSQLite()
@@ -197,7 +189,7 @@ async function ensureEncryptionSecret(
     if (!hasIsSecretStored || !hasCheck) {
       await withTimeout(
         "setEncryptionSecret",
-        sqlite.setEncryptionSecret(secret),
+        sqlite.setEncryptionSecret(passphrase),
         10_000,
       )
       return
@@ -211,7 +203,7 @@ async function ensureEncryptionSecret(
     if (!stored?.result) {
       await withTimeout(
         "setEncryptionSecret",
-        sqlite.setEncryptionSecret(secret),
+        sqlite.setEncryptionSecret(passphrase),
         10_000,
       )
       return
@@ -219,7 +211,7 @@ async function ensureEncryptionSecret(
 
     const check = await withTimeout(
       "checkEncryptionSecret",
-      sqlite.checkEncryptionSecret(secret),
+      sqlite.checkEncryptionSecret(passphrase),
       10_000,
     )
 
@@ -233,7 +225,7 @@ async function ensureEncryptionSecret(
       }
       await withTimeout(
         "setEncryptionSecret",
-        sqlite.setEncryptionSecret(secret),
+        sqlite.setEncryptionSecret(passphrase),
         10_000,
       )
     }
