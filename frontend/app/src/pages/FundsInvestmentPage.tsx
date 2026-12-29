@@ -17,6 +17,7 @@ import { fadeListContainer, fadeListItem } from "@/lib/animations"
 import { InvestmentDistributionChart } from "@/components/InvestmentDistributionChart"
 import { InvestmentEvolutionTimeline } from "@/components/InvestmentEvolutionTimeline"
 import type { OrbitBubbleItem } from "@/components/DonutOrbitBubbles"
+import { useExposureChart } from "@/components/exposure/useExposureChart"
 import {
   formatCurrency,
   formatGainLoss,
@@ -92,6 +93,7 @@ import {
 } from "@/components/manual/manualDisplayUtils"
 import { DataSource } from "@/types"
 import type { GainsTimelineQuery } from "@/types/gainsTimeline"
+import type { ExposureDimension } from "@/types/instrumentExposure"
 import { SourceBadge } from "@/components/ui/SourceBadge"
 import { EntityBadge } from "@/components/ui/EntityBadge"
 import { saveManualPositions } from "@/services/api"
@@ -191,9 +193,9 @@ function FundsInvestmentPageContent({
 
   const [selectedEntities, setSelectedEntities] = useState<string[]>([])
   const [selectedPortfolios, setSelectedPortfolios] = useState<string[]>([])
-  const [fundsChartView, setFundsChartView] = useState<"asset" | "type">(
-    "asset",
-  )
+  const [fundsChartView, setFundsChartView] = useState<
+    "asset" | "type" | ExposureDimension
+  >("asset")
   const [selectedFund, setSelectedFund] = useState<{
     key: string
     name: string
@@ -642,6 +644,14 @@ function FundsInvestmentPageContent({
     )
   }, [assetTypeInnerData])
 
+  const exposure = useExposureChart(
+    displayPositions,
+    fundsChartView === "asset" || fundsChartView === "type"
+      ? null
+      : fundsChartView,
+    settings.general.defaultCurrency,
+  )
+
   const totalInitialInvestment = useMemo(() => {
     return displayPositions.reduce((sum, position) => {
       const rawInitialInvestment =
@@ -891,11 +901,13 @@ function FundsInvestmentPageContent({
                     }
                     toggleConfig={{
                       activeView: fundsChartView,
-                      onViewChange: v =>
-                        setFundsChartView(v as "asset" | "type"),
+                      onViewChange: view =>
+                        setFundsChartView(view as typeof fundsChartView),
                       options: [
                         { value: "asset", label: t.investments.byAsset },
                         { value: "type", label: t.investments.byType },
+                        { value: "REGION", label: t.exposure.region },
+                        { value: "SECTOR", label: t.exposure.sector },
                       ],
                     }}
                     centerContent={{
@@ -965,7 +977,9 @@ function FundsInvestmentPageContent({
                       },
                     ]}
                     orbitBubbles={orbitBubbleData}
+                    {...exposure.chartProps}
                   />
+                  {exposure.dialogs}
                   <div ref={evolutionRef} className="min-w-0">
                     <InvestmentEvolutionTimeline
                       query={gainsQuery}

@@ -1832,8 +1832,8 @@
     "recentTransactions": "Transacciones Recientes",
     "maturity": "Vencimiento",
     "assetDistribution": "Distribución",
-    "assetDistributionByType": "Por producto",
-    "assetDistributionByEntity": "Por entidad",
+    "assetDistributionByType": "Producto",
+    "assetDistributionByEntity": "Entidad",
     "ongoingProjects": "Inversiones en curso",
     "noOngoingProjects": "No hay inversiones en curso en este momento.",
     "stockPositions": "Acciones y Fondos",
@@ -2084,6 +2084,82 @@
       "invalidAmount": "Introduce un importe mayor que cero.",
       "startRequired": "Elige la fecha de inicio.",
       "dateOrder": "La fecha límite debe ser posterior a la de inicio."
+    }
+  },
+  "exposure": {
+    "title": "Regiones y sectores",
+    "stocksAndFunds": "Acciones, ETF y fondos",
+    "region": "Región",
+    "sector": "Sector",
+    "codes": {
+      "UNITED_STATES": "Estados Unidos",
+      "CANADA": "Canadá",
+      "LATIN_AMERICA": "Latinoamérica",
+      "UNITED_KINGDOM": "Reino Unido",
+      "EUROZONE": "Eurozona",
+      "REST_OF_EUROPE": "Resto de Europa",
+      "EMERGING_EUROPE": "Europa emergente",
+      "MIDDLE_EAST": "Oriente Medio",
+      "AFRICA": "África",
+      "JAPAN": "Japón",
+      "AUSTRALASIA": "Australia y Nueva Zelanda",
+      "DEVELOPED_ASIA": "Asia desarrollada",
+      "EMERGING_ASIA": "Asia emergente",
+      "BASIC_MATERIALS": "Materiales básicos",
+      "COMMUNICATION_SERVICES": "Comunicaciones",
+      "CONSUMER_CYCLICAL": "Consumo cíclico",
+      "CONSUMER_DEFENSIVE": "Consumo defensivo",
+      "ENERGY": "Energía",
+      "FINANCIAL_SERVICES": "Servicios financieros",
+      "HEALTHCARE": "Salud",
+      "INDUSTRIALS": "Industria",
+      "REAL_ESTATE": "Inmobiliario",
+      "TECHNOLOGY": "Tecnología",
+      "UTILITIES": "Servicios públicos",
+      "FIXED_INCOME": "Renta fija",
+      "CASH": "Efectivo",
+      "COMMODITY": "Materias primas",
+      "CRYPTO": "Cripto",
+      "OTHER": "Otros activos",
+      "UNKNOWN": "Sin datos"
+    },
+    "loadError": "No se han podido cargar las regiones y los sectores",
+    "classify": {
+      "REGION": "Indica su región para que cuenten.",
+      "SECTOR": "Indica su sector para que cuenten."
+    },
+    "sources": {
+      "manual": "Indicado por ti",
+      "ENTITY": "Según el tipo de activo que da tu entidad",
+      "found": "Según {source}, {date}"
+    },
+    "editor": {
+      "add": {
+        "REGION": "Añadir una región",
+        "SECTOR": "Añadir un sector"
+      },
+      "remove": "Quitar {name}",
+      "otherAssets": "Fuera de acciones",
+      "total": "Suma {percentage}",
+      "unknown": "sin datos de {percentage}",
+      "tooMuch": "Suma {percentage} y no puede pasar del 100 %",
+      "automatic": "Automático",
+      "backToAutomatic": "Volver a automático",
+      "automaticHint": "Se usará el dato automático.",
+      "scope": "Vale para esta inversión en todas tus entidades.",
+      "saveError": "No se han podido guardar los cambios"
+    },
+    "settings": {
+      "title": "Regiones y sectores",
+      "description": "Cómo cuentan tus acciones, ETF y fondos en las gráficas",
+      "search": "Nombre, símbolo o ISIN",
+      "onlyMissing": "Sin datos",
+      "empty": "Aún no tienes acciones ni fondos",
+      "noMatches": "Ninguna inversión coincide",
+      "missing": {
+        "REGION": "Sin región",
+        "SECTOR": "Sin sector"
+      }
     }
   },
   "export": {

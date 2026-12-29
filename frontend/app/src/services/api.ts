@@ -130,6 +130,11 @@ import type {
   SavedCalculationRequest,
 } from "../types/savedCalculation"
 import type {
+  InstrumentProfilesUpdate,
+  PortfolioExposure,
+  SetInstrumentExposureRequest,
+} from "../types/instrumentExposure"
+import type {
   BenchmarkCurrency,
   BenchmarkHistory,
   BenchmarkId,
@@ -185,6 +190,7 @@ import {
   isBackgroundUpdateAvailable,
   backgroundUpdateQuotes,
   backgroundUpdateLoans,
+  backgroundUpdateInstrumentProfiles,
   backgroundGetNetworthTimeline,
   backgroundGetGainsTimeline,
 } from "@/lib/mobile"
@@ -941,6 +947,30 @@ export async function updateTrackedLoans(): Promise<UpdateTrackedResult> {
   }
   return (await getApiClient()).post<UpdateTrackedResult>(
     "/data/manual/positions/update-loans",
+  )
+}
+
+export async function getPortfolioExposure(
+  baseCurrency: string,
+): Promise<PortfolioExposure> {
+  const params = new URLSearchParams({ base_currency: baseCurrency })
+  return (await getApiClient()).get(
+    `/assets/instruments/exposure?${params.toString()}`,
+  )
+}
+
+export async function setInstrumentExposure(
+  request: SetInstrumentExposureRequest,
+): Promise<void> {
+  await (await getApiClient()).put("/assets/instruments/exposure", request)
+}
+
+export async function updateInstrumentProfiles(): Promise<InstrumentProfilesUpdate> {
+  if (isBackgroundUpdateAvailable()) {
+    return backgroundUpdateInstrumentProfiles<InstrumentProfilesUpdate>()
+  }
+  return (await getApiClient()).post<InstrumentProfilesUpdate>(
+    "/assets/instruments/exposure/update",
   )
 }
 

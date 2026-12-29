@@ -276,3 +276,94 @@ describe("yahooFinanceBridge.getHistory", () => {
     expect(await getHistory()).toBeNull()
   })
 })
+
+describe("yahooFinanceBridge.getProfile", () => {
+  const profile = vi.fn()
+
+  beforeEach(() => {
+    profile.mockReset()
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).includes("quoteSummary")
+          ? profile(url)
+          : { ok: true, status: 200, text: async () => "crumb" },
+      ),
+    )
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const ask = async () => JSON.parse(await yahooFinanceBridge.getProfile("SAN"))
+  const nobody = { country: null, sector: null }
+
+  it("tells the country and the sector of a company", async () => {
+    profile.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        quoteSummary: {
+          result: [
+            {
+              assetProfile: {
+                country: "Spain",
+                sector: "Financial Services",
+                city: "Madrid",
+              },
+            },
+          ],
+        },
+      }),
+    })
+
+    expect(await ask()).toEqual({
+      country: "Spain",
+      sector: "Financial Services",
+    })
+    expect(profile.mock.calls[0][0]).toContain("modules=assetProfile")
+  })
+
+  it.each([
+    [
+      "an error",
+      {
+        ok: false,
+        status: 404,
+        json: async () => ({
+          quoteSummary: { result: null, error: { code: "Not Found" } },
+        }),
+      },
+    ],
+    [
+      "nothing",
+      { ok: true, json: async () => ({ quoteSummary: { result: [] } }) },
+    ],
+    [
+      "no profile",
+      { ok: true, json: async () => ({ quoteSummary: { result: [{}] } }) },
+    ],
+  ])("is empty when Yahoo answers with %s for a symbol", async (_, answer) => {
+    profile.mockResolvedValue(answer)
+
+    expect(await ask()).toEqual(nobody)
+  })
+
+  it.each([
+    ["is down", { ok: false, status: 503, json: async () => ({}) }],
+    [
+      "answers with a page",
+      {
+        ok: false,
+        status: 404,
+        json: async () => {
+          throw new Error("Not JSON")
+        },
+      },
+    ],
+  ])("is null when Yahoo %s", async (_, answer) => {
+    profile.mockResolvedValue(answer)
+
+    expect(await ask()).toBeNull()
+  })
+})

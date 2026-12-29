@@ -2066,6 +2066,82 @@
       "dateOrder": "L'échéance doit être postérieure à la date de début."
     }
   },
+  "exposure": {
+    "title": "Régions et secteurs",
+    "stocksAndFunds": "Actions, ETF et fonds",
+    "region": "Région",
+    "sector": "Secteur",
+    "codes": {
+      "UNITED_STATES": "États-Unis",
+      "CANADA": "Canada",
+      "LATIN_AMERICA": "Amérique latine",
+      "UNITED_KINGDOM": "Royaume-Uni",
+      "EUROZONE": "Zone euro",
+      "REST_OF_EUROPE": "Reste de l’Europe",
+      "EMERGING_EUROPE": "Europe émergente",
+      "MIDDLE_EAST": "Moyen-Orient",
+      "AFRICA": "Afrique",
+      "JAPAN": "Japon",
+      "AUSTRALASIA": "Australie et Nouvelle-Zélande",
+      "DEVELOPED_ASIA": "Asie développée",
+      "EMERGING_ASIA": "Asie émergente",
+      "BASIC_MATERIALS": "Matériaux de base",
+      "COMMUNICATION_SERVICES": "Communication",
+      "CONSUMER_CYCLICAL": "Consommation cyclique",
+      "CONSUMER_DEFENSIVE": "Consommation défensive",
+      "ENERGY": "Énergie",
+      "FINANCIAL_SERVICES": "Services financiers",
+      "HEALTHCARE": "Santé",
+      "INDUSTRIALS": "Industrie",
+      "REAL_ESTATE": "Immobilier",
+      "TECHNOLOGY": "Technologie",
+      "UTILITIES": "Services publics",
+      "FIXED_INCOME": "Obligations",
+      "CASH": "Liquidités",
+      "COMMODITY": "Matières premières",
+      "CRYPTO": "Crypto",
+      "OTHER": "Autres actifs",
+      "UNKNOWN": "Sans données"
+    },
+    "loadError": "Impossible de charger les régions et les secteurs",
+    "classify": {
+      "REGION": "Indiquez leur région pour qu’ils comptent.",
+      "SECTOR": "Indiquez leur secteur pour qu’ils comptent."
+    },
+    "sources": {
+      "manual": "Indiqué par vous",
+      "ENTITY": "Selon le type d’actif donné par votre entité",
+      "found": "Selon {source}, {date}"
+    },
+    "editor": {
+      "add": {
+        "REGION": "Ajouter une région",
+        "SECTOR": "Ajouter un secteur"
+      },
+      "remove": "Retirer {name}",
+      "otherAssets": "Hors actions",
+      "total": "Total {percentage}",
+      "unknown": "sans données pour {percentage}",
+      "tooMuch": "Le total est de {percentage} et ne peut pas dépasser 100 %",
+      "automatic": "Automatique",
+      "backToAutomatic": "Revenir à l’automatique",
+      "automaticHint": "Les données automatiques seront utilisées.",
+      "scope": "Cela vaut pour cet investissement dans toutes vos entités.",
+      "saveError": "Impossible d’enregistrer les modifications"
+    },
+    "settings": {
+      "title": "Régions et secteurs",
+      "description": "Comment vos actions, ETF et fonds comptent dans les graphiques",
+      "search": "Nom, symbole ou ISIN",
+      "onlyMissing": "Sans données",
+      "empty": "Vous n’avez pas encore d’actions ni de fonds",
+      "noMatches": "Aucun investissement ne correspond",
+      "missing": {
+        "REGION": "Sans région",
+        "SECTOR": "Sans secteur"
+      }
+    }
+  },
   "export": {
     "title": "Exportation et importation",
     "intro": "Organisez les échanges de données entre Finanze et vos feuilles de calcul.",
