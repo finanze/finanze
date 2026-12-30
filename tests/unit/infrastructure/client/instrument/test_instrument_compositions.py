@@ -183,14 +183,15 @@ class TestExtraEtf:
         }
 
     @pytest.mark.asyncio
-    async def test_one_of_commodities_has_nothing_else(self):
-        body = self._detail(asset_class=4)
+    @pytest.mark.parametrize("asset_class, code", [(4, "COMMODITY"), (1240, "CRYPTO")])
+    async def test_one_of_commodities_or_crypto_has_nothing_else(
+        self, asset_class, code
+    ):
+        body = self._detail(asset_class=asset_class)
 
         composition = await self._client(_response(body=body)).get_composition(ISIN)
 
-        assert _floats(composition.weights(ExposureDimension.SECTOR)) == {
-            "COMMODITY": 100
-        }
+        assert _floats(composition.weights(ExposureDimension.SECTOR)) == {code: 100}
 
     @pytest.mark.asyncio
     async def test_none_when_it_does_not_tell_what_it_holds(self):

@@ -23,7 +23,8 @@ from domain.instrument_history import InstrumentDividend
 from infrastructure.client.http.http_session import get_http_session
 from infrastructure.client.instrument.compositions import add_up
 
-_COMMODITIES = 4
+# the classes that hold a single kind of asset, by its id
+_WHOLE_ASSETS = {4: AssetBucket.COMMODITY, 1240: AssetBucket.CRYPTO}
 _ASSETS = {
     "stock": AssetBucket.EQUITY,
     "bond": AssetBucket.FIXED_INCOME,
@@ -192,10 +193,10 @@ class ExtraEtfClient:
         item = await self._detail(isin)
         if item is None:
             return None
-        if item.get("asset_class_id") == _COMMODITIES:
+        whole = _WHOLE_ASSETS.get(item.get("asset_class_id"))
+        if whole:
             return InstrumentComposition(
-                source=ExposureSource.EXTRAETF,
-                assets={AssetBucket.COMMODITY: HUNDRED},
+                source=ExposureSource.EXTRAETF, assets={whole: HUNDRED}
             )
         holds = item.get("portfolio_breakdown") or {}
         assets = add_up(
