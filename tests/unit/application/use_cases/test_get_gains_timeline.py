@@ -977,6 +977,37 @@ class TestGetGainsTimeline:
         assert metrics.gain == Dezimal(10)
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "amount, price",
+        [
+            pytest.param("13.5", "102", id="paid more than the units are worth"),
+            pytest.param("10.2", "137", id="price of something else"),
+        ],
+    )
+    async def test_a_holding_is_worth_what_the_trade_says_closest_to_its_saves(
+        self, amount, price
+    ):
+        first_day = date(2025, 1, 1)
+        buy_day = date(2025, 1, 3)
+        observed_day = date(2025, 1, 5)
+        buy = _flow(buy_day, TxType.BUY, amount, quantity="0.1")
+        buy.price = Dezimal(price)
+        use_case, _ = _build(
+            [
+                _snapshot(first_day, "10", "1000", cost_basis="1000"),
+                _snapshot(observed_day, "10.1", "1040.3", cost_basis="1013.5"),
+            ],
+            [buy],
+        )
+
+        result = await use_case.execute(_query())
+
+        by_day = {point.date: point.metrics for point in result.points}
+        # 10.1 units at 102
+        assert by_day[buy_day].value == Dezimal("1030.2")
+        assert by_day[buy_day].net_contributions == Dezimal(1000) + Dezimal(amount)
+
+    @pytest.mark.asyncio
     async def test_waits_for_asset_snapshot_before_emitting_a_buy_that_does_not_add_up(
         self,
     ):

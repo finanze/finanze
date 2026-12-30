@@ -262,8 +262,6 @@ _SPARSE_CARRY_BACK_STEP = 7
 # How many times above or below what a holding is worth at the saves around a
 # trade its price can be. Beyond it, the price is in another unit or a mistake.
 _TRADE_PRICE_SPREAD = Dezimal(2)
-# how far the recorded price of a trade can be from its amount per unit
-_TRADE_PRICE_ROUNDING = Dezimal("0.1")
 
 # How long an unreconciled inflow is still considered money in flight.
 _INFLOW_SETTLE_DAYS = 7
@@ -3520,22 +3518,22 @@ class GetGainsTimelineImpl(GetGainsTimeline):
     def _traded_price(flow: GainsFlow, unit_values: list[Dezimal]) -> Optional[Dezimal]:
         """What a trade tells its holding was worth per unit that day, or None
         when it is too far from what the saves around it say."""
-        price = flow.amount / flow.quantity
-        if price <= 0 or not unit_values:
+        # its price goes first, as the amount of a small trade is rounded to
+        # cents, but either may be wrong: some pay more than their units are worth
+        prices = [
+            price
+            for price in (flow.price, flow.amount / flow.quantity)
+            if price is not None and price > 0
+        ]
+        if not prices or not unit_values:
             return None
-        if (
-            flow.price is not None
-            and abs(flow.price - price) <= price * _TRADE_PRICE_ROUNDING
-        ):
-            # the amount of a small trade is rounded to cents
-            price = flow.price
-        if (
-            not min(unit_values) / _TRADE_PRICE_SPREAD
-            <= price
-            <= max(unit_values) * _TRADE_PRICE_SPREAD
-        ):
-            return None
-        return price
+        lowest, highest = min(unit_values), max(unit_values)
+
+        def times_away(price: Dezimal) -> Dezimal:
+            return max(lowest / price, price / highest, Dezimal(1))
+
+        price = min(prices, key=times_away)
+        return price if times_away(price) <= _TRADE_PRICE_SPREAD else None
 
     def _unexplained_holding_flows(
         self,
