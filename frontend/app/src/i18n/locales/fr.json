@@ -3416,6 +3416,8 @@
     "showNumbers": "Afficher les détails",
     "hideNumbers": "Masquer les détails",
     "totalBalance": "Solde total",
+    "overdrawnAccount": "1 compte à découvert",
+    "overdrawnAccounts": "{count} comptes à découvert",
     "totalCreditCardUsed": "Utilisation des cartes de crédit",
     "totalDebt": "Dette restante",
     "monthlyPayments": "Paiements mensuels",

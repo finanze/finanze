@@ -3455,6 +3455,8 @@
     "showNumbers": "Mostra dettagli",
     "hideNumbers": "Nascondi dettagli",
     "totalBalance": "Saldo Totale",
+    "overdrawnAccount": "1 conto scoperto",
+    "overdrawnAccounts": "{count} conti scoperti",
     "totalCreditCardUsed": "Utilizzo carte di credito",
     "totalDebt": "Debito Residuo",
     "monthlyPayments": "Pagamenti Mensili",

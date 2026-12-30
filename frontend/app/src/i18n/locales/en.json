@@ -3460,6 +3460,8 @@
     "showNumbers": "Show details",
     "hideNumbers": "Hide details",
     "totalBalance": "Total Balance",
+    "overdrawnAccount": "1 account overdrawn",
+    "overdrawnAccounts": "{count} accounts overdrawn",
     "totalCreditCardUsed": "Credit card used",
     "totalDebt": "Outstanding Debt",
     "monthlyPayments": "Monthly Payments",

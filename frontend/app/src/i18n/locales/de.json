@@ -3460,6 +3460,8 @@
     "showNumbers": "Details anzeigen",
     "hideNumbers": "Details ausblenden",
     "totalBalance": "Gesamtsaldo",
+    "overdrawnAccount": "1 Konto überzogen",
+    "overdrawnAccounts": "{count} Konten überzogen",
     "totalCreditCardUsed": "Kreditkarte genutzt",
     "totalDebt": "Offene Schulden",
     "monthlyPayments": "Monatliche Zahlungen",
