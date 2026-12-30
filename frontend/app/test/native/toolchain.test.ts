@@ -105,7 +105,7 @@ done`,
     expect(result.output).toContain(
       `Bound with SDK=${sdk} NDK=${join(sdk, "ndk", "29.0.1000")} JAVA_HOME=${jdk}`,
     )
-    expect(result.output).toContain("-target=android/arm64 -androidapi 24")
+    expect(result.output).toContain("-target=android/arm64 -androidapi 26")
     expect(existsSync(join(dirname(script), "build/tlsclient.aar"))).toBe(true)
   })
 

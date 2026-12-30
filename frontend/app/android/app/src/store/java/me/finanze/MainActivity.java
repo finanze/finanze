@@ -10,7 +10,7 @@ import ee.forgr.capacitor.social.login.GoogleProvider;
 import ee.forgr.capacitor.social.login.SocialLoginPlugin;
 import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
 
-import androidx.core.view.WindowCompat;
+import androidx.activity.EdgeToEdge;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
@@ -21,6 +21,7 @@ import me.finanze.plugins.DeviceCountryPlugin;
 import me.finanze.plugins.FileTransferPlugin;
 import me.finanze.plugins.HapticFeedbackPlugin;
 import me.finanze.plugins.ImageProcessorPlugin;
+import me.finanze.plugins.LocalNetworkPlugin;
 import me.finanze.plugins.LoopbackCallbackPlugin;
 import me.finanze.plugins.NativeCookiesPlugin;
 import me.finanze.plugins.PdfRendererPlugin;
@@ -35,12 +36,13 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         registerPlugin(FileTransferPlugin.class);
         registerPlugin(HapticFeedbackPlugin.class);
         registerPlugin(ImageProcessorPlugin.class);
+        registerPlugin(LocalNetworkPlugin.class);
         registerPlugin(LoopbackCallbackPlugin.class);
         registerPlugin(NativeCookiesPlugin.class);
         registerPlugin(PdfRendererPlugin.class);
         registerPlugin(SmsOtpPlugin.class);
         super.onCreate(savedInstanceState);
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        EdgeToEdge.enable(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Without this the system fades the logo out before showing the web one
             getSplashScreen().setOnExitAnimationListener(SplashScreenView::remove);

@@ -122,7 +122,7 @@ rm -rf "$OUTPUT_DIR"
 mkdir -p "$OUTPUT_DIR"
 
 build_ios() {
-    MIN_IOS="15.0"
+    MIN_IOS="16.0"
     
     # Step 1: Build static archives with c-archive (supported on ios)
     echo "=== Building c-archive iOS arm64 (device) ==="
@@ -177,7 +177,7 @@ build_ios() {
   <key>CFBundlePackageType</key><string>FMWK</string>
   <key>CFBundleVersion</key><string>1.0</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>MinimumOSVersion</key><string>15.0</string>
+  <key>MinimumOSVersion</key><string>16.0</string>
 </dict>
 </plist>
 PLIST
@@ -203,7 +203,7 @@ PLIST
 build_android() {
     echo ""
     echo "=== Building Android AAR ==="
-    gomobile bind -target=android/arm64 -androidapi 24 -ldflags="-s -w" -o "$OUTPUT_DIR/tlsclient.aar" ./mobile
+    gomobile bind -target=android/arm64 -androidapi 26 -ldflags="-s -w" -o "$OUTPUT_DIR/tlsclient.aar" ./mobile
     echo "Android build complete: $OUTPUT_DIR/tlsclient.aar"
 }
 

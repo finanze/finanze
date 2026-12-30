@@ -23,7 +23,7 @@ jobs:
   build-ios:
     name: Build iOS App
     if: (inputs.platform || 'both') == 'both' || (inputs.platform || 'both') == 'ios'
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -305,6 +305,7 @@ jobs:
           find "$WDA_DERIVED/Build/Products" -name "*.app" -o -name "*.xctestrun" | head -10
 
       - name: Run iOS tests
+        timeout-minutes: 75
         working-directory: e2e/mobile
         env:
           IOS_APP_PATH: ${{ github.workspace }}/ios-app/App.app
