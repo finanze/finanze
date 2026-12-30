@@ -199,7 +199,7 @@ jobs:
     name: iOS Tests
     needs: build-ios
     if: (inputs.platform || 'both') == 'both' || (inputs.platform || 'both') == 'ios'
-    runs-on: xcode-27
+    runs-on: macos-latest
     env:
       APPIUM_HOME: ${{ github.workspace }}/e2e/mobile
     steps:
@@ -251,6 +251,7 @@ jobs:
           DEVICE_ID=$(xcrun simctl list devices available | grep "$DEVICE_NAME" | head -1 | grep -oE '[0-9A-F-]{36}')
           echo "Booting: $DEVICE_NAME ($DEVICE_ID)"
           xcrun simctl boot "$DEVICE_ID" || true
+          open -a Simulator --args -CurrentDeviceUDID "$DEVICE_ID"
           xcrun simctl bootstatus "$DEVICE_ID" -b
           DEVICE_VERSION=$(xcrun simctl list devices available --json \
             | jq -r --arg udid "$DEVICE_ID" '.devices | to_entries[] | select(any(.value[]; .udid == $udid)) | .key' \
@@ -304,6 +305,7 @@ jobs:
           find "$WDA_DERIVED/Build/Products" -name "*.app" -o -name "*.xctestrun" | head -10
 
       - name: Run iOS tests
+        timeout-minutes: 75
         working-directory: e2e/mobile
         env:
           IOS_APP_PATH: ${{ github.workspace }}/ios-app/App.app

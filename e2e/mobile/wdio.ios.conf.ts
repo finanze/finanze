@@ -94,8 +94,6 @@ export const config: WebdriverIO.Config = {
             'appium:app': APP_PATH,
             'appium:fullReset': false,
             'appium:noReset': false,
-            // Xcode 27 has no Simulator.app: CI boots the simulator without a window
-            'appium:isHeadless': !!process.env.CI,
             'appium:usePrebuiltWDA': !!process.env.CI,
             ...(process.env.CI
                 ? { 'appium:derivedDataPath': findWDADerivedDataPath() }
