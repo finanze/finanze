@@ -2099,6 +2099,96 @@
       "dateOrder": "Die Frist muss nach dem Startdatum liegen."
     }
   },
+  "exposure": {
+    "title": "Regionen und Branchen",
+    "stocksAndFunds": "Aktien, ETFs und Fonds",
+    "region": "Region",
+    "sector": "Branche",
+    "codes": {
+      "UNITED_STATES": "Vereinigte Staaten",
+      "CANADA": "Kanada",
+      "LATIN_AMERICA": "Lateinamerika",
+      "UNITED_KINGDOM": "Vereinigtes Königreich",
+      "EUROZONE": "Eurozone",
+      "REST_OF_EUROPE": "Übriges Europa",
+      "EMERGING_EUROPE": "Schwellenländer Europa",
+      "MIDDLE_EAST": "Naher Osten",
+      "AFRICA": "Afrika",
+      "JAPAN": "Japan",
+      "AUSTRALASIA": "Australien und Neuseeland",
+      "DEVELOPED_ASIA": "Industrieländer Asien",
+      "EMERGING_ASIA": "Schwellenländer Asien",
+      "BASIC_MATERIALS": "Grundstoffe",
+      "COMMUNICATION_SERVICES": "Kommunikation",
+      "CONSUMER_CYCLICAL": "Zyklischer Konsum",
+      "CONSUMER_DEFENSIVE": "Basiskonsum",
+      "ENERGY": "Energie",
+      "FINANCIAL_SERVICES": "Finanzdienstleistungen",
+      "HEALTHCARE": "Gesundheit",
+      "INDUSTRIALS": "Industrie",
+      "REAL_ESTATE": "Immobilien",
+      "TECHNOLOGY": "Technologie",
+      "UTILITIES": "Versorger",
+      "FIXED_INCOME": "Anleihen",
+      "CASH": "Barmittel",
+      "COMMODITY": "Rohstoffe",
+      "CRYPTO": "Krypto",
+      "OTHER": "Sonstige Anlagen",
+      "UNKNOWN": "Keine Daten"
+    },
+    "loadError": "Regionen und Branchen konnten nicht geladen werden",
+    "classify": {
+      "REGION": "Gib ihre Region an, damit sie zählen.",
+      "SECTOR": "Gib ihre Branche an, damit sie zählen."
+    },
+    "sources": {
+      "manual": "Von dir angegeben",
+      "ENTITY": "Nach der Anlageart, die dein Anbieter angibt",
+      "found": "Laut {source}, {date}"
+    },
+    "editor": {
+      "add": {
+        "REGION": "Region hinzufügen",
+        "SECTOR": "Branche hinzufügen"
+      },
+      "remove": "{name} entfernen",
+      "otherAssets": "Nicht in Aktien",
+      "total": "Summe {percentage}",
+      "unknown": "keine Daten für {percentage}",
+      "tooMuch": "Die Summe ist {percentage} und darf 100 % nicht übersteigen",
+      "automatic": "Automatisch",
+      "backToAutomatic": "Zurück zu automatisch",
+      "automaticHint": "Es werden die automatischen Daten verwendet.",
+      "scope": "Gilt für diese Anlage bei allen deinen Anbietern.",
+      "saveError": "Die Änderungen konnten nicht gespeichert werden"
+    },
+    "settings": {
+      "title": "Regionen und Branchen",
+      "description": "Als was deine Aktien, ETFs und Fonds in den Diagrammen zählen",
+      "search": "Name, Kürzel oder ISIN",
+      "onlyMissing": "Keine Daten",
+      "empty": "Du hast noch keine Aktien oder Fonds",
+      "noMatches": "Keine Anlage gefunden",
+      "missing": {
+        "REGION": "Keine Region",
+        "SECTOR": "Keine Branche"
+      }
+    },
+    "update": {
+      "hint": "Sie werden automatisch aktualisiert. Deine Angaben bleiben unverändert.",
+      "all": "Alle aktualisieren",
+      "one": "Aktualisieren",
+      "updating": "Wird aktualisiert…",
+      "updated": "Daten aktualisiert",
+      "foundOne": "Neue Daten für eine Anlage",
+      "found": "Neue Daten für {count} Anlagen",
+      "nothingNew": "Es gibt keine neuen Daten",
+      "kept": "Deine Angaben bleiben unverändert.",
+      "unanswered": "Eine Quelle hat nicht geantwortet. Versuche es später erneut.",
+      "noCode": "Ohne ISIN können ihre Daten nicht gesucht werden.",
+      "error": "Die Daten konnten nicht aktualisiert werden"
+    }
+  },
   "export": {
     "title": "Export & Import",
     "intro": "Steuere, wie Daten zwischen Finanze und deinen Tabellen fließen.",

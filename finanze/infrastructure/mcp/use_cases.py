@@ -43,6 +43,7 @@ from domain.use_cases.get_money_events import GetMoneyEvents
 from domain.use_cases.get_networth_summary import GetNetworthSummary
 from domain.use_cases.get_networth_timeline import GetNetworthTimeline
 from domain.use_cases.get_periodic_flows import GetPeriodicFlows
+from domain.use_cases.get_portfolio_exposure import GetPortfolioExposure
 from domain.use_cases.get_position import GetPosition
 from domain.use_cases.get_recurring_movements import GetRecurringMovements
 from domain.use_cases.get_settings import GetSettings
@@ -97,6 +98,7 @@ class McpUseCases:
     partial_amortize_manual_investment: PartialAmortizeManualInvestment
     unsettle_manual_investment: UnsettleManualInvestment
     delete_manual_historic_entry: DeleteManualHistoricEntry
+    get_portfolio_exposure: GetPortfolioExposure
     get_networth_timeline: GetNetworthTimeline
     get_gains_timeline: GetGainsTimeline
     get_benchmark_history: GetBenchmarkHistory

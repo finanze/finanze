@@ -61,6 +61,7 @@ from domain.use_cases.update_mcp_config import UpdateMcpConfig
 from domain.use_cases.regenerate_mcp_token import RegenerateMcpToken
 from domain.use_cases.get_instrument_info import GetInstrumentInfo
 from domain.use_cases.get_instrument_price import GetInstrumentPrice
+from domain.use_cases.get_portfolio_exposure import GetPortfolioExposure
 from domain.use_cases.get_commodity_price import GetCommodityPrice
 from domain.use_cases.get_instruments import GetInstruments
 from domain.use_cases.get_money_events import GetMoneyEvents
@@ -125,6 +126,8 @@ from domain.use_cases.update_real_estate import UpdateRealEstate
 from domain.use_cases.update_settings import UpdateSettings
 from domain.use_cases.update_telemetry_consent import UpdateTelemetryConsent
 from domain.use_cases.update_template import UpdateTemplate
+from domain.use_cases.set_instrument_exposure import SetInstrumentExposure
+from domain.use_cases.update_instrument_profiles import UpdateInstrumentProfiles
 from domain.use_cases.update_tracked_quotes import UpdateTrackedQuotes
 from domain.use_cases.update_tracked_loans import UpdateTrackedLoans
 from domain.use_cases.upload_backup import UploadBackup
@@ -385,6 +388,13 @@ from infrastructure.controller.routes.update_telemetry_consent import (
     update_telemetry_consent,
 )
 from infrastructure.controller.routes.update_template import update_template
+from infrastructure.controller.routes.portfolio_exposure import portfolio_exposure
+from infrastructure.controller.routes.set_instrument_exposure import (
+    set_instrument_exposure,
+)
+from infrastructure.controller.routes.update_instrument_profiles import (
+    update_instrument_profiles,
+)
 from infrastructure.controller.routes.update_tracked_quotes import update_tracked_quotes
 from infrastructure.controller.routes.update_tracked_loans import update_tracked_loans
 from infrastructure.controller.routes.upload_backup import upload_backup
@@ -540,6 +550,9 @@ async def register_routes(
     get_instrument_price_uc: GetInstrumentPrice,
     get_benchmark_history_uc: GetBenchmarkHistory,
     get_commodity_price_uc: GetCommodityPrice,
+    get_portfolio_exposure_uc: GetPortfolioExposure,
+    set_instrument_exposure_uc: SetInstrumentExposure,
+    update_instrument_profiles_uc: UpdateInstrumentProfiles,
 ):
     @app.route("/api/v1/login", methods=["POST"])
     async def user_login_route():
@@ -1020,6 +1033,18 @@ async def register_routes(
     @app.route("/api/v1/assets/instruments/price", methods=["GET"])
     async def instrument_price_route():
         return await instrument_price(get_instrument_price_uc)
+
+    @app.route("/api/v1/assets/instruments/exposure", methods=["GET"])
+    async def portfolio_exposure_route():
+        return await portfolio_exposure(get_portfolio_exposure_uc)
+
+    @app.route("/api/v1/assets/instruments/exposure", methods=["PUT"])
+    async def set_instrument_exposure_route():
+        return await set_instrument_exposure(set_instrument_exposure_uc)
+
+    @app.route("/api/v1/assets/instruments/exposure/update", methods=["POST"])
+    async def update_instrument_profiles_route():
+        return await update_instrument_profiles(update_instrument_profiles_uc)
 
     @app.route("/api/v1/assets/commodities/price", methods=["GET"])
     async def commodity_price_route():

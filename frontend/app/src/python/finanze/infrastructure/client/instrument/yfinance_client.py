@@ -14,6 +14,7 @@ from domain.instrument import (
     InstrumentOverview,
     InstrumentType,
 )
+from domain.instrument_exposure import InstrumentComposition
 from domain.instrument_history import (
     InstrumentDividend,
     InstrumentDividends,
@@ -21,10 +22,12 @@ from domain.instrument_history import (
     InstrumentSplit,
     dividends_as_paid,
 )
+from infrastructure.client.instrument.yahoo_profile import yahoo_composition
 
 _LIQUID_EXCHANGES = ("MC", "MI", "XD", "XC", "F", "DE", "AS", "VI", "L")
 _STALE_EXCHANGES = ("MU", "HA", "HM", "DU", "SG", "OQX", "MX")
 _MAX_DIVIDEND_LISTINGS = 4
+_MAX_PROFILE_LISTINGS = 3
 
 
 class YFinanceClient:
@@ -262,6 +265,20 @@ class YFinanceClient:
         ):
             raise InstrumentProviderUnavailable(request.isin or request.ticker or "")
         return InstrumentDividends([], "yfinance", known) if known else None
+
+    async def get_composition(self, isin: str) -> Optional[InstrumentComposition]:
+        """None when it does not know the company or says nothing of it."""
+        symbols = await self._search_symbols(isin, InstrumentType.STOCK)
+        for symbol in sorted(symbols, key=self._exchange_priority)[
+            :_MAX_PROFILE_LISTINGS
+        ]:
+            profile = json.loads(await js.jsBridge.yahooFinance.getProfile(symbol))
+            if profile is None:
+                raise InstrumentProviderUnavailable(symbol)
+            composition = yahoo_composition(profile["country"], profile["sector"])
+            if composition is not None:
+                return composition
+        return None
 
     async def _search_symbols(
         self, query: str, instrument_type: InstrumentType

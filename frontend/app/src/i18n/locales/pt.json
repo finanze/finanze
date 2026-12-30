@@ -2075,6 +2075,96 @@
       "dateOrder": "A data limite tem de ser posterior à data de início."
     }
   },
+  "exposure": {
+    "title": "Regiões e setores",
+    "stocksAndFunds": "Ações, ETF e fundos",
+    "region": "Região",
+    "sector": "Setor",
+    "codes": {
+      "UNITED_STATES": "Estados Unidos",
+      "CANADA": "Canadá",
+      "LATIN_AMERICA": "América Latina",
+      "UNITED_KINGDOM": "Reino Unido",
+      "EUROZONE": "Zona Euro",
+      "REST_OF_EUROPE": "Resto da Europa",
+      "EMERGING_EUROPE": "Europa emergente",
+      "MIDDLE_EAST": "Médio Oriente",
+      "AFRICA": "África",
+      "JAPAN": "Japão",
+      "AUSTRALASIA": "Austrália e Nova Zelândia",
+      "DEVELOPED_ASIA": "Ásia desenvolvida",
+      "EMERGING_ASIA": "Ásia emergente",
+      "BASIC_MATERIALS": "Materiais básicos",
+      "COMMUNICATION_SERVICES": "Comunicações",
+      "CONSUMER_CYCLICAL": "Consumo cíclico",
+      "CONSUMER_DEFENSIVE": "Consumo defensivo",
+      "ENERGY": "Energia",
+      "FINANCIAL_SERVICES": "Serviços financeiros",
+      "HEALTHCARE": "Saúde",
+      "INDUSTRIALS": "Indústria",
+      "REAL_ESTATE": "Imobiliário",
+      "TECHNOLOGY": "Tecnologia",
+      "UTILITIES": "Serviços públicos",
+      "FIXED_INCOME": "Obrigações",
+      "CASH": "Liquidez",
+      "COMMODITY": "Matérias-primas",
+      "CRYPTO": "Cripto",
+      "OTHER": "Outros ativos",
+      "UNKNOWN": "Sem dados"
+    },
+    "loadError": "Não foi possível carregar as regiões e os setores",
+    "classify": {
+      "REGION": "Indique a sua região para que contem.",
+      "SECTOR": "Indique o seu setor para que contem."
+    },
+    "sources": {
+      "manual": "Indicado por si",
+      "ENTITY": "Segundo o tipo de ativo indicado pela sua entidade",
+      "found": "Segundo {source}, {date}"
+    },
+    "editor": {
+      "add": {
+        "REGION": "Adicionar uma região",
+        "SECTOR": "Adicionar um setor"
+      },
+      "remove": "Remover {name}",
+      "otherAssets": "Fora de ações",
+      "total": "Soma {percentage}",
+      "unknown": "sem dados de {percentage}",
+      "tooMuch": "Soma {percentage} e não pode passar de 100%",
+      "automatic": "Automático",
+      "backToAutomatic": "Voltar a automático",
+      "automaticHint": "Serão usados os dados automáticos.",
+      "scope": "Vale para este investimento em todas as suas entidades.",
+      "saveError": "Não foi possível guardar as alterações"
+    },
+    "settings": {
+      "title": "Regiões e setores",
+      "description": "Como contam as suas ações, ETF e fundos nos gráficos",
+      "search": "Nome, símbolo ou ISIN",
+      "onlyMissing": "Sem dados",
+      "empty": "Ainda não tem ações nem fundos",
+      "noMatches": "Nenhum investimento corresponde",
+      "missing": {
+        "REGION": "Sem região",
+        "SECTOR": "Sem setor"
+      }
+    },
+    "update": {
+      "hint": "São atualizados automaticamente. O que indicar não muda.",
+      "all": "Atualizar todos",
+      "one": "Atualizar",
+      "updating": "A atualizar…",
+      "updated": "Dados atualizados",
+      "foundOne": "Novos dados de um investimento",
+      "found": "Novos dados de {count} investimentos",
+      "nothingNew": "Não há dados novos",
+      "kept": "O que indicou não muda.",
+      "unanswered": "Uma fonte não respondeu. Tente mais tarde.",
+      "noCode": "Sem ISIN não é possível procurar os seus dados.",
+      "error": "Não foi possível atualizar os dados"
+    }
+  },
   "export": {
     "title": "Exportar e importar",
     "intro": "Coordene o fluxo de dados entre o Finanze e as suas folhas de cálculo.",

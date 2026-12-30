@@ -11,8 +11,32 @@ from domain.instrument import (
     InstrumentOverview,
     InstrumentType,
 )
+from domain.instrument_exposure import (
+    HUNDRED,
+    AssetBucket,
+    ExposureSource,
+    InstrumentComposition,
+    Sector,
+    region_of,
+)
 from domain.instrument_history import InstrumentDividend
 from infrastructure.client.http.http_session import get_http_session
+from infrastructure.client.instrument.compositions import add_up
+
+# the classes that hold a single kind of asset, by its id
+_WHOLE_ASSETS = {4: AssetBucket.COMMODITY, 1240: AssetBucket.CRYPTO}
+_ASSETS = {
+    "stock": AssetBucket.EQUITY,
+    "bond": AssetBucket.FIXED_INCOME,
+    "convertible": AssetBucket.FIXED_INCOME,
+    "cash": AssetBucket.CASH,
+    "preferred": AssetBucket.OTHER,
+    "other": AssetBucket.OTHER,
+}
+_SECTORS = {
+    **{sector.value.lower(): sector for sector in Sector},
+    "consumer_defense": Sector.CONSUMER_DEFENSIVE,
+}
 
 
 class ExtraEtfClient:
@@ -164,6 +188,33 @@ class ExtraEtfClient:
             return None
         return sorted(dividends, key=lambda dividend: dividend.ex_date)
 
+    async def get_composition(self, isin: str) -> Optional[InstrumentComposition]:
+        """None when it does not know the ETF or what it holds."""
+        item = await self._detail(isin)
+        if item is None:
+            return None
+        whole = _WHOLE_ASSETS.get(item.get("asset_class_id"))
+        if whole:
+            return InstrumentComposition(
+                source=ExposureSource.EXTRAETF, assets={whole: HUNDRED}
+            )
+        holds = item.get("portfolio_breakdown") or {}
+        assets = add_up(
+            _weights(holds.get("asset_allocation_exposure_list")), _ASSETS.get
+        )
+        if not assets:
+            return None
+        return InstrumentComposition(
+            source=ExposureSource.EXTRAETF,
+            assets=assets,
+            regions=add_up(
+                _weights(holds.get("country_stocks_exposure_list")), region_of
+            ),
+            sectors=add_up(
+                _weights(holds.get("global_stock_exposure_list")), _SECTORS.get
+            ),
+        )
+
     async def _detail(self, isin: str) -> Optional[dict]:
         response = await self._session.get(
             f"{self.BASE_URL}/api-v2/detail/",
@@ -220,6 +271,14 @@ class ExtraEtfClient:
             return docs
 
         return []
+
+
+def _weights(rows: Optional[list[dict]]) -> list[tuple[str, Dezimal]]:
+    return [
+        (row["code"], Dezimal(str(row["value"])))
+        for row in rows or []
+        if row.get("value") is not None
+    ]
 
 
 def _iso_day(value: object) -> Optional[date]:

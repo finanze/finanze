@@ -15,7 +15,8 @@ MAX_AGE = timedelta(days=8)
 @dataclass(frozen=True)
 class DepositaryReceiptDataset:
     updated_at: datetime
-    isins: frozenset[str]
+    # the ISIN of the share behind each one, None when it is not known
+    shares: dict[str, Optional[str]]
 
 
 def parse_depositary_receipt_dataset(
@@ -29,7 +30,10 @@ def parse_depositary_receipt_dataset(
     updated_at = datetime.fromisoformat(raw["updated_at"])
     if updated_at.tzinfo is None:
         updated_at = updated_at.replace(tzinfo=timezone.utc)
-    return DepositaryReceiptDataset(updated_at, frozenset(map(str, isins)))
+    underlyings = raw.get("underlyings") or {}
+    return DepositaryReceiptDataset(
+        updated_at, {str(isin): underlyings.get(isin) for isin in isins}
+    )
 
 
 def is_depositary_receipt_dataset_fresh(dataset: DepositaryReceiptDataset) -> bool:
@@ -51,7 +55,8 @@ class DepositaryReceiptDatasetClient:
             store=store,
         )
 
-    async def get_isins(self) -> frozenset[str]:
-        """Empty when the list has never been downloaded."""
+    async def get_shares(self) -> dict[str, Optional[str]]:
+        """The ISIN of the share behind each receipt, None when it is not known.
+        Empty when the list has never been downloaded."""
         dataset = await self._loader.load(DATASET_KEY)
-        return dataset.isins if dataset else frozenset()
+        return dataset.shares if dataset else {}

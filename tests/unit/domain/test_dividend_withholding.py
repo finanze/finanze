@@ -156,18 +156,56 @@ class TestTaxedApart:
         ],
     )
     def test_similar_names_are_not(self, payer):
-        assert not payer.taxed_apart
+        assert not payer.taxed_apart and not payer.looks_a_receipt
 
     def test_neither_from_the_depositary_receipts_known_by_their_isin(self):
         receipt = _share("US", name="Taiwan Semiconductor")
         fund = DividendPayer(receipt.isin, PayerKind.FUND)
-        rules = _rules(depositary_receipts=frozenset({receipt.isin}))
+        rules = _rules(depositary_receipts={receipt.isin: None})
 
         assert _rates(rules, receipt) == []
         assert not rules.taxed_as_its_country(receipt)
         assert _rates(rules, US_SHARE) == [D("31.15")]
         assert rules.taxed_as_its_country(US_SHARE)
         assert _rates(rules, fund) == [D("31.15")]
+
+
+class TestDepositaryReceipts:
+    RECEIPT = _share("US", name="Example SA ADR")
+
+    def _rates_behind(self, isin, receipt=RECEIPT, **extra):
+        rules = _rules(depositary_receipts={receipt.isin: isin}, **extra)
+        return _rates(rules, receipt)
+
+    def test_are_taxed_by_the_country_of_the_share_behind_them(self):
+        # 35 of Switzerland, and 19 of what is left
+        assert self._rates_behind("CH0000000001") == [D("47.35")]
+
+    def test_what_an_entity_does_with_the_share_itself_does_not_count(self):
+        at_entity = [_rule("CH", "15", entity_id=BROKER)]
+
+        assert self._rates_behind("CH0000000001", origin_at_entity=at_entity) == [
+            D("47.35")
+        ]
+
+    def test_follow_the_share_when_it_is_not_taxed_where_its_isin_says(self):
+        issuers = [_rule("GB", "0", isin="IE0000000001")]
+
+        assert self._rates_behind("IE0000000001", issuers=issuers) == [D(19)]
+
+    @pytest.mark.parametrize("country", ["TW", "ES"])
+    def test_nothing_is_expected_without_a_rule_or_from_the_own_country(self, country):
+        assert self._rates_behind(f"{country}0000000001") == []
+
+    def test_a_property_company_is_still_taxed_apart(self):
+        receipt = _share("US", name="Example REIT ADR")
+
+        assert self._rates_behind("CH0000000001", receipt) == []
+
+    def test_do_not_tell_about_the_rest_of_their_country(self):
+        rules = _rules(depositary_receipts={self.RECEIPT.isin: "CH0000000001"})
+
+        assert not rules.taxed_as_its_country(self.RECEIPT)
 
 
 class TestWithheld:

@@ -19,6 +19,7 @@ import { InvestmentFilters } from "@/components/InvestmentFilters"
 import { InvestmentDistributionChart } from "@/components/InvestmentDistributionChart"
 import { InvestmentEvolutionTimeline } from "@/components/InvestmentEvolutionTimeline"
 import type { OrbitBubbleItem } from "@/components/DonutOrbitBubbles"
+import { useExposureChart } from "@/components/exposure/useExposureChart"
 import {
   formatCurrency,
   formatGainLoss,
@@ -68,6 +69,7 @@ import { HoldingRowActions } from "@/components/manual/holdings/HoldingRowAction
 import { useManualHoldingActions } from "@/components/manual/holdings/useManualHoldingActions"
 import type { Entity } from "@/types"
 import type { GainsTimelineQuery } from "@/types/gainsTimeline"
+import type { ExposureDimension } from "@/types/instrumentExposure"
 import type { ManualPositionDraft } from "@/components/manual/manualPositionTypes"
 import {
   mergeManualDisplayItems,
@@ -461,6 +463,15 @@ function StocksViewContent({
     })
   }, [chartData, displayPositions])
 
+  const [chartView, setChartView] = useState<"asset" | ExposureDimension>(
+    "asset",
+  )
+  const exposure = useExposureChart(
+    displayPositions,
+    chartView === "asset" ? null : chartView,
+    defaultCurrency,
+  )
+
   const totalValue = useMemo(
     () =>
       displayPositions.reduce(
@@ -641,10 +652,13 @@ function StocksViewContent({
                     variant="bare"
                     onSliceClick={handleSliceClick}
                     toggleConfig={{
-                      activeView: "asset",
-                      onViewChange: () => {},
+                      activeView: chartView,
+                      onViewChange: view =>
+                        setChartView(view as typeof chartView),
                       options: [
                         { value: "asset", label: t.investments.byAsset },
+                        { value: "REGION", label: t.exposure.region },
+                        { value: "SECTOR", label: t.exposure.sector },
                       ],
                     }}
                     headerAction={
@@ -707,7 +721,9 @@ function StocksViewContent({
                       ],
                     }}
                     orbitBubbles={orbitBubbleData}
+                    {...exposure.chartProps}
                   />
+                  {exposure.dialogs}
                   <div ref={evolutionRef} className="min-w-0">
                     <InvestmentEvolutionTimeline
                       query={gainsQuery}

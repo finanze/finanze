@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ComponentProps, ReactNode } from "react"
 import {
   act,
   cleanup,
@@ -30,6 +30,8 @@ import {
   type ProductPositions,
 } from "@/types/position"
 import type { GainsTimelineQuery } from "@/types/gainsTimeline"
+import type { ExposureHolding } from "@/types/instrumentExposure"
+import type { InvestmentDistributionChart } from "@/components/InvestmentDistributionChart"
 import type { useManualPositions } from "@/components/manual/ManualPositionsManager"
 import type { ManualPositionAsset } from "@/components/manual/manualPositionTypes"
 
@@ -55,6 +57,18 @@ const state = vi.hoisted(() => ({
 }))
 
 const api = vi.hoisted(() => ({ findManualDividends: vi.fn() }))
+
+const exposures = vi.hoisted(
+  () =>
+    [
+      {
+        key: "IE00BFPM9V94",
+        kind: "MUTUAL_FUND",
+        name: "Vanguard US 500",
+        region: { weights: { UNITED_STATES: 100 } },
+      },
+    ] as ExposureHolding[],
+)
 
 const timeline = vi.hoisted(() => ({
   props: null as TimelineProps | null,
@@ -124,7 +138,29 @@ vi.mock("@/components/InvestmentEvolutionTimeline", () => ({
 }))
 
 vi.mock("@/components/InvestmentDistributionChart", () => ({
-  InvestmentDistributionChart: () => null,
+  InvestmentDistributionChart: ({
+    toggleConfig,
+    footer,
+  }: ComponentProps<typeof InvestmentDistributionChart>) => (
+    <div>
+      {toggleConfig?.options.map(({ value, label }) => (
+        <button key={value} onClick={() => toggleConfig.onViewChange(value)}>
+          {label}
+        </button>
+      ))}
+      {footer}
+    </div>
+  ),
+}))
+
+vi.mock("@/context/InstrumentExposureContext", () => ({
+  useInstrumentExposure: () => ({
+    holdings: exposures,
+    byKey: new Map(exposures.map(held => [held.key, held])),
+    failed: false,
+    refresh: vi.fn(),
+    saveExposures: vi.fn(),
+  }),
 }))
 
 vi.mock("@/components/EntitySelector", () => ({
@@ -491,5 +527,22 @@ describe("FundsInvestmentPage dividends", () => {
 
     expect(screen.queryByTestId("find-all-dividends")).toBeNull()
     expect(screen.queryByTestId("holding-dividends")).toBeNull()
+  })
+})
+
+describe("FundsInvestmentPage regions and sectors", () => {
+  it("spreads the funds by region and by sector", () => {
+    renderPage()
+    expect(screen.queryByTestId("exposure-legend")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: en.exposure.region }))
+    const legend = screen.getByTestId("exposure-legend")
+    expect(legend).toHaveTextContent("United States70.59%")
+    expect(legend).toHaveTextContent("No data29.41%")
+
+    fireEvent.click(screen.getByRole("button", { name: en.exposure.sector }))
+    expect(screen.getByTestId("exposure-legend")).toHaveTextContent(
+      "No data100.0%",
+    )
   })
 })

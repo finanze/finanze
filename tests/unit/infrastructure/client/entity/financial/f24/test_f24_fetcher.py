@@ -129,6 +129,13 @@ def test_map_stocks_kind_7_is_etf():
     assert stocks[0].issuer == "BlackRock"
 
 
+@pytest.mark.parametrize("unknown", [None, ""])
+def test_a_position_without_isin_does_not_take_its_ticker_for_one(unknown):
+    [stock] = _map_stocks([_pos("CPNG.US", "Coupang", unknown, 15.15, 15.32)])
+
+    assert (stock.isin, stock.ticker) == ("", "CPNG.US")
+
+
 def test_map_stocks_skips_bond_kind(caplog):
     stocks = _map_stocks(
         [

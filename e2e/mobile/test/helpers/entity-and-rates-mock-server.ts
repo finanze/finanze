@@ -695,6 +695,18 @@ export async function startEntityAndRatesMockServer(): Promise<EntityAndRatesMoc
             }
         }
 
+        if (
+            pathname ===
+            '/__mock/external/static.finanze.me/stock-profiles/v1/US.json'
+        ) {
+            return sendJson(200, {
+                v: 1,
+                updated_at: new Date().toISOString(),
+                source: 'financedatabase',
+                stocks: { [MOCK_STOCK_ISIN]: ['US', 'TECHNOLOGY'] },
+            })
+        }
+
         if (pathname.startsWith('/__mock/external')) {
             return sendJson(200, {})
         }
@@ -970,7 +982,7 @@ export async function installEntityAndRatesMocks(
                     )
                 }
                 if (
-                    pluginName === 'TlsHttpPlugin' &&
+                    pluginName === 'TlsHttp' &&
                     methodName === 'request'
                 ) {
                     return rewriteOptionsAndForward(options, (nextOpts) =>

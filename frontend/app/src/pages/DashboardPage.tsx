@@ -34,7 +34,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/Popover"
 import { getIconForAssetType, getIconForTxType } from "@/utils/dashboardUtils"
-import { PortfolioDonutChart } from "@/components/dashboard/PortfolioDonutChart"
+import {
+  PortfolioDonutChart,
+  type DistributionView,
+} from "@/components/dashboard/PortfolioDonutChart"
 import NetWorthTimelineCard from "@/components/dashboard/NetWorthTimelineCard"
 import type { NetworthTimelinePoint } from "@/types/networthTimeline"
 import {
@@ -123,9 +126,8 @@ export default function DashboardPage() {
     null,
   )
   const forecastMode = !!forecastResult
-  const [distributionView, setDistributionView] = useState<
-    "by-asset" | "by-entity"
-  >("by-asset")
+  const [distributionView, setDistributionView] =
+    useState<DistributionView>("by-asset")
 
   const [transactionsLoading, setTransactionsLoading] = useState(false)
   const [transactionsError, setTransactionsError] = useState<string | null>(
@@ -1931,6 +1933,7 @@ export default function DashboardPage() {
                         entityDistribution={adjustedEntityDistribution}
                         entityColorMap={entityColorMap}
                         entities={entities}
+                        exposurePositions={stockAndFundPositions}
                         distributionView={distributionView}
                         setDistributionView={setDistributionView}
                         forecastMode={forecastMode}

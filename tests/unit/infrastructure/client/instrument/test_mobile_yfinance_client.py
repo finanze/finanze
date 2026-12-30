@@ -14,6 +14,7 @@ from application.use_cases.instrument_history_common import InstrumentHistoryLoa
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import InstrumentProviderUnavailable
 from domain.instrument import InstrumentDataRequest, InstrumentType
+from domain.instrument_exposure import Region, Sector
 from infrastructure.client.instrument.instrument_provider_adapter import (
     InstrumentProviderAdapter,
 )
@@ -47,6 +48,9 @@ class _Bridge:
         return json.dumps(chart and chart["splits"])
 
     async def getDividends(self, symbol, _since, _until):
+        return json.dumps(self.charts.get(symbol))
+
+    async def getProfile(self, symbol):
         return json.dumps(self.charts.get(symbol))
 
 
@@ -199,3 +203,36 @@ class TestDividends:
         assert await yahoo({}).get_dividends(request, SINCE) is None
         with pytest.raises(InstrumentProviderUnavailable):
             await yahoo({"ZZQQXY": ["ZZQQXY"]}).get_dividends(request, SINCE)
+
+
+class TestComposition:
+    NOTHING = {"country": None, "sector": None}
+
+    @pytest.mark.asyncio
+    async def test_the_first_listing_that_tells_of_the_company(self, yahoo):
+        client = yahoo(
+            {"US02079K3059": ["GOOGL", "ABEA.F"]},
+            {
+                "ABEA.F": self.NOTHING,
+                "GOOGL": {"country": "United States", "sector": "Real Estate"},
+            },
+        )
+
+        composition = await client.get_composition("US02079K3059")
+
+        assert composition.regions == {Region.UNITED_STATES: 100}
+        assert composition.sectors == {Sector.REAL_ESTATE: 100}
+
+    @pytest.mark.asyncio
+    async def test_none_when_it_says_nothing_of_it(self, yahoo):
+        client = yahoo({"US02079K3059": ["GOOGL"]}, {"GOOGL": self.NOTHING})
+
+        assert await client.get_composition("US02079K3059") is None
+        assert await client.get_composition("US0378331005") is None
+
+    @pytest.mark.asyncio
+    async def test_not_answering_is_not_knowing_nothing(self, yahoo):
+        client = yahoo({"US02079K3059": ["GOOGL"]})
+
+        with pytest.raises(InstrumentProviderUnavailable):
+            await client.get_composition("US02079K3059")

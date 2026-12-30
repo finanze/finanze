@@ -307,12 +307,12 @@ class TestData:
 @pytest.mark.asyncio
 async def test_they_come_with_the_depositary_receipts_known_by_then():
     receipts = MagicMock()
-    receipts.get_isins = AsyncMock(side_effect=[frozenset(), frozenset({TSMC})])
+    receipts.get_shares = AsyncMock(side_effect=[{}, {TSMC: None}])
     bundled = BundledDividendWithholdingRules(receipts)
 
     before, after = await bundled.get(), await bundled.get()
 
     assert before == read_dividend_withholding_rules(RULES)
-    assert before.depositary_receipts == frozenset()
-    assert after.depositary_receipts == {TSMC}
+    assert before.depositary_receipts == {}
+    assert after.depositary_receipts == {TSMC: None}
     assert after.origin == before.origin

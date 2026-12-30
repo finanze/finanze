@@ -1,10 +1,20 @@
+import html
 import logging
 import re
 from typing import Optional
 
 from aiocache import cached, Cache
+from domain.dezimal import Dezimal
 from domain.instrument import InstrumentDataRequest, InstrumentOverview, InstrumentType
+from domain.instrument_exposure import (
+    AssetBucket,
+    ExposureSource,
+    InstrumentComposition,
+    Region,
+    Sector,
+)
 from infrastructure.client.http.http_session import new_impersonated_http_session
+from infrastructure.client.instrument.compositions import add_up
 
 _ISIN_REGEX = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 _CURRENCY_REGEX = re.compile(r"^[A-Z]{3}$")
@@ -27,9 +37,43 @@ _PROFILES = (
     ),
 )
 
+_TABLE = re.compile(r"<table.*?</table>", re.DOTALL)
+_ROW = re.compile(r"<tr.*?</tr>", re.DOTALL)
+_CELL = re.compile(r"<t[hd].*?</t[hd]>", re.DOTALL)
+_TAG = re.compile(r"<[^>]+>")
+_PERCENTAGE = re.compile(r"-?[\d,]+(\.\d+)?%")
+_ASSETS = {
+    "UK stock": AssetBucket.EQUITY,
+    "Non-UK stock": AssetBucket.EQUITY,
+    "UK bond": AssetBucket.FIXED_INCOME,
+    "Non-UK bond": AssetBucket.FIXED_INCOME,
+    "Cash": AssetBucket.CASH,
+    "Other": AssetBucket.OTHER,
+}
+_CONTINENTS = {"Americas", "Greater Asia", "Greater Europe"}
+# without the continents, which add up several of them
+_REGIONS = {
+    "United States": Region.UNITED_STATES,
+    "Canada": Region.CANADA,
+    "Latin America": Region.LATIN_AMERICA,
+    "United Kingdom": Region.UNITED_KINGDOM,
+    "Eurozone": Region.EUROZONE,
+    "Europe - ex Euro": Region.REST_OF_EUROPE,
+    "Europe - Emerging": Region.EMERGING_EUROPE,
+    "Middle East": Region.MIDDLE_EAST,
+    "Africa": Region.AFRICA,
+    "Japan": Region.JAPAN,
+    "Australasia": Region.AUSTRALASIA,
+    "Developed Asia": Region.DEVELOPED_ASIA,
+    "Emerging Asia": Region.EMERGING_ASIA,
+}
+# only the ones that weigh the most are listed, and the rest as "Other"
+_SECTORS = {sector.value.replace("_", " ").title(): sector for sector in Sector}
+
 
 class FtClient:
     BASE_URL = "https://www.ft.com/search-api/suggestions"
+    HOLDINGS_URL = "https://markets.ft.com/data/funds/tearsheet/holdings"
 
     def __init__(self):
         self._sessions = []
@@ -85,21 +129,37 @@ class FtClient:
 
         return results
 
-    @cached(cache=Cache.MEMORY, ttl=86400)
-    async def _search_equities(self, partial: str, count: int = 100) -> list[dict]:
-        if not partial:
-            return []
+    async def get_composition(self, isin: str) -> Optional[InstrumentComposition]:
+        """None when it does not know the fund or what it holds."""
+        listed = [
+            equity.get("symbol") or "" for equity in await self._search_equities(isin)
+        ]
+        symbol = next((s for s in listed if s.startswith(f"{isin}:")), None)
+        if symbol is None:
+            return None
+        response = await self._get(self.HOLDINGS_URL, {"s": symbol})
+        response.raise_for_status()
+        return read_composition(await response.text())
 
-        params = {"partial": partial, "only": "equities", "count": str(count)}
+    async def _get(self, url: str, params: dict[str, str]):
         for index, (impersonate, _) in enumerate(_PROFILES):
             response = await self._session(index).request(
-                "GET", self.BASE_URL, params=params, timeout=10
+                "GET", url, params=params, timeout=10
             )
             if response.status != 403 or index == len(_PROFILES) - 1:
                 break
             self._log.warning(
                 "FT rejected the %s profile (403), trying the next one", impersonate
             )
+        return response
+
+    @cached(cache=Cache.MEMORY, ttl=86400)
+    async def _search_equities(self, partial: str, count: int = 100) -> list[dict]:
+        if not partial:
+            return []
+
+        params = {"partial": partial, "only": "equities", "count": str(count)}
+        response = await self._get(self.BASE_URL, params)
 
         if response.ok:
             data = await response.json()
@@ -168,3 +228,36 @@ class FtClient:
             return symbol, None, None, InstrumentType.MUTUAL_FUND, None
 
         return None
+
+
+def read_composition(page: str) -> Optional[InstrumentComposition]:
+    """What the tables of the holdings page of a fund say it holds."""
+    assets, regions, sectors = {}, {}, {}
+    for table in map(_read_table, _TABLE.findall(page)):
+        if not assets and "Non-UK stock" in table:
+            assets = add_up(table.items(), _ASSETS.get)
+        elif not regions and table.keys() & _CONTINENTS:
+            regions = add_up(table.items(), _REGIONS.get)
+        elif not sectors and table.keys() & _SECTORS.keys():
+            sectors = add_up(table.items(), _SECTORS.get)
+    if not assets:
+        return None
+    return InstrumentComposition(
+        source=ExposureSource.FINANCIAL_TIMES,
+        assets=assets,
+        regions=regions,
+        sectors=sectors,
+    )
+
+
+def _read_table(table: str) -> dict[str, Dezimal]:
+    """The first percentage of each row, which is the net one, by its name."""
+    weights = {}
+    for row in _ROW.findall(table):
+        cells = [
+            " ".join(html.unescape(_TAG.sub(" ", cell)).split())
+            for cell in _CELL.findall(row)
+        ]
+        if len(cells) > 1 and _PERCENTAGE.fullmatch(cells[1]):
+            weights[cells[0]] = Dezimal(cells[1].rstrip("%").replace(",", ""))
+    return weights
