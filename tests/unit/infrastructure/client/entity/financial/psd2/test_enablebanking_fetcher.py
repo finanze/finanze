@@ -56,10 +56,10 @@ class TestSetup:
     @pytest.mark.asyncio
     async def test_setup_calls_client(self):
         fetcher, client = _make_fetcher()
-        client.setup = AsyncMock()
+        client.authenticate = AsyncMock()
         credentials = {"application_id": "a", "private_key": "k"}
         await fetcher.setup({ExternalIntegrationId.ENABLE_BANKING: credentials})
-        client.setup.assert_awaited_once_with(credentials)
+        client.authenticate.assert_awaited_once_with(credentials)
 
 
 class TestGetEntities:

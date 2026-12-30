@@ -3,6 +3,7 @@ from datetime import date
 from domain.dezimal import Dezimal
 from domain.global_position import ProductType
 from domain.trade_matching import (
+    dated_legs,
     PendingLeg,
     exact_legs,
     match_legs,
@@ -82,3 +83,35 @@ class TestRoomForRounding:
         coins = quantity_slack(ProductType.CRYPTO)
 
         assert exact_legs([leg("0.01", 1)], D("0.00999999"), coins) == {0}
+
+
+class TestDatedLegs:
+    @staticmethod
+    def _dated(quantities, late, move):
+        return [Dezimal(q) for q in quantities][
+            dated_legs([Dezimal(q) for q in quantities], late, Dezimal(move))
+        ]
+
+    def test_trades_that_add_up_to_the_move_are_told(self):
+        assert self._dated(["10", "-4"], 0, "6") == [Dezimal(10), Dezimal(-4)]
+
+    def test_trades_that_do_not_add_up_are_not(self):
+        assert self._dated(["10"], 0, "9") == []
+        assert self._dated(["10"], 0, "-10") == []
+
+    def test_a_holding_that_did_not_move_tells_nothing(self):
+        assert self._dated(["10", "-10"], 0, "0") == []
+
+    def test_a_trade_the_later_save_does_not_show_is_left_out(self):
+        assert self._dated(["10", "3"], 0, "10") == [Dezimal(10)]
+
+    def test_a_trade_made_by_the_earlier_save_counts_only_if_missing_from_it(self):
+        assert self._dated(["5", "10"], 1, "10") == [Dezimal(10)]
+        assert self._dated(["5", "10"], 1, "15") == [Dezimal(5), Dezimal(10)]
+
+    def test_only_the_latest_of_the_ones_made_by_the_earlier_save_are_added(self):
+        assert self._dated(["7", "5", "10"], 2, "15") == [Dezimal(5), Dezimal(10)]
+
+    def test_there_is_only_room_for_rounding(self):
+        assert self._dated(["100"], 0, "100.05") == [Dezimal(100)]
+        assert self._dated(["100"], 0, "101") == []

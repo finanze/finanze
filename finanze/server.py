@@ -1868,6 +1868,7 @@ class FinanzeServer:
             get_portfolio_exposure=get_portfolio_exposure,
             get_networth_timeline=get_networth_timeline,
             get_gains_timeline=get_gains_timeline,
+            get_benchmark_history=get_benchmark_history,
             get_transactions=get_transactions,
             add_manual_transaction=add_manual_transaction,
             update_manual_transaction=update_manual_transaction,

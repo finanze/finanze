@@ -1,3 +1,4 @@
+import json
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -7,6 +8,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from domain.exception.exceptions import (
     ExternalProviderAppNotLinked,
+    ExternalProviderRedirectNotAllowed,
     IntegrationSetupError,
     IntegrationSetupErrorCode,
     TooManyRequests,
@@ -129,6 +131,113 @@ class TestSetup:
                 {"application_id": "app-123", "private_key": rsa_private_key_pem}
             )
         assert exc.value.code == IntegrationSetupErrorCode.INVALID_CREDENTIALS
+
+    @staticmethod
+    async def _setup_with(application: dict, pem: str) -> EnableBankingClient:
+        client = _make_client(FakeResponse(json_data=application), pem)
+        await client.setup({"application_id": "app-123", "private_key": pem})
+        return client
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "redirect_urls",
+        [
+            ["https://finanze.me/eb/v1/entity/callback/"],
+            ["https://finanze.me/eb/v1/entity/callback"],
+            ["https://example.com", " HTTPS://Finanze.me/eb/v1/entity/callback/ "],
+            None,
+            "https://finanze.me",
+        ],
+    )
+    async def test_setup_accepts_an_application_that_can_return_to_finanze(
+        self, rsa_private_key_pem, redirect_urls
+    ):
+        await self._setup_with({"redirect_urls": redirect_urls}, rsa_private_key_pem)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "redirect_urls",
+        [
+            [],
+            [None],
+            ["https://finanze.me/"],
+            ["https://finanze.me/eb/v1/entity/callback/other"],
+            ["https://example.com/eb/v1/entity/callback/"],
+        ],
+    )
+    async def test_setup_rejects_an_application_without_the_redirect_url(
+        self, rsa_private_key_pem, redirect_urls
+    ):
+        with pytest.raises(IntegrationSetupError) as exc:
+            await self._setup_with(
+                {"redirect_urls": redirect_urls}, rsa_private_key_pem
+            )
+        assert exc.value.code == IntegrationSetupErrorCode.REDIRECT_URL_NOT_ALLOWED
+
+    @pytest.mark.asyncio
+    async def test_setup_accepts_an_application_that_is_not_active_yet(
+        self, rsa_private_key_pem
+    ):
+        # The guide saves the credentials before activating the application.
+        await self._setup_with(
+            {"redirect_urls": [EnableBankingClient.REDIRECT_URL], "active": False},
+            rsa_private_key_pem,
+        )
+
+    @pytest.mark.asyncio
+    async def test_authenticate_does_not_look_at_the_redirect_url(
+        self, rsa_private_key_pem
+    ):
+        client = _make_client(
+            FakeResponse(json_data={"redirect_urls": []}), rsa_private_key_pem
+        )
+
+        await client.authenticate(
+            {"application_id": "app-123", "private_key": rsa_private_key_pem}
+        )
+
+
+class TestStartAuth:
+    @staticmethod
+    async def _start(response: FakeResponse, pem: str):
+        return await _make_client(response, pem).start_auth(
+            aspsp_name="Bank",
+            aspsp_country="ES",
+            state="state",
+            valid_until="2030-01-01T00:00:00Z",
+        )
+
+    @pytest.mark.asyncio
+    async def test_rejected_redirect_url_has_its_own_error(self, rsa_private_key_pem):
+        body = {
+            "code": 400,
+            "message": "Redirect URI not allowed",
+            "error": "REDIRECT_URI_NOT_ALLOWED",
+        }
+        with pytest.raises(ExternalProviderRedirectNotAllowed):
+            await self._start(
+                FakeResponse(ok=False, status=400, text_data=json.dumps(body)),
+                rsa_private_key_pem,
+            )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "body",
+        [
+            '{"error": "ASPSP_ERROR", "message": "REDIRECT_URI_NOT_ALLOWED"}',
+            '{"error": null}',
+            '["REDIRECT_URI_NOT_ALLOWED"]',
+            "<html>Bad gateway</html>",
+            "",
+        ],
+    )
+    async def test_any_other_rejection_stays_an_http_error(
+        self, rsa_private_key_pem, body
+    ):
+        with pytest.raises(httpx.HTTPStatusError):
+            await self._start(
+                FakeResponse(ok=False, status=400, text_data=body), rsa_private_key_pem
+            )
 
 
 class TestRequests:

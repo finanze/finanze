@@ -180,7 +180,7 @@ class BinanceFetcher(FinancialEntityFetcher):
         exchange_info = await self._client.get_exchange_info()
         symbol_map = self._build_symbol_map(exchange_info)
 
-        discovered_assets = await self._discover_assets()
+        discovered_assets, all_read = await self._discover_assets()
         pairs_to_query = self._resolve_pairs(discovered_assets, symbol_map)
 
         self._log.info(
@@ -194,6 +194,7 @@ class BinanceFetcher(FinancialEntityFetcher):
                 raw_trades = await self._client.get_my_trades(pair_symbol)
             except Exception as e:
                 self._log.warning(f"Could not fetch trades for {pair_symbol}: {e}")
+                all_read = False
                 continue
 
             if not raw_trades:
@@ -221,6 +222,7 @@ class BinanceFetcher(FinancialEntityFetcher):
                 raw_trades = await self._client.get_my_trades(pair_symbol)
             except Exception as e:
                 self._log.warning(f"Could not fetch trades for {pair_symbol}: {e}")
+                all_read = False
                 continue
 
             if not raw_trades:
@@ -236,10 +238,11 @@ class BinanceFetcher(FinancialEntityFetcher):
                 if tx:
                     investment_txs.append(tx)
 
-        return Transactions(investment=investment_txs)
+        return Transactions(investment=investment_txs, incomplete=not all_read)
 
-    async def _discover_assets(self) -> set[str]:
-        """Discover all assets the user has interacted with."""
+    async def _discover_assets(self) -> tuple[set[str], bool]:
+        """All assets the user has interacted with, and whether the history they
+        come from could be read in full."""
         assets: set[str] = set(ALWAYS_INCLUDE_ASSETS)
 
         # 1. Current spot balances
@@ -252,18 +255,23 @@ class BinanceFetcher(FinancialEntityFetcher):
                 assets.add(b["asset"])
 
         # 2. Deposit history (paginated in 90-day windows)
-        deposit_coins = await self._scan_history(self._client.get_deposit_history)
+        deposit_coins, deposits_read = await self._scan_history(
+            self._client.get_deposit_history
+        )
         assets.update(deposit_coins)
 
         # 3. Withdrawal history (paginated in 90-day windows)
-        withdrawal_coins = await self._scan_history(self._client.get_withdrawal_history)
+        withdrawal_coins, withdrawals_read = await self._scan_history(
+            self._client.get_withdrawal_history
+        )
         assets.update(withdrawal_coins)
 
-        return assets
+        return assets, deposits_read and withdrawals_read
 
-    async def _scan_history(self, fetch_fn) -> set[str]:
+    async def _scan_history(self, fetch_fn) -> tuple[set[str], bool]:
         """Scan deposit or withdrawal history in 90-day windows to extract coin names."""
         coins: set[str] = set()
+        all_read = True
         now_ms = int(time.time() * 1000)
         start_ms = now_ms - (_HISTORY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000)
         window_start = start_ms
@@ -278,9 +286,10 @@ class BinanceFetcher(FinancialEntityFetcher):
                         coins.add(coin)
             except Exception as e:
                 self._log.warning(f"Could not fetch history window: {e}")
+                all_read = False
             window_start = window_end
 
-        return coins
+        return coins, all_read
 
     @staticmethod
     def _resolve_pairs(

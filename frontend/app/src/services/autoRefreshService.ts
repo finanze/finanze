@@ -80,6 +80,7 @@ export function requiresUserAction(
 ): boolean {
   return (
     entityState.lastCode === FetchResultCode.LOGIN_REQUIRED ||
+    entityState.lastCode === FetchResultCode.INVALID_CREDENTIALS ||
     entityState.lastCode === FetchResultCode.NOT_LOGGED ||
     entityState.lastCode === FetchResultCode.LINK_EXPIRED ||
     entityState.lastCode === FetchResultCode.NO_SHARED_ACCOUNTS ||
@@ -142,8 +143,12 @@ function shouldAutoRefreshEntity(
     }
 
     if (isRetriableFailure(entityState)) {
-      // For retriable failures, wait maxOutdatedTime since the last attempt
-      return now - lastAttemptMs >= maxOutdatedMs
+      // For retriable failures, wait maxOutdatedTime since the last attempt, or
+      // longer if the entity asks for it
+      const requestedWaitMs = Number(entityState.lastDetails?.wait ?? 0) * 1000
+      return (
+        now - lastAttemptMs >= Math.max(maxOutdatedMs, requestedWaitMs || 0)
+      )
     }
   }
 
@@ -203,6 +208,27 @@ export function recordAutoRefreshFailure(
     lastCode: response?.code,
     lastDetails: response?.details as Record<string, unknown> | undefined,
     httpStatusCode,
+  })
+}
+
+// A rejected password or a blocked access would fail again on its own, and entities
+// count those attempts. Failures the user sees do not use up automatic retries.
+export function recordManualRefreshFailure(
+  entityId: string,
+  response: FetchResponse,
+): void {
+  if (
+    response.code !== FetchResultCode.INVALID_CREDENTIALS &&
+    response.code !== FetchResultCode.BLOCKED
+  ) {
+    return
+  }
+
+  updateEntityState(entityId, {
+    lastAttempt: new Date().toISOString(),
+    lastCode: response.code,
+    lastDetails: response.details as Record<string, unknown> | undefined,
+    httpStatusCode: undefined,
   })
 }
 

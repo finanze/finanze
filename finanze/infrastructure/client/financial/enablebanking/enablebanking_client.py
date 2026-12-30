@@ -1,3 +1,4 @@
+import json
 import logging
 import time
 from typing import Optional
@@ -9,6 +10,7 @@ from aiocache.serializers import PickleSerializer
 from application.ports.connectable_integration import ConnectableIntegration
 from domain.exception.exceptions import (
     ExternalProviderAppNotLinked,
+    ExternalProviderRedirectNotAllowed,
     IntegrationSetupError,
     IntegrationSetupErrorCode,
     TooManyRequests,
@@ -26,6 +28,7 @@ class EnableBankingClient(ConnectableIntegration):
     ASPSPS_TTL = 86400
     REQUEST_TIMEOUT = 30
     DEFAULT_PSU_TYPE = "personal"
+    REDIRECT_NOT_ALLOWED = "REDIRECT_URI_NOT_ALLOWED"
 
     def __init__(self):
         self._log = logging.getLogger(__name__)
@@ -35,6 +38,13 @@ class EnableBankingClient(ConnectableIntegration):
         self._cache = Cache(Cache.MEMORY, serializer=PickleSerializer())
 
     async def setup(self, credentials: ExternalIntegrationPayload) -> None:
+        application = await self.authenticate(credentials)
+        if not self._allows_redirect(application):
+            raise IntegrationSetupError(
+                IntegrationSetupErrorCode.REDIRECT_URL_NOT_ALLOWED
+            )
+
+    async def authenticate(self, credentials: ExternalIntegrationPayload) -> dict:
         application_id = credentials.get("application_id")
         private_key = credentials.get("private_key")
         if not application_id or not private_key:
@@ -44,7 +54,7 @@ class EnableBankingClient(ConnectableIntegration):
         self._private_key = private_key
 
         try:
-            await self.get_application()
+            return await self.get_application()
         except httpx.HTTPStatusError as e:
             status = e.response.status_code
             self._log.error("Error validating Enable Banking credentials: %s", status)
@@ -58,6 +68,26 @@ class EnableBankingClient(ConnectableIntegration):
         except Exception as e:
             self._log.exception("Unexpected error during Enable Banking setup")
             raise IntegrationSetupError(IntegrationSetupErrorCode.UNKNOWN) from e
+
+    @classmethod
+    def _allows_redirect(cls, application: dict) -> bool:
+        allowed = application.get("redirect_urls")
+        if not isinstance(allowed, list):
+            return True
+
+        # Lenient on purpose: Enable Banking does not document how it compares them,
+        # and a URL it does reject is reported when connecting a bank.
+        def comparable(url) -> str:
+            return str(url).strip().rstrip("/").lower()
+
+        return comparable(cls.REDIRECT_URL) in map(comparable, allowed)
+
+    @staticmethod
+    def _error_code(body: str) -> Optional[str]:
+        try:
+            return json.loads(body).get("error")
+        except (ValueError, AttributeError):
+            return None
 
     def _build_jwt(self) -> str:
         if not self._application_id or not self._private_key:
@@ -116,6 +146,8 @@ class EnableBankingClient(ConnectableIntegration):
             self._log.error(
                 "Error calling Enable Banking %s: %s %s", url, response.status, body
             )
+            if self._error_code(body) == self.REDIRECT_NOT_ALLOWED:
+                raise ExternalProviderRedirectNotAllowed()
             response.raise_for_status()
 
         return await response.json()

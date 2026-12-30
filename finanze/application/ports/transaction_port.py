@@ -63,7 +63,9 @@ class TransactionPort(metaclass=abc.ABCMeta):
         raise NotImplementedError
 
     @abc.abstractmethod
-    async def delete_by_entity_account_id(self, entity_account_id: UUID):
+    async def delete_by_entity_account_id(
+        self, entity_account_id: UUID, only_refs: Optional[set[str]] = None
+    ):
         raise NotImplementedError
 
     @abc.abstractmethod

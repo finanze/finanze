@@ -7,6 +7,7 @@ import pytest_asyncio
 from domain.exception.exceptions import (
     ExternalEntityLinkError,
     ExternalEntityNoAccounts,
+    ExternalProviderRedirectNotAllowed,
     ProviderPsuTypeNotSupported,
 )
 from domain.external_entity import (
@@ -15,6 +16,7 @@ from domain.external_entity import (
     PsuType,
 )
 from infrastructure.controller.config import quart
+from infrastructure.controller.exception_handler import register_exception_handlers
 from infrastructure.controller.routes.complete_external_entity_connection import (
     complete_external_entity_connection,
 )
@@ -37,6 +39,7 @@ async def ctx(tmp_path):
     static_dir = tmp_path / "static"
     static_dir.mkdir()
     app = quart(static_dir)
+    register_exception_handlers(app)
 
     @app.route("/api/v1/entities/external", methods=["POST"])
     async def connect_route():
@@ -87,6 +90,18 @@ async def test_maps_unsupported_psu_type_to_bad_request(ctx):
     )
 
     assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_a_redirect_url_missing_at_the_provider_has_its_own_code(ctx):
+    ctx.use_case.execute.side_effect = ExternalProviderRedirectNotAllowed()
+
+    response = await ctx.http.post("/api/v1/entities/external", json=BODY)
+
+    assert response.status_code == 409
+    assert await response.get_json() == {
+        "code": "EXTERNAL_PROVIDER_REDIRECT_NOT_ALLOWED"
+    }
 
 
 @pytest.mark.asyncio

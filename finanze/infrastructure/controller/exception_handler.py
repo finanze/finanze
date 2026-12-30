@@ -19,6 +19,7 @@ from domain.exception.exceptions import (
     ExternalIntegrationRequired,
     ExternalLabelingUnavailable,
     ExternalProviderAppNotLinked,
+    ExternalProviderRedirectNotAllowed,
     GoalAlreadyExists,
     GoalNotFound,
     IntegrationNotFound,
@@ -272,6 +273,10 @@ def handle_external_provider_app_not_linked(e):
     return jsonify({"code": "EXTERNAL_PROVIDER_APP_NOT_LINKED"}), 409
 
 
+def handle_external_provider_redirect_not_allowed(e):
+    return jsonify({"code": "EXTERNAL_PROVIDER_REDIRECT_NOT_ALLOWED"}), 409
+
+
 def handle_local_model_error(e: LocalModelError):
     return jsonify(
         {"code": e.code.value, "message": e.details}
@@ -341,6 +346,10 @@ def register_exception_handlers(
     app.register_error_handler(LocalModelError, handle_local_model_error)
     app.register_error_handler(
         ExternalProviderAppNotLinked, handle_external_provider_app_not_linked
+    )
+    app.register_error_handler(
+        ExternalProviderRedirectNotAllowed,
+        handle_external_provider_redirect_not_allowed,
     )
 
     app.register_error_handler(500, build_unexpected_error_handler(error_reporter))

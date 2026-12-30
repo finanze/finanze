@@ -580,6 +580,7 @@
     "RUNTIME_OUTDATED": "El programa que necesita {integration} está desactualizado. Actualízalo e inténtalo de nuevo.",
     "RUNTIME_NOT_AUTHENTICATED": "El programa que necesita {integration} no tiene la sesión iniciada. Inicia sesión en él en este ordenador e inténtalo de nuevo.",
     "WORKSPACE_REQUIRED": "Esta clave API de {integration} sirve para varios espacios de trabajo. Introduce el ID del espacio de trabajo que quieres usar.",
+    "REDIRECT_URL_NOT_ALLOWED": "Tu aplicación de {integration} no incluye la URL de redirección de Finanze. Añádela en su panel, como explica la guía de configuración, y vuelve a guardar.",
     "REAUTHENTICATION_REQUIRED": "Tu sesión de {integration} ha caducado. Vuelve a iniciar sesión en Integraciones."
   },
   "errorBoundary": {
@@ -681,6 +682,16 @@
       "retry": "Ya las he añadido, conectar",
       "unknownBank": "tu banco"
     },
+    "redirectUrl": {
+      "title": "Enable Banking ha rechazado la conexión",
+      "description": "A tu aplicación le falta la URL que te devuelve a Finanze después de entrar en el banco.",
+      "addTitle": "Añade esta URL de redirección",
+      "addText": "Abre tu aplicación en el panel de Enable Banking y pégala tal como aparece aquí.",
+      "returnTitle": "Vuelve y conecta otra vez",
+      "returnText": "Cuando la hayas guardado, se abrirá la página de tu banco.",
+      "openPanel": "Abrir Enable Banking",
+      "retry": "Ya la he añadido, conectar"
+    },
     "psuTypeTitle": "Tipo de cuenta",
     "psuTypePersonal": "Particular",
     "psuTypeBusiness": "Empresa",
@@ -694,6 +705,7 @@
     "confirmRelink": "Confirmar re-enlace",
     "confirmRelinkMessage": "Re-enlazar reiniciará la conexión de {entity}. ¿Quieres continuar?",
     "sessionExpiredHint": "Sesión expirada. Inicia sesión de nuevo para habilitar las actualizaciones automáticas.",
+    "credentialsRejectedHint": "Credenciales rechazadas. Inicia sesión de nuevo para habilitar las actualizaciones automáticas.",
     "externalLinkSuccess": "Conexión bancaria completada correctamente.",
     "externalLinkError": "No se pudo completar la conexión bancaria. Inténtalo de nuevo.",
     "externalLinkErrorReason": "No se pudo completar la conexión bancaria. Mensaje del banco o del proveedor: «{reason}»"
@@ -3523,6 +3535,8 @@
     "showNumbers": "Mostrar detalles",
     "hideNumbers": "Ocultar detalles",
     "totalBalance": "Saldo total",
+    "overdrawnAccount": "1 cuenta en descubierto",
+    "overdrawnAccounts": "{count} cuentas en descubierto",
     "totalCreditCardUsed": "Uso de tarjetas de crédito",
     "totalDebt": "Deuda pendiente",
     "monthlyPayments": "Pagos mensuales",

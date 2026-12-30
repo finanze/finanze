@@ -229,6 +229,9 @@ class Transactions:
     account: Optional[list[AccountTx]] = None
     # ref -> new name, for stored investment movements renamed at the entity
     renamed_investments: dict[str, str] = field(default_factory=dict)
+    # some of what was asked for could not be read, so what is stored and does
+    # not come here may still exist
+    incomplete: bool = False
 
     def __add__(self, other):
         investment = (self.investment or []) + (other.investment or [])
@@ -237,6 +240,7 @@ class Transactions:
             investment=investment,
             account=account,
             renamed_investments=self.renamed_investments | other.renamed_investments,
+            incomplete=self.incomplete or other.incomplete,
         )
 
 

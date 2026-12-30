@@ -762,9 +762,19 @@ class FetchFinancialDataImpl(FetchFinancialData):
                 previous = await self._transaction_label_port.get_classifications_by_entity_account(
                     entity_account_id
                 )
-                await self._transaction_port.delete_by_entity_account_id(
-                    entity_account_id
-                )
+                if transactions and transactions.incomplete:
+                    self._log.warning(
+                        "Some %s transactions could not be read, keeping the stored ones",
+                        entity.name,
+                    )
+                    await self._transaction_port.delete_by_entity_account_id(
+                        entity_account_id,
+                        only_refs={tx.ref for tx in [*investment_txs, *account_txs]},
+                    )
+                else:
+                    await self._transaction_port.delete_by_entity_account_id(
+                        entity_account_id
+                    )
                 if options.pointer_context:
                     await self._fetch_pointers_port.delete_by_entity_account_id(
                         entity_account_id

@@ -25,6 +25,7 @@ from domain.use_cases.fetch_crypto_data import FetchCryptoData
 from domain.use_cases.fetch_financial_data import FetchFinancialData
 from domain.use_cases.forecast import Forecast
 from domain.use_cases.get_available_entities import GetAvailableEntities
+from domain.use_cases.get_benchmark_history import GetBenchmarkHistory
 from domain.use_cases.get_cashflow_summary import GetCashflowSummary
 from domain.use_cases.get_contributions import GetContributions
 from domain.use_cases.get_crypto_asset_details import GetCryptoAssetDetails
@@ -100,6 +101,7 @@ class McpUseCases:
     get_portfolio_exposure: GetPortfolioExposure
     get_networth_timeline: GetNetworthTimeline
     get_gains_timeline: GetGainsTimeline
+    get_benchmark_history: GetBenchmarkHistory
     get_transactions: GetTransactions
     add_manual_transaction: AddManualTransaction
     update_manual_transaction: UpdateManualTransaction
