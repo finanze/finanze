@@ -1449,7 +1449,7 @@ class TestGetGainsTimeline:
         return {point.date: point.metrics for point in result.points}
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("days_travelling", [3, 9, 14])
+    @pytest.mark.parametrize("days_travelling", [1, 3, 7])
     async def test_a_transfer_from_a_saved_fund_is_kept_while_it_travels(
         self, days_travelling
     ):
@@ -1487,7 +1487,7 @@ class TestGetGainsTimeline:
                     date(2025, 2, 6), ("SRC", 100, 1200, 1000), ("ONE", 5, 480, 400)
                 ),
                 self._fund_save(
-                    date(2025, 2, 12), ("ONE", 5, 480, 400), ("TWO", 7, 720, 600)
+                    date(2025, 2, 10), ("ONE", 5, 480, 400), ("TWO", 7, 720, 600)
                 ),
             ],
             [
@@ -1497,7 +1497,7 @@ class TestGetGainsTimeline:
                     date(2025, 2, 6), "ONE", TxType.TRANSFER_IN, "480", "5"
                 ),
                 self._fund_flow(
-                    date(2025, 2, 12), "TWO", TxType.TRANSFER_IN, "720", "7"
+                    date(2025, 2, 10), "TWO", TxType.TRANSFER_IN, "720", "7"
                 ),
             ],
             date(2025, 2, 15),
@@ -1505,7 +1505,7 @@ class TestGetGainsTimeline:
 
         assert metrics[date(2025, 2, 2)].value == Dezimal(1200)
         assert metrics[date(2025, 2, 8)].value == Dezimal(1200)
-        assert metrics[date(2025, 2, 12)].value == Dezimal(1200)
+        assert metrics[date(2025, 2, 10)].value == Dezimal(1200)
         assert {metric.net_contributions for metric in metrics.values()} == {
             Dezimal(1000)
         }
@@ -1559,15 +1559,11 @@ class TestGetGainsTimeline:
 
         pairs = GetGainsTimelineImpl._replay_transfer_pairs(flows)
 
-        assert set(pairs) == {id(flows[1]), id(flows[3])}
-        assert {id(outgoing) for outgoing in pairs.values()} == {
-            id(flows[0]),
-            id(flows[2]),
-        }
+        assert pairs == {id(flows[1]): flows[0], id(flows[3]): flows[2]}
 
     @pytest.mark.parametrize(
         "days, currency, amount",
-        [(15, "EUR", "1000"), (2, "USD", "1000"), (2, "EUR", "900")],
+        [(8, "EUR", "1000"), (2, "USD", "1000"), (2, "EUR", "900")],
     )
     def test_unrelated_transfers_are_not_paired(self, days, currency, amount):
         day = date(2025, 2, 3)
@@ -1577,6 +1573,18 @@ class TestGetGainsTimeline:
         )
 
         assert GetGainsTimelineImpl._replay_transfer_pairs([outgoing, incoming]) == {}
+
+    def test_a_switch_does_not_take_the_money_of_an_earlier_one(self):
+        # one fund split in two, days after another switch of a similar amount
+        earlier, day = date(2025, 2, 3), date(2025, 2, 6)
+        flows = [
+            self._fund_flow(earlier, "A", TxType.SWITCH_FROM, "100", "10"),
+            self._fund_flow(day, "B", TxType.SWITCH_FROM, "400", "10"),
+            self._fund_flow(day, "C", TxType.SWITCH_TO, "99.5", "5"),
+            self._fund_flow(day, "D", TxType.SWITCH_TO, "300", "5"),
+        ]
+
+        assert GetGainsTimelineImpl._replay_transfer_pairs(flows) == {}
 
     @pytest.mark.asyncio
     async def test_position_without_units_does_not_estimate_the_day(self):

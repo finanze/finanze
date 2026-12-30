@@ -269,6 +269,10 @@ _TRADE_PRICE_ROUNDING = Dezimal("0.1")
 _INFLOW_SETTLE_DAYS = 7
 # slow legs can still land this long after the trade
 _LATE_SETTLE_DAYS = 14
+# how far apart the two legs of a transfer can be. A switch is done in one go, so
+# with more days its money would be mistaken for that of another one
+_TRANSFER_DAYS = 7
+_SWITCH_DAYS = 1
 # brokers round traded quantities more coarsely than held ones
 
 
@@ -5843,14 +5847,20 @@ class GetGainsTimelineImpl(GetGainsTimeline):
     def _replay_transfer_pairs(cls, flows: list[GainsFlow]) -> dict[int, GainsFlow]:
         """Pairs each transfer-in with its source leg, regardless of list order.
         Several can travel at once, so the closest amounts are paired first and
-        the days only tell apart those that are the same."""
+        the days only tell apart those that are the same, which arrive after they
+        leave."""
         outgoing_flows = [
             flow for flow in flows if flow.transaction_type in _TRANSFER_OUT_TYPES
         ]
-        candidates: list[tuple[Dezimal, int, int, int]] = []
+        candidates: list[tuple[Dezimal, bool, int, int, int]] = []
         for arrival, incoming in enumerate(flows):
             if incoming.transaction_type not in _TRANSFER_IN_TYPES:
                 continue
+            max_days = (
+                _SWITCH_DAYS
+                if incoming.transaction_type in {TxType.SWITCH_TO, TxType.SWAP_TO}
+                else _TRANSFER_DAYS
+            )
             for departure, outgoing in enumerate(outgoing_flows):
                 if (
                     outgoing.holder != incoming.holder
@@ -5860,19 +5870,25 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     or outgoing.asset_key == incoming.asset_key
                 ):
                     continue
-                gap = abs((incoming.moment.date() - outgoing.moment.date()).days)
-                if gap > _LATE_SETTLE_DAYS:
+                gap = (incoming.moment.date() - outgoing.moment.date()).days
+                if abs(gap) > max_days:
                     continue
                 delta = abs(outgoing.amount - incoming.amount)
                 reference = max(abs(outgoing.amount), abs(incoming.amount), Dezimal(1))
                 if delta / reference > Dezimal("0.02"):
                     continue
                 candidates.append(
-                    (round(delta / reference, 3), gap, arrival, departure)
+                    (
+                        round(delta / reference, 3),
+                        gap < 0,
+                        abs(gap),
+                        arrival,
+                        departure,
+                    )
                 )
         used: set[int] = set()
         pairs: dict[int, GainsFlow] = {}
-        for _, _, arrival, departure in sorted(candidates):
+        for *_, arrival, departure in sorted(candidates):
             incoming, outgoing = flows[arrival], outgoing_flows[departure]
             if id(incoming) in pairs or id(outgoing) in used:
                 continue
