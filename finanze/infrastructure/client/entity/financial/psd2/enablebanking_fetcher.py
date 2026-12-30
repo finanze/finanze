@@ -91,7 +91,7 @@ class EnableBankingFetcher(ExternalEntityFetcher):
             raise ExternalIntegrationRequired([ExternalIntegrationId.ENABLE_BANKING])
 
         client_credentials = integrations[ExternalIntegrationId.ENABLE_BANKING]
-        await self._client.setup(client_credentials)
+        await self._client.authenticate(client_credentials)
 
     async def create_or_link(
         self, request: ExternalEntityLoginRequest

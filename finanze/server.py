@@ -1816,6 +1816,7 @@ class FinanzeServer:
             delete_manual_historic_entry=delete_manual_historic_entry,
             get_networth_timeline=get_networth_timeline,
             get_gains_timeline=get_gains_timeline,
+            get_benchmark_history=get_benchmark_history,
             get_transactions=get_transactions,
             add_manual_transaction=add_manual_transaction,
             update_manual_transaction=update_manual_transaction,

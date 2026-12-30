@@ -2566,13 +2566,18 @@ class TestManualPositionReconciliation:
         result = await _use_case(repository).execute(_stock_query([entity_id]))
 
         by_day = _by_day(result)
-        assert by_day[date(2025, 3, 14)].net_contributions == Dezimal(10000)
-        assert by_day[date(2025, 3, 15)].value == Dezimal(12600)
-        assert by_day[date(2025, 3, 15)].net_contributions == Dezimal(12100)
-        assert by_day[date(2025, 3, 15)].period_return == Dezimal(12600) / Dezimal(
+        assert by_day[date(2025, 3, 9)].net_contributions == Dezimal(10000)
+        # bought at 105, which is what the rest was worth that day too
+        assert by_day[date(2025, 3, 10)].value == Dezimal(12600)
+        assert by_day[date(2025, 3, 10)].net_contributions == Dezimal(12100)
+        assert by_day[date(2025, 3, 10)].period_return == Dezimal(12600) / Dezimal(
             12100
         ) - Dezimal(1)
-        assert by_day[date(2025, 4, 4)].net_contributions == Dezimal(12100)
+        assert by_day[date(2025, 3, 15)].value == Dezimal(12600)
+        assert by_day[date(2025, 3, 15)].period_return == Dezimal(0)
+        assert by_day[date(2025, 4, 1)].net_contributions == Dezimal(12100)
+        assert by_day[date(2025, 4, 2)].value == Dezimal(9900)
+        assert by_day[date(2025, 4, 2)].net_contributions == Dezimal(8800)
         assert by_day[date(2025, 4, 5)].value == Dezimal(9450)
         assert by_day[date(2025, 4, 5)].net_contributions == Dezimal(8800)
         assert result.points[-1].date == date(2025, 4, 5)
@@ -2642,8 +2647,10 @@ class TestManualPositionReconciliation:
         result = await _use_case(repository).execute(_stock_query([entity_id]))
 
         by_day = _by_day(result)
-        assert by_day[date(2025, 3, 19)].value == Dezimal(10000)
-        assert by_day[date(2025, 3, 19)].net_contributions == Dezimal(10000)
+        assert by_day[date(2025, 3, 17)].value == Dezimal(10000)
+        assert by_day[date(2025, 3, 17)].net_contributions == Dezimal(10000)
+        assert by_day[date(2025, 3, 18)].value == Dezimal(0)
+        assert by_day[date(2025, 3, 18)].net_contributions == Dezimal(-1000)
         assert by_day[date(2025, 3, 20)].value == Dezimal(0)
         assert by_day[date(2025, 3, 20)].net_contributions == Dezimal(-1000)
         assert by_day[date(2025, 3, 20)].gain == Dezimal(1000)
@@ -3239,12 +3246,11 @@ class TestBoundedRangeAfterAPendingTrade:
 
         assert full.quality == GainsQuality.COMPLETE
         _assert_bounded_slice_of_full(full, bounded, date(2025, 2, 25))
-        assert bounded.points[-1].metrics.net_contributions == Dezimal(2100)
+        assert bounded.opening_value == Dezimal(12600)
+        assert bounded.points[-1].metrics.net_contributions == Dezimal(0)
 
     @pytest.mark.asyncio
-    async def test_buy_confirmed_inside_the_range_does_not_jump_on_its_first_day(
-        self, setup
-    ):
+    async def test_buy_confirmed_inside_the_range_is_part_of_its_opening(self, setup):
         repository, conn = setup
         entity_id = uuid4()
         self._buy_then_partial_sell(conn, entity_id, "MANUAL")
@@ -3254,14 +3260,15 @@ class TestBoundedRangeAfterAPendingTrade:
         )
 
         by_day = _by_day(bounded)
-        assert by_day[date(2025, 3, 12)].value == Dezimal(10000)
+        assert bounded.opening_value == Dezimal(12600)
+        assert by_day[date(2025, 3, 12)].value == Dezimal(12600)
         assert by_day[date(2025, 3, 12)].period_return == Dezimal(0)
-        assert by_day[date(2025, 3, 15)].net_contributions == Dezimal(2100)
-        assert by_day[date(2025, 4, 5)].gain == Dezimal(650)
+        assert by_day[date(2025, 3, 15)].net_contributions == Dezimal(0)
+        assert by_day[date(2025, 4, 5)].gain == Dezimal(150)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("source", ["MANUAL", "REAL"])
-    async def test_selling_everything_before_the_range(self, setup, source):
+    async def test_selling_everything_confirmed_by_a_later_save(self, setup, source):
         repository, conn = setup
         entity_id = uuid4()
         if source == "REAL":
@@ -3285,13 +3292,19 @@ class TestBoundedRangeAfterAPendingTrade:
         conn.commit()
 
         full, bounded = await _full_and_bounded(
-            repository, self._STOCKS, entity_id, date(2025, 3, 19)
+            repository, self._STOCKS, entity_id, date(2025, 3, 17)
         )
 
         assert full.quality == GainsQuality.COMPLETE
-        _assert_bounded_slice_of_full(full, bounded, date(2025, 3, 19))
+        _assert_bounded_slice_of_full(full, bounded, date(2025, 3, 17))
         assert bounded.points[-1].metrics.gain == Dezimal(1000)
         assert GainsWarning.ORPHAN_SELLS not in bounded.warnings
+        _, after_the_sale = await _full_and_bounded(
+            repository, self._STOCKS, entity_id, date(2025, 3, 19)
+        )
+        assert after_the_sale.points == []
+        assert after_the_sale.quality == GainsQuality.COMPLETE
+        assert after_the_sale.warnings == []
 
     @pytest.mark.asyncio
     async def test_new_holding_bought_before_the_range(self, setup):
@@ -3348,6 +3361,248 @@ class TestBoundedRangeAfterAPendingTrade:
         assert full.quality == GainsQuality.COMPLETE
         _assert_bounded_slice_of_full(full, bounded, date(2025, 3, 13))
         assert bounded.points[-1].metrics.gain == Dezimal("13.32")
+
+
+class TestTradesShownOnTheirDay:
+    """Between two saves nothing says what a holding was worth. When its trades
+    add up to how much it moved, each one is shown on the day it was made."""
+
+    _STOCKS = [GainsAssetFilter(product_type=ProductType.STOCK_ETF)]
+    _OPENING = "2025-03-01"
+    _CLOSING = "2025-03-31"
+
+    def _saves(self, conn, entity_id, before, after):
+        for day, held in ((self._OPENING, before), (self._CLOSING, after)):
+            position_id = _insert_position(conn, entity_id, day)
+            if held is not None:
+                _stock_holding(conn, position_id, *held)
+
+    async def _timeline(self, repository, conn, entity_id, bounded_from=()):
+        conn.commit()
+        full = await _use_case(repository).execute(_stock_query([entity_id]))
+        for start in bounded_from:
+            _, bounded = await _full_and_bounded(
+                repository, self._STOCKS, entity_id, date.fromisoformat(start)
+            )
+            _assert_bounded_slice_of_full(full, bounded, date.fromisoformat(start))
+        return _by_day(full), full
+
+    @pytest.mark.asyncio
+    async def test_several_trades_between_two_saves(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        self._saves(
+            conn, entity_id, ("100", "10000", "9000"), ("110", "13200", "10350")
+        )
+        for kind, day, amount, shares in (
+            ("BUY", "2025-03-05", "2200", "20"),
+            ("SELL", "2025-03-12", "2250", "20"),
+            ("BUY", "2025-03-20", "1150", "10"),
+        ):
+            _investment_tx(
+                conn, entity_id, kind, day, amount, shares=shares, source="REAL"
+            )
+
+        by_day, result = await self._timeline(
+            repository,
+            conn,
+            entity_id,
+            ["2025-03-04", "2025-03-08", "2025-03-25"],
+        )
+
+        values = {
+            day: by_day[date.fromisoformat(day)].value
+            for day in (
+                "2025-03-04",
+                "2025-03-05",
+                "2025-03-12",
+                "2025-03-20",
+                "2025-03-31",
+            )
+        }
+        assert values == {
+            "2025-03-04": Dezimal(10000),
+            "2025-03-05": Dezimal(120) * Dezimal(110),
+            "2025-03-12": Dezimal(100) * Dezimal("112.5"),
+            "2025-03-20": Dezimal(110) * Dezimal(115),
+            "2025-03-31": Dezimal(13200),
+        }
+        assert by_day[date(2025, 3, 5)].net_contributions == Dezimal(11200)
+        assert by_day[date(2025, 3, 12)].net_contributions == Dezimal(8950)
+        assert by_day[date(2025, 3, 31)].net_contributions == Dezimal(10100)
+        assert result.quality == GainsQuality.COMPLETE
+
+    @pytest.mark.asyncio
+    async def test_a_trade_the_next_save_does_not_show_waits(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        self._saves(
+            conn, entity_id, ("100", "10000", "10000"), ("120", "12000", "12000")
+        )
+        _stock_holding(
+            conn, _insert_position(conn, entity_id, "2025-04-03"), "125", "12500", "0"
+        )
+        _investment_tx(
+            conn, entity_id, "BUY", "2025-03-10", "2000", shares="20", source="REAL"
+        )
+        _investment_tx(
+            conn, entity_id, "BUY", "2025-03-30", "500", shares="5", source="REAL"
+        )
+
+        by_day, _ = await self._timeline(
+            repository, conn, entity_id, ["2025-03-15", "2025-03-31", "2025-04-02"]
+        )
+
+        assert by_day[date(2025, 3, 10)].value == Dezimal(12000)
+        assert by_day[date(2025, 3, 30)].value == Dezimal(12000)
+        # the save of 03-31 does not have the one of the day before
+        assert by_day[date(2025, 4, 1)].value == Dezimal(12500)
+        assert by_day[date(2025, 4, 1)].gain == by_day[date(2025, 3, 30)].gain
+
+    @pytest.mark.asyncio
+    async def test_a_trade_that_is_missing_leaves_them_all_waiting(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        self._saves(
+            conn, entity_id, ("100", "10000", "10000"), ("150", "15000", "15000")
+        )
+        _investment_tx(
+            conn, entity_id, "BUY", "2025-03-10", "2000", shares="20", source="REAL"
+        )
+
+        by_day, _ = await self._timeline(repository, conn, entity_id, ["2025-03-20"])
+
+        assert by_day[date(2025, 3, 10)].value == Dezimal(10000)
+        assert by_day[date(2025, 3, 31)].value == Dezimal(15000)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "amount, fees, bought_worth",
+        [
+            # a quote in pence, or a wrong amount: the holding keeps its value
+            ("200000", "0", Dezimal(210000)),
+            # what was paid is taken as is, fees are a cost
+            ("2000", "5", Dezimal(12000)),
+        ],
+    )
+    async def test_the_price_of_a_trade_has_to_make_sense(
+        self, setup, amount, fees, bought_worth
+    ):
+        repository, conn = setup
+        entity_id = uuid4()
+        self._saves(
+            conn, entity_id, ("100", "10000", "10000"), ("120", "12000", "12000")
+        )
+        _investment_tx(
+            conn,
+            entity_id,
+            "BUY",
+            "2025-03-10",
+            amount,
+            shares="20",
+            fees=fees,
+            source="REAL",
+        )
+
+        by_day, _ = await self._timeline(repository, conn, entity_id, ["2025-03-15"])
+
+        assert by_day[date(2025, 3, 10)].value == bought_worth
+        assert by_day[date(2025, 3, 31)].value == Dezimal(12000)
+
+    @pytest.mark.asyncio
+    async def test_units_given_for_free_are_not_a_contribution(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        self._saves(
+            conn, entity_id, ("100", "10000", "10000"), ("101", "10100", "10000")
+        )
+        _investment_tx(
+            conn, entity_id, "REWARD", "2025-03-10", "100", shares="1", source="REAL"
+        )
+
+        by_day, _ = await self._timeline(repository, conn, entity_id, ["2025-03-15"])
+
+        waiting = by_day[date(2025, 3, 9)]
+        shown = by_day[date(2025, 3, 10)]
+        assert shown.value == Dezimal(10100)
+        assert (
+            shown.net_contributions - waiting.net_contributions
+            == by_day[date(2025, 3, 31)].net_contributions - waiting.net_contributions
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_holding_sold_and_bought_again(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        self._saves(conn, entity_id, ("100", "10000", "10000"), None)
+        _stock_holding(
+            conn, _insert_position(conn, entity_id, "2025-04-20"), "50", "6000", "5500"
+        )
+        for kind, day, amount, shares in (
+            ("BUY", "2025-02-20", "10000", "100"),
+            ("SELL", "2025-03-10", "10500", "100"),
+            ("BUY", "2025-04-10", "5500", "50"),
+        ):
+            _investment_tx(
+                conn, entity_id, kind, day, amount, shares=shares, source="REAL"
+            )
+
+        by_day, result = await self._timeline(
+            repository, conn, entity_id, ["2025-04-12"]
+        )
+
+        assert by_day[date(2025, 3, 9)].value == Dezimal(10000)
+        assert by_day[date(2025, 3, 10)].value == Dezimal(0)
+        assert by_day[date(2025, 3, 10)].gain == Dezimal(500)
+        assert by_day[date(2025, 4, 9)].value == Dezimal(0)
+        assert by_day[date(2025, 4, 10)].value == Dezimal(5500)
+        assert by_day[date(2025, 4, 10)].gain == Dezimal(500)
+        assert by_day[date(2025, 4, 20)].gain == Dezimal(1000)
+        assert GainsWarning.ORPHAN_SELLS not in result.warnings
+
+    @pytest.mark.asyncio
+    async def test_a_coin(self, setup):
+        repository, conn = setup
+        entity_id = uuid4()
+        for day, amount, value, cost in (
+            ("2025-03-01", "1", "80000", "80000"),
+            ("2025-03-31", "1.005", "85425", "80410"),
+        ):
+            coin_id = str(uuid4())
+            conn.execute(
+                "INSERT INTO crypto_currency_positions "
+                "(id, global_position_id, name, symbol, amount, type, market_value, "
+                "currency) VALUES (?, ?, 'Bitcoin', 'BTC', ?, 'COIN', ?, 'EUR')",
+                (coin_id, _insert_position(conn, entity_id, day), amount, value),
+            )
+            conn.execute(
+                "INSERT INTO crypto_currency_initial_investments (id, "
+                "crypto_currency_position, currency, initial_investment) "
+                "VALUES (?, ?, 'EUR', ?)",
+                (str(uuid4()), coin_id, cost),
+            )
+        conn.execute(
+            "INSERT INTO investment_transactions (id, ref, entity_id, source, "
+            "product_type, type, date, amount, currency, shares, net_amount, fees, "
+            "retentions, ticker, name) VALUES (?, 'btc', ?, 'REAL', 'CRYPTO', 'BUY', "
+            "'2025-03-10T12:00:00', '410', 'EUR', '0.005', '410', '0', '0', 'BTC', "
+            "'Bitcoin')",
+            (str(uuid4()), str(entity_id)),
+        )
+        conn.commit()
+
+        full, bounded = await _full_and_bounded(
+            repository,
+            [GainsAssetFilter(product_type=ProductType.CRYPTO)],
+            entity_id,
+            date(2025, 3, 20),
+        )
+
+        by_day = _by_day(full)
+        assert by_day[date(2025, 3, 9)].value == Dezimal(80000)
+        assert by_day[date(2025, 3, 10)].value == Dezimal("1.005") * Dezimal(82000)
+        assert by_day[date(2025, 3, 10)].net_contributions == Dezimal(80410)
+        _assert_bounded_slice_of_full(full, bounded, date(2025, 3, 20))
 
 
 def _weekdays(start: date, end: date) -> list[date]:

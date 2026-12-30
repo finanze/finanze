@@ -943,7 +943,7 @@ class TestGetGainsTimeline:
         assert result.quality == GainsQuality.ESTIMATED
 
     @pytest.mark.asyncio
-    async def test_waits_for_asset_snapshot_before_emitting_unobserved_buy(self):
+    async def test_shows_a_buy_on_its_day_when_the_next_save_has_its_units(self):
         first_day = date(2025, 1, 1)
         buy_day = date(2025, 1, 2)
         observed_day = date(2025, 1, 3)
@@ -962,10 +962,77 @@ class TestGetGainsTimeline:
 
         result = await use_case.execute(_query())
 
-        assert [point.date for point in result.points] == [first_day, observed_day]
+        assert [point.date for point in result.points] == [
+            first_day,
+            buy_day,
+            observed_day,
+        ]
+        bought = result.points[1].metrics
+        assert bought.value == Dezimal(200)
+        assert bought.net_contributions == Dezimal(200)
+        assert bought.cost_basis == Dezimal(200)
         metrics = result.points[-1].metrics
         assert metrics.value == Dezimal(210)
         assert metrics.net_contributions == Dezimal(200)
+        assert metrics.gain == Dezimal(10)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "amount, price",
+        [
+            pytest.param("13.5", "102", id="paid more than the units are worth"),
+            pytest.param("10.2", "137", id="price of something else"),
+        ],
+    )
+    async def test_a_holding_is_worth_what_the_trade_says_closest_to_its_saves(
+        self, amount, price
+    ):
+        first_day = date(2025, 1, 1)
+        buy_day = date(2025, 1, 3)
+        observed_day = date(2025, 1, 5)
+        buy = _flow(buy_day, TxType.BUY, amount, quantity="0.1")
+        buy.price = Dezimal(price)
+        use_case, _ = _build(
+            [
+                _snapshot(first_day, "10", "1000", cost_basis="1000"),
+                _snapshot(observed_day, "10.1", "1040.3", cost_basis="1013.5"),
+            ],
+            [buy],
+        )
+
+        result = await use_case.execute(_query())
+
+        by_day = {point.date: point.metrics for point in result.points}
+        # 10.1 units at 102
+        assert by_day[buy_day].value == Dezimal("1030.2")
+        assert by_day[buy_day].net_contributions == Dezimal(1000) + Dezimal(amount)
+
+    @pytest.mark.asyncio
+    async def test_waits_for_asset_snapshot_before_emitting_a_buy_that_does_not_add_up(
+        self,
+    ):
+        first_day = date(2025, 1, 1)
+        buy_day = date(2025, 1, 2)
+        observed_day = date(2025, 1, 3)
+        unrelated_snapshot = AssetSnapshot(
+            holder="other-wallet",
+            moment=datetime(buy_day.year, buy_day.month, buy_day.day, 12),
+        )
+        use_case, _ = _build(
+            [
+                _snapshot(first_day, "1", "100", cost_basis="100"),
+                unrelated_snapshot,
+                _snapshot(observed_day, "3", "315", cost_basis="300"),
+            ],
+            [_flow(buy_day, TxType.BUY, "100", quantity="1")],
+        )
+
+        result = await use_case.execute(_query())
+
+        assert [point.date for point in result.points] == [first_day, observed_day]
+        metrics = result.points[-1].metrics
+        assert metrics.value == Dezimal(315)
+        assert metrics.net_contributions == Dezimal(305)
         assert metrics.gain == Dezimal(10)
 
     @pytest.mark.asyncio
@@ -1370,6 +1437,186 @@ class TestGetGainsTimeline:
         assert values[date(2025, 2, 5)] == Dezimal(1200)
         assert set(values.values()) == {Dezimal(1200)}
 
+    @staticmethod
+    def _fund_flow(day, asset_key, kind, amount, quantity, currency="EUR"):
+        return GainsFlow(
+            holder="wallet",
+            product_type=ProductType.FUND,
+            asset_key=asset_key,
+            moment=datetime(day.year, day.month, day.day, 12),
+            amount=Dezimal(amount),
+            currency=currency,
+            quantity=Dezimal(quantity),
+            transaction_type=kind,
+        )
+
+    @staticmethod
+    def _fund_save(day, *holdings):
+        return AssetSnapshot(
+            holder="wallet",
+            moment=datetime(day.year, day.month, day.day, 13),
+            valuations=[
+                AssetValuation(
+                    product_type=ProductType.FUND,
+                    asset_key=asset_key,
+                    currency="EUR",
+                    market_value=Dezimal(value),
+                    cost_basis=Dezimal(cost),
+                    quantity=Dezimal(quantity),
+                )
+                for asset_key, quantity, value, cost in holdings
+            ],
+        )
+
+    async def _fund_metrics(self, snapshots, flows, until):
+        use_case, _ = _build(snapshots, flows)
+        result = await use_case.execute(
+            GainsTimelineQuery(
+                assets=[GainsAssetFilter(product_type=ProductType.FUND)],
+                entities=[uuid4()],
+                to_date=until,
+            )
+        )
+        return {point.date: point.metrics for point in result.points}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("days_travelling", [1, 3, 7])
+    async def test_a_transfer_from_a_saved_fund_is_kept_while_it_travels(
+        self, days_travelling
+    ):
+        out_day = date(2025, 2, 3)
+        in_day = out_day + timedelta(days=days_travelling)
+        until = in_day + timedelta(days=5)
+
+        metrics = await self._fund_metrics(
+            [
+                self._fund_save(date(2025, 1, 20), ("SRC", 100, 1200, 1000)),
+                self._fund_save(out_day + timedelta(days=1), ("SRC", 100, 1200, 1000)),
+                self._fund_save(in_day, ("SRC", 40, 480, 400), ("DST", 10, 720, 600)),
+            ],
+            [
+                self._fund_flow(out_day, "SRC", TxType.TRANSFER_OUT, "720", "60"),
+                self._fund_flow(in_day, "DST", TxType.TRANSFER_IN, "720", "10"),
+            ],
+            until,
+        )
+
+        assert {metric.value for metric in metrics.values()} == {Dezimal(1200)}
+        assert {metric.net_contributions for metric in metrics.values()} == {
+            Dezimal(1000)
+        }
+
+    @pytest.mark.asyncio
+    async def test_parts_of_a_fund_moved_to_others_arrive_on_their_own_day(self):
+        out_day = date(2025, 2, 3)
+
+        metrics = await self._fund_metrics(
+            [
+                self._fund_save(date(2025, 1, 20), ("SRC", 100, 1200, 1000)),
+                # one arrived and the source still shows all it had
+                self._fund_save(
+                    date(2025, 2, 6), ("SRC", 100, 1200, 1000), ("ONE", 5, 480, 400)
+                ),
+                self._fund_save(
+                    date(2025, 2, 10), ("ONE", 5, 480, 400), ("TWO", 7, 720, 600)
+                ),
+            ],
+            [
+                self._fund_flow(out_day, "SRC", TxType.TRANSFER_OUT, "480", "40"),
+                self._fund_flow(out_day, "SRC", TxType.TRANSFER_OUT, "720", "60"),
+                self._fund_flow(
+                    date(2025, 2, 6), "ONE", TxType.TRANSFER_IN, "480", "5"
+                ),
+                self._fund_flow(
+                    date(2025, 2, 10), "TWO", TxType.TRANSFER_IN, "720", "7"
+                ),
+            ],
+            date(2025, 2, 15),
+        )
+
+        assert metrics[date(2025, 2, 2)].value == Dezimal(1200)
+        assert metrics[date(2025, 2, 8)].value == Dezimal(1200)
+        assert metrics[date(2025, 2, 10)].value == Dezimal(1200)
+        assert {metric.net_contributions for metric in metrics.values()} == {
+            Dezimal(1000)
+        }
+
+    @pytest.mark.asyncio
+    async def test_money_moved_without_a_price_keeps_what_it_was_worth(self):
+        bought, moved = date(2025, 1, 1), date(2025, 2, 3)
+
+        metrics = await self._fund_metrics(
+            [],
+            [
+                self._fund_flow(bought, "SRC", TxType.BUY, "1000", "100"),
+                self._fund_flow(moved, "SRC", TxType.TRANSFER_OUT, "1200", "100"),
+                self._fund_flow(moved, "DST", TxType.TRANSFER_IN, "1200", "80"),
+            ],
+            date(2025, 2, 10),
+        )
+
+        assert metrics[date(2025, 2, 2)].value == Dezimal(1000)
+        assert metrics[moved].value == Dezimal(1200)
+        assert metrics[moved].cost_basis == Dezimal(1000)
+        assert metrics[date(2025, 2, 10)].value == Dezimal(1200)
+        assert metrics[date(2025, 2, 10)].net_contributions == Dezimal(1000)
+
+    def test_transfers_at_the_same_time_are_paired_by_amount(self):
+        day = date(2025, 2, 3)
+        first = self._fund_flow(day, "A", TxType.TRANSFER_OUT, "1000", "10")
+        second = self._fund_flow(day, "B", TxType.TRANSFER_OUT, "1008", "10")
+        # the one of B arrives before
+        to_c = self._fund_flow(
+            day + timedelta(days=2), "C", TxType.TRANSFER_IN, "1008", "5"
+        )
+        to_d = self._fund_flow(
+            day + timedelta(days=6), "D", TxType.TRANSFER_IN, "1000", "5"
+        )
+
+        pairs = GetGainsTimelineImpl._replay_transfer_pairs([first, second, to_c, to_d])
+
+        assert pairs == {id(to_c): second, id(to_d): first}
+
+    def test_transfers_of_the_same_amount_are_paired_by_day(self):
+        flows = []
+        for offset in (0, 7):
+            day = date(2025, 2, 3) + timedelta(days=offset)
+            flows += [
+                self._fund_flow(day, "A", TxType.TRANSFER_OUT, "50", "1"),
+                self._fund_flow(
+                    day + timedelta(days=5), "B", TxType.TRANSFER_IN, "50", "1"
+                ),
+            ]
+
+        pairs = GetGainsTimelineImpl._replay_transfer_pairs(flows)
+
+        assert pairs == {id(flows[1]): flows[0], id(flows[3]): flows[2]}
+
+    @pytest.mark.parametrize(
+        "days, currency, amount",
+        [(8, "EUR", "1000"), (2, "USD", "1000"), (2, "EUR", "900")],
+    )
+    def test_unrelated_transfers_are_not_paired(self, days, currency, amount):
+        day = date(2025, 2, 3)
+        outgoing = self._fund_flow(day, "A", TxType.TRANSFER_OUT, "1000", "10")
+        incoming = self._fund_flow(
+            day + timedelta(days=days), "B", TxType.TRANSFER_IN, amount, "5", currency
+        )
+
+        assert GetGainsTimelineImpl._replay_transfer_pairs([outgoing, incoming]) == {}
+
+    def test_a_switch_does_not_take_the_money_of_an_earlier_one(self):
+        # one fund split in two, days after another switch of a similar amount
+        earlier, day = date(2025, 2, 3), date(2025, 2, 6)
+        flows = [
+            self._fund_flow(earlier, "A", TxType.SWITCH_FROM, "100", "10"),
+            self._fund_flow(day, "B", TxType.SWITCH_FROM, "400", "10"),
+            self._fund_flow(day, "C", TxType.SWITCH_TO, "99.5", "5"),
+            self._fund_flow(day, "D", TxType.SWITCH_TO, "300", "5"),
+        ]
+
+        assert GetGainsTimelineImpl._replay_transfer_pairs(flows) == {}
+
     @pytest.mark.asyncio
     async def test_position_without_units_does_not_estimate_the_day(self):
         buy_day = date(2025, 1, 1)
@@ -1697,7 +1944,7 @@ class TestGetGainsTimeline:
         assert stale.gain == Dezimal(100)
 
     @pytest.mark.asyncio
-    async def test_bounded_handover_books_only_cost_added_inside_range(self):
+    async def test_buy_before_the_range_is_part_of_its_opening(self):
         seed_day = date(2025, 1, 1)
         buy_day = date(2025, 1, 3)
         range_from = date(2025, 1, 5)
@@ -1757,10 +2004,8 @@ class TestGetGainsTimeline:
         )
 
         by_day = {point.date: point.metrics for point in result.points}
-        assert result.opening_value == Dezimal(1000)
-        # the buy predates the range but postdates the seed snapshot, so it is the
-        # only contribution the handover may book
-        assert by_day[snapshot_day].net_contributions == Dezimal(100)
+        assert result.opening_value == Dezimal(1100)
+        assert by_day[snapshot_day].net_contributions == Dezimal(0)
         assert by_day[snapshot_day].gain == Dezimal(50)
 
     @pytest.mark.asyncio
@@ -6674,7 +6919,8 @@ class TestGetGainsTimelineHistoricExchangeRates:
         fx.get_historic_rates.assert_awaited_once_with({"USD", "EUR"})
         points = {point.date: point.metrics for point in timeline.points}
         assert points[date(2025, 1, 2)].value == Dezimal(100)
-        assert points[date(2025, 1, 3)].value == Dezimal(125)
+        # two units at the 100 USD paid that day, at 1.00
+        assert points[date(2025, 1, 3)].value == Dezimal(200)
         # 125 USD opening basis at 1.25 plus the 100 USD buy on a 1.00 day
         assert points[date(2025, 1, 6)].net_contributions == Dezimal(200)
         assert points[date(2025, 1, 6)].value == Dezimal(200)

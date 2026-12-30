@@ -43,6 +43,7 @@ from domain.exception.exceptions import (
     UnsupportedBackupVersion,
     ExternalIntegrationRequired,
     ExternalProviderAppNotLinked,
+    ExternalProviderRedirectNotAllowed,
     IntegrationNotFound,
     IntegrationSetupError,
     IntegrationSetupErrorCode,
@@ -308,6 +309,9 @@ async def handle_request(router, method, path, body, headers):
         elif isinstance(e, ExternalProviderAppNotLinked):
             status = 409
             data = {"code": "EXTERNAL_PROVIDER_APP_NOT_LINKED"}
+        elif isinstance(e, ExternalProviderRedirectNotAllowed):
+            status = 409
+            data = {"code": "EXTERNAL_PROVIDER_REDIRECT_NOT_ALLOWED"}
 
         router.logger.exception(f"Error handling {method} {path}")
 

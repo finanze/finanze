@@ -287,6 +287,7 @@ class TransactionQueries(str, Enum):
     DELETE_ACCOUNT_BY_ENTITY_ACCOUNT = (
         "DELETE FROM account_transactions WHERE entity_account_id = ?"
     )
+    WITH_REF_IN = " AND ref IN (SELECT value FROM json_each(?))"
 
     DELETE_INVESTMENT_BY_ENTITY_AND_SOURCE = (
         "DELETE FROM investment_transactions WHERE entity_id = ? AND source = ?"

@@ -614,7 +614,7 @@ class TestBuyingAndSelling:
         assert error.value.day == date(2025, 3, 1)
 
     @pytest.mark.asyncio
-    async def test_a_sale_dated_last_week_is_booked_when_saved(self, env):
+    async def test_a_sale_dated_last_week_is_booked_on_its_day(self, env):
         entity_id = await _holding(env)
         env.at("2025-03-20")
         entry = await env.entry(entity_id)
@@ -625,7 +625,9 @@ class TestBuyingAndSelling:
 
         result = await env.timeline(entity_id)
         by_day = _by_day(result)
-        assert by_day[date(2025, 3, 19)].value == D(5000)
+        assert by_day[date(2025, 3, 11)].value == D(5000)
+        assert by_day[date(2025, 3, 12)].value == D(70) * D(55)
+        assert by_day[date(2025, 3, 12)].net_contributions == D(5000) - D(1650)
         assert by_day[date(2025, 3, 20)].net_contributions == D(5000) - D(1650)
         _reconciled(result)
         bounded = await env.timeline(entity_id, from_date=date(2025, 3, 15))
@@ -877,7 +879,8 @@ class TestCompletingTheHistory:
 
         result = await env.timeline(entity_id)
         by_day = _by_day(result)
-        assert by_day[date(2025, 3, 19)].net_contributions == D(5000)
+        assert by_day[date(2025, 3, 11)].net_contributions == D(5000)
+        assert by_day[date(2025, 3, 12)].net_contributions == D(6100)
         assert by_day[date(2025, 3, 20)].net_contributions == D(6100)
         # the purchase explains the whole increase, nothing is inferred
         assert result.warnings == []

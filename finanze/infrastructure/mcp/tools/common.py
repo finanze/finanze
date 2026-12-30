@@ -43,7 +43,7 @@ CurrencyCode = Annotated[
 PointsGranularity = Annotated[
     Granularity,
     Field(
-        description="Sampling of the returned points, keeping the last point of each period."
+        description="Sampling of the returned points, keeping the first one and the last of each period."
     ),
 ]
 Page = Annotated[int, Field(description="Page number, starting at 1.", ge=1)]
@@ -71,4 +71,8 @@ def sample(
     sampled: dict[tuple, T] = {}
     for item in items:
         sampled[period(get_date(item))] = item
-    return list(sampled.values())
+    kept = list(sampled.values())
+    if kept and kept[0] is not items[0]:
+        # what the rest is measured from
+        kept.insert(0, items[0])
+    return kept

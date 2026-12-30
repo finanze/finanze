@@ -14,8 +14,9 @@ import { Badge } from "@/components/ui/Badge"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
 import {
   ENABLE_BANKING_PANEL_URL,
-  SharedAccountsGuide,
-} from "@/components/SharedAccountsGuide"
+  EnableBankingGuide,
+  type EnableBankingProblem,
+} from "@/components/EnableBankingGuide"
 import { CountryFlag } from "@/components/CountryFlag"
 import {
   Search,
@@ -56,6 +57,7 @@ import { getIntegrationName } from "@/lib/integrations"
 export const ENABLE_BANKING_PROVIDER = "ENABLE_BANKING"
 
 const NO_ACCOUNTS_CODE = "EXTERNAL_ENTITY_NO_ACCOUNTS"
+const REDIRECT_NOT_ALLOWED_CODE = "EXTERNAL_PROVIDER_REDIRECT_NOT_ALLOWED"
 const MAX_REASON_LENGTH = 200
 const REASON_TOAST_DURATION_MS = 12000
 
@@ -125,7 +127,9 @@ export function useExternalEntityConnection() {
     string | null
   >(null)
   const [completingConnection, setCompletingConnection] = useState(false)
-  const [missingSharedAccounts, setMissingSharedAccounts] = useState(false)
+  const [providerProblem, setProviderProblem] =
+    useState<EnableBankingProblem | null>(null)
+  const rejectedConnectionRef = useRef<(() => Promise<void>) | null>(null)
   const [retryingLink, setRetryingLink] = useState(false)
   const [alreadyLinked, setAlreadyLinked] = useState(false)
   const [candidateIcons, setCandidateIcons] = useState<Record<string, string>>(
@@ -247,15 +251,28 @@ export function useExternalEntityConnection() {
     setExternalEntityId(id)
     setExternalCompleteProvider(provider)
     setExternalLink(link)
-    setMissingSharedAccounts(false)
+    setProviderProblem(null)
     setShowCompleteExternalModal(true)
     await openExternalAuthLink(link)
   }
 
-  const linkExistingEntity = async (
+  const showConnectionError = (
+    error: any,
+    connectAgain: () => Promise<void>,
+  ) => {
+    if (error?.code !== REDIRECT_NOT_ALLOWED_CODE) {
+      showToast(t.entities.externalLinkError, "error")
+      return
+    }
+    rejectedConnectionRef.current = connectAgain
+    setProviderProblem("redirectUrl")
+    setShowCompleteExternalModal(true)
+  }
+
+  const requestEntityLink = async (
     id: string,
     provider: string | null,
-    relink = false,
+    relink: boolean,
   ) => {
     const result: ExternalEntityConnectionResult = await connectExternalEntity({
       external_entity_id: id,
@@ -271,6 +288,18 @@ export function useExternalEntityConnection() {
       result.id
     ) {
       await openCompletion(result.id, result.link, provider)
+    }
+  }
+
+  const linkExistingEntity = async (
+    id: string,
+    provider: string | null,
+    relink = false,
+  ) => {
+    try {
+      await requestEntityLink(id, provider, relink)
+    } catch (error) {
+      showConnectionError(error, () => linkExistingEntity(id, provider, relink))
     }
   }
 
@@ -290,6 +319,7 @@ export function useExternalEntityConnection() {
         })
       if (result.code === ExternalEntitySetupResponseCode.ALREADY_LINKED) {
         setAlreadyLinked(true)
+        setShowCompleteExternalModal(false)
         await fetchEntities()
       } else if (
         result.code === ExternalEntitySetupResponseCode.CONTINUE_WITH_LINK &&
@@ -299,8 +329,10 @@ export function useExternalEntityConnection() {
         setShowAddExternalEntity(false)
         await openCompletion(result.id, result.link, selectedProvider)
       }
-    } catch {
-      showToast(t.entities.externalLinkError, "error")
+    } catch (error) {
+      showConnectionError(error, () =>
+        handleConnectExternalEntity(institutionId, psuType),
+      )
     } finally {
       setConnectingInstitutionId(null)
     }
@@ -350,8 +382,6 @@ export function useExternalEntityConnection() {
         entity.external_entity_id,
         entity.provider ?? null,
       )
-    } catch {
-      showToast(t.entities.externalLinkError, "error")
     } finally {
       setLinkingExternalEntityId(null)
     }
@@ -376,8 +406,6 @@ export function useExternalEntityConnection() {
         entity.provider ?? null,
         true,
       )
-    } catch {
-      showToast(t.entities.externalLinkError, "error")
     } finally {
       setLinkingExternalEntityId(null)
     }
@@ -389,15 +417,16 @@ export function useExternalEntityConnection() {
   )
 
   const handleRetryExternalLink = async () => {
-    if (!externalEntityId) return
     setRetryingLink(true)
     try {
-      await linkExistingEntity(
-        externalEntityId,
-        linkedBank?.provider ?? ENABLE_BANKING_PROVIDER,
-      )
-    } catch {
-      showToast(t.entities.externalLinkError, "error")
+      if (providerProblem === "redirectUrl") {
+        await rejectedConnectionRef.current?.()
+      } else if (externalEntityId) {
+        await linkExistingEntity(
+          externalEntityId,
+          linkedBank?.provider ?? ENABLE_BANKING_PROVIDER,
+        )
+      }
     } finally {
       setRetryingLink(false)
     }
@@ -410,7 +439,7 @@ export function useExternalEntityConnection() {
         return
       }
       setExternalEntityId(entityId)
-      setMissingSharedAccounts(true)
+      setProviderProblem("sharedAccounts")
       setShowCompleteExternalModal(true)
       await fetchEntities()
     },
@@ -470,6 +499,7 @@ export function useExternalEntityConnection() {
       }
 
       await closeExternalAuthBrowser()
+      setProviderProblem(null)
       setShowCompleteExternalModal(true)
       setCompletingConnection(true)
       try {
@@ -627,7 +657,7 @@ export function useExternalEntityConnection() {
     externalLink,
     externalCompleteProvider,
     completingConnection,
-    missingSharedAccounts,
+    providerProblem,
     linkedBank,
     retryingLink,
     // Linking existing externally provided entity
@@ -695,7 +725,7 @@ export function ExternalEntityConnectionModals({
     externalLink,
     externalCompleteProvider,
     completingConnection,
-    missingSharedAccounts,
+    providerProblem,
     linkedBank,
     retryingLink,
     closeAddExternalEntity,
@@ -709,7 +739,7 @@ export function ExternalEntityConnectionModals({
     handleRetryExternalLink,
     dismissCompleteModal,
   } = conn
-  const showAccountsGuide = missingSharedAccounts && !completingConnection
+  const guide = completingConnection ? null : providerProblem
 
   const ebCandidate = externalCandidates.find(
     c => c.id === ebConfirmInstitutionId,
@@ -1157,10 +1187,10 @@ export function ExternalEntityConnectionModals({
               <div
                 className={cn(
                   "flex items-center justify-between gap-4 p-6 pb-0",
-                  showAccountsGuide && "absolute right-0 top-0 p-4",
+                  guide && "absolute right-0 top-0 p-4",
                 )}
               >
-                {!showAccountsGuide && (
+                {!guide && (
                   <h3 className="text-lg font-semibold">
                     {t.entities.confirmConnection}
                   </h3>
@@ -1175,9 +1205,11 @@ export function ExternalEntityConnectionModals({
                   </button>
                 )}
               </div>
-              {showAccountsGuide ? (
-                <SharedAccountsGuide
-                  bank={linkedBank}
+              {guide ? (
+                <EnableBankingGuide
+                  key={guide}
+                  problem={guide}
+                  bank={guide === "sharedAccounts" ? linkedBank : undefined}
                   retrying={retryingLink}
                   onRetry={handleRetryExternalLink}
                 />

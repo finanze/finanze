@@ -1,3 +1,4 @@
+import json
 import unicodedata
 from datetime import date, datetime, timedelta
 from typing import List, Optional, Set
@@ -808,16 +809,21 @@ class TransactionSQLRepository(TransactionPort):
                 (str(tx_id),),
             )
 
-    async def delete_by_entity_account_id(self, entity_account_id: UUID):
+    async def delete_by_entity_account_id(
+        self, entity_account_id: UUID, only_refs: Optional[set[str]] = None
+    ):
         async with self._db_client.tx() as cursor:
-            await cursor.execute(
+            for query in (
                 TransactionQueries.DELETE_INVESTMENT_BY_ENTITY_ACCOUNT,
-                (str(entity_account_id),),
-            )
-            await cursor.execute(
                 TransactionQueries.DELETE_ACCOUNT_BY_ENTITY_ACCOUNT,
-                (str(entity_account_id),),
-            )
+            ):
+                if only_refs is None:
+                    await cursor.execute(query, (str(entity_account_id),))
+                else:
+                    await cursor.execute(
+                        query + TransactionQueries.WITH_REF_IN,
+                        (str(entity_account_id), json.dumps(sorted(only_refs))),
+                    )
 
     async def delete_by_entity_and_source(self, entity_id: UUID, source: DataSource):
         async with self._db_client.tx() as cursor:

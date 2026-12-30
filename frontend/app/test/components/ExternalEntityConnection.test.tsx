@@ -27,6 +27,7 @@ import {
   getExternalEntityCandidates,
 } from "@/services/api"
 import { openExternalAuthLink, openExternalAuthPage } from "@/lib/externalAuth"
+import { copyToClipboard } from "@/lib/clipboard"
 
 const { state, app, workflow } = vi.hoisted(() => ({
   state: {
@@ -79,6 +80,7 @@ vi.mock("@/lib/externalAuth", () => ({
   openExternalAuthLink: vi.fn(),
   openExternalAuthPage: vi.fn(),
 }))
+vi.mock("@/lib/clipboard", () => ({ copyToClipboard: vi.fn() }))
 vi.mock("@/hooks/useDetectedCountry", () => ({
   useDetectedCountry: () => state.detectedCountry,
 }))
@@ -516,6 +518,113 @@ describe("ExternalEntityConnection without shared accounts", () => {
       "error",
     )
     expect(screen.queryByText(copy.title)).not.toBeInTheDocument()
+  })
+})
+
+describe("ExternalEntityConnection with the redirect URL missing", () => {
+  const copy = en.entities.redirectUrl
+  const REDIRECT_URL = "https://finanze.me/eb/v1/entity/callback/"
+  const redirectNotAllowed = Object.assign(new Error("Conflict"), {
+    status: 409,
+    code: "EXTERNAL_PROVIDER_REDIRECT_NOT_ALLOWED",
+  })
+  const continueWithLink = {
+    code: ExternalEntitySetupResponseCode.CONTINUE_WITH_LINK,
+    link: "https://bank.test/authorize",
+    id: "ext-1",
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    state.locale = "en-US"
+    state.integrations = [enableBanking]
+    vi.mocked(connectExternalEntity).mockRejectedValueOnce(redirectNotAllowed)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.mocked(connectExternalEntity).mockReset()
+  })
+
+  const connectNewBank = async () => {
+    await openInstitution("Any Bank", ["business"])
+    fireEvent.click(
+      await screen.findByRole("button", { name: en.common.confirm }),
+    )
+    await screen.findByText(copy.title)
+  }
+  const retry = () =>
+    act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: copy.retry })),
+    )
+
+  it("explains which URL to add and lets the user copy it", async () => {
+    vi.mocked(copyToClipboard).mockResolvedValueOnce(true)
+    await connectNewBank()
+
+    expect(app.showToast).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: REDIRECT_URL }))
+
+    expect(copyToClipboard).toHaveBeenCalledExactlyOnceWith(REDIRECT_URL)
+    expect(await screen.findByTitle(en.common.copied)).toBeInTheDocument()
+  })
+
+  it("uses the same URL as the setup guide", () => {
+    for (const locale of [en, es]) {
+      const { steps } = locale.settings.integration.ENABLE_BANKING.hint
+      expect(JSON.stringify(steps)).toContain(`"url":"${REDIRECT_URL}"`)
+    }
+  })
+
+  it("connects the same new bank again from the guide", async () => {
+    await connectNewBank()
+    vi.mocked(connectExternalEntity).mockResolvedValueOnce(continueWithLink)
+
+    await retry()
+
+    const [first, second] = vi.mocked(connectExternalEntity).mock.calls
+    expect(first[0]).toMatchObject({
+      institution_id: "ES:Any Bank",
+      psu_type: "business",
+    })
+    expect(second).toEqual(first)
+    expect(openExternalAuthLink).toHaveBeenCalledExactlyOnceWith(
+      "https://bank.test/authorize",
+    )
+    expect(screen.queryByText(copy.title)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ["continue link", {}],
+    ["relink", { relink: true }],
+  ])("repeats the same action after it fails to %s", async (action, extra) => {
+    render(<Harness />)
+    fireEvent.click(screen.getByRole("button", { name: action }))
+    await screen.findByText(copy.title)
+    vi.mocked(connectExternalEntity).mockResolvedValueOnce(continueWithLink)
+
+    await retry()
+
+    expect(connectExternalEntity).toHaveBeenLastCalledWith({
+      external_entity_id: "ext-1",
+      completion_url: undefined,
+      ...extra,
+    })
+    expect(openExternalAuthLink).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ["still missing", redirectNotAllowed, 0],
+    ["another failure", new Error("boom"), 1],
+  ])("keeps the guide open: %s", async (_name, error, toasts) => {
+    await connectNewBank()
+    vi.mocked(connectExternalEntity).mockRejectedValueOnce(error)
+
+    await retry()
+
+    expect(screen.getByText(copy.title)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: copy.retry })).toBeEnabled()
+    expect(app.showToast).toHaveBeenCalledTimes(toasts)
   })
 })
 
