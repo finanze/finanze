@@ -180,7 +180,11 @@ function WeightsField({
             const name = t.exposure.codes[row.code]
             return (
               <li key={row.code} className="flex items-center gap-2">
-                <ExposureMark code={row.code} dimension={dimension} />
+                <ExposureMark
+                  code={row.code}
+                  dimension={dimension}
+                  percentage={total([row])}
+                />
                 <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
                 <DecimalInput
                   value={row.text}

@@ -75,7 +75,11 @@ export function ExposureLegend({
       {shown.map(({ code, percentage }) => (
         <li key={code} className="min-w-0">
           {row(
-            <ExposureMark code={code} dimension={dimension} />,
+            <ExposureMark
+              code={code}
+              dimension={dimension}
+              percentage={percentage}
+            />,
             t.exposure.codes[code],
             percentage,
             () => onSelect(code),

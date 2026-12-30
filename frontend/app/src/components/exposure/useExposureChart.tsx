@@ -10,8 +10,10 @@ import type { InvestmentDistributionChart } from "@/components/InvestmentDistrib
 import { ManualDialog } from "@/components/manual/ManualDialog"
 import { Button } from "@/components/ui/Button"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
+import { Sensitive } from "@/components/ui/Sensitive"
 import { useInstrumentExposure } from "@/context/InstrumentExposureContext"
 import { useI18n } from "@/i18n"
+import { formatCurrency } from "@/lib/formatters"
 import type {
   ExposureCode,
   ExposureDimension,
@@ -26,6 +28,7 @@ import {
 import { ExposureEditor } from "./ExposureEditor"
 import { ExposureLegend } from "./ExposureLegend"
 import { ExposureSliceDialog } from "./ExposureSliceDialog"
+import { RegionMap } from "./RegionMap"
 
 interface ExposureView {
   slices: ExposureSlice[]
@@ -92,6 +95,9 @@ export function useExposureView(
             <ExposureSliceDialog
               code={openSlice}
               dimension={dimension}
+              percentage={
+                slices.find(({ code }) => code === openSlice)?.percentage ?? 0
+              }
               parts={parts}
               byKey={byKey}
               currency={currency}
@@ -125,7 +131,7 @@ export function useExposureChart(
   chartProps: Partial<ComponentProps<typeof InvestmentDistributionChart>> | null
   dialogs: ReactNode
 } {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { slices, select, emptyContent, dialogs } = useExposureView(
     positions,
     dimension,
@@ -142,6 +148,24 @@ export function useExposureChart(
         percentage,
         color: exposureColor(code),
       })),
+      chart: dimension === "REGION" && (
+        <RegionMap
+          slices={slices}
+          currency={currency}
+          onSelect={select}
+          caption={
+            <span className="text-xl font-light">
+              <Sensitive>
+                {formatCurrency(
+                  slices.reduce((sum, { value }) => sum + value, 0),
+                  locale,
+                  currency,
+                )}
+              </Sensitive>
+            </span>
+          }
+        />
+      ),
       orbitBubbles: undefined,
       chartHeightClassName: "h-[300px] md:h-[380px]",
       onSliceClick: slice => select(slice.id as ExposureCode),

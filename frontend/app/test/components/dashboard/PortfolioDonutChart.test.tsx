@@ -97,6 +97,24 @@ describe("PortfolioDonutChart by region and by sector", () => {
     expect(tile("Japan").querySelector("svg")).toBeNull()
   })
 
+  it("shows the regions on a map, where they open too", () => {
+    render(<Chart positions={[world, unknown]} />)
+    show(en.exposure.sector)
+    expect(screen.queryByTestId("region-map")).toBeNull()
+
+    show(en.exposure.region)
+    const onMap = (code: string) =>
+      screen.getByTestId("region-map").querySelector(`[data-region=${code}]`)!
+    fireEvent.pointerMove(onMap("JAPAN"))
+    expect(screen.getByTestId("region-map")).toHaveTextContent("Japan27.0%")
+
+    // nothing is held there
+    fireEvent.click(onMap("AFRICA"))
+    expect(screen.queryByTestId("exposure-slice")).toBeNull()
+    fireEvent.click(onMap("JAPAN"))
+    expect(screen.getByTestId("exposure-slice")).toHaveTextContent("World ETF")
+  })
+
   it("shows only the largest ones until the rest are asked for", () => {
     exposures.holdings = [
       holding({

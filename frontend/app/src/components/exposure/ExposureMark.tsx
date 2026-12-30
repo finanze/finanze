@@ -21,13 +21,14 @@ import {
 
 import { cn } from "@/lib/utils"
 import {
+  REGIONS,
   UNKNOWN_EXPOSURE,
   type ExposureCode,
   type ExposureDimension,
   type OTHER_ASSETS,
   type SECTORS,
 } from "@/types/instrumentExposure"
-import { exposureColor } from "@/utils/instrumentExposure"
+import { exposureColor, regionShareColor } from "@/utils/instrumentExposure"
 
 const SECTOR_ICONS: Record<
   | (typeof SECTORS)[number]
@@ -54,15 +55,20 @@ const SECTOR_ICONS: Record<
   UNKNOWN: CircleHelp,
 }
 
-/** What ties a name to its slice: the icon of a sector, or a dot for a region,
- * as most of them have none that would tell them. */
+const isRegion = (code: ExposureCode) =>
+  (REGIONS as readonly ExposureCode[]).includes(code)
+
+/** What ties a name to its slice: the icon of a sector, or a dot for a region
+ * with its color on the map. */
 export function ExposureMark({
   code,
   dimension,
+  percentage,
   className = "h-4 w-4",
 }: {
   code: ExposureCode
   dimension: ExposureDimension
+  percentage: number
   /** The size of the icon. */
   className?: string
 }) {
@@ -70,8 +76,13 @@ export function ExposureMark({
     return (
       <span
         aria-hidden="true"
-        className="h-2.5 w-2.5 shrink-0 rounded-full"
-        style={{ backgroundColor: exposureColor(code) }}
+        className={cn(
+          "h-2.5 w-2.5 shrink-0 rounded-full",
+          isRegion(code) && cn("bg-current", regionShareColor(percentage)),
+        )}
+        style={
+          isRegion(code) ? undefined : { backgroundColor: exposureColor(code) }
+        }
       />
     )
   }

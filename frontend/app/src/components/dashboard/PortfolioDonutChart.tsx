@@ -42,6 +42,7 @@ import { useEntityImages } from "@/hooks/useEntityImages"
 import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
 import { ExposureLegend } from "@/components/exposure/ExposureLegend"
 import { ExposureMark } from "@/components/exposure/ExposureMark"
+import { RegionMap } from "@/components/exposure/RegionMap"
 import { shareText } from "@/components/exposure/exposureText"
 import { useExposureView } from "@/components/exposure/useExposureChart"
 import type {
@@ -247,7 +248,11 @@ export function PortfolioDonutChart({
         <div className="bg-popover border border-border rounded-lg shadow-lg p-3 max-w-xs">
           <div className="flex items-center gap-2 mb-2">
             {dimension ? (
-              <ExposureMark code={data.id} dimension={dimension} />
+              <ExposureMark
+                code={data.id}
+                dimension={dimension}
+                percentage={data.percentage}
+              />
             ) : isEntity ? (
               <div
                 className="w-3 h-3 rounded-full"
@@ -530,6 +535,20 @@ export function PortfolioDonutChart({
     )
   }
 
+  const showsMap = dimension === "REGION" && !exposure.emptyContent
+  const total = (
+    <Sensitive>
+      {dashboardOptions.compactNumbers && !isPrivate ? (
+        formatCompactCurrency(shownTotal, locale, currency)
+      ) : (
+        <FormattedMarketValue
+          value={formatCurrency(shownTotal, locale, currency)}
+          locale={locale}
+        />
+      )}
+    </Sensitive>
+  )
+
   return (
     <div className={cn("space-y-4 w-full", className)}>
       <div className="flex items-center justify-between">
@@ -769,11 +788,32 @@ export function PortfolioDonutChart({
 
       <div className="flex flex-col xl:flex-row xl:items-center items-center">
         <div className="w-full xl:flex-1 flex justify-center">
-          <div className="relative w-full max-w-[280px] xl:max-w-[240px] 2xl:max-w-[280px] aspect-square flex-shrink-0">
+          <div
+            className={cn(
+              "relative w-full flex-shrink-0",
+              showsMap
+                ? "max-w-[520px]"
+                : "max-w-[280px] xl:max-w-[240px] 2xl:max-w-[280px] aspect-square",
+            )}
+          >
             {dimension && exposure.emptyContent ? (
               <div className="flex h-full items-center justify-center">
                 {exposure.emptyContent}
               </div>
+            ) : showsMap ? (
+              <RegionMap
+                slices={exposure.slices}
+                currency={currency}
+                onSelect={exposure.select}
+                caption={
+                  <>
+                    <p className="text-xs text-muted-foreground">
+                      {t.exposure.stocksAndFunds}
+                    </p>
+                    <p className="text-2xl font-light">{total}</p>
+                  </>
+                }
+              />
             ) : (
               <>
                 <ResponsiveContainer width="100%" height="100%">
@@ -847,16 +887,7 @@ export function PortfolioDonutChart({
                         : { fontSize: "1.7rem" }
                     }
                   >
-                    <Sensitive>
-                      {dashboardOptions.compactNumbers && !isPrivate ? (
-                        formatCompactCurrency(shownTotal, locale, currency)
-                      ) : (
-                        <FormattedMarketValue
-                          value={formatCurrency(shownTotal, locale, currency)}
-                          locale={locale}
-                        />
-                      )}
-                    </Sensitive>
+                    {total}
                   </FitText>
                   {!dimension && gainPercentage !== 0 && (
                     <div className="flex items-center gap-1">

@@ -24,6 +24,8 @@ import { RegionCountries } from "./RegionCountries"
 interface ExposureSliceDialogProps {
   code: ExposureCode
   dimension: ExposureDimension
+  /** Of everything that is spread. */
+  percentage: number
   parts: ExposurePart[]
   byKey: ExposureByKey
   currency: string
@@ -35,6 +37,7 @@ interface ExposureSliceDialogProps {
 export function ExposureSliceDialog({
   code,
   dimension,
+  percentage,
   parts,
   byKey,
   currency,
@@ -52,6 +55,7 @@ export function ExposureSliceDialog({
             <ExposureMark
               code={code}
               dimension={dimension}
+              percentage={percentage}
               className="h-5 w-5"
             />
             {t.exposure.codes[code]}

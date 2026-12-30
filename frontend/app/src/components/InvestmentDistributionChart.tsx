@@ -94,6 +94,8 @@ interface InvestmentDistributionChartProps {
   orbitBubbles?: OrbitBubbleItem[]
   orbitBubblesCollapsedHidden?: boolean
   chartHeightClassName?: string
+  /** Another chart of the same data, in place of the ring. */
+  chart?: React.ReactNode
   /** What to show in place of the chart when there is no data. */
   emptyContent?: React.ReactNode
   /** Below the chart, such as a legend. */
@@ -208,6 +210,7 @@ export const InvestmentDistributionChart: React.FC<
   orbitBubbles,
   orbitBubblesCollapsedHidden,
   chartHeightClassName,
+  chart,
   emptyContent,
   footer,
 }) => {
@@ -326,6 +329,20 @@ export const InvestmentDistributionChart: React.FC<
           <div className="min-h-64 flex-1 flex items-center justify-center text-gray-500 dark:text-gray-400">
             {emptyContent ?? t.common.noDataAvailable}
           </div>
+        </div>
+      )
+    }
+    if (chart) {
+      return (
+        <div
+          className={cn(
+            "mx-auto flex w-full max-w-[640px] flex-col",
+            containerClassName,
+          )}
+        >
+          {header}
+          <div className="py-4">{chart}</div>
+          {footer}
         </div>
       )
     }

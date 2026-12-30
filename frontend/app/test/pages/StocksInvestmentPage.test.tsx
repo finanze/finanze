@@ -125,6 +125,7 @@ vi.mock("@/components/InvestmentEvolutionTimeline", () => ({
 vi.mock("@/components/InvestmentDistributionChart", () => ({
   InvestmentDistributionChart: ({
     toggleConfig,
+    chart,
     footer,
   }: ComponentProps<typeof InvestmentDistributionChart>) => (
     <div>
@@ -133,6 +134,7 @@ vi.mock("@/components/InvestmentDistributionChart", () => ({
           {label}
         </button>
       ))}
+      {chart}
       {footer}
     </div>
   ),
@@ -452,6 +454,7 @@ describe("StocksInvestmentPage regions and sectors", () => {
 
     fireEvent.click(screen.getByRole("button", { name: en.exposure.region }))
     expect(share("United States")).toHaveTextContent("57.69%")
+    expect(screen.getByTestId("region-map")).toBeInTheDocument()
     expect(share("No data")).toHaveTextContent("42.31%")
 
     fireEvent.click(

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 
 import type { EntitiesPosition } from "@/types/position"
 import {
-  REGIONS,
   SECTORS,
   type ExposureHolding,
   type ExposureWeights,
@@ -10,6 +9,7 @@ import {
 import {
   distributeExposure,
   exposureColor,
+  regionShareColor,
   exposureKey,
   exposureParts,
   heldInstrumentKeys,
@@ -140,7 +140,19 @@ describe("roundedWeights", () => {
 })
 
 describe("exposureColor", () => {
-  it.each([REGIONS, SECTORS])("tells them all apart", (...codes) => {
-    expect(new Set(codes.map(exposureColor)).size).toBe(codes.length)
+  it("tells the sectors apart", () => {
+    expect(new Set(SECTORS.map(exposureColor)).size).toBe(SECTORS.length)
+  })
+})
+
+describe("regionShareColor", () => {
+  it.each([
+    [0.2, 4.99],
+    [5, 9.99],
+    [10, 19.99],
+    [20, 49.99],
+    [50, 100],
+  ])("is the same from %s to %s %%", (from, to) => {
+    expect(regionShareColor(from)).toBe(regionShareColor(to))
   })
 })

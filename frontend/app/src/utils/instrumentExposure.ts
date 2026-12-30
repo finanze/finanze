@@ -35,9 +35,9 @@ export interface ExposurePart {
 
 export type ExposureByKey = ReadonlyMap<string, ExposureHolding>
 
-// One for each code, so it keeps it whatever is filtered. In this order the
+// One for each sector, so it keeps it whatever is filtered. In this order the
 // ones that use to be next to each other are told apart, also when color blind
-const SERIES_COLORS = [
+const SECTOR_COLORS = [
   "#257de0",
   "#f47230",
   "#00b894",
@@ -49,14 +49,11 @@ const SERIES_COLORS = [
   "#2fb5dc",
   "#b0307a",
   "#84b816",
-  "#0080a0",
-  "#b5562b",
 ]
 const UNKNOWN_COLOR = "hsl(var(--muted-foreground) / 0.3)"
 
 const COLORS = new Map<string, string>([
-  ...REGIONS.map((code, i) => [code, SERIES_COLORS[i]] as const),
-  ...SECTORS.map((code, i) => [code, SERIES_COLORS[i]] as const),
+  ...SECTORS.map((code, i) => [code, SECTOR_COLORS[i]] as const),
   ["FIXED_INCOME", "#64748b"],
   ["CASH", "#94a3b8"],
   ["COMMODITY", "#a68a5b"],
@@ -64,8 +61,24 @@ const COLORS = new Map<string, string>([
   ["OTHER", "#a8a29e"],
 ])
 
+/** The color of anything but a region, which has the one of its share. */
 export const exposureColor = (code: string): string =>
   COLORS.get(code) ?? UNKNOWN_COLOR
+
+// From each of these percentages on, a region has the next color. Against a
+// dark background the largest ones are the lightest
+const SHARE_STEPS = [5, 10, 20, 50]
+const SHARE_COLORS = [
+  "text-[#b7d3f6] dark:text-[#1c4a86]",
+  "text-[#86b6ef] dark:text-[#256abf]",
+  "text-[#5598e7] dark:text-[#3987e5]",
+  "text-[#2a78d6] dark:text-[#86b6ef]",
+  "text-[#184f95] dark:text-[#cde2fb]",
+]
+
+/** The class with the color of a region on the map and in its legend. */
+export const regionShareColor = (percentage: number): string =>
+  SHARE_COLORS[SHARE_STEPS.filter(step => percentage >= step).length]
 
 /** What the shares of an instrument can be in. */
 export const SHARE_CODES: Record<ExposureDimension, readonly ExposureCode[]> = {
