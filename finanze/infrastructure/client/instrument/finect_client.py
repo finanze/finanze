@@ -1,4 +1,5 @@
 import codecs
+import json
 import logging
 from datetime import date, datetime
 from typing import Optional
@@ -11,6 +12,7 @@ from domain.instrument import (
     InstrumentOverview,
     InstrumentType,
 )
+from domain.instrument_code import instrument_code
 from domain.instrument_exposure import (
     AssetBucket,
     ExposureSource,
@@ -54,8 +56,18 @@ _REGIONS = {
 _SECTORS = {sector.value.replace("_", " ").title(): sector for sector in Sector}
 
 
+# the page of a product carries, as text inside a script, what its API answers
+_PAGE_DATA = "window.INITIAL_STATE="
+_PAGE_SECTIONS = {
+    "funds": "fondos-inversion",
+    "etfs": "etfs",
+    "plans": "planes-pensiones",
+}
+
+
 class FinectClient:
     BASE_URL = "https://api.finect.com/v4"
+    WEB_URL = "https://www.finect.com"
     API_KEY = "BtpdnaHkD4F6L5IIiajyWnlHhkrt8Nu5"
 
     def __init__(self):
@@ -276,32 +288,12 @@ class FinectClient:
         self, query: str, instrument_type: InstrumentType
     ) -> Optional[InstrumentInfo]:
         isin = query.strip()
-        params = {"expand": "documents,breakdown,stats/performance"}
+        expand = "documents,breakdown,stats/performance"
         product_type = (
             "funds" if instrument_type == InstrumentType.MUTUAL_FUND else "etfs"
         )
-        response = await self._session.get(
-            f"{self.BASE_URL}/products/collectives/{product_type}/{isin}",
-            params=params,
-            timeout=10,
-        )
-        if not response.ok:
-            body = await response.text()
-            self._log.error(
-                "Finect get_instrument_info error status=%s body=%s",
-                response.status,
-                body,
-            )
-            if response.status == 404:
-                return None
-            response.raise_for_status()
-
-        data = await response.json()
-        if not isinstance(data, dict):
-            return None
-
-        item = data.get("data")
-        if not isinstance(item, dict):
+        item = await self._get_product(product_type, isin, expand)
+        if item is None:
             return None
 
         name = (item.get("class") or {}).get("name") or item.get("name")
@@ -337,15 +329,9 @@ class FinectClient:
         """None when it does not know the product or what it holds. It knows
         pension plans by the number the supervisor gave them."""
         path = _COMPOSITION_PATHS.get(kind, "funds")
-        response = await self._session.get(
-            f"{self.BASE_URL}/products/collectives/{path}/{code}",
-            params={"expand": "breakdown"},
-            timeout=15,
-        )
-        if response.status == 404:
+        item = await self._get_product(path, code, "breakdown")
+        if item is None:
             return None
-        response.raise_for_status()
-        item = (await response.json()).get("data") or {}
         breakdown = {
             part["type"]: [
                 (row["drawer"], _net(row["values"])) for row in part["items"]
@@ -359,6 +345,55 @@ class FinectClient:
             sectors=add_up(breakdown.get("stock-sector", []), _SECTORS.get),
         )
         return composition if composition.assets else None
+
+    async def _get_product(self, path: str, code: str, expand: str) -> Optional[dict]:
+        """What the API says of a product or, if it fails, its public page. None
+        when Finect does not know it."""
+        response = None
+        try:
+            response = await self._session.get(
+                f"{self.BASE_URL}/products/collectives/{path}/{code}",
+                params={"expand": expand},
+                timeout=10,
+            )
+            body = await response.json()
+            # a bare 404 may also mean that the API is no longer there
+            if response.status == 404 and body.get("code") == 404:
+                return None
+            response.raise_for_status()
+            return body["data"]
+        except Exception as e:
+            asked_too_much = response is not None and response.status == 429
+            if asked_too_much or instrument_code(code) is None:
+                raise
+            self._log.warning(
+                "The API of Finect failed for %s, reading its page: %s",
+                code,
+                type(e).__name__,
+            )
+        return await self._read_page(path, code)
+
+    async def _read_page(self, path: str, code: str) -> Optional[dict]:
+        response = await self._session.get(
+            f"{self.WEB_URL}/{_PAGE_SECTIONS[path]}/{code}",
+            headers={"Accept": "text/html"},
+            follow_redirects=True,
+            timeout=15,
+        )
+        if response.status == 404:
+            return None
+        response.raise_for_status()
+        return read_product(await response.text(), code)
+
+
+def read_product(page: str, code: str) -> dict:
+    """The product a page of Finect is about, as its API gives it."""
+    start = page.index(_PAGE_DATA) + len(_PAGE_DATA)
+    state, _ = json.JSONDecoder().raw_decode(page, start)
+    product = json.loads(state)["fund"]["fund"]["model"]
+    if product["isin"].upper() != code.upper():
+        raise ValueError(f"The page is about {product['isin']}, not {code}")
+    return product
 
 
 def _net(values: dict) -> Dezimal:

@@ -283,7 +283,7 @@ class DeferredComponents:
         self.inst_provider = InstrumentProviderAdapter(
             enabled_clients=(
                 (["ft"] if INCLUDE_CONNECTIONS else [])
-                + ["yf", "finect", "tv", "ee", "le"]
+                + ["yf", "finect", "qf", "tv", "ee", "le"]
             )
         )
 
