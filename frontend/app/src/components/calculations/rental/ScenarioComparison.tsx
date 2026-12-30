@@ -330,7 +330,11 @@ export function ScenarioComparison({
   )
 }
 
-export function ScenarioDot({ scenario }: { scenario: RentalScenario }) {
+export function ScenarioDot({
+  scenario,
+}: {
+  scenario: Pick<RentalScenario, "slot">
+}) {
   return (
     <span
       className="h-2.5 w-2.5 shrink-0 rounded-full"

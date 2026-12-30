@@ -273,6 +273,13 @@ const LAZY_PATTERNS = [
   "finanze/application/use_cases/calculate_loan.py",
   "finanze/application/use_cases/calculate_rental.py",
   "finanze/application/use_cases/calculate_savings.py",
+  // The loan calculator, with its repayments ahead of time
+  "finanze/domain/loan_simulation.py",
+  "finanze/domain/use_cases/simulate_loan.py",
+  "finanze/application/ports/loan_simulator_port.py",
+  "finanze/application/use_cases/simulate_loan.py",
+  "finanze/infrastructure/calculations/loan_simulator.py",
+  "finanze/infrastructure/controller/routes/simulate_loan.py",
   "finanze/application/use_cases/get_euribor_rates.py",
   "finanze/application/use_cases/forecast.py",
   "finanze/application/use_cases/update_contributions.py",

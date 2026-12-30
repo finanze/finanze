@@ -59,7 +59,7 @@ export function NumberField({
           aria-describedby={note ? `${id}-note` : undefined}
           className={cn(
             suffix.length > 1 && "pr-14",
-            action && "pr-12",
+            action && (suffix.length > 3 ? "pr-20" : "pr-12"),
             isInvalid && "border-red-500 focus-visible:ring-red-500",
           )}
         />

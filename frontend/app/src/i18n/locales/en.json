@@ -4639,7 +4639,8 @@
     "title": "Calculations",
     "tabs": {
       "savings": "Savings",
-      "rental": "Rental"
+      "rental": "Rental",
+      "loan": "Loan"
     },
     "saved": {
       "title": "Saved calculations",
@@ -4668,6 +4669,162 @@
         "load": "The saved calculations could not be loaded.",
         "save": "The calculation could not be saved.",
         "delete": "The calculation could not be deleted."
+      }
+    },
+    "loan": {
+      "title": "Loan",
+      "load": "Load a loan",
+      "simulate": "Simulate a repayment",
+      "empty": {
+        "title": "Type how much you borrow",
+        "description": "The installments are worked out as you type.",
+        "incomplete": "Fill in the loan details"
+      },
+      "error": "The loan could not be calculated.",
+      "sections": {
+        "repayments": "Early repayments"
+      },
+      "fields": {
+        "amount": "Amount",
+        "price": "Price",
+        "downPayment": "Down payment",
+        "interestRate": "Interest rate",
+        "term": "Term",
+        "installment": "Installment",
+        "frequency": "Frequency",
+        "firstInstallment": "First installment",
+        "since": "From",
+        "newRate": "New rate",
+        "fee": "Early repayment fee"
+      },
+      "units": {
+        "years": "years",
+        "installments": "installments"
+      },
+      "askDownPayment": "Making a down payment?",
+      "withoutDownPayment": "No down payment",
+      "borrowed": "You borrow {amount}",
+      "askInstallment": "Already know the installment?",
+      "backToTerm": "Back to the term",
+      "installmentTooLow": "With that installment the loan is not paid off in 50 years.",
+      "askRateChange": "Does the rate change later on?",
+      "addRateChange": "Another rate change",
+      "removeRateChange": "Remove rate change",
+      "feeHint": "What the bank charges on the money you repay early.",
+      "withoutRepayments": "Without repayments",
+      "interestsOf": "{amount} in interest",
+      "savesOf": "You save {amount}",
+      "losesOf": "You lose {amount}",
+      "sooner": "{time} sooner",
+      "table": "Amortization schedule",
+      "figures": {
+        "interests": "Interest",
+        "shareOfLoan": "{share} of what you borrow",
+        "atTheEnd": "{amount} at the end",
+        "total": "You pay in total",
+        "end": "Last installment",
+        "installments": "{count} installments"
+      },
+      "views": {
+        "installments": "Installments",
+        "debt": "Debt",
+        "worth": "Worth it?",
+        "options": "How much and when"
+      },
+      "hints": {
+        "installments": "How much of each installment is interest and how much pays back what you borrowed.",
+        "noLongerPaid": "The striped part is what you no longer pay.",
+        "debt": "What you owe at each moment, until it is paid off.",
+        "worth": "What you win or lose compared with not repaying and investing that same money, counted when the loan would have ended. The installments you save are invested too.",
+        "options": "What a single repayment saves by amount and date, with the fee already taken off. Tap a box to compare it."
+      },
+      "grouping": {
+        "installment": "By installment",
+        "year": "By year"
+      },
+      "chart": {
+        "title": "What you pay in each installment",
+        "number": "Installment {number}",
+        "date": "Date",
+        "year": "Year",
+        "installment": "Installment",
+        "installments": "Installments",
+        "interests": "Interest",
+        "principal": "Principal",
+        "repaid": "You repay",
+        "fee": "Fee",
+        "before": "Installment without repaying",
+        "outstanding": "Left to pay",
+        "noLongerPaid": "No longer paid"
+      },
+      "worth": {
+        "title": "Advantage of repaying by what your money yields",
+        "expectedReturn": "Your money yields per year, after taxes",
+        "betterToRepay": "Better to repay",
+        "betterToInvest": "Better to invest it",
+        "repay": "Better to repay",
+        "invest": "Better to invest",
+        "ifYields": "If it yields {rate}"
+      },
+      "options": {
+        "tooShort": "The loan is too short to compare dates.",
+        "lessInstallment": "−{amount} each"
+      },
+      "comparison": {
+        "scenario": "Scenario",
+        "repaid": "You repay {amount}",
+        "savings": "You save",
+        "afterFees": "After a {amount} fee",
+        "inInterests": "In interest",
+        "end": "Last installment",
+        "same": "Same",
+        "installment": "Installment after",
+        "less": "{amount} less",
+        "worthIt": "Worth it if your money yields less than",
+        "perYear": "Per year, after taxes",
+        "never": "Never"
+      },
+      "repayments": {
+        "hint": "Try what changes if you pay money back early.",
+        "add": "Add a repayment",
+        "another": "Another repayment",
+        "remove": "Remove repayment",
+        "compareWith": {
+          "TERM": "Compare with a shorter term",
+          "INSTALLMENT": "Compare with a lower installment"
+        },
+        "amount": "Amount",
+        "frequency": "How often",
+        "date": "When",
+        "since": "From",
+        "until": "Until",
+        "untilTheEnd": "Until the end",
+        "effect": "What goes down",
+        "effects": {
+          "TERM": "Shorter term",
+          "INSTALLMENT": "Lower installment"
+        },
+        "frequencies": {
+          "ONCE": "Once",
+          "MONTHLY": "Every month",
+          "QUARTERLY": "Every quarter",
+          "YEARLY": "Every year"
+        },
+        "errors": {
+          "beforeLoan": "Before the loan starts",
+          "untilBeforeDate": "Before the first one"
+        },
+        "names": {
+          "empty": "No repayments",
+          "ONCE": "{amount} in {date}",
+          "MONTHLY": "{amount} a month",
+          "QUARTERLY": "{amount} a quarter",
+          "YEARLY": "{amount} a year",
+          "effects": {
+            "TERM": "term",
+            "INSTALLMENT": "installment"
+          }
+        }
       }
     },
     "rental": {

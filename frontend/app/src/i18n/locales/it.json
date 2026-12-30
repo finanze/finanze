@@ -4632,7 +4632,8 @@
     "title": "Calcoli",
     "tabs": {
       "savings": "Risparmio",
-      "rental": "Affitto"
+      "rental": "Affitto",
+      "loan": "Prestito"
     },
     "saved": {
       "title": "Calcoli salvati",
@@ -4661,6 +4662,162 @@
         "load": "Impossibile caricare i calcoli salvati.",
         "save": "Impossibile salvare il calcolo.",
         "delete": "Impossibile eliminare il calcolo."
+      }
+    },
+    "loan": {
+      "title": "Prestito",
+      "load": "Carica un prestito",
+      "simulate": "Simula un rimborso",
+      "empty": {
+        "title": "Scrivi quanto chiedi",
+        "description": "Le rate si calcolano mentre scrivi.",
+        "incomplete": "Completa i dati del prestito"
+      },
+      "error": "Non è stato possibile calcolare il prestito.",
+      "sections": {
+        "repayments": "Rimborsi anticipati"
+      },
+      "fields": {
+        "amount": "Importo",
+        "price": "Prezzo",
+        "downPayment": "Anticipo",
+        "interestRate": "Interesse (TAN)",
+        "term": "Durata",
+        "installment": "Rata",
+        "frequency": "Frequenza",
+        "firstInstallment": "Prima rata",
+        "since": "A partire dal",
+        "newRate": "Nuovo tasso",
+        "fee": "Commissione di rimborso"
+      },
+      "units": {
+        "years": "anni",
+        "installments": "rate"
+      },
+      "askDownPayment": "Versi un anticipo?",
+      "withoutDownPayment": "Senza anticipo",
+      "borrowed": "Chiedi {amount}",
+      "askInstallment": "Sai già la rata?",
+      "backToTerm": "Torna alla durata",
+      "installmentTooLow": "Con questa rata il prestito non si estingue in 50 anni.",
+      "askRateChange": "Il tasso cambia più avanti?",
+      "addRateChange": "Altro cambio di tasso",
+      "removeRateChange": "Rimuovi cambio di tasso",
+      "feeHint": "Quanto addebita la banca su ciò che rimborsi.",
+      "withoutRepayments": "Senza rimborsi",
+      "interestsOf": "{amount} di interessi",
+      "savesOf": "Risparmi {amount}",
+      "losesOf": "Perdi {amount}",
+      "sooner": "{time} prima",
+      "table": "Piano di ammortamento",
+      "figures": {
+        "interests": "Interessi",
+        "shareOfLoan": "{share} di quanto chiedi",
+        "atTheEnd": "Alla fine {amount}",
+        "total": "Paghi in totale",
+        "end": "Ultima rata",
+        "installments": "{count} rate"
+      },
+      "views": {
+        "installments": "Rate",
+        "debt": "Debito",
+        "worth": "Conviene?",
+        "options": "Quanto e quando"
+      },
+      "hints": {
+        "installments": "Quanta parte di ogni rata sono interessi e quanta restituisce il prestito.",
+        "noLongerPaid": "La parte tratteggiata è ciò che non paghi più.",
+        "debt": "Quanto devi in ogni momento, fino all'ultima rata.",
+        "worth": "Quanto guadagni o perdi rispetto a non rimborsare e investire gli stessi soldi, contato quando il prestito sarebbe finito. Anche le rate risparmiate si investono.",
+        "options": "Quanto risparmi con un solo rimborso secondo l'importo e la data, tolta la commissione. Tocca una casella per confrontarla."
+      },
+      "grouping": {
+        "installment": "Per rata",
+        "year": "Per anno"
+      },
+      "chart": {
+        "title": "Quanto paghi in ogni rata",
+        "number": "Rata {number}",
+        "date": "Data",
+        "year": "Anno",
+        "installment": "Rata",
+        "installments": "Rate",
+        "interests": "Interessi",
+        "principal": "Capitale",
+        "repaid": "Rimborsi",
+        "fee": "Commissione",
+        "before": "Rata senza rimborsi",
+        "outstanding": "Resta da pagare",
+        "noLongerPaid": "Non lo paghi più"
+      },
+      "worth": {
+        "title": "Vantaggio di rimborsare secondo il rendimento dei tuoi soldi",
+        "expectedReturn": "I tuoi soldi rendono all'anno, dopo le tasse",
+        "betterToRepay": "Meglio rimborsare",
+        "betterToInvest": "Meglio investirli",
+        "repay": "Meglio rimborsare",
+        "invest": "Meglio investire",
+        "ifYields": "Se rendono il {rate}"
+      },
+      "options": {
+        "tooShort": "Il prestito dura troppo poco per confrontare le date.",
+        "lessInstallment": "−{amount} a rata"
+      },
+      "comparison": {
+        "scenario": "Scenario",
+        "repaid": "Rimborsi {amount}",
+        "savings": "Risparmi",
+        "afterFees": "Dopo {amount} di commissione",
+        "inInterests": "In interessi",
+        "end": "Ultima rata",
+        "same": "Uguale",
+        "installment": "Rata dopo",
+        "less": "{amount} in meno",
+        "worthIt": "Conviene se i tuoi soldi rendono meno del",
+        "perYear": "All'anno, dopo le tasse",
+        "never": "Mai"
+      },
+      "repayments": {
+        "hint": "Prova cosa cambia se restituisci soldi in anticipo.",
+        "add": "Aggiungi rimborso",
+        "another": "Altro rimborso",
+        "remove": "Rimuovi rimborso",
+        "compareWith": {
+          "TERM": "Confronta con una durata minore",
+          "INSTALLMENT": "Confronta con una rata minore"
+        },
+        "amount": "Importo",
+        "frequency": "Ogni quanto",
+        "date": "Quando",
+        "since": "Dal",
+        "until": "Fino al",
+        "untilTheEnd": "Fino alla fine",
+        "effect": "Cosa diminuisce",
+        "effects": {
+          "TERM": "Durata minore",
+          "INSTALLMENT": "Rata minore"
+        },
+        "frequencies": {
+          "ONCE": "Una volta",
+          "MONTHLY": "Ogni mese",
+          "QUARTERLY": "Ogni trimestre",
+          "YEARLY": "Ogni anno"
+        },
+        "errors": {
+          "beforeLoan": "Prima dell'inizio del prestito",
+          "untilBeforeDate": "Prima del primo"
+        },
+        "names": {
+          "empty": "Nessun rimborso",
+          "ONCE": "{amount} a {date}",
+          "MONTHLY": "{amount} al mese",
+          "QUARTERLY": "{amount} al trimestre",
+          "YEARLY": "{amount} all'anno",
+          "effects": {
+            "TERM": "durata",
+            "INSTALLMENT": "rata"
+          }
+        }
       }
     },
     "rental": {

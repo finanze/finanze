@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { motion } from "framer-motion"
-import { House, PiggyBank } from "lucide-react"
+import { HandCoins, House, PiggyBank } from "lucide-react"
+import { LoanCalculator } from "@/components/calculations/loan/LoanCalculator"
 import { RentalCalculator } from "@/components/calculations/rental/RentalCalculator"
 import { SavingsCalculator } from "@/components/calculations/SavingsCalculator"
 import {
@@ -12,10 +13,14 @@ import { useCalculations, useSessionState } from "@/context/CalculationsContext"
 import { useI18n } from "@/i18n"
 import { useSkipMountAnimation } from "@/lib/animations"
 
-const CALCULATION_TABS = ["savings", "rental"] as const
+const CALCULATION_TABS = ["savings", "rental", "loan"] as const
 type CalculationTab = (typeof CALCULATION_TABS)[number]
 
-const CALCULATORS = { savings: SavingsCalculator, rental: RentalCalculator }
+const CALCULATORS = {
+  savings: SavingsCalculator,
+  rental: RentalCalculator,
+  loan: LoanCalculator,
+}
 
 export default function CalculationsPage() {
   const { t } = useI18n()
@@ -44,6 +49,7 @@ export default function CalculationsPage() {
   const tabs: PageTab<CalculationTab>[] = [
     { key: "savings", label: t.calculations.tabs.savings, Icon: PiggyBank },
     { key: "rental", label: t.calculations.tabs.rental, Icon: House },
+    { key: "loan", label: t.calculations.tabs.loan, Icon: HandCoins },
   ]
 
   return (

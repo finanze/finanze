@@ -29,6 +29,10 @@ import type {
 } from "@/components/manual/manualPositionTypes"
 import { convertCurrency } from "@/utils/financialDataUtils"
 import {
+  hasInstallmentsLeft,
+  type LoanCalculatorState,
+} from "@/utils/loanCalculation"
+import {
   formatCurrency,
   formatDate,
   formatIban,
@@ -78,6 +82,7 @@ import {
   Landmark,
   EyeOff,
   Hash,
+  Calculator,
 } from "lucide-react"
 import {
   ProductType,
@@ -2988,6 +2993,7 @@ function BankLoansSection({
   onToggleCollapsed,
   onBeginCreditCreate,
 }: BankLoansSectionProps) {
+  const navigate = useNavigate()
   const isMobile = useMediaQuery("(max-width: 767px)")
   const {
     asset,
@@ -3645,6 +3651,23 @@ function BankLoansSection({
                           </span>
                         </div>
                       </div>
+                    )}
+
+                    {!isEditMode && hasInstallmentsLeft(position) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          navigate("/calculations?tab=loan", {
+                            state: {
+                              loanId: position.entryId,
+                            } satisfies LoanCalculatorState,
+                          })
+                        }
+                      >
+                        <Calculator className="mr-1.5 h-4 w-4" />
+                        {t.calculations.loan.simulate}
+                      </Button>
                     )}
                   </ExpandableDebtDetails>
 

@@ -15,6 +15,7 @@ MAX_SAVED_CALCULATION_DATA_LENGTH = 200_000
 class SavedCalculationType(str, Enum):
     SAVINGS = "SAVINGS"
     RENTAL = "RENTAL"
+    LOAN = "LOAN"
 
 
 @dataclass

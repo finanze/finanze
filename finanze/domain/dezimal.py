@@ -37,6 +37,9 @@ class Dezimal:
     def __repr__(self) -> str:
         return f"D({self.val!s})"
 
+    def __deepcopy__(self, _memo: dict) -> Self:
+        return self
+
     def __hash__(self) -> int:
         return hash(self.val)
 

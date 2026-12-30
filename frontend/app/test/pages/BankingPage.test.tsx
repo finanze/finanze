@@ -8,7 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
-import { MemoryRouter } from "react-router-dom"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -500,6 +500,42 @@ describe("Responsive banking loans and credits", () => {
     expect(
       screen.queryByRole("button", { name: new RegExp(en.common.viewDetails) }),
     ).not.toBeInTheDocument()
+  })
+
+  it("sends to the calculator only the loans with something left to pay", async () => {
+    setPositions(
+      {},
+      {},
+      {
+        "bank-a": [
+          makeLoan(),
+          makeLoan({ id: "paid", name: "Paid loan", principal_outstanding: 0 }),
+        ],
+      },
+    )
+    const Sent = () => {
+      const { pathname, search, state } = useLocation()
+      return <output>{JSON.stringify([pathname + search, state])}</output>
+    }
+    render(
+      <MemoryRouter initialEntries={["/banking"]}>
+        <ModalRegistryProvider>
+          <Routes>
+            <Route path="/banking" element={<BankingPage />} />
+            <Route path="*" element={<Sent />} />
+          </Routes>
+        </ModalRegistryProvider>
+      </MemoryRouter>,
+    )
+
+    const name = en.calculations.loan.simulate
+    expect(
+      within(getCard("Paid loan")).queryByRole("button", { name }),
+    ).toBeNull()
+    fireEvent.click(within(getCard("Home loan")).getByRole("button", { name }))
+    expect(screen.getByRole("status")).toHaveTextContent(
+      '["/calculations?tab=loan",{"loanId":"home-loan"}]',
+    )
   })
 
   it("updates when resizing without leaking mobile collapse state into desktop", async () => {

@@ -104,7 +104,7 @@ export interface RentalScenario {
   inputs: RentalScenarioInputs
 }
 
-export const scenarioColor = ({ slot }: RentalScenario) =>
+export const scenarioColor = ({ slot }: Pick<RentalScenario, "slot">) =>
   `hsl(var(--scenario-${slot + 1}))`
 
 export const DEFAULT_INPUTS: RentalScenarioInputs = {
@@ -227,7 +227,7 @@ const amountOf = (text: string, unit: AmountUnit, price: number) =>
 export const isPriced = (inputs: RentalScenarioInputs) =>
   numberOf(inputs.price) > 0
 
-const isWithin = (value: number, { min, max, integer }: FieldRange) =>
+export const isWithin = (value: number, { min, max, integer }: FieldRange) =>
   value >= min && value <= max && (!integer || Number.isInteger(value))
 
 /** Nothing is wrong with a loan until its amount is typed. */

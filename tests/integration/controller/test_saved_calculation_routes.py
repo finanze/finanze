@@ -126,18 +126,25 @@ async def test_lifecycle(http):
     savings = await (
         await _create(http, type="SAVINGS", data={"years": "10"})
     ).get_json()
-    assert [c["id"] for c in await _all(http)] == [created["id"], savings["id"]]
+    loan = await (
+        await _create(http, type="LOAN", data={"principal": "150000"})
+    ).get_json()
+    assert [c["id"] for c in await _all(http)] == [
+        created["id"],
+        savings["id"],
+        loan["id"],
+    ]
 
     response = await http.delete(f"{URL}/{created['id']}")
     assert response.status_code == 204
-    assert await _all(http) == [savings]
+    assert await _all(http) == [savings, loan]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "body",
     [
-        {"type": "LOAN"},
+        {"type": "OTHER"},
         {"type": None},
         {"name": None},
         {"name": 3},

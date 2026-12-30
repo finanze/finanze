@@ -4651,7 +4651,8 @@
     "title": "Cálculos",
     "tabs": {
       "savings": "Ahorro",
-      "rental": "Alquiler"
+      "rental": "Alquiler",
+      "loan": "Préstamo"
     },
     "saved": {
       "title": "Cálculos guardados",
@@ -4680,6 +4681,162 @@
         "load": "No se han podido cargar los cálculos guardados.",
         "save": "No se ha podido guardar el cálculo.",
         "delete": "No se ha podido eliminar el cálculo."
+      }
+    },
+    "loan": {
+      "title": "Préstamo",
+      "load": "Cargar un préstamo",
+      "simulate": "Simular amortización",
+      "empty": {
+        "title": "Escribe cuánto pides",
+        "description": "Las cuotas se calculan mientras escribes.",
+        "incomplete": "Completa los datos del préstamo"
+      },
+      "error": "No se ha podido calcular el préstamo.",
+      "sections": {
+        "repayments": "Amortizaciones anticipadas"
+      },
+      "fields": {
+        "amount": "Importe",
+        "price": "Precio",
+        "downPayment": "Entrada",
+        "interestRate": "Interés (TIN)",
+        "term": "Plazo",
+        "installment": "Cuota",
+        "frequency": "Frecuencia",
+        "firstInstallment": "Primera cuota",
+        "since": "A partir de",
+        "newRate": "Interés nuevo",
+        "fee": "Comisión por amortizar"
+      },
+      "units": {
+        "years": "años",
+        "installments": "cuotas"
+      },
+      "askDownPayment": "¿Das una entrada?",
+      "withoutDownPayment": "Sin entrada",
+      "borrowed": "Pides {amount}",
+      "askInstallment": "¿Ya sabes la cuota?",
+      "backToTerm": "Volver al plazo",
+      "installmentTooLow": "Con esa cuota no se acaba de pagar en 50 años.",
+      "askRateChange": "¿Cambia el interés más adelante?",
+      "addRateChange": "Otro cambio de interés",
+      "removeRateChange": "Quitar cambio de interés",
+      "feeHint": "Lo que cobra el banco sobre lo que amortizas.",
+      "withoutRepayments": "Sin amortizar",
+      "interestsOf": "{amount} de intereses",
+      "savesOf": "Ahorras {amount}",
+      "losesOf": "Pierdes {amount}",
+      "sooner": "{time} antes",
+      "table": "Cuadro de amortización",
+      "figures": {
+        "interests": "Intereses",
+        "shareOfLoan": "{share} de lo que pides",
+        "atTheEnd": "Al final, {amount}",
+        "total": "Pagas en total",
+        "end": "Última cuota",
+        "installments": "{count} cuotas"
+      },
+      "views": {
+        "installments": "Cuotas",
+        "debt": "Deuda",
+        "worth": "¿Compensa?",
+        "options": "Cuánto y cuándo"
+      },
+      "hints": {
+        "installments": "Qué parte de cada cuota son intereses y qué parte devuelve lo que pediste.",
+        "noLongerPaid": "Lo rayado es lo que ya no pagas.",
+        "debt": "Lo que debes en cada momento, hasta que acabas de pagar.",
+        "worth": "Lo que ganas o pierdes frente a no amortizar e invertir ese mismo dinero, contado cuando acabaría el préstamo. Las cuotas que te ahorras también se invierten.",
+        "options": "Lo que te ahorras con una sola amortización según la cantidad y la fecha, ya sin la comisión. Pulsa una casilla para compararla."
+      },
+      "grouping": {
+        "installment": "Por cuota",
+        "year": "Por año"
+      },
+      "chart": {
+        "title": "Lo que pagas en cada cuota",
+        "number": "Cuota {number}",
+        "date": "Fecha",
+        "year": "Año",
+        "installment": "Cuota",
+        "installments": "Cuotas",
+        "interests": "Intereses",
+        "principal": "Capital",
+        "repaid": "Amortizas",
+        "fee": "Comisión",
+        "before": "Cuota sin amortizar",
+        "outstanding": "Queda por pagar",
+        "noLongerPaid": "Ya no lo pagas"
+      },
+      "worth": {
+        "title": "Ventaja de amortizar según lo que rinda tu dinero",
+        "expectedReturn": "Tu dinero rinde al año, tras impuestos",
+        "betterToRepay": "Mejor amortizar",
+        "betterToInvest": "Mejor invertirlo",
+        "repay": "Mejor amortizar",
+        "invest": "Mejor invertir",
+        "ifYields": "Si rinde un {rate}"
+      },
+      "options": {
+        "tooShort": "El préstamo dura muy poco para comparar fechas.",
+        "lessInstallment": "−{amount} de cuota"
+      },
+      "comparison": {
+        "scenario": "Escenario",
+        "repaid": "Amortizas {amount}",
+        "savings": "Te ahorras",
+        "afterFees": "Tras {amount} de comisión",
+        "inInterests": "En intereses",
+        "end": "Última cuota",
+        "same": "Igual",
+        "installment": "Cuota después",
+        "less": "{amount} menos",
+        "worthIt": "Compensa si tu dinero rinde menos del",
+        "perYear": "Al año, tras impuestos",
+        "never": "Nunca"
+      },
+      "repayments": {
+        "hint": "Prueba qué cambia si devuelves dinero antes de tiempo.",
+        "add": "Añadir amortización",
+        "another": "Otra amortización",
+        "remove": "Quitar amortización",
+        "compareWith": {
+          "TERM": "Comparar con bajar el plazo",
+          "INSTALLMENT": "Comparar con bajar la cuota"
+        },
+        "amount": "Cantidad",
+        "frequency": "Cada cuánto",
+        "date": "Cuándo",
+        "since": "Desde",
+        "until": "Hasta",
+        "untilTheEnd": "Hasta el final",
+        "effect": "Qué baja",
+        "effects": {
+          "TERM": "Baja el plazo",
+          "INSTALLMENT": "Baja la cuota"
+        },
+        "frequencies": {
+          "ONCE": "Una vez",
+          "MONTHLY": "Cada mes",
+          "QUARTERLY": "Cada trimestre",
+          "YEARLY": "Cada año"
+        },
+        "errors": {
+          "beforeLoan": "Antes de que empiece el préstamo",
+          "untilBeforeDate": "Antes de la primera"
+        },
+        "names": {
+          "empty": "Sin amortizaciones",
+          "ONCE": "{amount} en {date}",
+          "MONTHLY": "{amount} al mes",
+          "QUARTERLY": "{amount} al trimestre",
+          "YEARLY": "{amount} al año",
+          "effects": {
+            "TERM": "plazo",
+            "INSTALLMENT": "cuota"
+          }
+        }
       }
     },
     "rental": {

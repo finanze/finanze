@@ -67,6 +67,7 @@ from domain.use_cases.get_manual_holding_lots import GetManualHoldingLots
 from domain.use_cases.complete_manual_history import CompleteManualHistory
 from domain.use_cases.settle_manual_investment import SettleManualInvestment
 from domain.use_cases.settle_pending_flow import SettlePendingFlow
+from domain.use_cases.simulate_loan import SimulateLoan
 from domain.use_cases.unsettle_manual_investment import UnsettleManualInvestment
 from domain.use_cases.update_contributions import UpdateContributions
 from domain.use_cases.update_crypto_wallet import UpdateCryptoWalletConnection
@@ -153,6 +154,7 @@ class McpUseCases:
     delete_real_estate: DeleteRealEstate
     calculate_savings: CalculateSavings
     calculate_loan: CalculateLoan
+    simulate_loan: SimulateLoan
     calculate_rental: CalculateRental
     forecast: Forecast
     fetch_financial_data: FetchFinancialData

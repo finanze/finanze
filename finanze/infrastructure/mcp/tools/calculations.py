@@ -13,6 +13,7 @@ from domain.earnings_expenses import FlowFrequency
 from domain.forecast import ForecastRequest
 from domain.global_position import InstallmentFrequency, InterestType
 from domain.loan_calculator import LoanCalculationParams
+from domain.loan_simulation import LoanSimulationParams, RepaymentEffect
 from domain.rental_calculator import RentalParams, RentalTax
 from pydantic import BaseModel, Field
 
@@ -108,6 +109,24 @@ class RentalProjectionInput(BaseModel):
     )
 
 
+class LoanRateChangeInput(BaseModel):
+    date: date
+    interest_rate: Decimal = Field(ge=0, description="New annual rate as a fraction.")
+
+
+class LoanRepaymentInput(BaseModel):
+    amount: Decimal = Field(gt=0, description="Repaid each time.")
+    date: date
+    frequency: Optional[FlowFrequency] = Field(
+        default=None, description="To repeat it from that date. Once if omitted."
+    )
+    until: Optional[date] = Field(default=None, description="Last day to repeat it.")
+    effect: RepaymentEffect = Field(
+        default=RepaymentEffect.TERM,
+        description="TERM ends the loan sooner, INSTALLMENT lowers what is paid each time.",
+    )
+
+
 def _dezimal(value: Optional[Decimal]) -> Optional[Dezimal]:
     return Dezimal(value) if value is not None else None
 
@@ -190,6 +209,79 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 principal_outstanding=_dezimal(principal_outstanding),
                 fixed_interest_rate=_dezimal(fixed_interest_rate),
                 installment_frequency=installment_frequency,
+            )
+        )
+
+    @registry.read("Simulate loan", category="calculators")
+    async def simulate_loan(
+        principal: Annotated[Decimal, Field(gt=0, description="Money borrowed.")],
+        interest_rate: Annotated[
+            Decimal, Field(ge=0, description="Annual rate as a fraction.")
+        ],
+        first_installment: Annotated[
+            date,
+            Field(
+                description="Day of the first installment. The loan starts one period before."
+            ),
+        ],
+        installments: Annotated[
+            Optional[int],
+            Field(
+                gt=0, description="How many are paid. Omit it if installment is given."
+            ),
+        ] = None,
+        installment: Annotated[
+            Optional[Decimal],
+            Field(gt=0, description="Paid each time, to work out how long it lasts."),
+        ] = None,
+        frequency: InstallmentFrequency = InstallmentFrequency.MONTHLY,
+        rate_changes: Annotated[
+            Optional[list[LoanRateChangeInput]],
+            Field(description="New rates over time. They change the installment."),
+        ] = None,
+        repayment_fee_rate: Annotated[
+            Decimal,
+            Field(
+                ge=0,
+                le=1,
+                description="Charged on what is repaid ahead of time, as a fraction.",
+            ),
+        ] = Decimal(0),
+        scenarios: Annotated[
+            Optional[list[list[LoanRepaymentInput]]],
+            Field(
+                max_length=20,
+                description="Sets of repayments ahead of time to compare for the same loan.",
+            ),
+        ] = None,
+        returns: Annotated[
+            Optional[list[Decimal]],
+            Field(
+                max_length=20,
+                description="Yearly returns after taxes, as fractions, that the money of the repayments could get instead.",
+            ),
+        ] = None,
+        with_periods: Annotated[
+            bool, Field(description="Adds every installment of each schedule.")
+        ] = False,
+    ):
+        """Loan with constant installments and what changes by repaying part of it ahead of time: interests, end, savings and whether it is worth it. The break-even return is the yearly return after taxes under which repaying beats investing that money, and each advantage is the difference at the end of the original loan for one of the given returns."""
+        return await ucs.simulate_loan.execute(
+            LoanSimulationParams(
+                principal=principal,
+                interest_rate=interest_rate,
+                first_installment=first_installment,
+                installments=installments,
+                installment=installment,
+                frequency=frequency,
+                rate_changes=[c.model_dump() for c in rate_changes or []],
+                repayment_fee_rate=repayment_fee_rate,
+                scenarios=[
+                    [repayment.model_dump() for repayment in repayments]
+                    for repayments in scenarios or []
+                ],
+                returns=returns or [],
+                with_periods=with_periods,
             )
         )
 

@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react"
 import { Check, ChevronDown } from "lucide-react"
 
-import { NumberField } from "@/components/calculations/rental/NumberField"
+import { NumberField } from "@/components/calculations/NumberField"
 import { CountrySelect } from "@/components/CountrySelect"
 import { Collapse } from "@/components/ui/Collapse"
 import { Label } from "@/components/ui/Label"
