@@ -707,6 +707,7 @@
     "confirmRelink": "Confirmer la nouvelle association",
     "confirmRelinkMessage": "La nouvelle association actualisera la connexion externe de {entity}. Continuer ?",
     "sessionExpiredHint": "La session a expiré. Reconnectez-vous pour activer les mises à jour automatiques.",
+    "credentialsRejectedHint": "Identifiants refusés. Reconnectez-vous pour activer les mises à jour automatiques.",
     "externalLinkSuccess": "Connexion bancaire effectuée avec succès.",
     "externalLinkError": "Impossible de finaliser la connexion bancaire. Veuillez réessayer.",
     "externalLinkErrorReason": "Impossible de finaliser la connexion bancaire. Message de la banque ou du fournisseur : « {reason} »"

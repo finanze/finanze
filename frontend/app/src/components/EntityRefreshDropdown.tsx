@@ -6,7 +6,13 @@ import { AnimatedPopup } from "@/components/ui/AnimatedPopup"
 import { useAppContext } from "@/context/AppContext"
 import { useEntityWorkflow } from "@/context/EntityWorkflowContext"
 import { useI18n } from "@/i18n"
-import { Entity, EntityOrigin, EntityStatus, EntityType } from "@/types"
+import {
+  Entity,
+  EntityOrigin,
+  EntityStatus,
+  EntityType,
+  FetchResultCode,
+} from "@/types"
 import { RefreshCw, History, ChevronDown, AlertCircle, X } from "lucide-react"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import { AdaptiveLogo } from "@/components/ui/AdaptiveLogo"
@@ -196,10 +202,13 @@ export function EntityRefreshDropdown({
       : null
   }
 
-  const entityRequiresLogin = (entity: Entity): boolean => {
-    if (!isAutoRefreshCompatibleEntity(entity)) return false
+  const getLoginHint = (entity: Entity): string | null => {
+    if (!isAutoRefreshCompatibleEntity(entity)) return null
     const state = getAutoRefreshEntityState(entity.id)
-    return state ? requiresUserAction(state) : false
+    if (!state || !requiresUserAction(state)) return null
+    return state.lastCode === FetchResultCode.INVALID_CREDENTIALS
+      ? t.entities.credentialsRejectedHint
+      : t.entities.sessionExpiredHint
   }
 
   const entitiesWithLastUpdate = useMemo(() => {
@@ -321,6 +330,7 @@ export function EntityRefreshDropdown({
             {entitiesWithLastUpdate.map(item => {
               if (item.type === "entity") {
                 const { entity, lastUpdatedAt } = item
+                const loginHint = getLoginHint(entity)
                 return (
                   <div
                     key={entity.id}
@@ -355,7 +365,7 @@ export function EntityRefreshDropdown({
                       </div>
                     </div>
                     <div className="flex items-center gap-1">
-                      {entityRequiresLogin(entity) && (
+                      {loginHint && (
                         <Popover>
                           <PopoverTrigger asChild>
                             <button
@@ -371,7 +381,7 @@ export function EntityRefreshDropdown({
                             side="left"
                             align="center"
                           >
-                            {t.entities.sessionExpiredHint}
+                            {loginHint}
                           </PopoverContent>
                         </Popover>
                       )}

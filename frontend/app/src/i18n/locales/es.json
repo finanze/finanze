@@ -705,6 +705,7 @@
     "confirmRelink": "Confirmar re-enlace",
     "confirmRelinkMessage": "Re-enlazar reiniciará la conexión de {entity}. ¿Quieres continuar?",
     "sessionExpiredHint": "Sesión expirada. Inicia sesión de nuevo para habilitar las actualizaciones automáticas.",
+    "credentialsRejectedHint": "Credenciales rechazadas. Inicia sesión de nuevo para habilitar las actualizaciones automáticas.",
     "externalLinkSuccess": "Conexión bancaria completada correctamente.",
     "externalLinkError": "No se pudo completar la conexión bancaria. Inténtalo de nuevo.",
     "externalLinkErrorReason": "No se pudo completar la conexión bancaria. Mensaje del banco o del proveedor: «{reason}»"

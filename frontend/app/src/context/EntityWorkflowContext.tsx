@@ -38,6 +38,7 @@ import {
 import {
   recordAutoRefreshSuccess,
   recordAutoRefreshFailure,
+  recordManualRefreshFailure,
   getAutoRefreshCandidates,
   type AutoRefreshCandidate,
 } from "@/services/autoRefreshService"
@@ -164,10 +165,14 @@ const formatEntityError = (
   fallback: string,
 ): string => (message || fallback).replace("{entity}", entityName)
 
-const failureToastOptions = (code: LoginResultCode | FetchResultCode) =>
-  code === LoginResultCode.BLOCKED || code === FetchResultCode.BLOCKED
-    ? { reportable: false, duration: BLOCKED_TOAST_DURATION_MS }
+const failureToastOptions = (code: LoginResultCode | FetchResultCode) => {
+  if (code === LoginResultCode.BLOCKED || code === FetchResultCode.BLOCKED) {
+    return { reportable: false, duration: BLOCKED_TOAST_DURATION_MS }
+  }
+  return code === FetchResultCode.INVALID_CREDENTIALS
+    ? { reportable: false }
     : undefined
+}
 
 const formatPartialFetchMessage = (
   t: Translations,
@@ -564,6 +569,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
 
       const finishLogin = async (entityAccountId?: string) => {
         updateEntityStatus(selectedEntity.id, EntityStatus.CONNECTED)
+        recordAutoRefreshSuccess(selectedEntity.id)
         if (entityAccountId) {
           updateEntityAccount(
             selectedEntity.id,
@@ -1622,8 +1628,12 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
             t.common.fetchErrorEntity,
           )
           notify(finalMessage, "error", failureToastOptions(response.code))
-          if (silent && entity) {
-            recordAutoRefreshFailure(entity.id, response)
+          if (entity) {
+            if (silent) {
+              recordAutoRefreshFailure(entity.id, response)
+            } else {
+              recordManualRefreshFailure(entity.id, response)
+            }
           }
           if (!silent) {
             resetState({ preserveSelectedFeatures: true })

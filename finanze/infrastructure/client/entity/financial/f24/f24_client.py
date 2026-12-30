@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from datetime import datetime, date
 from typing import Optional
 
@@ -12,6 +13,32 @@ from infrastructure.client.http.http_response import HttpResponse
 from infrastructure.client.http.http_session import new_http_session
 
 DATE_FORMAT = "%Y-%m-%d"
+
+# A wrong password has no code of its own, only its text tells it apart
+_WRONG_CREDENTIALS = re.compile(
+    r"incorrect e-?mail or password|invalid credentials"
+    r"|attempts? remaining|will temporarily block your login",
+    re.IGNORECASE,
+)
+
+# A login is blocked for an hour and an IP address for a day. Signing in from a blocked
+# address resets the passwords of the accounts that used it, so assume the longest one.
+_BLOCK_SECONDS = 24 * 60 * 60
+
+
+def _failed_login(body: dict) -> Optional[EntityLoginResult]:
+    error = str(body.get("error") or "").strip()
+    if body.get("blocked"):
+        return EntityLoginResult(
+            LoginResultCode.BLOCKED,
+            message=error,
+            details={"wait": _BLOCK_SECONDS},
+        )
+    if "error" not in body:
+        return None
+    if _WRONG_CREDENTIALS.search(error):
+        return EntityLoginResult(LoginResultCode.INVALID_CREDENTIALS)
+    return EntityLoginResult(LoginResultCode.UNEXPECTED_ERROR, message=error)
 
 
 class F24APIClient:
@@ -85,6 +112,8 @@ class F24APIClient:
     async def login(self, username: str, password: str) -> EntityLoginResult:
         self._session = new_http_session()
         self._session.headers["Origin"] = self.BASE_URL
+        # Mobile adds the language of the device, but the login errors are read in English
+        self._session.headers["Accept-Language"] = "en"
 
         timezone_name = tzlocal.get_localzone_name()
         timezone_offset = int(
@@ -97,14 +126,9 @@ class F24APIClient:
 
         if auth_response.ok:
             response_body = await auth_response.json()
-            if "error" in response_body:
-                error = response_body["error"].strip()
-                if "Incorrect e-mail or password" in error:
-                    return EntityLoginResult(LoginResultCode.INVALID_CREDENTIALS)
-                else:
-                    return EntityLoginResult(
-                        LoginResultCode.UNEXPECTED_ERROR, message=error
-                    )
+            failed_login = _failed_login(response_body)
+            if failed_login:
+                return failed_login
         else:
             body = await auth_response.text()
             if "maintenance" in body:
@@ -130,14 +154,9 @@ class F24APIClient:
 
         if login_response.ok:
             response_body = await login_response.json()
-            if "error" in response_body:
-                error = response_body["error"].strip()
-                if "Incorrect e-mail or password" in error:
-                    return EntityLoginResult(LoginResultCode.INVALID_CREDENTIALS)
-                else:
-                    return EntityLoginResult(
-                        LoginResultCode.UNEXPECTED_ERROR, message=error
-                    )
+            failed_login = _failed_login(response_body)
+            if failed_login:
+                return failed_login
             else:
                 if (
                     response_body["success"]
@@ -249,7 +268,8 @@ class F24APIClient:
             },
         }
         data = {"q": json.dumps(payload)}
-        return await self._multi_part("/api?cmd=authByLogin", data=data)
+        # site_lang also replaces a language cookie kept from previous logins
+        return await self._multi_part("/api?cmd=authByLogin&site_lang=en", data=data)
 
     async def find_by_ticker(self, ticker: str):
         data = (
@@ -263,6 +283,12 @@ class F24APIClient:
     @cached(
         ttl=3600,
         key_builder=lambda f, self: "f24_allowed_currency_pairs",
+        skip_cache_func=lambda pairs: "error" in pairs,
     )
     async def get_allowed_currency_pairs(self) -> dict:
-        return await self._execute_request("/api?cmd=getAllowedCurrencyPairs", "GET")
+        data = {"q": '{"cmd":"getAllowedCurrencyPairs"}'}
+        resp = await self._multi_part("/api?cmd=getAllowedCurrencyPairs", data=data)
+        pairs = await resp.json()
+        if "error" in pairs:
+            self._log.warning("Could not get currency pairs: %s", pairs["error"])
+        return pairs
