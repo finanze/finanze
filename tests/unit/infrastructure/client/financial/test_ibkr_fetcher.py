@@ -5,14 +5,14 @@ import pytest
 
 from domain.dezimal import Dezimal
 from domain.fetch_result import FetchOptions
-from domain.global_position import ProductType
+from domain.global_position import EquityType, ProductType
 from domain.native_entities import IBKR
 from domain.transactions import TxType
 from infrastructure.client.entity.financial.ibkr import ibkr_fetcher
 from infrastructure.client.entity.financial.ibkr.ibkr_fetcher import IBKRFetcher
 
-ISIN = "US0000000019"
-OTHER_ISIN = "GB0000000027"
+ISIN = "US0000000010"
+OTHER_ISIN = "GB0000000025"
 
 INSTRUMENTS = f"""\
 Financial Instrument Information,Header,Asset Category,Symbol,Description,Conid,Security ID,Multiplier,Type,Code
@@ -279,3 +279,112 @@ async def test_everything_else_is_read_when_dividends_cannot_be(sections):
 
     assert dividends == []
     assert [tx.type for tx in rest] == [TxType.BUY, TxType.INTEREST]
+
+
+FUND_ISIN = "IE00B4L5Y983"
+HELD = f"""\
+Financial Instrument Information,Header,Asset Category,Symbol,Description,Conid,Security ID,Underlying,Listing Exch,Multiplier,Type,Code
+Financial Instrument Information,Data,Stocks,AAA,AAA CORP,1,{ISIN},,NYSE,1,COMMON,
+Financial Instrument Information,Data,Stocks,"FND, OLD",WORLD FUND,3,{FUND_ISIN},,AEB,1,ETF,
+Financial Instrument Information,Data,Stocks,AAA.RTS,AAA CORP - RIGHTS,4,574757080,,NYSE,1,RIGHT,
+Financial Instrument Information,Header,Asset Category,Symbol,Description,Conid,Security ID,Underlying,Listing Exch,Multiplier,Expiry,Delivery Month,Type,Strike,Code
+Financial Instrument Information,Data,Equity and Index Options,AAA 19DEC25 50 C,AAA 19DEC25 50 C,5,,AAA,CBOE,100,2025-12-19,2025-12,C,50,
+"""
+
+
+def _fetcher(statement, conids=(1, 3, 4)):
+    fetcher = IBKRFetcher()
+    fetcher._client = AsyncMock(account_id="U1")
+    fetcher._client.get_ledger.return_value = []
+    fetcher._client.get_positions.return_value = [
+        {
+            "conid": conid,
+            "secType": "STK",
+            "position": 10,
+            "avgPrice": 5,
+            "marketValue": 60,
+            "currency": "USD",
+        }
+        for conid in conids
+    ]
+    fetcher._client.get_secdef.return_value = [
+        {"conid": 1, "ticker": "AAA", "name": "AAA CORP", "type": "COMMON"},
+        {"conid": 3, "ticker": "FND", "name": "WORLD FUND", "type": "ETF"},
+        {"conid": 4, "ticker": "AAA.RTS", "name": "AAA RIGHTS", "type": "RIGHT"},
+    ]
+    fetcher._client.download_activity_statement.side_effect = statement
+    return fetcher
+
+
+async def _held(fetcher):
+    position = await fetcher.global_position()
+    stocks = position.products[ProductType.STOCK_ETF].entries
+    return [(stock.ticker, stock.isin, stock.type) for stock in stocks]
+
+
+@pytest.mark.asyncio
+async def test_a_position_gets_its_isin_and_type_from_the_statement():
+    assert await _held(_fetcher([HELD])) == [
+        ("AAA", ISIN, EquityType.STOCK),
+        ("FND", FUND_ISIN, EquityType.ETF),
+        # rights only have an identifier of the broker
+        ("AAA.RTS", "", EquityType.STOCK),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("statement", [RuntimeError("not ready"), ""])
+async def test_a_position_is_read_without_the_statement(statement):
+    assert await _held(_fetcher([statement])) == [
+        ("AAA", "", EquityType.STOCK),
+        ("FND", "", EquityType.ETF),
+        ("AAA.RTS", "", EquityType.STOCK),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_no_statement_is_asked_for_without_stocks():
+    fetcher = _fetcher([HELD], conids=())
+
+    await fetcher.global_position()
+
+    fetcher._client.download_activity_statement.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_the_position_and_the_transactions_share_the_statement():
+    fetcher = _fetcher([HELD + TRADES, "", HELD])
+
+    await fetcher.global_position()
+    await fetcher.transactions(set(), FetchOptions())
+
+    assert fetcher._client.download_activity_statement.await_count == 2
+    await fetcher.close()
+    await fetcher.global_position()
+    assert fetcher._client.download_activity_statement.await_count == 3
+
+
+@pytest.mark.asyncio
+async def test_trades_and_dividends_of_an_etf_are_of_an_etf():
+    trades = TRADES.replace(",AAA,", ",OLD,")
+    dividends = _dividend("5", security=f"FND({FUND_ISIN})") + _dividend("5")
+    paid, [trade], _ = await _transactions(HELD + trades + DIVIDENDS_HEADER + dividends)
+
+    assert (trade.isin, trade.equity_type) == (FUND_ISIN, EquityType.ETF)
+    assert {(tx.isin, tx.equity_type) for tx in paid} == {
+        (FUND_ISIN, EquityType.ETF),
+        (ISIN, EquityType.STOCK),
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_trade_is_of_the_company_that_had_the_symbol_that_year():
+    _, trades, _ = await _transactions(
+        INSTRUMENTS + TRADES,
+        INSTRUMENTS.replace(ISIN, OTHER_ISIN) + TRADES.replace("2025-", "2024-"),
+    )
+
+    assert [(tx.date.year, tx.isin) for tx in trades] == [
+        (2025, ISIN),
+        (2024, OTHER_ISIN),
+    ]

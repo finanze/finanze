@@ -18,6 +18,8 @@ from domain.exception.exceptions import (
     BenchmarkHistoryUnavailable,
     CloudAccessBlocked,
     CryptoAssetsUnavailable,
+    ExternalProviderAppNotLinked,
+    ExternalProviderRedirectNotAllowed,
     InvalidLabelingRule,
 )
 from domain.earnings_expenses import FlowType
@@ -102,6 +104,32 @@ async def test_external_fetch_options_through_mobile_router(mobile_transport, bo
     assert query.external_entity_id == external_id
     assert query.features == ([Feature.TRANSACTIONS] if body else None)
     assert query.deep == bool(body)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error, code",
+    [
+        (ExternalProviderAppNotLinked(), "EXTERNAL_PROVIDER_APP_NOT_LINKED"),
+        (
+            ExternalProviderRedirectNotAllowed(),
+            "EXTERNAL_PROVIDER_REDIRECT_NOT_ALLOWED",
+        ),
+    ],
+)
+async def test_provider_setup_problems_keep_their_code_on_mobile(
+    mobile_transport, error, code
+):
+    async def route(request):
+        raise error
+
+    mobile_transport.router.add("POST", "/api/v1/entities/external", route)
+    response = await mobile_transport.router.handle(
+        "POST", "/api/v1/entities/external", {}, {}
+    )
+
+    assert response["status"] == 409
+    assert json.loads(response["json"]) == {"code": code}
 
 
 @pytest.mark.asyncio

@@ -51,6 +51,8 @@ interface FinancialDataContextType {
   cachedLastTransactions: TransactionsResult | null
   fetchCachedTransactions: () => Promise<void>
   invalidateTransactionsCache: () => void
+  /** False while a backup can still be imported at the start. */
+  backgroundUpdatesReady: boolean
 }
 
 const FinancialDataContext = createContext<
@@ -91,6 +93,8 @@ export function FinancialDataProvider({ children }: { children: ReactNode }) {
   const { backupMode, isInitialized: cloudInitialized } = useCloud()
   const trackedUpdatesTriggeredRef = useRef(false)
   const [backupSyncSettled, setBackupSyncSettled] = useState(false)
+  const backgroundUpdatesReady =
+    cloudInitialized && (backupMode !== BackupMode.AUTO || backupSyncSettled)
 
   const fetchFinancialData = useCallback(async () => {
     setIsLoading(true)
@@ -466,18 +470,11 @@ export function FinancialDataProvider({ children }: { children: ReactNode }) {
   //  - cloud auth initialization finished (so backupMode is trustworthy)
   //  - in AUTO backup mode, the auto-sync cycle has settled
   useEffect(() => {
-    if (trackedUpdatesTriggeredRef.current) return
-    if (!cloudInitialized) return
-    if (backupMode === BackupMode.AUTO && !backupSyncSettled) return
+    if (trackedUpdatesTriggeredRef.current || !backgroundUpdatesReady) return
 
     trackedUpdatesTriggeredRef.current = true
     void runTrackedUpdatesIfNeeded()
-  }, [
-    cloudInitialized,
-    backupMode,
-    backupSyncSettled,
-    runTrackedUpdatesIfNeeded,
-  ])
+  }, [backgroundUpdatesReady, runTrackedUpdatesIfNeeded])
 
   return (
     <FinancialDataContext.Provider
@@ -502,6 +499,7 @@ export function FinancialDataProvider({ children }: { children: ReactNode }) {
         cachedLastTransactions,
         fetchCachedTransactions,
         invalidateTransactionsCache,
+        backgroundUpdatesReady,
       }}
     >
       {children}

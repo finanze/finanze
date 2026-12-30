@@ -753,6 +753,77 @@ async def test_rename_investments_only_touches_the_given_account(setup):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("only_refs", "left"),
+    [(None, []), (set(), ["a", "b", "c"]), ({"a", "c", "unknown"}, ["b"])],
+)
+async def test_deletes_the_transactions_of_an_account(setup, only_refs, left):
+    repository, connection = setup
+    entity = Entity(
+        id=uuid4(),
+        name="Broker",
+        natural_id=None,
+        type=EntityType.FINANCIAL_INSTITUTION,
+        origin=EntityOrigin.NATIVE,
+        icon_url=None,
+    )
+    connection.execute(
+        "INSERT INTO entities (id, name, type, origin) VALUES (?, ?, ?, ?)",
+        (str(entity.id), entity.name, entity.type.value, entity.origin.value),
+    )
+    account_id, other_account_id = uuid4(), uuid4()
+    for id_ in (account_id, other_account_id):
+        connection.execute("INSERT INTO entity_accounts (id) VALUES (?)", (str(id_),))
+    connection.commit()
+    common = dict(
+        amount=Dezimal(100),
+        currency="EUR",
+        date=datetime(2026, 1, 1, tzinfo=tzlocal()),
+        entity=entity,
+        source=DataSource.REAL,
+        fees=Dezimal(0),
+        retentions=Dezimal(0),
+        net_amount=Dezimal(100),
+    )
+
+    def order(ref, owner):
+        return RealEstateCFTx(
+            id=uuid4(),
+            ref=ref,
+            name=ref,
+            type=TxType.INVESTMENT,
+            product_type=ProductType.REAL_ESTATE_CF,
+            entity_account_id=owner,
+            **common,
+        )
+
+    movement = AccountTx(
+        id=uuid4(),
+        ref="c",
+        name="c",
+        type=TxType.INFLOW,
+        product_type=ProductType.ACCOUNT,
+        entity_account_id=account_id,
+        **common,
+    )
+    await repository.save(
+        Transactions(
+            investment=[
+                order("a", account_id),
+                order("b", account_id),
+                order("a", other_account_id),
+            ],
+            account=[movement],
+        )
+    )
+
+    await repository.delete_by_entity_account_id(account_id, only_refs=only_refs)
+
+    assert await repository.get_refs_by_entity_account(account_id) == set(left)
+    assert await repository.get_refs_by_entity_account(other_account_id) == {"a"}
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("is_estimated", [True, False])
 async def test_keeps_whether_the_withholding_was_worked_out(setup, is_estimated):
     repository, connection = setup

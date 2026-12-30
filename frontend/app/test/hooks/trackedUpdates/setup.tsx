@@ -1,7 +1,10 @@
 import { vi } from "vitest"
 import { render } from "@testing-library/react"
 import { BackupMode } from "@/types"
-import { FinancialDataProvider } from "@/context/FinancialDataContext"
+import {
+  FinancialDataProvider,
+  useFinancialData,
+} from "@/context/FinancialDataContext"
 
 export const mockRunTrackedUpdatesIfNeeded = vi
   .fn()
@@ -63,10 +66,15 @@ vi.mock("@/services/api", () => ({
 
 let lastRenderResult: ReturnType<typeof render> | null = null
 
+function Host() {
+  const { backgroundUpdatesReady } = useFinancialData()
+  return <div data-testid="host">{backgroundUpdatesReady && "ready"}</div>
+}
+
 function Tree() {
   return (
     <FinancialDataProvider>
-      <div data-testid="host" />
+      <Host />
     </FinancialDataProvider>
   )
 }

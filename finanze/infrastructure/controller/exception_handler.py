@@ -19,13 +19,16 @@ from domain.exception.exceptions import (
     ExternalIntegrationRequired,
     ExternalLabelingUnavailable,
     ExternalProviderAppNotLinked,
+    ExternalProviderRedirectNotAllowed,
     GoalAlreadyExists,
     GoalNotFound,
     IntegrationNotFound,
     IntegrationSetupError,
     IntegrationSetupErrorCode,
     InvalidBudgetLabel,
+    InstrumentNotFound,
     InvalidGoal,
+    InvalidInstrumentExposure,
     InvalidLabelingRule,
     InvalidProvidedCredentials,
     InvalidSavedCalculation,
@@ -128,6 +131,14 @@ def handle_goal_already_exists(e):
 
 def handle_invalid_goal(e: InvalidGoal):
     return jsonify({"code": "INVALID_GOAL", "message": e.details}), 400
+
+
+def handle_instrument_not_found(e):
+    return jsonify({"code": "INSTRUMENT_NOT_FOUND"}), 404
+
+
+def handle_invalid_instrument_exposure(e: InvalidInstrumentExposure):
+    return jsonify({"code": "INVALID_INSTRUMENT_EXPOSURE", "message": e.details}), 400
 
 
 def handle_saved_calculation_not_found(e):
@@ -262,6 +273,10 @@ def handle_external_provider_app_not_linked(e):
     return jsonify({"code": "EXTERNAL_PROVIDER_APP_NOT_LINKED"}), 409
 
 
+def handle_external_provider_redirect_not_allowed(e):
+    return jsonify({"code": "EXTERNAL_PROVIDER_REDIRECT_NOT_ALLOWED"}), 409
+
+
 def handle_local_model_error(e: LocalModelError):
     return jsonify(
         {"code": e.code.value, "message": e.details}
@@ -285,6 +300,10 @@ def register_exception_handlers(
     app.register_error_handler(GoalNotFound, handle_goal_not_found)
     app.register_error_handler(GoalAlreadyExists, handle_goal_already_exists)
     app.register_error_handler(InvalidGoal, handle_invalid_goal)
+    app.register_error_handler(InstrumentNotFound, handle_instrument_not_found)
+    app.register_error_handler(
+        InvalidInstrumentExposure, handle_invalid_instrument_exposure
+    )
     app.register_error_handler(
         SavedCalculationNotFound, handle_saved_calculation_not_found
     )
@@ -327,6 +346,10 @@ def register_exception_handlers(
     app.register_error_handler(LocalModelError, handle_local_model_error)
     app.register_error_handler(
         ExternalProviderAppNotLinked, handle_external_provider_app_not_linked
+    )
+    app.register_error_handler(
+        ExternalProviderRedirectNotAllowed,
+        handle_external_provider_redirect_not_allowed,
     )
 
     app.register_error_handler(500, build_unexpected_error_handler(error_reporter))

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { act, cleanup } from "@testing-library/react"
+import { act, cleanup, screen } from "@testing-library/react"
 import { BackupMode } from "@/types"
 import {
   mockRunTrackedUpdatesIfNeeded,
@@ -143,5 +143,27 @@ describe("deferred tracked updates", () => {
     })
 
     expect(mockRunTrackedUpdatesIfNeeded).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("the other background updates", () => {
+  it("also wait for the cloud and for the backup to be imported", async () => {
+    setBackupMode(BackupMode.AUTO)
+    setCloudInitialized(false)
+    await act(async () => {
+      renderProvider()
+    })
+    expect(screen.getByTestId("host")).toBeEmptyDOMElement()
+
+    setCloudInitialized(true)
+    await act(async () => {
+      rerenderProvider()
+    })
+    expect(screen.getByTestId("host")).not.toHaveTextContent("ready")
+
+    await act(async () => {
+      dispatchSyncComplete()
+    })
+    expect(screen.getByTestId("host")).toHaveTextContent("ready")
   })
 })

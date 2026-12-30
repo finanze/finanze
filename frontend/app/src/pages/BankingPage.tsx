@@ -62,6 +62,7 @@ import {
   Calendar,
   Shield,
   AlertCircle,
+  TriangleAlert,
   Pencil,
   Plus,
   Save,
@@ -129,6 +130,7 @@ interface CreditPosition extends CreditDetail {
 
 interface AccountsSummary {
   totalBalance: number
+  overdrawnCount: number
   weightedInterest: number
   count: number
 }
@@ -685,6 +687,7 @@ export default function BankingPage() {
 
   const [accountsSummary, setAccountsSummary] = useState<AccountsSummary>({
     totalBalance: 0,
+    overdrawnCount: 0,
     weightedInterest: 0,
     count: 0,
   })
@@ -999,6 +1002,7 @@ export default function BankingPage() {
   const updateAccountsSummary = useCallback((summary: AccountsSummary) => {
     setAccountsSummary(prev =>
       prev.totalBalance === summary.totalBalance &&
+      prev.overdrawnCount === summary.overdrawnCount &&
       prev.weightedInterest === summary.weightedInterest &&
       prev.count === summary.count
         ? prev
@@ -1133,17 +1137,25 @@ export default function BankingPage() {
                   className="ml-auto"
                 />
               </div>
-              <div className="text-2xl font-bold">
-                <Sensitive>
-                  <FormattedMarketValue
-                    value={formatCurrency(
-                      totalAccountBalance,
-                      locale,
-                      settings.general.defaultCurrency,
-                    )}
-                    locale={locale}
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <div className="text-2xl font-bold">
+                  <Sensitive>
+                    <FormattedMarketValue
+                      value={formatCurrency(
+                        totalAccountBalance,
+                        locale,
+                        settings.general.defaultCurrency,
+                      )}
+                      locale={locale}
+                    />
+                  </Sensitive>
+                </div>
+                {accountsSummary.overdrawnCount > 0 && (
+                  <OverdrawnAccountsAlert
+                    count={accountsSummary.overdrawnCount}
+                    t={t}
                   />
-                </Sensitive>
+                )}
               </div>
               {accountsSummary.weightedInterest > 0 && (
                 <div className="mt-2 flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
@@ -1429,6 +1441,48 @@ function ExpandableDebtDetails({
         {children}
       </AnimatedBankingContent>
     </div>
+  )
+}
+
+// Less than a cent below zero is shown as zero
+const isOverdrawn = (total: number | null | undefined) => (total ?? 0) <= -0.005
+
+function OverdrawnAccountsAlert({
+  count,
+  t,
+}: {
+  count: number
+  t: Translations
+}) {
+  const label =
+    count === 1
+      ? t.banking.overdrawnAccount
+      : t.banking.overdrawnAccounts.replace("{count}", String(count))
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          className="relative ml-auto flex shrink-0 items-center gap-1 rounded-sm text-sm font-semibold tabular-nums text-red-500 transition-colors after:absolute after:-inset-2 after:content-[''] hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-red-400 dark:hover:text-red-300"
+        >
+          {count > 1 && (
+            <span className="relative top-px [text-box:trim-both_cap_alphabetic]">
+              {count}
+            </span>
+          )}
+          <TriangleAlert className="h-4 w-4" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="end"
+        className="w-auto max-w-56 p-2 text-xs"
+      >
+        {label}
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -1748,6 +1802,9 @@ function BankAccountsSection({
 
         const total = item.position.convertedTotal ?? 0
         accumulator.sum += total
+        if (isOverdrawn(item.position.total)) {
+          accumulator.overdrawn += 1
+        }
         const interest = item.position.interest ?? 0
         if (total > 0 && interest > 0) {
           accumulator.weighted += interest * total
@@ -1755,13 +1812,14 @@ function BankAccountsSection({
         accumulator.count += 1
         return accumulator
       },
-      { sum: 0, weighted: 0, count: 0 },
+      { sum: 0, overdrawn: 0, weighted: 0, count: 0 },
     )
 
     const weightedInterest = totals.sum > 0 ? totals.weighted / totals.sum : 0
 
     return {
       totalBalance: totals.sum,
+      overdrawnCount: totals.overdrawn,
       weightedInterest,
       count: totals.count,
     }
@@ -2026,6 +2084,7 @@ function BankAccountsSection({
                         Math.abs(position.convertedPendingTransfers ?? 0) > 0
                       const hasIndicators =
                         hasInterest || hasRetained || hasPendingTransfers
+                      const overdrawn = isOverdrawn(position.total)
 
                       const highlightClass = isDirty
                         ? "ring-2 ring-offset-0 ring-blue-400/60 dark:ring-blue-500/40"
@@ -2135,7 +2194,13 @@ function BankAccountsSection({
 
                               <div className="space-y-1">
                                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
-                                  <div className="min-w-0 text-2xl font-bold">
+                                  <div
+                                    className={cn(
+                                      "min-w-0 text-2xl font-bold",
+                                      overdrawn &&
+                                        "text-red-500 dark:text-red-400",
+                                    )}
+                                  >
                                     <Sensitive>
                                       <FormattedMarketValue
                                         value={formatCurrency(
@@ -2198,7 +2263,14 @@ function BankAccountsSection({
                                   )}
                                 </div>
                                 {position.currency !== defaultCurrency && (
-                                  <div className="text-xs text-muted-foreground">
+                                  <div
+                                    className={cn(
+                                      "text-xs",
+                                      overdrawn
+                                        ? "text-red-500 dark:text-red-400"
+                                        : "text-muted-foreground",
+                                    )}
+                                  >
                                     <Sensitive>
                                       {formatCurrency(
                                         position.total ?? 0,

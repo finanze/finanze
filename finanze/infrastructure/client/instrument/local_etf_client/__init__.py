@@ -9,6 +9,21 @@ from domain.instrument import (
     InstrumentOverview,
     InstrumentType,
 )
+from domain.instrument_exposure import (
+    HUNDRED,
+    AssetBucket,
+    ExposureSource,
+    InstrumentComposition,
+)
+
+# what says it all of an ETF without looking at what it holds
+_WHOLE_ASSETS = {
+    "Bonds": AssetBucket.FIXED_INCOME,
+    "Money Market": AssetBucket.CASH,
+    "Commodities": AssetBucket.COMMODITY,
+    "Precious Metals": AssetBucket.COMMODITY,
+    "Cryptocurrencies": AssetBucket.CRYPTO,
+}
 
 _PKL_PATH = os.path.join(os.path.dirname(__file__), "etfs.pkl")
 
@@ -64,3 +79,13 @@ class LocalEtfClient:
         self, query: str, instrument_type: InstrumentType
     ) -> Optional[InstrumentInfo]:
         return None
+
+    async def get_composition(self, isin: str) -> Optional[InstrumentComposition]:
+        """Only of the ones that hold a single kind of asset other than shares."""
+        entry = self._load().get(isin) or {}
+        bucket = _WHOLE_ASSETS.get(entry.get("asset_class"))
+        if bucket is None:
+            return None
+        return InstrumentComposition(
+            source=ExposureSource.JUSTETF, assets={bucket: HUNDRED}
+        )

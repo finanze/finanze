@@ -66,5 +66,5 @@ class BundledDividendWithholdingRules(DividendWithholdingRulesPort):
             self._rules = read_dividend_withholding_rules(RULES)
         return replace(
             self._rules,
-            depositary_receipts=await self._depositary_receipts.get_isins(),
+            depositary_receipts=await self._depositary_receipts.get_shares(),
         )

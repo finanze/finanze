@@ -582,6 +582,7 @@
     "RUNTIME_OUTDATED": "O programa necessário para {integration} está desatualizado. Atualize-o e tente novamente.",
     "RUNTIME_NOT_AUTHENTICATED": "Não há uma sessão iniciada no programa necessário para {integration}. Inicie sessão no programa neste computador e tente novamente.",
     "WORKSPACE_REQUIRED": "Esta chave de API de {integration} funciona em vários espaços de trabalho. Introduza o ID do espaço de trabalho a utilizar.",
+    "REDIRECT_URL_NOT_ALLOWED": "A sua aplicação do {integration} não inclui o URL de redirecionamento do Finanze. Adicione-o no painel, como explica o guia de configuração, e guarde novamente.",
     "REAUTHENTICATION_REQUIRED": "A sessão de {integration} expirou. Inicie sessão novamente em Integrações."
   },
   "errorBoundary": {
@@ -683,6 +684,16 @@
       "retry": "Já as adicionei, ligar",
       "unknownBank": "o seu banco"
     },
+    "redirectUrl": {
+      "title": "O Enable Banking recusou a ligação",
+      "description": "Falta na sua aplicação o URL que permite voltar ao Finanze depois de entrar no banco.",
+      "addTitle": "Adicione este URL de redirecionamento",
+      "addText": "Abra a sua aplicação no painel do Enable Banking e cole-o exatamente como aparece aqui.",
+      "returnTitle": "Volte e ligue novamente",
+      "returnText": "Depois de o guardar, abrirá a página do seu banco.",
+      "openPanel": "Abrir Enable Banking",
+      "retry": "Já o adicionei, ligar"
+    },
     "psuTypeTitle": "Tipo de conta",
     "psuTypePersonal": "Pessoal",
     "psuTypeBusiness": "Empresarial",
@@ -696,6 +707,7 @@
     "confirmRelink": "Confirmar nova associação",
     "confirmRelinkMessage": "A nova associação irá atualizar a ligação externa de {entity}. Continuar?",
     "sessionExpiredHint": "A sessão expirou. Inicie sessão novamente para ativar as atualizações automáticas.",
+    "credentialsRejectedHint": "Credenciais rejeitadas. Inicie sessão novamente para ativar as atualizações automáticas.",
     "externalLinkSuccess": "Ligação ao banco concluída com sucesso.",
     "externalLinkError": "Não foi possível concluir a ligação ao banco. Tente novamente.",
     "externalLinkErrorReason": "Não foi possível concluir a ligação ao banco. Mensagem do banco ou do fornecedor: “{reason}”"
@@ -2063,6 +2075,96 @@
       "dateOrder": "A data limite tem de ser posterior à data de início."
     }
   },
+  "exposure": {
+    "title": "Regiões e setores",
+    "stocksAndFunds": "Ações, ETF e fundos",
+    "region": "Região",
+    "sector": "Setor",
+    "codes": {
+      "UNITED_STATES": "Estados Unidos",
+      "CANADA": "Canadá",
+      "LATIN_AMERICA": "América Latina",
+      "UNITED_KINGDOM": "Reino Unido",
+      "EUROZONE": "Zona Euro",
+      "REST_OF_EUROPE": "Resto da Europa",
+      "EMERGING_EUROPE": "Europa emergente",
+      "MIDDLE_EAST": "Médio Oriente",
+      "AFRICA": "África",
+      "JAPAN": "Japão",
+      "AUSTRALASIA": "Austrália e Nova Zelândia",
+      "DEVELOPED_ASIA": "Ásia desenvolvida",
+      "EMERGING_ASIA": "Ásia emergente",
+      "BASIC_MATERIALS": "Materiais básicos",
+      "COMMUNICATION_SERVICES": "Comunicações",
+      "CONSUMER_CYCLICAL": "Consumo cíclico",
+      "CONSUMER_DEFENSIVE": "Consumo defensivo",
+      "ENERGY": "Energia",
+      "FINANCIAL_SERVICES": "Serviços financeiros",
+      "HEALTHCARE": "Saúde",
+      "INDUSTRIALS": "Indústria",
+      "REAL_ESTATE": "Imobiliário",
+      "TECHNOLOGY": "Tecnologia",
+      "UTILITIES": "Serviços públicos",
+      "FIXED_INCOME": "Obrigações",
+      "CASH": "Liquidez",
+      "COMMODITY": "Matérias-primas",
+      "CRYPTO": "Cripto",
+      "OTHER": "Outros ativos",
+      "UNKNOWN": "Sem dados"
+    },
+    "loadError": "Não foi possível carregar as regiões e os setores",
+    "classify": {
+      "REGION": "Indique a sua região para que contem.",
+      "SECTOR": "Indique o seu setor para que contem."
+    },
+    "sources": {
+      "manual": "Indicado por si",
+      "ENTITY": "Segundo o tipo de ativo indicado pela sua entidade",
+      "found": "Segundo {source}, {date}"
+    },
+    "editor": {
+      "add": {
+        "REGION": "Adicionar uma região",
+        "SECTOR": "Adicionar um setor"
+      },
+      "remove": "Remover {name}",
+      "otherAssets": "Fora de ações",
+      "total": "Soma {percentage}",
+      "unknown": "sem dados de {percentage}",
+      "tooMuch": "Soma {percentage} e não pode passar de 100%",
+      "automatic": "Automático",
+      "backToAutomatic": "Voltar a automático",
+      "automaticHint": "Serão usados os dados automáticos.",
+      "scope": "Vale para este investimento em todas as suas entidades.",
+      "saveError": "Não foi possível guardar as alterações"
+    },
+    "settings": {
+      "title": "Regiões e setores",
+      "description": "Como contam as suas ações, ETF e fundos nos gráficos",
+      "search": "Nome, símbolo ou ISIN",
+      "onlyMissing": "Sem dados",
+      "empty": "Ainda não tem ações nem fundos",
+      "noMatches": "Nenhum investimento corresponde",
+      "missing": {
+        "REGION": "Sem região",
+        "SECTOR": "Sem setor"
+      }
+    },
+    "update": {
+      "hint": "São atualizados automaticamente. O que indicar não muda.",
+      "all": "Atualizar todos",
+      "one": "Atualizar",
+      "updating": "A atualizar…",
+      "updated": "Dados atualizados",
+      "foundOne": "Novos dados de um investimento",
+      "found": "Novos dados de {count} investimentos",
+      "nothingNew": "Não há dados novos",
+      "kept": "O que indicou não muda.",
+      "unanswered": "Uma fonte não respondeu. Tente mais tarde.",
+      "noCode": "Sem ISIN não é possível procurar os seus dados.",
+      "error": "Não foi possível atualizar os dados"
+    }
+  },
   "export": {
     "title": "Exportar e importar",
     "intro": "Coordene o fluxo de dados entre o Finanze e as suas folhas de cálculo.",
@@ -3404,6 +3506,8 @@
     "showNumbers": "Mostrar detalhes",
     "hideNumbers": "Ocultar detalhes",
     "totalBalance": "Saldo total",
+    "overdrawnAccount": "1 conta a descoberto",
+    "overdrawnAccounts": "{count} contas a descoberto",
     "totalCreditCardUsed": "Utilização de cartões de crédito",
     "totalDebt": "Dívida pendente",
     "monthlyPayments": "Pagamentos mensais",

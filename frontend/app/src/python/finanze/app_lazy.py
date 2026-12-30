@@ -318,6 +318,18 @@ class LazyComponents:
         from application.use_cases.update_goal import UpdateGoalImpl
         from application.use_cases.delete_goal import DeleteGoalImpl
         from infrastructure.repository.goals.goal_repository import GoalRepository
+        from infrastructure.repository.instrument.instrument_repository import (
+            InstrumentRepository,
+        )
+        from infrastructure.repository.instrument.stock_identity_repository import (
+            StockIdentityRepository,
+        )
+        from application.use_cases.get_portfolio_exposure import (
+            GetPortfolioExposureImpl,
+        )
+        from application.use_cases.set_instrument_exposure import (
+            SetInstrumentExposureImpl,
+        )
         from application.use_cases.get_saved_calculations import (
             GetSavedCalculationsImpl,
         )
@@ -612,6 +624,7 @@ class LazyComponents:
                 fetch_pointers_port=d.fetch_pointers_repo,
                 transaction_label_port=tx_label_repo,
                 transaction_labeler=transaction_labeler,
+                stock_identity_port=StockIdentityRepository(client=db_client),
                 error_reporter=self._core.error_reporter,
             )
             self.fetch_crypto = FetchCryptoDataImpl(
@@ -832,6 +845,14 @@ class LazyComponents:
         )
         self.delete_saved_calculation = DeleteSavedCalculationImpl(
             saved_calculation_repo
+        )
+
+        instrument_repo = InstrumentRepository(client=db_client)
+        self.get_portfolio_exposure = GetPortfolioExposureImpl(
+            instrument_repo, d.position_repo, d.entity_repo, d.ex_storage
+        )
+        self.set_instrument_exposure = SetInstrumentExposureImpl(
+            instrument_repo, d.position_repo
         )
 
         self.forecast = ForecastImpl(

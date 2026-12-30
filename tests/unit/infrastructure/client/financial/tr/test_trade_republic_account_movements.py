@@ -157,4 +157,5 @@ async def test_movement_errors_keep_other_transactions_and_pointer():
     result = await fetcher.transactions(set(), options)
 
     assert result.account == []
+    assert result.incomplete
     assert options.pointer_context.pointers == {}

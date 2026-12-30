@@ -57,6 +57,7 @@ import { cn } from "@/lib/utils"
 import { PrivacyCard } from "@/components/settings/PrivacyCard"
 import { AccountExclusionsEditor } from "@/components/settings/AccountExclusionsEditor"
 import { IntervalField } from "@/components/settings/IntervalField"
+import { InstrumentExposureSettings } from "@/components/exposure/InstrumentExposureSettings"
 import {
   SETTINGS_SECTIONS_CLASS,
   SettingsSection,
@@ -138,6 +139,7 @@ export function GeneralTab() {
     dataTrackedQuotes: false,
     assetsAccounts: false,
     assetsCrypto: false,
+    assetsExposure: false,
   })
 
   const [newStablecoin, setNewStablecoin] = useState("")
@@ -1141,6 +1143,10 @@ export function GeneralTab() {
                 </div>
               </div>
             </SettingsSection>
+            <InstrumentExposureSettings
+              expanded={!!expandedSections.assetsExposure}
+              onToggle={() => toggleSection("assetsExposure")}
+            />
           </CardContent>
         </Card>
       </motion.div>

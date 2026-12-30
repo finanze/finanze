@@ -670,6 +670,7 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
 
         investment_txs = []
         account_txs = []
+        incomplete = False
         for raw_tx in raw_txs or []:
             tx_id = raw_tx.get("id")
             if tx_id in registered_txs:
@@ -703,6 +704,7 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
                         else:
                             investment_txs.append(mapped_tx)
             except Exception:
+                incomplete = True
                 self._log.warning(
                     "Skipping Trade Republic transaction %s due to mapping error",
                     tx_id,
@@ -727,7 +729,11 @@ class TradeRepublicFetcher(FinancialEntityFetcher):
             for tx in account_txs:
                 tx.iban = iban
 
-        return Transactions(investment=investment_txs, account=account_txs)
+        return Transactions(
+            investment=investment_txs,
+            account=account_txs,
+            incomplete=incomplete or movements is None,
+        )
 
     async def _fetch_account_movements(
         self,

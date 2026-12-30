@@ -9,6 +9,7 @@ import {
 } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/context/ThemeContext"
+import { FitText } from "@/components/ui/FitText"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import {
   Popover,
@@ -39,6 +40,19 @@ import { Sensitive } from "@/components/ui/Sensitive"
 import { EntityOrigin, DataDisplayMode } from "@/types"
 import { useEntityImages } from "@/hooks/useEntityImages"
 import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
+import { ExposureLegend } from "@/components/exposure/ExposureLegend"
+import { ExposureMark } from "@/components/exposure/ExposureMark"
+import { RegionMap } from "@/components/exposure/RegionMap"
+import { shareText } from "@/components/exposure/exposureText"
+import { useExposureView } from "@/components/exposure/useExposureChart"
+import type {
+  ExposureCode,
+  ExposureDimension,
+} from "@/types/instrumentExposure"
+import {
+  exposureColor,
+  type ExposurePosition,
+} from "@/utils/instrumentExposure"
 
 type DistributionItem = {
   type: string
@@ -52,6 +66,9 @@ type EntityDistributionItem = {
   value: number
   percentage: number
 }
+
+/** Region and sector only tell apart the stocks, ETFs and funds. */
+export type DistributionView = "by-asset" | "by-entity" | ExposureDimension
 
 type EntityInfo = {
   id: string
@@ -78,8 +95,9 @@ interface PortfolioDonutChartProps {
   entityDistribution: EntityDistributionItem[]
   entityColorMap: Map<string, string>
   entities: EntityInfo[]
-  distributionView: "by-asset" | "by-entity"
-  setDistributionView: (view: "by-asset" | "by-entity") => void
+  exposurePositions: ExposurePosition[]
+  distributionView: DistributionView
+  setDistributionView: (view: DistributionView) => void
   forecastMode?: boolean
   dashboardOptions: DashboardOptions
   setDashboardOptions: React.Dispatch<React.SetStateAction<DashboardOptions>>
@@ -97,7 +115,8 @@ export function PortfolioDonutChart({
   entityDistribution,
   entityColorMap,
   entities,
-  distributionView,
+  exposurePositions,
+  distributionView: chosenView,
   setDistributionView,
   forecastMode = false,
   dashboardOptions,
@@ -116,6 +135,29 @@ export function PortfolioDonutChart({
   const optionsRef = useRef<HTMLDivElement>(null)
   const isDarkMode = resolvedTheme === "dark"
 
+  const dimension =
+    exposurePositions.length > 0 &&
+    (chosenView === "REGION" || chosenView === "SECTOR")
+      ? chosenView
+      : null
+  const distributionView =
+    dimension ?? (chosenView === "by-entity" ? chosenView : "by-asset")
+  const exposure = useExposureView(exposurePositions, dimension, currency)
+  const shownTotal = dimension
+    ? exposurePositions.reduce((sum, { value }) => sum + value, 0)
+    : totalValue
+  const views: [DistributionView, string][] = [
+    ["by-asset", t.dashboard.assetDistributionByType],
+    ["by-entity", t.dashboard.assetDistributionByEntity],
+    ...(exposurePositions.length > 0
+      ? ([
+          ["REGION", t.exposure.region],
+          ["SECTOR", t.exposure.sector],
+        ] as [DistributionView, string][])
+      : []),
+  ]
+  const isCrowded = views.length > 3
+
   const specialEntityIds = new Set([
     "pending-flows",
     "real-estate",
@@ -124,6 +166,14 @@ export function PortfolioDonutChart({
   ])
 
   const currentDistribution = useMemo(() => {
+    if (dimension) {
+      return exposure.slices.map(({ code, value, percentage }) => ({
+        id: code,
+        name: t.exposure.codes[code],
+        value,
+        percentage,
+      }))
+    }
     const items =
       distributionView === "by-asset" ? assetDistribution : entityDistribution
     return [...items].sort((a, b) => {
@@ -133,7 +183,14 @@ export function PortfolioDonutChart({
       if (aNeg === 0) return a.value - b.value
       return b.value - a.value
     })
-  }, [distributionView, assetDistribution, entityDistribution])
+  }, [
+    dimension,
+    exposure.slices,
+    distributionView,
+    assetDistribution,
+    entityDistribution,
+    t,
+  ])
 
   const visibleItems = useMemo(() => {
     if (legendExpanded || currentDistribution.length <= VISIBLE_ITEMS) {
@@ -190,7 +247,13 @@ export function PortfolioDonutChart({
       return (
         <div className="bg-popover border border-border rounded-lg shadow-lg p-3 max-w-xs">
           <div className="flex items-center gap-2 mb-2">
-            {isEntity ? (
+            {dimension ? (
+              <ExposureMark
+                code={data.id}
+                dimension={dimension}
+                percentage={data.percentage}
+              />
+            ) : isEntity ? (
               <div
                 className="w-3 h-3 rounded-full"
                 style={{ backgroundColor: entityColorMap.get(data.id) }}
@@ -213,7 +276,11 @@ export function PortfolioDonutChart({
               </span>
             </p>
             <p>
-              <Sensitive>{data.percentage}%</Sensitive>
+              <Sensitive>
+                {dimension
+                  ? shareText(data.percentage, locale)
+                  : `${data.percentage}%`}
+              </Sensitive>
             </p>
           </div>
         </div>
@@ -468,39 +535,53 @@ export function PortfolioDonutChart({
     )
   }
 
+  const showsMap = dimension === "REGION" && !exposure.emptyContent
+  const total = (
+    <Sensitive>
+      {dashboardOptions.compactNumbers && !isPrivate ? (
+        formatCompactCurrency(shownTotal, locale, currency)
+      ) : (
+        <FormattedMarketValue
+          value={formatCurrency(shownTotal, locale, currency)}
+          locale={locale}
+        />
+      )}
+    </Sensitive>
+  )
+
   return (
     <div className={cn("space-y-4 w-full", className)}>
       <div className="flex items-center justify-between">
-        <div className="inline-flex items-center gap-3" role="tablist">
-          <ChartPie className="h-5 w-5 text-primary" />
-          <button
-            type="button"
-            role="tab"
-            aria-selected={distributionView === "by-asset"}
-            onClick={() => setDistributionView("by-asset")}
+        <div
+          className={cn(
+            "flex items-center",
+            isCrowded ? "gap-2 text-sm sm:gap-3 sm:text-base" : "gap-3",
+          )}
+          role="tablist"
+        >
+          <ChartPie
             className={cn(
-              "text-base font-medium transition-colors",
-              distributionView === "by-asset"
-                ? "text-foreground font-extrabold"
-                : "text-muted-foreground hover:text-foreground",
+              "h-5 w-5 shrink-0 text-primary",
+              isCrowded && "max-[380px]:hidden",
             )}
-          >
-            {t.dashboard.assetDistributionByType}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={distributionView === "by-entity"}
-            onClick={() => setDistributionView("by-entity")}
-            className={cn(
-              "text-base font-medium transition-colors",
-              distributionView === "by-entity"
-                ? "text-foreground font-extrabold"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t.dashboard.assetDistributionByEntity}
-          </button>
+          />
+          {views.map(([view, label]) => (
+            <button
+              key={view}
+              type="button"
+              role="tab"
+              aria-selected={distributionView === view}
+              onClick={() => setDistributionView(view)}
+              className={cn(
+                "whitespace-nowrap font-medium transition-colors",
+                distributionView === view
+                  ? "text-foreground font-extrabold"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -707,89 +788,168 @@ export function PortfolioDonutChart({
 
       <div className="flex flex-col xl:flex-row xl:items-center items-center">
         <div className="w-full xl:flex-1 flex justify-center">
-          <div className="relative w-full max-w-[280px] xl:max-w-[240px] 2xl:max-w-[280px] aspect-square flex-shrink-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={currentDistribution}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius="80%"
-                  outerRadius="100%"
-                  fill="#8884d8"
-                  dataKey="value"
-                  nameKey={distributionView === "by-asset" ? "type" : "name"}
-                  isAnimationActive={false}
-                  stroke="hsl(var(--background))"
-                  strokeWidth={1}
-                  paddingAngle={1}
-                >
-                  {currentDistribution.map((entry, index) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      fill={
-                        distributionView === "by-asset"
-                          ? getPieSliceColorForAssetType(
-                              (entry as DistributionItem).type,
-                            )
-                          : entityColorMap.get(
-                              (entry as EntityDistributionItem).id,
-                            )
-                      }
-                      style={{ outline: "none" }}
-                    />
-                  ))}
-                </Pie>
-                <Tooltip
-                  content={<CustomTooltip />}
-                  wrapperStyle={{ zIndex: 50 }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-0">
-              <span className="text-xs text-muted-foreground mb-0.5">
-                {t.dashboard.totalValue}
-              </span>
-              <span
-                className={cn(
-                  "font-light",
-                  dashboardOptions.compactNumbers && !isPrivate && "text-4xl",
-                )}
-                style={
-                  dashboardOptions.compactNumbers && !isPrivate
-                    ? undefined
-                    : { fontSize: "1.7rem" }
+          <div
+            className={cn(
+              "relative w-full flex-shrink-0",
+              showsMap
+                ? "max-w-[520px]"
+                : "max-w-[280px] xl:max-w-[240px] 2xl:max-w-[280px] aspect-square",
+            )}
+          >
+            {dimension && exposure.emptyContent ? (
+              <div className="flex h-full items-center justify-center">
+                {exposure.emptyContent}
+              </div>
+            ) : showsMap ? (
+              <RegionMap
+                slices={exposure.slices}
+                currency={currency}
+                onSelect={exposure.select}
+                caption={
+                  <>
+                    <p className="text-xs text-muted-foreground">
+                      {t.exposure.stocksAndFunds}
+                    </p>
+                    <p className="text-2xl font-light">{total}</p>
+                  </>
                 }
-              >
-                <Sensitive>
-                  {dashboardOptions.compactNumbers && !isPrivate ? (
-                    formatCompactCurrency(totalValue, locale, currency)
-                  ) : (
-                    <FormattedMarketValue
-                      value={formatCurrency(totalValue, locale, currency)}
-                      locale={locale}
+              />
+            ) : (
+              <>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={currentDistribution}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius="80%"
+                      outerRadius="100%"
+                      fill="#8884d8"
+                      dataKey="value"
+                      nameKey={
+                        distributionView === "by-asset" ? "type" : "name"
+                      }
+                      isAnimationActive={false}
+                      stroke="hsl(var(--background))"
+                      strokeWidth={1}
+                      paddingAngle={1}
+                      onClick={
+                        dimension
+                          ? (slice: { id?: ExposureCode }) =>
+                              slice.id && exposure.select(slice.id)
+                          : undefined
+                      }
+                      className={dimension ? "cursor-pointer" : undefined}
+                    >
+                      {currentDistribution.map((entry, index) => (
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={
+                            distributionView === "by-asset"
+                              ? getPieSliceColorForAssetType(
+                                  (entry as DistributionItem).type,
+                                )
+                              : dimension
+                                ? exposureColor(
+                                    (entry as EntityDistributionItem).id,
+                                  )
+                                : entityColorMap.get(
+                                    (entry as EntityDistributionItem).id,
+                                  )
+                          }
+                          style={{ outline: "none" }}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      content={<CustomTooltip />}
+                      wrapperStyle={{ zIndex: 50 }}
                     />
-                  )}
-                </Sensitive>
-              </span>
-              {gainPercentage !== 0 && (
-                <div className="flex items-center gap-1">
-                  <span
-                    className={cn(
-                      "text-sm font-medium",
-                      gainPercentage > 0
-                        ? "text-green-500"
-                        : gainPercentage < 0
-                          ? "text-red-500"
-                          : "text-muted-foreground",
-                    )}
-                  >
-                    <Sensitive>
-                      {gainPercentage > 0 ? "+" : ""}
-                      {formatPercentage(gainPercentage, locale)}
-                    </Sensitive>
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-0">
+                  <span className="text-xs text-muted-foreground mb-0.5">
+                    {dimension
+                      ? t.exposure.stocksAndFunds
+                      : t.dashboard.totalValue}
                   </span>
-                  {investedAmount > 0 && (
+                  {/* the hole of the ring is 80% of its width */}
+                  <FitText
+                    className={cn(
+                      "w-[72%] font-light",
+                      dashboardOptions.compactNumbers &&
+                        !isPrivate &&
+                        "text-4xl",
+                    )}
+                    style={
+                      dashboardOptions.compactNumbers && !isPrivate
+                        ? undefined
+                        : { fontSize: "1.7rem" }
+                    }
+                  >
+                    {total}
+                  </FitText>
+                  {!dimension && gainPercentage !== 0 && (
+                    <div className="flex items-center gap-1">
+                      <span
+                        className={cn(
+                          "text-sm font-medium",
+                          gainPercentage > 0
+                            ? "text-green-500"
+                            : gainPercentage < 0
+                              ? "text-red-500"
+                              : "text-muted-foreground",
+                        )}
+                      >
+                        <Sensitive>
+                          {gainPercentage > 0 ? "+" : ""}
+                          {formatPercentage(gainPercentage, locale)}
+                        </Sensitive>
+                      </span>
+                      {investedAmount > 0 && (
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <button className="text-muted-foreground hover:text-foreground transition-colors pointer-events-auto">
+                              <Info className="h-3.5 w-3.5" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-3" align="center">
+                            <div className="space-y-1 text-sm">
+                              <div>
+                                <span className="text-muted-foreground">
+                                  {t.dashboard.totalValue}:{" "}
+                                </span>
+                                <span className="font-semibold">
+                                  <Sensitive>
+                                    {formatCurrency(
+                                      totalValue,
+                                      locale,
+                                      currency,
+                                    )}
+                                  </Sensitive>
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-muted-foreground">
+                                  {t.dashboard.investedAmount}:{" "}
+                                </span>
+                                <span className="font-semibold">
+                                  <Sensitive>
+                                    {formatCurrency(
+                                      investedAmount,
+                                      locale,
+                                      currency,
+                                    )}
+                                  </Sensitive>
+                                </span>
+                              </div>
+                            </div>
+                          </PopoverContent>
+                        </Popover>
+                      )}
+                    </div>
+                  )}
+                  {!dimension && gainPercentage === 0 && investedAmount > 0 && (
                     <Popover>
                       <PopoverTrigger asChild>
                         <button className="text-muted-foreground hover:text-foreground transition-colors pointer-events-auto">
@@ -797,78 +957,56 @@ export function PortfolioDonutChart({
                         </button>
                       </PopoverTrigger>
                       <PopoverContent className="w-auto p-3" align="center">
-                        <div className="space-y-1 text-sm">
-                          <div>
-                            <span className="text-muted-foreground">
-                              {t.dashboard.totalValue}:{" "}
-                            </span>
-                            <span className="font-semibold">
-                              <Sensitive>
-                                {formatCurrency(totalValue, locale, currency)}
-                              </Sensitive>
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-muted-foreground">
-                              {t.dashboard.investedAmount}:{" "}
-                            </span>
-                            <span className="font-semibold">
-                              <Sensitive>
-                                {formatCurrency(
-                                  investedAmount,
-                                  locale,
-                                  currency,
-                                )}
-                              </Sensitive>
-                            </span>
-                          </div>
+                        <div className="text-sm">
+                          <span className="text-muted-foreground">
+                            {t.dashboard.investedAmount}:{" "}
+                          </span>
+                          <span className="font-semibold">
+                            <Sensitive>
+                              {formatCurrency(investedAmount, locale, currency)}
+                            </Sensitive>
+                          </span>
                         </div>
                       </PopoverContent>
                     </Popover>
                   )}
                 </div>
-              )}
-              {gainPercentage === 0 && investedAmount > 0 && (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button className="text-muted-foreground hover:text-foreground transition-colors pointer-events-auto">
-                      <Info className="h-3.5 w-3.5" />
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-3" align="center">
-                    <div className="text-sm">
-                      <span className="text-muted-foreground">
-                        {t.dashboard.investedAmount}:{" "}
-                      </span>
-                      <span className="font-semibold">
-                        <Sensitive>
-                          {formatCurrency(investedAmount, locale, currency)}
-                        </Sensitive>
-                      </span>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              )}
-            </div>
+              </>
+            )}
           </div>
         </div>
 
         <div className="w-full mt-4 xl:mt-0 xl:w-auto xl:flex-1 xl:pl-6 xl:max-w-[520px] xl:self-center">
-          <div className="grid grid-cols-3 min-[500px]:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-3 gap-2 xl:justify-end">
-            {visibleItems.map((item, index) => renderLegendItem(item, index))}
-            {!legendExpanded && renderOverflowBox()}
-          </div>
-          {legendExpanded && currentDistribution.length > VISIBLE_ITEMS && (
-            <button
-              onClick={() => setLegendExpanded(false)}
-              className="flex items-center justify-center gap-1 w-full mt-2 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ChevronUp className="h-3.5 w-3.5" />
-              {t.common.showLess}
-            </button>
+          {dimension ? (
+            <ExposureLegend
+              key={dimension}
+              compact
+              dimension={dimension}
+              slices={exposure.slices}
+              onSelect={exposure.select}
+            />
+          ) : (
+            <>
+              <div className="grid grid-cols-3 min-[500px]:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-3 gap-2 xl:justify-end">
+                {visibleItems.map((item, index) =>
+                  renderLegendItem(item, index),
+                )}
+                {!legendExpanded && renderOverflowBox()}
+              </div>
+              {legendExpanded && currentDistribution.length > VISIBLE_ITEMS && (
+                <button
+                  onClick={() => setLegendExpanded(false)}
+                  className="flex items-center justify-center gap-1 w-full mt-2 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  {t.common.showLess}
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
+      {exposure.dialogs}
     </div>
   )
 }

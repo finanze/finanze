@@ -13,8 +13,10 @@ from dateutil.tz import tzlocal
 from domain.dezimal import Dezimal
 from domain.fetch_record import DataSource
 from domain.global_position import EquityType, ProductType
+from domain.instrument_code import is_isin
 from domain.native_entities import IBKR
 from domain.transactions import StockTx, TxType
+from infrastructure.client.entity.financial.ibkr.ibkr_instruments import IBKRInstruments
 
 _DIVIDENDS = "Dividends"
 _WITHHOLDING_TAX = "Withholding Tax"
@@ -22,7 +24,6 @@ _COLUMNS = {"Currency", "Date", "Description", "Amount"}
 
 # "MO(US02209S1033) Cash Dividend USD 0.94 per Share - US Tax"
 _SECURITY = re.compile(r"^(?P<symbol>.+?)\s*\((?P<id>\w+)\)")
-_ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 
 
 @dataclass
@@ -36,7 +37,7 @@ class _Payment:
 def parse_dividends(
     statements: list[str],
     since: date,
-    isin_map: dict[str, str],
+    instruments: IBKRInstruments,
     registered_txs: Container[str],
 ) -> list[StockTx]:
     """Dividends of the activity statements since a day, with what was withheld.
@@ -80,11 +81,8 @@ def parse_dividends(
         ):
             continue
 
-        isin = (
-            security_id
-            if _ISIN.fullmatch(security_id)
-            else isin_map.get(payment.symbol)
-        )
+        instrument = instruments.by_symbol(payment.symbol)
+        isin = security_id if is_isin(security_id) else instrument and instrument.isin
         txs.append(
             StockTx(
                 id=uuid4(),
@@ -106,7 +104,7 @@ def parse_dividends(
                 product_type=ProductType.STOCK_ETF,
                 source=DataSource.REAL,
                 linked_tx=None,
-                equity_type=EquityType.STOCK,
+                equity_type=instrument.type if instrument else EquityType.STOCK,
             )
         )
     return txs

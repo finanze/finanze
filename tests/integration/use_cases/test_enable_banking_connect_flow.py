@@ -12,7 +12,12 @@ from application.use_cases.complete_external_entity_connection import (
 from application.use_cases.connect_external_entity import ConnectExternalEntityImpl
 from application.use_cases.delete_external_entity import DeleteExternalEntityImpl
 from domain.entity import Entity, EntityOrigin, EntityType
-from domain.exception.exceptions import ProviderPsuTypeNotSupported
+from domain.exception.exceptions import (
+    ExternalEntityLinkError,
+    ExternalProviderRedirectNotAllowed,
+    ProviderPsuTypeNotSupported,
+    TooManyRequests,
+)
 from domain.external_entity import (
     CompleteExternalEntityLinkRequest,
     ConnectExternalEntityRequest,
@@ -403,3 +408,73 @@ class TestEnableBankingConnectFlow:
         assert await entity_port.get_all() == []
         assert await external_entity_port.get_all() == []
         client.start_auth.assert_not_awaited()
+
+    NEW_BANK = ConnectExternalEntityRequest(
+        institution_id="ES:Test Bank",
+        external_entity_id=None,
+        provider=ExternalIntegrationId.ENABLE_BANKING,
+    )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ExternalProviderRedirectNotAllowed(),
+            ExternalEntityLinkError(orphan_external_entity=True),
+            TooManyRequests(),
+            RuntimeError("no connection"),
+        ],
+    )
+    async def test_a_bank_that_could_not_start_connecting_is_not_kept(
+        self, setup, error
+    ):
+        connect_uc, _, entity_port, external_entity_port, client = setup
+        started = client.start_auth.return_value
+        client.start_auth.side_effect = error
+
+        with pytest.raises(type(error)):
+            await connect_uc.execute(self.NEW_BANK)
+
+        assert await entity_port.get_all() == []
+        assert await external_entity_port.get_all() == []
+
+        client.start_auth.side_effect = None
+        client.start_auth.return_value = started
+        result = await connect_uc.execute(self.NEW_BANK)
+
+        assert result.code == ExternalEntitySetupResponseCode.CONTINUE_WITH_LINK
+        assert len(await entity_port.get_all()) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_bank_whose_connection_cannot_be_saved_is_not_kept(self, setup):
+        connect_uc, _, entity_port, external_entity_port, _ = setup
+        external_entity_port.upsert = AsyncMock(side_effect=RuntimeError("locked"))
+
+        with pytest.raises(RuntimeError):
+            await connect_uc.execute(self.NEW_BANK)
+
+        assert await entity_port.get_all() == []
+
+    @pytest.mark.asyncio
+    async def test_a_bank_that_already_existed_survives_a_failed_connection(
+        self, setup
+    ):
+        connect_uc, _, entity_port, external_entity_port, client = setup
+        first = await connect_uc.execute(self.NEW_BANK)
+        client.get_session.return_value = {"status": "PENDING_AUTHORIZATION"}
+        client.start_auth.side_effect = ExternalProviderRedirectNotAllowed()
+
+        for request in (
+            self.NEW_BANK,
+            ConnectExternalEntityRequest(
+                institution_id=None,
+                external_entity_id=first.id,
+                provider=None,
+                relink=True,
+            ),
+        ):
+            with pytest.raises(ExternalProviderRedirectNotAllowed):
+                await connect_uc.execute(request)
+
+        assert len(await entity_port.get_all()) == 1
+        assert [e.id for e in await external_entity_port.get_all()] == [first.id]

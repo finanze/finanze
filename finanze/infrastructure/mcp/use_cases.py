@@ -25,6 +25,7 @@ from domain.use_cases.fetch_crypto_data import FetchCryptoData
 from domain.use_cases.fetch_financial_data import FetchFinancialData
 from domain.use_cases.forecast import Forecast
 from domain.use_cases.get_available_entities import GetAvailableEntities
+from domain.use_cases.get_benchmark_history import GetBenchmarkHistory
 from domain.use_cases.get_cashflow_summary import GetCashflowSummary
 from domain.use_cases.get_contributions import GetContributions
 from domain.use_cases.get_crypto_asset_details import GetCryptoAssetDetails
@@ -42,6 +43,7 @@ from domain.use_cases.get_money_events import GetMoneyEvents
 from domain.use_cases.get_networth_summary import GetNetworthSummary
 from domain.use_cases.get_networth_timeline import GetNetworthTimeline
 from domain.use_cases.get_periodic_flows import GetPeriodicFlows
+from domain.use_cases.get_portfolio_exposure import GetPortfolioExposure
 from domain.use_cases.get_position import GetPosition
 from domain.use_cases.get_recurring_movements import GetRecurringMovements
 from domain.use_cases.get_settings import GetSettings
@@ -96,8 +98,10 @@ class McpUseCases:
     partial_amortize_manual_investment: PartialAmortizeManualInvestment
     unsettle_manual_investment: UnsettleManualInvestment
     delete_manual_historic_entry: DeleteManualHistoricEntry
+    get_portfolio_exposure: GetPortfolioExposure
     get_networth_timeline: GetNetworthTimeline
     get_gains_timeline: GetGainsTimeline
+    get_benchmark_history: GetBenchmarkHistory
     get_transactions: GetTransactions
     add_manual_transaction: AddManualTransaction
     update_manual_transaction: UpdateManualTransaction

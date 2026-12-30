@@ -39,6 +39,7 @@ from domain.fetch_result import (
     FetchStage,
 )
 from domain.global_position import (
+    EquityType,
     Account,
     AccountType,
     Accounts,
@@ -62,6 +63,7 @@ from domain.native_entities import (
     URBANITAE,
 )
 from domain.public_keychain import PublicKeychain
+from domain.stock_identity import StockCorrection, StockIdentity
 from domain.transactions import AccountTx, RealEstateCFTx, Transactions, TxType
 from infrastructure.config.base_config import BASE_CONFIG
 
@@ -242,6 +244,27 @@ class TestStoredInvestmentTxs:
         port.get_by_entity.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_a_full_read_that_missed_something_only_replaces_what_it_read(self):
+        uc, *_ = _build_use_case()
+        account_id = uuid4()
+        uc._transaction_label_port.get_classifications_by_entity_account.return_value = {}
+        fetcher = MagicMock(uses_stored_investment_txs=False)
+        fetcher.transactions = AsyncMock(
+            return_value=Transactions(
+                investment=[self._movement("read", account_id)], incomplete=True
+            )
+        )
+
+        await uc._fetch_and_store_transactions(
+            URBANITAE, fetcher, FetchOptions(deep=True), account_id
+        )
+
+        uc._transaction_port.delete_by_entity_account_id.assert_awaited_once_with(
+            account_id, only_refs={"read"}
+        )
+        uc._transaction_port.save.assert_awaited_once()
+
+    @pytest.mark.asyncio
     async def test_applies_renames(self):
         port, _, account_id, _ = await self._run(
             uses_stored=True, renamed={"own": "New"}
@@ -297,6 +320,7 @@ def _build_use_case(error_reporter=None):
         fetch_pointers_port=AsyncMock(),
         transaction_label_port=AsyncMock(),
         transaction_labeler=AsyncMock(),
+        stock_identity_port=AsyncMock(get_by_entity=AsyncMock(return_value=[])),
     )
     return uc, position_port, loan_calculator, real_estate_port
 
@@ -1793,3 +1817,49 @@ class TestTwoFactorOldTxs:
 
         assert result.code == FetchResultCode.FEATURE_NOT_SUPPORTED
         fetcher.confirm_old_txs_code.assert_not_awaited()
+
+
+class TestStockIdentities:
+    WITHOUT_ISIN = StockIdentity("AAPL", "", EquityType.STOCK)
+    WHOLE = StockIdentity("AAPL", "US0378331005", EquityType.STOCK)
+
+    async def _fetch(self, uc):
+        fetcher = AsyncMock(
+            global_position=AsyncMock(return_value=_make_position()),
+        )
+        uc._position_port.get_latest_real_position_id = AsyncMock(return_value=None)
+        return await uc.get_data(
+            TRADE_REPUBLIC, [Feature.POSITION], fetcher, FetchOptions(), uuid4()
+        )
+
+    @pytest.mark.asyncio
+    async def test_corrects_what_was_saved_without_them(self):
+        uc, _, _, _ = _build_use_case()
+        port = uc._stock_identity_port
+        port.get_by_entity.return_value = [self.WITHOUT_ISIN, self.WHOLE]
+
+        await self._fetch(uc)
+
+        port.correct.assert_awaited_once_with(
+            TRADE_REPUBLIC.id, [StockCorrection(self.WITHOUT_ISIN, self.WHOLE)]
+        )
+
+    @pytest.mark.asyncio
+    async def test_writes_nothing_when_all_are_right(self):
+        uc, _, _, _ = _build_use_case()
+        uc._stock_identity_port.get_by_entity.return_value = [self.WHOLE]
+
+        await self._fetch(uc)
+
+        uc._stock_identity_port.correct.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_failing_to_do_it_does_not_fail_the_fetch(self):
+        reporter = MagicMock()
+        uc, _, _, _ = _build_use_case(error_reporter=reporter)
+        uc._stock_identity_port.get_by_entity.side_effect = RuntimeError("db")
+
+        result = await self._fetch(uc)
+
+        assert result.code == FetchResultCode.COMPLETED
+        reporter.capture_exception.assert_called_once()

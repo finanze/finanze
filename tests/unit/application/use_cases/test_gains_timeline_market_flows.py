@@ -192,7 +192,9 @@ class TestMarketFlowSettlementBaseline:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("product_type", _MARKET_TYPES)
-    async def test_buy_is_booked_by_next_snapshot(self, product_type):
+    async def test_buy_is_shown_on_its_day_when_the_next_snapshot_confirms_it(
+        self, product_type
+    ):
         result = await _timeline(
             [
                 _held(0, "10", "1000", "1000", product_type),
@@ -204,8 +206,11 @@ class TestMarketFlowSettlementBaseline:
         )
 
         by_day = _metrics(result)
-        assert by_day[_day(2)].value == Dezimal(1000)
-        assert by_day[_day(2)].net_contributions == Dezimal(1000)
+        assert by_day[_day(1)].value == Dezimal(1000)
+        assert by_day[_day(1)].net_contributions == Dezimal(1000)
+        assert by_day[_day(2)].value == Dezimal(1200)
+        assert by_day[_day(2)].net_contributions == Dezimal(1200)
+        assert by_day[_day(2)].gain == Dezimal(0)
         assert by_day[_day(3)].value == Dezimal(1230)
         assert by_day[_day(3)].net_contributions == Dezimal(1200)
         assert by_day[_day(3)].gain == Dezimal(30)
@@ -213,7 +218,9 @@ class TestMarketFlowSettlementBaseline:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("product_type", _MARKET_TYPES)
-    async def test_in_flight_buy_holds_back_unchanged_snapshot_day(self, product_type):
+    async def test_buy_missing_from_a_snapshot_counts_from_the_next_day(
+        self, product_type
+    ):
         result = await _timeline(
             [
                 _held(0, "10", "1000", "1000", product_type),
@@ -225,10 +232,13 @@ class TestMarketFlowSettlementBaseline:
             product_type=product_type,
         )
 
-        assert _days(result) == [_day(0), _day(1), _day(3), _day(4)]
+        assert _days(result) == [_day(offset) for offset in range(5)]
         by_day = _metrics(result)
-        assert by_day[_day(3)].value == Dezimal(990)
-        assert by_day[_day(3)].net_contributions == Dezimal(1000)
+        assert by_day[_day(1)].value == Dezimal(1000)
+        assert by_day[_day(2)].value == Dezimal(990)
+        assert by_day[_day(2)].net_contributions == Dezimal(1000)
+        assert by_day[_day(3)].value == Dezimal(1200)
+        assert by_day[_day(3)].net_contributions == Dezimal(1200)
         assert by_day[_day(4)].value == Dezimal(1220)
         assert by_day[_day(4)].net_contributions == Dezimal(1200)
         assert by_day[_day(4)].gain == Dezimal(20)
@@ -236,7 +246,9 @@ class TestMarketFlowSettlementBaseline:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("product_type", _MARKET_TYPES)
-    async def test_in_flight_sell_holds_back_unchanged_snapshot_day(self, product_type):
+    async def test_sell_missing_from_a_snapshot_counts_from_the_next_day(
+        self, product_type
+    ):
         result = await _timeline(
             [
                 _held(0, "10", "1000", "1000", product_type),
@@ -248,8 +260,12 @@ class TestMarketFlowSettlementBaseline:
             product_type=product_type,
         )
 
-        assert _days(result) == [_day(0), _day(1), _day(3), _day(4)]
-        metrics = _metrics(result)[_day(4)]
+        assert _days(result) == [_day(offset) for offset in range(5)]
+        by_day = _metrics(result)
+        assert by_day[_day(2)].value == Dezimal(1010)
+        assert by_day[_day(3)].value == Dezimal(880)
+        assert by_day[_day(3)].net_contributions == Dezimal(780)
+        metrics = by_day[_day(4)]
         assert metrics.value == Dezimal(840)
         assert metrics.net_contributions == Dezimal(780)
         assert metrics.gain == Dezimal(60)
@@ -535,7 +551,7 @@ class TestMarketFlowSettlementBaseline:
         assert result.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
-    async def test_bounded_range_books_leg_left_unsettled_at_its_start(self):
+    async def test_bounded_range_opens_after_a_leg_the_last_snapshot_missed(self):
         result = await _timeline(
             [
                 _held(0, "10", "1000", "1000"),
@@ -547,10 +563,11 @@ class TestMarketFlowSettlementBaseline:
             first=25,
         )
 
-        assert result.opening_value == Dezimal(1500)
+        # the save of day 22 still has them, so the sale counts from day 23
+        assert result.opening_value == Dezimal(1100)
         metrics = _metrics(result)[_day(30)]
-        assert metrics.net_contributions == Dezimal(-550)
-        assert metrics.gain == Dezimal(100)
+        assert metrics.net_contributions == Dezimal(0)
+        assert metrics.gain == Dezimal(-50)
 
 
 class TestSettledRoundTrips:
@@ -772,7 +789,7 @@ class TestSettledRoundTrips:
         assert result.quality == GainsQuality.COMPLETE
 
     @pytest.mark.asyncio
-    async def test_round_trip_is_booked_before_a_later_in_flight_buy(self):
+    async def test_round_trip_is_booked_before_a_later_buy_a_snapshot_missed(self):
         result = await _timeline(
             [
                 _held(0, "10", "1000", "1000"),
@@ -785,9 +802,10 @@ class TestSettledRoundTrips:
         )
 
         by_day = _metrics(result)
-        assert _day(60) not in by_day
-        assert by_day[_day(61)].value == Dezimal(1100)
-        assert by_day[_day(61)].net_contributions == Dezimal(950)
+        assert by_day[_day(60)].value == Dezimal(1100)
+        assert by_day[_day(60)].net_contributions == Dezimal(950)
+        assert by_day[_day(61)].value == Dezimal(1300)
+        assert by_day[_day(61)].net_contributions == Dezimal(1250)
         assert by_day[_day(62)].net_contributions == Dezimal(1250)
         assert by_day[_day(62)].gain == Dezimal(180)
         assert result.quality == GainsQuality.COMPLETE
@@ -1166,18 +1184,18 @@ class TestInFlightSuppression:
             [
                 _held(0, "10", "1000", "1000"),
                 _held(20, "10", "1000", "1000"),
-                _held(22, "12", "1200", "1200"),
+                _held(40, "10", "1000", "1000"),
             ],
             [
                 _trade(1, TxType.BUY, "500", "5"),
                 _trade(18, TxType.BUY, "200", "2"),
             ],
-            22,
+            40,
         )
 
         by_day = _metrics(result)
         assert _day(20) not in by_day
-        assert by_day[_day(22)].net_contributions == Dezimal(1200)
+        assert by_day[_day(40)].net_contributions == Dezimal(1000)
         assert result.quality == GainsQuality.DEGRADED
 
 

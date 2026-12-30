@@ -24,6 +24,7 @@ from application.ports.position_port import PositionPort
 from application.ports.public_keychain_loader import PublicKeychainLoader
 from application.ports.real_estate_port import RealEstatePort
 from application.ports.sessions_port import SessionsPort
+from application.ports.stock_identity_port import StockIdentityPort
 from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.ports.transaction_label_port import TransactionLabelPort
 from application.ports.transaction_labeler import TransactionLabeler
@@ -66,6 +67,7 @@ from domain.historic import (
     Historic,
     RealEstateCFEntry,
 )
+from domain.stock_identity import stock_corrections
 from domain.transactions import AccountTxSelection, TxType
 from domain.labeling import LabelingTrigger
 from domain.settlement import settlement_window
@@ -193,6 +195,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
         fetch_pointers_port: FetchPointersPort,
         transaction_label_port: TransactionLabelPort,
         transaction_labeler: TransactionLabeler,
+        stock_identity_port: StockIdentityPort,
         error_reporter: Optional[ErrorReporterPort] = None,
     ):
         self._position_port = position_port
@@ -216,6 +219,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
         self._fetch_pointers_port = fetch_pointers_port
         self._transaction_label_port = transaction_label_port
         self._transaction_labeler = transaction_labeler
+        self._stock_identity_port = stock_identity_port
 
         self._locks: dict[UUID, Lock] = {}
 
@@ -479,6 +483,9 @@ class FetchFinancialDataImpl(FetchFinancialData):
                     failures.append((Feature.HISTORIC, e))
                     last_error = e
 
+            if position or transactions:
+                await self._correct_stock_identities(entity)
+
             blocked = _is_blocked(last_error)
             if blocked:
                 failed = [feature for feature in features if feature not in completed]
@@ -604,6 +611,8 @@ class FetchFinancialDataImpl(FetchFinancialData):
                 entity, specific_fetcher, options, entity_account_id, exclusions
             )
 
+            await self._correct_stock_identities(entity)
+
             data = FetchedData(transactions=transactions)
             details = {"completedFeatures": [Feature.TRANSACTIONS.value]}
             old_txs_result = await self._request_old_txs_code(
@@ -671,6 +680,24 @@ class FetchFinancialDataImpl(FetchFinancialData):
             )
         return position
 
+    async def _correct_stock_identities(self, entity: Entity):
+        """Not every fetch gets the ISIN of a stock or whether it is an ETF, and
+        what is saved without them would count as another one."""
+        try:
+            corrections = stock_corrections(
+                await self._stock_identity_port.get_by_entity(entity.id)
+            )
+            if corrections:
+                self._log.info(
+                    "Correcting the identity of %d stocks of %s",
+                    len(corrections),
+                    entity.name,
+                )
+                await self._stock_identity_port.correct(entity.id, corrections)
+        except Exception as e:
+            self._log.exception(e)
+            self._report(e, entity, tags={"stage": "stock_identities"})
+
     async def _fetch_and_store_auto_contributions(
         self,
         entity: Entity,
@@ -735,9 +762,19 @@ class FetchFinancialDataImpl(FetchFinancialData):
                 previous = await self._transaction_label_port.get_classifications_by_entity_account(
                     entity_account_id
                 )
-                await self._transaction_port.delete_by_entity_account_id(
-                    entity_account_id
-                )
+                if transactions and transactions.incomplete:
+                    self._log.warning(
+                        "Some %s transactions could not be read, keeping the stored ones",
+                        entity.name,
+                    )
+                    await self._transaction_port.delete_by_entity_account_id(
+                        entity_account_id,
+                        only_refs={tx.ref for tx in [*investment_txs, *account_txs]},
+                    )
+                else:
+                    await self._transaction_port.delete_by_entity_account_id(
+                        entity_account_id
+                    )
                 if options.pointer_context:
                     await self._fetch_pointers_port.delete_by_entity_account_id(
                         entity_account_id

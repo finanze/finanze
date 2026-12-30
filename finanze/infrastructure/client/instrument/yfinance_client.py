@@ -15,16 +15,19 @@ from domain.instrument import (
     InstrumentOverview,
     InstrumentType,
 )
+from domain.instrument_exposure import InstrumentComposition
 from domain.instrument_history import (
     InstrumentDividend,
     InstrumentDividends,
     InstrumentSplit,
     dividends_as_paid,
 )
+from infrastructure.client.instrument.yahoo_profile import yahoo_composition
 
 _LIQUID_EXCHANGES = ("MC", "MI", "XD", "XC", "F", "DE", "AS", "VI", "L")
 _STALE_EXCHANGES = ("MU", "HA", "HM", "DU", "SG", "OQX", "MX")
 _MAX_DIVIDEND_LISTINGS = 4
+_MAX_PROFILE_LISTINGS = 3
 
 
 class YFinanceClient:
@@ -328,6 +331,22 @@ class YFinanceClient:
         ):
             raise InstrumentProviderUnavailable(request.isin or request.ticker or "")
         return InstrumentDividends([], "yfinance", known) if known else None
+
+    async def get_composition(self, isin: str) -> Optional[InstrumentComposition]:
+        """None when it does not know the company or says nothing of it."""
+        return await asyncio.to_thread(self._fetch_composition, isin)
+
+    @classmethod
+    def _fetch_composition(cls, isin: str) -> Optional[InstrumentComposition]:
+        symbols = cls._search_symbols(isin, InstrumentType.STOCK)
+        for symbol in sorted(symbols, key=cls._exchange_priority)[
+            :_MAX_PROFILE_LISTINGS
+        ]:
+            info = yf.Ticker(symbol).info or {}
+            composition = yahoo_composition(info.get("country"), info.get("sector"))
+            if composition is not None:
+                return composition
+        return None
 
     async def _listings(
         self, request: InstrumentDataRequest, preferred_symbol: Optional[str] = None

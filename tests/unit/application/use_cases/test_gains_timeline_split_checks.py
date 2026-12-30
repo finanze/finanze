@@ -459,7 +459,7 @@ class TestSplitCheckRanges:
         use_case = _use_case(
             _provider(),
             storage,
-            [_held(0, "10"), _held(30, "11")],
+            [_held(30, "1")],
             [_buy(25, "1")],
         )
 

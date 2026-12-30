@@ -12,6 +12,7 @@ import { MemoryRouter } from "react-router-dom"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { ModalRegistryProvider } from "@/context/ModalRegistryContext"
 import BankingPage from "@/pages/BankingPage"
 import en from "@/i18n/locales/en.json"
 import { formatCurrency, formatIban, formatPercentage } from "@/lib/formatters"
@@ -281,7 +282,9 @@ const setPositions = (
 const renderPage = () => {
   const content = () => (
     <MemoryRouter>
-      <BankingPage />
+      <ModalRegistryProvider>
+        <BankingPage />
+      </ModalRegistryProvider>
     </MemoryRouter>
   )
   const view = render(content())
@@ -740,6 +743,97 @@ describe("Banking account cards", () => {
       within(card).getByRole("button", { name: en.common.delete }),
     )
     expect(manual.deleteByOriginalId).toHaveBeenCalledWith(account.id)
+  })
+})
+
+describe("Overdrawn bank accounts", () => {
+  const makeAccount = (overrides: Partial<Account>): Account => ({
+    id: "account",
+    name: "Account",
+    type: AccountType.CHECKING,
+    total: 100,
+    currency: "EUR",
+    source: DataSource.MANUAL,
+    ...overrides,
+  })
+  const balanceOf = (name: string) =>
+    screen
+      .getByRole("heading", { name })
+      .closest(".hover\\:shadow-lg")!
+      .querySelector(".text-2xl")!
+  const alert = (count: number) =>
+    screen.queryByRole("button", {
+      name:
+        count === 1
+          ? en.banking.overdrawnAccount
+          : en.banking.overdrawnAccounts.replace("{count}", String(count)),
+    })
+  const anyAlert = () => screen.queryByRole("button", { name: /overdrawn/ })
+
+  it("marks only the balances below zero and warns without a number for one", async () => {
+    setPositions(
+      {},
+      {
+        "bank-a": [
+          makeAccount({ id: "red", name: "Red", total: -25 }),
+          makeAccount({ id: "fine", name: "Fine", total: 100 }),
+        ],
+      },
+    )
+    renderPage()
+
+    expect(balanceOf("Red")).toHaveClass("text-red-500")
+    expect(balanceOf("Fine")).not.toHaveClass("text-red-500")
+    expect(alert(1)).toHaveTextContent("")
+
+    await userEvent.click(alert(1)!)
+    expect(
+      await screen.findByText(en.banking.overdrawnAccount),
+    ).toBeInTheDocument()
+  })
+
+  it("counts several, also in other currencies, and follows the entity filter", async () => {
+    setPositions(
+      {},
+      {
+        "bank-a": [makeAccount({ id: "a", name: "A", total: -25 })],
+        "bank-b": [
+          makeAccount({ id: "b", name: "B", total: -10, currency: "USD" }),
+        ],
+        "bank-c": [makeAccount({ id: "c", name: "C", total: 5 })],
+      },
+    )
+    renderPage()
+
+    expect(alert(2)).toHaveTextContent("2")
+    await userEvent.click(alert(2)!)
+    expect(await screen.findByText("2 accounts overdrawn")).toBeInTheDocument()
+    await userEvent.keyboard("{Escape}")
+    expect(screen.getByText(formatCurrency(-10, "en-US", "USD"))).toHaveClass(
+      "text-red-500",
+    )
+
+    const filter = screen.getByLabelText("Entity filter")
+    await userEvent.selectOptions(filter, "bank-a")
+    expect(alert(1)).toBeInTheDocument()
+    await userEvent.selectOptions(filter, "bank-c")
+    expect(anyAlert()).not.toBeInTheDocument()
+  })
+
+  it("does not warn about zero or less than a cent", () => {
+    setPositions(
+      {},
+      {
+        "bank-a": [
+          makeAccount({ id: "zero", name: "Zero", total: 0 }),
+          makeAccount({ id: "rest", name: "Rest", total: -0.004 }),
+        ],
+      },
+    )
+    renderPage()
+
+    expect(anyAlert()).not.toBeInTheDocument()
+    expect(balanceOf("Rest")).not.toHaveClass("text-red-500")
   })
 })
 

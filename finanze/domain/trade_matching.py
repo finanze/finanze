@@ -25,6 +25,9 @@ CRYPTO_SLACK = Dezimal("0.000001")
 # below these many units nothing is left of a holding or of one of its lots
 SHARE_DUST = Dezimal("0.000001")
 CRYPTO_DUST = Dezimal("0.000000001")
+# how close trades have to add up to a move for each to be shown on its own day,
+# instead of waiting for the save that confirms them
+DATED_MATCH_TOLERANCE = Dezimal("0.001")
 # beyond this many waiting trades, only the quick choice below is tried
 EXACT_SEARCH_LIMIT = 12
 
@@ -124,3 +127,24 @@ def match_legs(
             (legs[index].quantity for index in chosen), Dezimal(0)
         )
     return greedy_legs(legs, remaining)
+
+
+def dated_legs(quantities: list[Dezimal], late: int, move: Dezimal) -> slice:
+    """Which of the trades around two saves, oldest first, add up to how much
+    the holding moved from one to the other. The ``late`` first ones were made
+    by the time of the earlier save, which may not show them yet: they only
+    count when the ones after it do not add up without them. The last ones may
+    be left out, as the later save may not show them either.
+
+    None is told when nothing moved: trades that cancel out may as well be
+    still settling."""
+    if move == 0:
+        return slice(0, 0)
+    room = DATED_MATCH_TOLERANCE * abs(move)
+    for start in range(late, -1, -1):
+        total = sum(quantities[start:], Dezimal(0))
+        for end in range(len(quantities), start, -1):
+            if abs(total - move) <= room:
+                return slice(start, end)
+            total -= quantities[end - 1]
+    return slice(0, 0)

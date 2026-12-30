@@ -582,6 +582,7 @@
     "RUNTIME_OUTDATED": "The program required by {integration} is too old. Update it and try again.",
     "RUNTIME_NOT_AUTHENTICATED": "The program required by {integration} is not signed in. Sign in to it on this computer and try again.",
     "WORKSPACE_REQUIRED": "This {integration} API key works in several workspaces. Enter the ID of the workspace to use.",
+    "REDIRECT_URL_NOT_ALLOWED": "Your {integration} application doesn't include Finanze's redirect URL. Add it in its dashboard, as the setup guide explains, and save again.",
     "REAUTHENTICATION_REQUIRED": "Your {integration} sign-in expired. Sign in again in Integrations."
   },
   "errorBoundary": {
@@ -683,6 +684,16 @@
       "retry": "I've added them, connect",
       "unknownBank": "bank"
     },
+    "redirectUrl": {
+      "title": "Enable Banking rejected the connection",
+      "description": "Your application is missing the URL that brings you back to Finanze after signing in to the bank.",
+      "addTitle": "Add this redirect URL",
+      "addText": "Open your application in the Enable Banking dashboard and paste it exactly as it is here.",
+      "returnTitle": "Come back and connect again",
+      "returnText": "Once it is saved, your bank's page will open.",
+      "openPanel": "Open Enable Banking",
+      "retry": "I've added it, connect"
+    },
     "psuTypeTitle": "Account type",
     "psuTypePersonal": "Personal",
     "psuTypeBusiness": "Business",
@@ -696,6 +707,7 @@
     "confirmRelink": "Confirm Relink",
     "confirmRelinkMessage": "Relinking will refresh the external connection for {entity}. Continue?",
     "sessionExpiredHint": "Session expired. Please log in again to enable automatic updates.",
+    "credentialsRejectedHint": "Credentials rejected. Please log in again to enable automatic updates.",
     "externalLinkSuccess": "Bank connection completed successfully.",
     "externalLinkError": "Could not complete the bank connection. Please try again.",
     "externalLinkErrorReason": "Could not complete the bank connection. Message from the bank or provider: “{reason}”"
@@ -2087,6 +2099,96 @@
       "dateOrder": "The deadline must be after the start date."
     }
   },
+  "exposure": {
+    "title": "Regions and sectors",
+    "stocksAndFunds": "Stocks, ETFs and funds",
+    "region": "Region",
+    "sector": "Sector",
+    "codes": {
+      "UNITED_STATES": "United States",
+      "CANADA": "Canada",
+      "LATIN_AMERICA": "Latin America",
+      "UNITED_KINGDOM": "United Kingdom",
+      "EUROZONE": "Eurozone",
+      "REST_OF_EUROPE": "Rest of Europe",
+      "EMERGING_EUROPE": "Emerging Europe",
+      "MIDDLE_EAST": "Middle East",
+      "AFRICA": "Africa",
+      "JAPAN": "Japan",
+      "AUSTRALASIA": "Australia and New Zealand",
+      "DEVELOPED_ASIA": "Developed Asia",
+      "EMERGING_ASIA": "Emerging Asia",
+      "BASIC_MATERIALS": "Basic materials",
+      "COMMUNICATION_SERVICES": "Communication services",
+      "CONSUMER_CYCLICAL": "Consumer cyclical",
+      "CONSUMER_DEFENSIVE": "Consumer defensive",
+      "ENERGY": "Energy",
+      "FINANCIAL_SERVICES": "Financial services",
+      "HEALTHCARE": "Healthcare",
+      "INDUSTRIALS": "Industrials",
+      "REAL_ESTATE": "Real estate",
+      "TECHNOLOGY": "Technology",
+      "UTILITIES": "Utilities",
+      "FIXED_INCOME": "Fixed income",
+      "CASH": "Cash",
+      "COMMODITY": "Commodities",
+      "CRYPTO": "Crypto",
+      "OTHER": "Other assets",
+      "UNKNOWN": "No data"
+    },
+    "loadError": "Regions and sectors could not be loaded",
+    "classify": {
+      "REGION": "Set their region so they count.",
+      "SECTOR": "Set their sector so they count."
+    },
+    "sources": {
+      "manual": "Set by you",
+      "ENTITY": "From the kind of asset your entity reports",
+      "found": "From {source}, {date}"
+    },
+    "editor": {
+      "add": {
+        "REGION": "Add a region",
+        "SECTOR": "Add a sector"
+      },
+      "remove": "Remove {name}",
+      "otherAssets": "Not in shares",
+      "total": "Total {percentage}",
+      "unknown": "no data for {percentage}",
+      "tooMuch": "It adds up to {percentage}, and it cannot be more than 100%",
+      "automatic": "Automatic",
+      "backToAutomatic": "Back to automatic",
+      "automaticHint": "The automatic data will be used.",
+      "scope": "It counts for this investment in all your entities.",
+      "saveError": "The changes could not be saved"
+    },
+    "settings": {
+      "title": "Regions and sectors",
+      "description": "What your stocks, ETFs and funds count as in the charts",
+      "search": "Name, ticker or ISIN",
+      "onlyMissing": "No data",
+      "empty": "You have no stocks or funds yet",
+      "noMatches": "No investment matches",
+      "missing": {
+        "REGION": "No region",
+        "SECTOR": "No sector"
+      }
+    },
+    "update": {
+      "hint": "They update automatically. What you set does not change.",
+      "all": "Update all",
+      "one": "Update",
+      "updating": "Updating…",
+      "updated": "Data updated",
+      "foundOne": "New data for one investment",
+      "found": "New data for {count} investments",
+      "nothingNew": "There is no new data",
+      "kept": "What you set does not change.",
+      "unanswered": "A source did not answer. Try again later.",
+      "noCode": "Without an ISIN its data cannot be looked up.",
+      "error": "The data could not be updated"
+    }
+  },
   "export": {
     "title": "Export & Import",
     "intro": "Coordinate how data flows between Finanze and your spreadsheets.",
@@ -3448,6 +3550,8 @@
     "showNumbers": "Show details",
     "hideNumbers": "Hide details",
     "totalBalance": "Total Balance",
+    "overdrawnAccount": "1 account overdrawn",
+    "overdrawnAccounts": "{count} accounts overdrawn",
     "totalCreditCardUsed": "Credit card used",
     "totalDebt": "Outstanding Debt",
     "monthlyPayments": "Monthly Payments",

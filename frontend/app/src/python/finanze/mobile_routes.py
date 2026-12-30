@@ -676,6 +676,20 @@ def setup_lazy_routes(router: "Router", lazy: "LazyComponents") -> None:
         ),
         (
             "GET",
+            "/api/v1/assets/instruments/exposure",
+            "portfolio_exposure",
+            "portfolio_exposure",
+            lz.get_portfolio_exposure,
+        ),
+        (
+            "PUT",
+            "/api/v1/assets/instruments/exposure",
+            "set_instrument_exposure",
+            "set_instrument_exposure",
+            lz.set_instrument_exposure,
+        ),
+        (
+            "GET",
             "/api/v1/assets/commodities/price",
             "commodity_price",
             "commodity_price",

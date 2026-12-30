@@ -15,9 +15,18 @@ from domain.auto_contributions import (
     ManualPeriodicContribution,
     PeriodicContribution,
 )
+from domain.benchmark import (
+    BenchmarkHistory,
+    BenchmarkId,
+    BenchmarkPoint,
+    BenchmarkProxy,
+)
 from domain.crypto import CryptoAsset, CryptoCurrencyType
 from domain.dezimal import Dezimal
-from domain.exception.exceptions import ManualHistoricEntryNotFinal
+from domain.exception.exceptions import (
+    BenchmarkHistoryUnavailable,
+    ManualHistoricEntryNotFinal,
+)
 from domain.fetch_record import DataSource
 from domain.manual_entry_options import (
     ManualPurchase,
@@ -32,6 +41,7 @@ from domain.manual_holdings import (
     TradeManualPositionRequest,
 )
 from domain.fetch_result import FetchResult, FetchResultCode
+from domain.gains_timeline import GainsMetrics, GainsTimeline, GainsTimelinePoint
 from domain.entity_login import LoginConfirmationType
 from domain.global_position import (
     Account,
@@ -72,6 +82,16 @@ from domain.historic import (
     HistoricTxDeletion,
     PartialAmortizeManualInvestmentRequest,
     SettleManualInvestmentRequest,
+)
+from domain.instrument_exposure import (
+    ExposureDimension,
+    ExposureHolding,
+    ExposureQuery,
+    ExposureSlice,
+    ExposureSource,
+    InstrumentExposure,
+    InstrumentKind,
+    PortfolioExposure,
 )
 from domain.manual_deposit import SettleManualDepositRequest
 from domain.transactions import (
@@ -603,6 +623,183 @@ class TestMcpTools:
             "REAL_ESTATE": 150000,
             "REAL_ESTATE_RESIDENCE": 300000,
         }
+
+
+def _gains_timeline(*points, observed_until=None):
+    """Points as (day, index, value, return of the day), with nothing put in or
+    taken out."""
+    return GainsTimeline(
+        currency="EUR",
+        observed_until=observed_until,
+        points=[
+            GainsTimelinePoint(
+                date=date.fromisoformat(day),
+                metrics=GainsMetrics(
+                    value=Dezimal(value),
+                    net_contributions=Dezimal(1000),
+                    index=Dezimal(index),
+                    period_return=Dezimal(day_return),
+                ),
+                breakdown={
+                    "FUND": GainsMetrics(
+                        value=Dezimal(value), period_return=Dezimal(day_return)
+                    )
+                },
+            )
+            for day, index, value, day_return in points
+        ],
+    )
+
+
+class TestGainsTimelineTool:
+    _POINTS = (
+        ("2026-01-10", "100", "1000", "0"),
+        ("2026-01-20", "110", "1100", "0.1"),
+        ("2026-01-31", "121", "1210", "0.1"),
+        ("2026-02-15", "108.9", "1089", "-0.1"),
+        ("2026-02-28", "119.79", "1197.9", "0.1"),
+    )
+
+    @staticmethod
+    def _benchmark(mcp_env, *closes):
+        mcp_env.ucs.get_benchmark_history.execute.return_value = BenchmarkHistory(
+            benchmark=BenchmarkId.SP500,
+            currency="EUR",
+            updated_at=datetime.now(tzlocal()),
+            stale=False,
+            last_date=date.fromisoformat(closes[-1][0]),
+            proxy=BenchmarkProxy(name="Tracker", isin="IE00B5BMR087"),
+            points=[
+                BenchmarkPoint(date=date.fromisoformat(day), value=Dezimal(value))
+                for day, value in closes
+            ],
+        )
+
+    @pytest.mark.asyncio
+    async def test_returns_are_since_the_point_before(self, tools, mcp_env):
+        mcp_env.ucs.get_gains_timeline.execute.return_value = _gains_timeline(
+            *self._POINTS, observed_until=date(2026, 2, 28)
+        )
+
+        result = await tools.ok(
+            "get_gains_timeline", product_types=["FUND"], include_breakdown=True
+        )
+
+        assert [point["date"] for point in result["points"]] == [
+            "2026-01-10",
+            "2026-01-31",
+            "2026-02-28",
+        ]
+        for returns in (
+            [point["metrics"]["period_return"] for point in result["points"]],
+            [point["breakdown"]["FUND"]["period_return"] for point in result["points"]],
+        ):
+            assert returns == pytest.approx([0, 0.21, -0.01])
+        assert result["observed_until"] == "2026-02-28"
+        assert "comparison" not in result
+        mcp_env.ucs.get_benchmark_history.execute.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_compares_with_a_benchmark(self, tools, mcp_env):
+        mcp_env.ucs.get_gains_timeline.execute.return_value = _gains_timeline(
+            *self._POINTS
+        )
+        self._benchmark(
+            mcp_env,
+            ("2026-01-09", "50"),
+            ("2026-01-30", "55"),
+            ("2026-02-15", "60"),
+        )
+
+        result = await tools.ok(
+            "get_gains_timeline",
+            product_types=["FUND"],
+            currency="eur",
+            benchmark="SP500",
+        )
+
+        query = mcp_env.ucs.get_benchmark_history.execute.await_args.args[0]
+        assert (query.currency, query.from_date, query.to_date) == (
+            "EUR",
+            date(2026, 1, 10),
+            date(2026, 2, 28),
+        )
+        comparison = result["comparison"]
+        assert comparison["benchmark"] == "SP500"
+        assert comparison["measured_with"]["name"] == "Tracker"
+        assert comparison["from_date"] == "2026-01-10"
+        assert comparison["to_date"] == "2026-02-15"
+        assert comparison["ends_early_because_of"] == "BENCHMARK"
+        assert comparison["portfolio_return"] == pytest.approx(0.089)
+        assert comparison["benchmark_return"] == pytest.approx(0.2)
+        assert comparison["difference"] == pytest.approx(-0.111)
+        assert comparison["simulated_value"] == pytest.approx(1200)
+        assert [point["date"] for point in comparison["points"]] == [
+            "2026-01-10",
+            "2026-01-31",
+            "2026-02-15",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_says_when_there_is_nothing_to_compare(self, tools, mcp_env):
+        mcp_env.ucs.get_gains_timeline.execute.return_value = _gains_timeline(
+            *self._POINTS, observed_until=date(2026, 1, 10)
+        )
+        self._benchmark(mcp_env, ("2026-01-09", "50"), ("2026-02-27", "55"))
+
+        result = await tools.ok(
+            "get_gains_timeline", product_types=["FUND"], benchmark="SP500"
+        )
+
+        assert "no days to compare" in result["comparison"]["unavailable"]
+        assert len(result["points"]) == 3
+
+        mcp_env.ucs.get_gains_timeline.execute.return_value = _gains_timeline()
+        result = await tools.ok(
+            "get_gains_timeline", product_types=["FUND"], benchmark="SP500"
+        )
+        assert "no portfolio data" in result["comparison"]["unavailable"]
+
+    @pytest.mark.asyncio
+    async def test_narrows_down_to_some_holdings(self, tools, mcp_env):
+        mcp_env.ucs.get_gains_timeline.execute.return_value = _gains_timeline()
+
+        await tools.ok(
+            "get_gains_timeline",
+            product_types=["STOCK_ETF", "FUND"],
+            assets=["IE00B5BMR087"],
+            fund_portfolios=["Retirement"],
+        )
+
+        stocks, funds = mcp_env.ucs.get_gains_timeline.execute.await_args.args[0].assets
+        assert stocks.asset_keys == funds.asset_keys == ["IE00B5BMR087"]
+        assert stocks.portfolio_names == []
+        assert funds.portfolio_names == ["Retirement"]
+
+    @pytest.mark.asyncio
+    async def test_errors(self, tools, mcp_env):
+        assert "only available in EUR and USD, not in GBP" in await tools.error(
+            "get_gains_timeline",
+            product_types=["FUND"],
+            currency="GBP",
+            benchmark="GOLD",
+        )
+        assert "needs FUND" in await tools.error(
+            "get_gains_timeline",
+            product_types=["CRYPTO"],
+            fund_portfolios=["Retirement"],
+        )
+        mcp_env.ucs.get_gains_timeline.execute.assert_not_awaited()
+
+        mcp_env.ucs.get_gains_timeline.execute.return_value = _gains_timeline(
+            *self._POINTS
+        )
+        mcp_env.ucs.get_benchmark_history.execute.side_effect = (
+            BenchmarkHistoryUnavailable("No GOLD data available in EUR")
+        )
+        assert "No GOLD data available in EUR. Retry later." in await tools.error(
+            "get_gains_timeline", product_types=["FUND"], benchmark="GOLD"
+        )
 
 
 class TestManualPositionTools:
@@ -1470,6 +1667,62 @@ class TestTransactionSearch:
             assert name not in schema.get("required", [])
             definition = schema["$defs"][field["$ref"].removeprefix("#/$defs/")]
             assert definition["enum"] == choices
+
+
+class TestExposureTool:
+    EXPOSURE = PortfolioExposure(
+        currency="USD",
+        total=Dezimal(100),
+        regions=[ExposureSlice("UNITED_STATES", Dezimal(100), Dezimal(100))],
+        sectors=[ExposureSlice("UNKNOWN", Dezimal(100), Dezimal(100))],
+        holdings=[
+            ExposureHolding(
+                key="US0378331005",
+                kind=InstrumentKind.STOCK,
+                name="Apple",
+                value=Dezimal(100),
+                region=InstrumentExposure(
+                    ExposureDimension.REGION,
+                    {"UNITED_STATES": Dezimal(100)},
+                    ExposureSource.FINANCE_DATABASE,
+                    NOW,
+                ),
+            )
+        ],
+    )
+
+    @pytest.mark.asyncio
+    async def test_gives_the_shares_and_the_holdings_only_when_asked(
+        self, tools, mcp_env
+    ):
+        get_exposure = mcp_env.ucs.get_portfolio_exposure.execute
+        get_exposure.return_value = self.EXPOSURE
+        entity_id = uuid4()
+
+        result = await tools.ok("get_investment_exposure")
+        detailed = await tools.ok(
+            "get_investment_exposure",
+            currency="usd",
+            entities=[str(entity_id)],
+            product_types=["FUND"],
+            include_holdings=True,
+        )
+
+        assert [call.args[0] for call in get_exposure.await_args_list] == [
+            ExposureQuery(currency="EUR"),
+            ExposureQuery(
+                currency="USD", products=[ProductType.FUND], entities=[entity_id]
+            ),
+        ]
+        assert result == {
+            "currency": "USD",
+            "total": 100,
+            "regions": [{"code": "UNITED_STATES", "value": 100, "percentage": 100}],
+            "sectors": [{"code": "UNKNOWN", "value": 100, "percentage": 100}],
+        }
+        [holding] = detailed["holdings"]
+        assert holding["name"] == "Apple"
+        assert holding["region"]["weights"] == {"UNITED_STATES": 100}
 
 
 class TestHistoricTools:

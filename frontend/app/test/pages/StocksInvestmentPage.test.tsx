@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ComponentProps, ReactNode } from "react"
 import {
   act,
   cleanup,
@@ -29,6 +29,8 @@ import {
   type StockDetail,
 } from "@/types/position"
 import type { GainsTimelineQuery } from "@/types/gainsTimeline"
+import type { ExposureHolding } from "@/types/instrumentExposure"
+import type { InvestmentDistributionChart } from "@/components/InvestmentDistributionChart"
 import type { useManualPositions } from "@/components/manual/ManualPositionsManager"
 
 type ManualState = ReturnType<typeof useManualPositions>
@@ -49,6 +51,18 @@ const state = vi.hoisted(() => ({
 }))
 
 const api = vi.hoisted(() => ({ findManualSplits: vi.fn() }))
+
+const exposures = vi.hoisted(
+  () =>
+    [
+      {
+        key: "US0378331005",
+        kind: "STOCK",
+        name: "Apple",
+        region: { weights: { UNITED_STATES: 100 } },
+      },
+    ] as ExposureHolding[],
+)
 
 const timeline = vi.hoisted(() => ({
   props: null as TimelineProps | null,
@@ -109,7 +123,31 @@ vi.mock("@/components/InvestmentEvolutionTimeline", () => ({
 }))
 
 vi.mock("@/components/InvestmentDistributionChart", () => ({
-  InvestmentDistributionChart: () => null,
+  InvestmentDistributionChart: ({
+    toggleConfig,
+    chart,
+    footer,
+  }: ComponentProps<typeof InvestmentDistributionChart>) => (
+    <div>
+      {toggleConfig?.options.map(({ value, label }) => (
+        <button key={value} onClick={() => toggleConfig.onViewChange(value)}>
+          {label}
+        </button>
+      ))}
+      {chart}
+      {footer}
+    </div>
+  ),
+}))
+
+vi.mock("@/context/InstrumentExposureContext", () => ({
+  useInstrumentExposure: () => ({
+    holdings: exposures,
+    byKey: new Map(exposures.map(held => [held.key, held])),
+    failed: false,
+    refresh: vi.fn(),
+    saveExposures: vi.fn(),
+  }),
 }))
 
 vi.mock("@/components/InvestmentFilters", () => ({
@@ -401,5 +439,38 @@ describe("StocksInvestmentPage dividends", () => {
 
     expect(screen.queryByTestId("find-all-dividends")).toBeNull()
     expect(screen.queryByTestId("holding-dividends")).toBeNull()
+  })
+})
+
+describe("StocksInvestmentPage regions and sectors", () => {
+  const share = (name: string) =>
+    within(screen.getByTestId("exposure-legend")).getByRole("button", {
+      name: new RegExp(name),
+    })
+
+  it("spreads the stocks shown by region, whatever is filtered", () => {
+    renderPage()
+    expect(screen.queryByTestId("exposure-legend")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: en.exposure.region }))
+    expect(share("United States")).toHaveTextContent("57.69%")
+    expect(screen.getByTestId("region-map")).toBeInTheDocument()
+    expect(share("No data")).toHaveTextContent("42.31%")
+
+    fireEvent.click(
+      screen.getByRole("button", { name: en.enums.equityType.ETF }),
+    )
+    expect(share("No data")).toHaveTextContent("100.0%")
+  })
+
+  it("lists what is in a region", () => {
+    renderPage()
+    fireEvent.click(screen.getByRole("button", { name: en.exposure.region }))
+
+    fireEvent.click(share("United States"))
+
+    const slice = screen.getByTestId("exposure-slice")
+    expect(slice).toHaveTextContent("Apple")
+    expect(slice).not.toHaveTextContent("Tesla")
   })
 })

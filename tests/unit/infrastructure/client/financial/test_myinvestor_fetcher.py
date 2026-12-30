@@ -1244,6 +1244,43 @@ async def test_fetch_cards_fetches_once_and_matches_by_account_id():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failing", [None, "fetch_fund_txs", "fetch_stock_txs", "_fetch_pension_fund_txs"]
+)
+async def test_tells_when_some_orders_could_not_be_read(failing):
+    fetcher = _dividend_fetcher()
+    fetcher._get_active_owned_accounts = AsyncMock(
+        return_value=[
+            {
+                "accountId": "cash-account",
+                "accountType": "CASH_ACCOUNT",
+                "creationDate": date.today().isoformat(),
+            }
+        ]
+    )
+    fetcher._get_related_security_account = AsyncMock(
+        return_value={"accountId": "security-account"}
+    )
+    fetcher._client.get_pension_accounts = AsyncMock(
+        return_value=[{"accountId": "pension", "holders": [{"me": True}]}]
+    )
+    for name in ("fetch_fund_txs", "fetch_stock_txs", "_fetch_pension_fund_txs"):
+        setattr(fetcher, name, AsyncMock(return_value=[]))
+    if failing:
+        getattr(fetcher, failing).side_effect = RuntimeError("boom")
+
+    transactions = await fetcher.transactions(set(), _pointer_options())
+
+    assert transactions.incomplete is (failing is not None)
+    # the rest is still there
+    assert len(transactions.investment) == len(transactions.account) == 1
+
+    for name in ("fetch_fund_txs", "fetch_stock_txs", "_fetch_pension_fund_txs"):
+        getattr(fetcher, name).side_effect = None
+    assert not (await fetcher.transactions(set(), _pointer_options())).incomplete
+
+
+@pytest.mark.asyncio
 async def test_blocked_investment_txs_are_not_swallowed():
     fetcher = MyInvestorFetcherV2()
     fetcher.fetch_fund_txs = AsyncMock(side_effect=EntityAccessBlocked())

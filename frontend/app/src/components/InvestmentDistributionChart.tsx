@@ -94,6 +94,12 @@ interface InvestmentDistributionChartProps {
   orbitBubbles?: OrbitBubbleItem[]
   orbitBubblesCollapsedHidden?: boolean
   chartHeightClassName?: string
+  /** Another chart of the same data, in place of the ring. */
+  chart?: React.ReactNode
+  /** What to show in place of the chart when there is no data. */
+  emptyContent?: React.ReactNode
+  /** Below the chart, such as a legend. */
+  footer?: React.ReactNode
 }
 
 const RADIAN = Math.PI / 180
@@ -204,6 +210,9 @@ export const InvestmentDistributionChart: React.FC<
   orbitBubbles,
   orbitBubblesCollapsedHidden,
   chartHeightClassName,
+  chart,
+  emptyContent,
+  footer,
 }) => {
   const { t } = useI18n()
   const [activeInnerIndex, setActiveInnerIndex] = useState<number>(-1)
@@ -269,12 +278,71 @@ export const InvestmentDistributionChart: React.FC<
   }, [variant, hasData])
 
   if (variant === "bare") {
+    const isCrowded = (toggleConfig?.options.length ?? 0) > 3
+    const header = toggleConfig ? (
+      <div className="flex w-full items-center justify-between gap-2 pl-4 pt-2">
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-y-1",
+            isCrowded ? "gap-x-2 text-sm sm:gap-x-3 sm:text-base" : "gap-x-3",
+          )}
+          role="tablist"
+        >
+          <PieChartIcon size={18} className="shrink-0 text-primary" />
+          {toggleConfig.options.map(opt => (
+            <button
+              key={opt.value}
+              type="button"
+              role="tab"
+              aria-selected={toggleConfig.activeView === opt.value}
+              onClick={() => toggleConfig.onViewChange(opt.value)}
+              className={cn(
+                "whitespace-nowrap font-medium transition-colors",
+                toggleConfig.activeView === opt.value
+                  ? "text-foreground font-extrabold"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        {headerAction}
+      </div>
+    ) : !centerContent ? (
+      <div className="flex items-center justify-between gap-2 px-4 pt-2">
+        <h3 className="mb-1 flex items-center gap-2 text-lg font-semibold">
+          {titleIcon || <PieChartIcon size={18} className="text-primary" />}{" "}
+          {title}
+        </h3>
+        {headerAction}
+      </div>
+    ) : headerAction ? (
+      <div className="flex justify-end px-4 pt-2">{headerAction}</div>
+    ) : null
     if (!hasData) {
       return (
-        <div className={`flex flex-col justify-center ${containerClassName}`}>
-          <div className="h-64 flex items-center justify-center text-gray-500 dark:text-gray-400">
-            {t.common.noDataAvailable}
+        <div
+          className={`mx-auto flex max-w-[640px] flex-col ${containerClassName}`}
+        >
+          {header}
+          <div className="min-h-64 flex-1 flex items-center justify-center text-gray-500 dark:text-gray-400">
+            {emptyContent ?? t.common.noDataAvailable}
           </div>
+        </div>
+      )
+    }
+    if (chart) {
+      return (
+        <div
+          className={cn(
+            "mx-auto flex w-full max-w-[640px] flex-col",
+            containerClassName,
+          )}
+        >
+          {header}
+          <div className="py-4">{chart}</div>
+          {footer}
         </div>
       )
     }
@@ -295,47 +363,13 @@ export const InvestmentDistributionChart: React.FC<
         className={`relative flex justify-center ${containerClassName}`}
       >
         <div className="w-full flex flex-col max-w-[640px] mx-auto">
-          {toggleConfig ? (
-            <div className="flex w-full items-center justify-between gap-2 pl-4 pt-2">
-              <div className="inline-flex items-center gap-3" role="tablist">
-                <PieChartIcon size={18} className="text-primary" />
-                {toggleConfig.options.map(opt => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={toggleConfig.activeView === opt.value}
-                    onClick={() => toggleConfig.onViewChange(opt.value)}
-                    className={cn(
-                      "text-base font-medium transition-colors",
-                      toggleConfig.activeView === opt.value
-                        ? "text-foreground font-extrabold"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-              {headerAction}
-            </div>
-          ) : !centerContent ? (
-            <div className="flex items-center justify-between gap-2 px-4 pt-2">
-              <h3 className="mb-1 flex items-center gap-2 text-lg font-semibold">
-                {titleIcon || (
-                  <PieChartIcon size={18} className="text-primary" />
-                )}{" "}
-                {title}
-              </h3>
-              {headerAction}
-            </div>
-          ) : headerAction ? (
-            <div className="flex justify-end px-4 pt-2">{headerAction}</div>
-          ) : null}
+          {header}
           <div
             ref={chartAreaRef}
             className={cn(
-              "flex-1 flex items-center justify-center p-0 overflow-visible relative",
+              "flex items-center justify-center p-0 overflow-visible relative",
+              // a chart that grows keeps the height of the view shown before
+              footer ? "flex-none" : "flex-1",
               chartHeightClassName ??
                 (centerContent
                   ? "min-h-[320px] h-[380px]"
@@ -573,6 +607,7 @@ export const InvestmentDistributionChart: React.FC<
               ))}
             </div>
           )}
+          {footer}
         </div>
       </div>
     )

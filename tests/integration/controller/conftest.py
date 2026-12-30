@@ -364,6 +364,7 @@ async def app(tmp_path):
         fetch_pointers_port=fetch_pointers_port,
         transaction_label_port=transaction_label_port,
         transaction_labeler=transaction_labeler,
+        stock_identity_port=AsyncMock(get_by_entity=AsyncMock(return_value=[])),
     )
     get_backups_uc = GetBackupsImpl(
         backupable_ports,
