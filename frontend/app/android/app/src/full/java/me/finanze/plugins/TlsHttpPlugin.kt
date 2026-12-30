@@ -80,8 +80,9 @@ class TlsHttpPlugin : Plugin() {
                 }
 
                 call.resolve(result)
-            } catch (e: Exception) {
-                call.reject("TLS request failed: ${e.message}", e)
+            } catch (e: Throwable) {
+                // The native library is only built for arm64: elsewhere loading it throws an Error
+                call.reject("TLS request failed: ${e.message}", e as? Exception ?: Exception(e))
             }
         }
     }
@@ -91,7 +92,7 @@ class TlsHttpPlugin : Plugin() {
         val sessionId = call.getString("sessionId") ?: "default"
         try {
             Mobile.destroySession(sessionId)
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
         call.resolve()
     }
 }
