@@ -36,11 +36,13 @@ _MAX_GAP = Dezimal("0.1")
 _ROUNDING = Dezimal(1)
 _COMPLETE = Dezimal(90)
 _WEIGHT_DECIMALS = 4
-# companies hardly ever move, while funds publish what they hold every month
+# companies hardly ever move, and what funds hold changes little by little
 _STOCK_FOR = timedelta(days=90)
-_FUND_FOR = timedelta(days=30)
+_FUND_FOR = timedelta(days=60)
 _INCOMPLETE_FOR = timedelta(days=7)
 _RETRY_AFTER = timedelta(days=1)
+# the user can ask before that, but not for what was answered a moment ago
+_FORCED_AFTER = timedelta(hours=1)
 UNKNOWN = "UNKNOWN"
 
 
@@ -326,12 +328,14 @@ class RegisteredInstrument:
             None,
         )
 
-    def is_due(self, now: datetime) -> bool:
+    def is_due(self, now: datetime, force: bool = False) -> bool:
         """Whether it is time to look for its exposure, again or at last."""
         if self.code is None:
             return False
         if self.checked_at is None:
             return True
+        if force:
+            return not self.answered or now - self.checked_at >= _FORCED_AFTER
         found = [self.found_exposure(dimension) for dimension in ExposureDimension]
         if not self.answered:
             wait = _RETRY_AFTER
@@ -417,7 +421,10 @@ class ExposureLookup:
 @dataclass
 class InstrumentProfilesUpdate:
     registered: int
+    # the ones with something new, not just found again
     updated: int
+    # the ones that may have more to tell, as a source failed
+    unanswered: int
 
 
 @dataclass

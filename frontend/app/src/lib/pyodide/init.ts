@@ -326,13 +326,18 @@ async function backgroundUpdateLoans(): Promise<unknown> {
   return callBackgroundPythonFunction("init_background", "update_loans")
 }
 
-async function backgroundUpdateInstrumentProfiles(): Promise<unknown> {
+async function backgroundUpdateInstrumentProfiles(
+  force: boolean,
+  key?: string,
+): Promise<unknown> {
   if (backgroundConnectedPromise) {
     await backgroundConnectedPromise
   }
   return callBackgroundPythonFunction(
     "init_background",
     "update_instrument_profiles",
+    force,
+    key,
   )
 }
 

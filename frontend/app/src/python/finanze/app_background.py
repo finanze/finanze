@@ -348,11 +348,17 @@ class MobileBackgroundApp:
         result = await self.up_tracked_loans.execute()
         return self._serialize_result(result)
 
-    async def update_instrument_profiles(self) -> dict:
+    async def update_instrument_profiles(
+        self, force: bool = False, key: str | None = None
+    ) -> dict:
         if not self._connected:
             raise RuntimeError("Background worker not connected")
-        result = await self.up_instrument_profiles.execute()
-        return {"registered": result.registered, "updated": result.updated}
+        result = await self.up_instrument_profiles.execute(force, key)
+        return {
+            "registered": result.registered,
+            "updated": result.updated,
+            "unanswered": result.unanswered,
+        }
 
     async def get_networth_timeline(
         self,

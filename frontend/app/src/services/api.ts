@@ -965,12 +965,23 @@ export async function setInstrumentExposure(
   await (await getApiClient()).put("/assets/instruments/exposure", request)
 }
 
-export async function updateInstrumentProfiles(): Promise<InstrumentProfilesUpdate> {
+/** The ones whose time has come, all of them when forced, or only one. */
+export async function updateInstrumentProfiles({
+  force = false,
+  key,
+}: { force?: boolean; key?: string } = {}): Promise<InstrumentProfilesUpdate> {
   if (isBackgroundUpdateAvailable()) {
-    return backgroundUpdateInstrumentProfiles<InstrumentProfilesUpdate>()
+    return backgroundUpdateInstrumentProfiles<InstrumentProfilesUpdate>(
+      force,
+      key,
+    )
   }
+  const params = new URLSearchParams()
+  if (force) params.set("force", "true")
+  if (key) params.set("key", key)
+  const query = params.toString() ? `?${params.toString()}` : ""
   return (await getApiClient()).post<InstrumentProfilesUpdate>(
-    "/assets/instruments/exposure/update",
+    `/assets/instruments/exposure/update${query}`,
   )
 }
 

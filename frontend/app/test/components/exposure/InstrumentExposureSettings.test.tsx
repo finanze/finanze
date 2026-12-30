@@ -94,6 +94,23 @@ describe("InstrumentExposureSettings", () => {
     expect(exposures.refresh).toHaveBeenCalledOnce()
   })
 
+  it("updates all of them when asked", () => {
+    open()
+    fireEvent.click(
+      screen.getByRole("button", { name: en.exposure.update.all }),
+    )
+    expect(exposures.updateAll).toHaveBeenCalledOnce()
+  })
+
+  it("cannot be asked twice", () => {
+    exposures.isUpdatingAll = true
+    exposures.canUpdate = false
+    open()
+    expect(
+      screen.getByRole("button", { name: en.exposure.update.updating }),
+    ).toBeDisabled()
+  })
+
   it("says when there are none", () => {
     exposures.holdings = []
     open()

@@ -99,4 +99,6 @@ export interface SetInstrumentExposureRequest {
 export interface InstrumentProfilesUpdate {
   registered: number
   updated: number
+  /** The ones that may have more to tell, as a source failed. */
+  unanswered: number
 }

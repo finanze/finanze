@@ -39,6 +39,7 @@ import { kindLabel, sourceText } from "./exposureText"
 import { ExposureMark } from "./ExposureMark"
 import { RegionCountries } from "./RegionCountries"
 import { HoldingLogo } from "./HoldingLogo"
+import { UpdateButton } from "./UpdateButton"
 
 interface Row {
   code: ExposureCode
@@ -252,6 +253,61 @@ function WeightsField({
   )
 }
 
+/** Looks for its data again, without touching what the user is changing. */
+function UpdateData({
+  holding,
+  disabled,
+}: {
+  holding: ExposureHolding
+  disabled: boolean
+}) {
+  const { t } = useI18n()
+  const copy = t.exposure.update
+  const { canUpdate, updateOne } = useInstrumentExposure()
+  const [isUpdating, setIsUpdating] = useState(false)
+  const [outcome, setOutcome] = useState<string | null>(null)
+
+  const update = async () => {
+    setIsUpdating(true)
+    setOutcome(null)
+    try {
+      const { updated, unanswered } = await updateOne(holding.key)
+      const isManual = DIMENSIONS.some(
+        dimension => exposureOf(holding, dimension)?.source === "MANUAL",
+      )
+      const parts = [
+        updated > 0 && copy.updated,
+        unanswered > 0 && copy.unanswered,
+        updated > 0 && unanswered === 0 && isManual && copy.kept,
+      ]
+      setOutcome(parts.filter(Boolean).join(". ") || copy.nothingNew)
+    } catch {
+      setOutcome(copy.error)
+    } finally {
+      setIsUpdating(false)
+    }
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p role="status" className="text-xs text-muted-foreground">
+        {outcome ??
+          [t.exposure.editor.scope, !holding.code && copy.noCode]
+            .filter(Boolean)
+            .join(" ")}
+      </p>
+      {holding.code && (
+        <UpdateButton
+          label={copy.one}
+          isUpdating={isUpdating}
+          disabled={disabled || !canUpdate}
+          onClick={() => void update()}
+        />
+      )}
+    </div>
+  )
+}
+
 interface ExposureEditorProps {
   holding: ExposureHolding
   initialDimension?: ExposureDimension
@@ -267,37 +323,37 @@ export function ExposureEditor({
   const { t } = useI18n()
   const { saveExposures } = useInstrumentExposure()
   const [shown, setShown] = useState(initialDimension)
-  const [rows, setRows] = useState<Record<ExposureDimension, Row[]>>(() => ({
-    REGION: rowsOf(holding.region),
-    SECTOR: rowsOf(holding.sector),
-  }))
-  const [touched, setTouched] = useState<ExposureDimension[]>([])
+  const [changes, setChanges] = useState<
+    Partial<Record<ExposureDimension, Row[]>>
+  >({})
   const [isSaving, setIsSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   useModalBackLock(isSaving)
 
   const isStock = holding.kind === "STOCK"
+  const changed = Object.entries(changes) as [ExposureDimension, Row[]][]
   const canSave =
     !isSaving &&
-    touched.length > 0 &&
-    touched.every(dimension => total(rows[dimension]) <= 100)
+    changed.length > 0 &&
+    changed.every(([, rows]) => total(rows) <= 100)
 
-  const field = (dimension: ExposureDimension): FieldProps => ({
-    dimension,
-    exposure: exposureOf(holding, dimension),
-    rows: rows[dimension],
-    touched: touched.includes(dimension),
-    onChange: next => {
-      setRows(current => ({ ...current, [dimension]: next }))
-      setTouched(current => [...new Set([...current, dimension])])
-    },
-  })
+  const field = (dimension: ExposureDimension): FieldProps => {
+    const exposure = exposureOf(holding, dimension)
+    return {
+      dimension,
+      exposure,
+      rows: changes[dimension] ?? rowsOf(exposure),
+      touched: dimension in changes,
+      onChange: rows =>
+        setChanges(current => ({ ...current, [dimension]: rows })),
+    }
+  }
 
   const save = async () => {
     const requests: SetInstrumentExposureRequest[] = []
-    for (const dimension of touched) {
+    for (const [dimension, rows] of changed) {
       const weights = Object.fromEntries(
-        rows[dimension]
+        rows
           .map(({ code, text }) => [code, Number(text) || 0] as const)
           .filter(([, weight]) => weight > 0),
       )
@@ -351,6 +407,7 @@ export function ExposureEditor({
         </Button>
       </CardHeader>
       <CardContent className={cn("space-y-4", DIALOG_BODY_CLASS)}>
+        <UpdateData holding={holding} disabled={isSaving} />
         {isStock ? (
           DIMENSIONS.map(dimension => (
             <SingleField key={dimension} {...field(dimension)} />
@@ -385,9 +442,6 @@ export function ExposureEditor({
             <WeightsField key={shown} {...field(shown)} />
           </>
         )}
-        <p className="text-xs text-muted-foreground">
-          {t.exposure.editor.scope}
-        </p>
         {failed && (
           <p role="alert" className="text-sm text-destructive">
             {t.exposure.editor.saveError}

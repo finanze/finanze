@@ -11,6 +11,7 @@ import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
 import type { ExposureHolding } from "@/types/instrumentExposure"
 import { ExposureEditor } from "./ExposureEditor"
+import { UpdateButton } from "./UpdateButton"
 import { weightsText } from "./exposureText"
 import { HoldingLogo } from "./HoldingLogo"
 
@@ -19,6 +20,23 @@ const plain = (text: string) =>
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
+
+function UpdateAll() {
+  const copy = useI18n().t.exposure.update
+  const { canUpdate, isUpdatingAll, updateAll } = useInstrumentExposure()
+
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p className="text-xs text-muted-foreground">{copy.hint}</p>
+      <UpdateButton
+        label={copy.all}
+        isUpdating={isUpdatingAll}
+        disabled={!canUpdate}
+        onClick={() => void updateAll()}
+      />
+    </div>
+  )
+}
 
 const isMissing = ({ region, sector }: ExposureHolding) => !region || !sector
 
@@ -137,6 +155,7 @@ function ExposureList() {
           })}
         </ul>
       )}
+      <UpdateAll />
       <ManualDialog open={!!edited} onClose={() => setEditedKey(null)}>
         {edited && (
           <ExposureEditor

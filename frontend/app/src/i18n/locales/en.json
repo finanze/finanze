@@ -2173,6 +2173,20 @@
         "REGION": "No region",
         "SECTOR": "No sector"
       }
+    },
+    "update": {
+      "hint": "They update automatically. What you set does not change.",
+      "all": "Update all",
+      "one": "Update",
+      "updating": "Updating…",
+      "updated": "Data updated",
+      "foundOne": "New data for one investment",
+      "found": "New data for {count} investments",
+      "nothingNew": "There is no new data",
+      "kept": "What you set does not change.",
+      "unanswered": "A source did not answer. Try again later.",
+      "noCode": "Without an ISIN its data cannot be looked up.",
+      "error": "The data could not be updated"
     }
   },
   "export": {

@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import en from "@/i18n/locales/en.json"
 import type { ExposureHolding } from "@/types/instrumentExposure"
 import type { EntitiesPosition } from "@/types/position"
 
@@ -21,13 +22,16 @@ const state = vi.hoisted(() => ({
     backgroundUpdatesReady: true,
   },
   currency: "EUR",
+  showToast: vi.fn(),
 }))
+vi.mock("@/i18n", () => ({ useI18n: () => ({ t: en, locale: "en-US" }) }))
 vi.mock("@/context/FinancialDataContext", () => ({
   useFinancialData: () => state.financial,
 }))
 vi.mock("@/context/AppContext", () => ({
   useAppContext: () => ({
     settings: { general: { defaultCurrency: state.currency } },
+    showToast: state.showToast,
   }),
 }))
 
@@ -62,6 +66,8 @@ const use = (enabled = true) =>
     initialProps: { on: enabled },
   })
 
+const NOTHING_NEW = { registered: 0, updated: 0, unanswered: 0 }
+
 const settle = () => act(async () => {})
 
 beforeEach(() => {
@@ -71,7 +77,7 @@ beforeEach(() => {
   state.financial = { positionsData: null, backgroundUpdatesReady: true }
   holds("A")
   api.getPortfolioExposure.mockResolvedValue(answer("A"))
-  api.updateInstrumentProfiles.mockResolvedValue({ registered: 0, updated: 0 })
+  api.updateInstrumentProfiles.mockResolvedValue(NOTHING_NEW)
   api.setInstrumentExposure.mockResolvedValue(undefined)
 })
 afterEach(() => {
@@ -186,6 +192,133 @@ describe("looking up the profiles", () => {
     )
     expect(result.current.failed).toBe(false)
     expect(result.current.holdings).toHaveLength(1)
+  })
+})
+
+describe("updating all of them now", () => {
+  const copy = en.exposure.update
+
+  it.each([
+    [{}, copy.nothingNew, "success"],
+    [{ updated: 1 }, copy.foundOne, "success"],
+    [{ updated: 3 }, "New data for 3 investments", "success"],
+    [{ unanswered: 2 }, copy.unanswered, "warning"],
+    [
+      { updated: 1, unanswered: 2 },
+      `${copy.foundOne}. ${copy.unanswered}`,
+      "warning",
+    ],
+  ])("reads what was found and tells it: %o", async (found, text, kind) => {
+    const { result } = use()
+    await settle()
+    api.updateInstrumentProfiles.mockResolvedValue({ ...NOTHING_NEW, ...found })
+
+    await act(() => result.current.updateAll())
+
+    expect(api.updateInstrumentProfiles).toHaveBeenLastCalledWith({
+      force: true,
+    })
+    expect(api.getPortfolioExposure).toHaveBeenCalledTimes(2)
+    expect(state.showToast).toHaveBeenCalledExactlyOnceWith(text, kind)
+  })
+
+  it("waits for the one of the start", async () => {
+    let finish: (value: unknown) => void = () => {}
+    api.updateInstrumentProfiles.mockReturnValueOnce(
+      new Promise(resolve => (finish = resolve)),
+    )
+    const { result } = use()
+    await settle()
+    act(() => void result.current.updateAll())
+    await settle()
+    expect(result.current.isUpdatingAll).toBe(true)
+    expect(result.current.canUpdate).toBe(false)
+    expect(api.updateInstrumentProfiles).toHaveBeenCalledOnce()
+
+    await act(async () => finish(NOTHING_NEW))
+
+    expect(api.updateInstrumentProfiles).toHaveBeenCalledTimes(2)
+    expect(result.current.canUpdate).toBe(true)
+  })
+
+  it("waits until a backup can no longer be imported", async () => {
+    state.financial.backgroundUpdatesReady = false
+    const { result } = use()
+    await settle()
+
+    await act(() => result.current.updateAll())
+
+    expect(result.current.canUpdate).toBe(false)
+    expect(api.updateInstrumentProfiles).not.toHaveBeenCalled()
+  })
+
+  it("tells that it failed and can be asked again", async () => {
+    const { result } = use()
+    await settle()
+    api.updateInstrumentProfiles.mockRejectedValueOnce(new Error("offline"))
+
+    await act(() => result.current.updateAll())
+    expect(state.showToast).toHaveBeenLastCalledWith(copy.error, "error")
+    expect(result.current.holdings).toHaveLength(1)
+
+    await act(() => result.current.updateAll())
+    expect(state.showToast).toHaveBeenLastCalledWith(copy.nothingNew, "success")
+  })
+
+  it("says nothing once the user has logged out", async () => {
+    const { result, unmount } = use()
+    await settle()
+    let finish: (value: unknown) => void = () => {}
+    api.updateInstrumentProfiles.mockReturnValueOnce(
+      new Promise(resolve => (finish = resolve)),
+    )
+    act(() => void result.current.updateAll())
+    await settle()
+
+    unmount()
+    await act(async () => finish(NOTHING_NEW))
+
+    expect(state.showToast).not.toHaveBeenCalled()
+  })
+})
+
+describe("updating one of them now", () => {
+  it("reads what was found and gives it back, without a notice", async () => {
+    const { result } = use()
+    await settle()
+    const found = { ...NOTHING_NEW, updated: 1 }
+    let finish: (value: unknown) => void = () => {}
+    api.updateInstrumentProfiles.mockReturnValueOnce(
+      new Promise(resolve => (finish = resolve)),
+    )
+    let outcome: Promise<unknown> = Promise.resolve()
+    act(() => void (outcome = result.current.updateOne("A")))
+    await settle()
+    expect(result.current.canUpdate).toBe(false)
+    expect(result.current.isUpdatingAll).toBe(false)
+
+    await act(async () => finish(found))
+
+    await expect(outcome).resolves.toEqual(found)
+    expect(api.updateInstrumentProfiles).toHaveBeenLastCalledWith({ key: "A" })
+    expect(api.getPortfolioExposure).toHaveBeenCalledTimes(2)
+    expect(result.current.canUpdate).toBe(true)
+    expect(state.showToast).not.toHaveBeenCalled()
+  })
+
+  it("says when it failed and lets the next one go on", async () => {
+    const { result } = use()
+    await settle()
+    api.updateInstrumentProfiles.mockRejectedValueOnce(new Error("offline"))
+
+    await act(async () => {
+      await expect(result.current.updateOne("A")).rejects.toThrow("offline")
+    })
+
+    expect(reportError).toHaveBeenCalledOnce()
+    await act(async () => {
+      await expect(result.current.updateOne("A")).resolves.toEqual(NOTHING_NEW)
+    })
   })
 })
 

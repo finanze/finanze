@@ -168,3 +168,86 @@ describe("ExposureEditor of a fund", () => {
     expect(saveButton()).toBeEnabled()
   })
 })
+
+describe("updating the data of an investment", () => {
+  const update = en.exposure.update
+  const fund = holding({ region: known("REGION", { JAPAN: 100 }) })
+  const updateButton = () => screen.getByRole("button", { name: update.one })
+
+  it.each([
+    [fund, {}, update.nothingNew],
+    [fund, { updated: 1 }, update.updated],
+    [fund, { unanswered: 1 }, update.unanswered],
+    [
+      fund,
+      { updated: 1, unanswered: 1 },
+      `${update.updated}. ${update.unanswered}`,
+    ],
+    [
+      holding({ sector: known("SECTOR", { ENERGY: 100 }, "MANUAL") }),
+      { updated: 1 },
+      `${update.updated}. ${update.kept}`,
+    ],
+  ])("tells what it found", async (held, found, text) => {
+    exposures.updateOne.mockResolvedValue({
+      registered: 0,
+      updated: 0,
+      unanswered: 0,
+      ...found,
+    })
+    open(held)
+
+    fireEvent.click(updateButton())
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(text),
+    )
+    expect(exposures.updateOne).toHaveBeenCalledExactlyOnceWith(held.key)
+    expect(updateButton()).toBeEnabled()
+  })
+
+  it("shows the new data, but not over what is being changed", () => {
+    const { rerender } = open(fund)
+    fireEvent.click(screen.getByRole("tab", { name: en.exposure.sector }))
+    pick(copy.add.SECTOR, "ENERGY")
+
+    rerender(
+      <ExposureEditor
+        holding={{
+          ...fund,
+          region: known("REGION", { CANADA: 100 }),
+          sector: known("SECTOR", { UTILITIES: 100 }),
+        }}
+        onClose={onClose}
+      />,
+    )
+
+    expect(weight("Energy")).toHaveValue("100")
+    expect(screen.queryByRole("textbox", { name: "Utilities" })).toBeNull()
+    fireEvent.click(screen.getByRole("tab", { name: en.exposure.region }))
+    expect(weight("Canada")).toHaveValue("100")
+    expect(screen.queryByRole("textbox", { name: "Japan" })).toBeNull()
+  })
+
+  it("can be tried again when it failed", async () => {
+    exposures.updateOne.mockRejectedValue(new Error("offline"))
+    open(fund)
+
+    fireEvent.click(updateButton())
+
+    expect(await screen.findByText(update.error)).toBeInTheDocument()
+    expect(updateButton()).toBeEnabled()
+  })
+
+  it("waits while others are being updated", () => {
+    exposures.canUpdate = false
+    open(fund)
+    expect(updateButton()).toBeDisabled()
+  })
+
+  it("is not offered without an ISIN, and says why", () => {
+    open(holding({ code: null }))
+    expect(screen.queryByRole("button", { name: update.one })).toBeNull()
+    expect(screen.getByRole("status")).toHaveTextContent(update.noCode)
+  })
+})

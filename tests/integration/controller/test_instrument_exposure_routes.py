@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import pytest
 import pytest_asyncio
+from dateutil.tz import tzlocal
 
 from application.use_cases import update_instrument_profiles as update_module
 from application.use_cases.get_portfolio_exposure import GetPortfolioExposureImpl
@@ -159,6 +160,13 @@ class _App:
         self.connection.execute("UPDATE instruments SET checked_at = NULL")
         self.connection.commit()
 
+    def checked_hours_ago(self, hours):
+        when = datetime.now(tzlocal()) - timedelta(hours=hours)
+        self.connection.execute(
+            "UPDATE instruments SET checked_at = ?", (when.isoformat(),)
+        )
+        self.connection.commit()
+
     async def hold(self, entity=IBKR, stocks=(), funds=()):
         products = {}
         if stocks:
@@ -169,8 +177,8 @@ class _App:
             GlobalPosition(id=uuid4(), entity=entity, products=products)
         )
 
-    async def update(self):
-        response = await self.http.post(f"{URL}/update")
+    async def update(self, params=""):
+        response = await self.http.post(f"{URL}/update{params}")
         assert response.status_code == 200
         return await response.get_json()
 
@@ -214,7 +222,7 @@ async def test_adds_up_the_portfolio_by_region_and_sector(app):
         F24, [_stock(WORLD, 200, "IWDA", EquityType.ETF), _stock("", 50, "san")]
     )
 
-    assert await app.update() == {"registered": 3, "updated": 3}
+    assert await app.update() == {"registered": 3, "updated": 3, "unanswered": 0}
     exposure = await app.exposure()
 
     assert (exposure["currency"], exposure["total"]) == ("EUR", 400)
@@ -277,18 +285,86 @@ async def test_is_not_looked_for_again_until_it_is_time(app, monkeypatch):
 
     await app.update()
     assert app.looked_for() == [WORLD, APPLE]
-    assert await app.update() == {"registered": 0, "updated": 0}
+    assert await app.update() == {"registered": 0, "updated": 0, "unanswered": 0}
     assert app.looked_for() == []
 
     app.answered = False
     in_days(7)
-    await app.update()
+    assert (await app.update())["unanswered"] == 1
     assert app.looked_for() == [WORLD]
     # it could not be known whether nobody knows it
     app.known[WORLD] = WORLD_SHARES
     in_days(8)
-    assert await app.update() == {"registered": 0, "updated": 1}
+    assert (await app.update())["updated"] == 1
     assert app.looked_for() == [WORLD]
+
+
+@pytest.mark.asyncio
+async def test_the_user_can_ask_for_all_of_it_again(app):
+    await app.hold(stocks=[_stock(APPLE, 1), _stock(WORLD, 1, type=EquityType.ETF)])
+    await app.update()
+    app.looked_for()
+    app.checked_hours_ago(2)
+    app.known[WORLD] = TECHNOLOGY
+
+    assert await app.update("?force=true") == {
+        "registered": 0,
+        "updated": 1,
+        "unanswered": 0,
+    }
+    assert app.looked_for() == [WORLD, APPLE]
+    # nor again and again
+    assert (await app.update("?force=true"))["updated"] == 0
+    assert app.looked_for() == []
+
+
+@pytest.mark.asyncio
+async def test_asking_again_loses_nothing_when_the_sources_fail(app):
+    await app.hold(stocks=[_stock(WORLD, 1, type=EquityType.ETF)])
+    await app.update()
+    await app.classify(WORLD, "SECTOR", {"ENERGY": 100})
+    before = await app.holding(WORLD)
+    app.checked_hours_ago(2)
+    app.known.clear()
+    app.answered = False
+
+    assert await app.update("?force=true") == {
+        "registered": 0,
+        "updated": 0,
+        "unanswered": 1,
+    }
+    assert await app.holding(WORLD) == before
+    # and the ones that failed can be asked for at once
+    app.looked_for()
+    await app.update("?force=true")
+    assert app.looked_for() == [WORLD]
+
+
+@pytest.mark.asyncio
+async def test_the_user_can_ask_for_one_of_them_only(app):
+    await app.hold(
+        stocks=[
+            _stock(APPLE, 1),
+            _stock(WORLD, 1, type=EquityType.ETF),
+            _stock("", 1, "san"),
+        ]
+    )
+    await app.update()
+    app.looked_for()
+    app.known[WORLD] = app.known[APPLE] = WORLD_SHARES
+
+    # even if it was answered a moment ago
+    assert await app.update(f"?key={APPLE}") == {
+        "registered": 0,
+        "updated": 1,
+        "unanswered": 0,
+    }
+    assert app.looked_for() == [APPLE]
+
+    for nobody_knows in ("SAN", "US5949181045"):
+        response = await app.http.post(f"{URL}/update?key={nobody_knows}")
+        assert response.status_code == 404
+    assert app.looked_for() == []
 
 
 @pytest.mark.asyncio

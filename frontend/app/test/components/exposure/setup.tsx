@@ -12,6 +12,10 @@ export const exposures = {
   failed: false,
   load: vi.fn(),
   refresh: vi.fn(),
+  canUpdate: true,
+  isUpdatingAll: false,
+  updateAll: vi.fn(),
+  updateOne: vi.fn(),
   saveExposures: vi.fn(),
 }
 
@@ -67,5 +71,9 @@ export function resetExposures() {
   exposures.failed = false
   exposures.load.mockReset()
   exposures.refresh.mockReset().mockResolvedValue(undefined)
+  exposures.canUpdate = true
+  exposures.isUpdatingAll = false
+  exposures.updateAll.mockReset().mockResolvedValue(undefined)
+  exposures.updateOne.mockReset()
   exposures.saveExposures.mockReset().mockResolvedValue(undefined)
 }

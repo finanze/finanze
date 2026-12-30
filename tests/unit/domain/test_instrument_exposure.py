@@ -191,8 +191,8 @@ class TestRegisteredInstrument:
         [
             (89, {}, False),
             (90, {}, True),
-            (29, {"kind": InstrumentKind.ETF}, False),
-            (30, {"kind": InstrumentKind.MUTUAL_FUND}, True),
+            (59, {"kind": InstrumentKind.ETF}, False),
+            (60, {"kind": InstrumentKind.MUTUAL_FUND}, True),
             (6, {"exposures": []}, False),
             (7, {"exposures": []}, True),
             (1, {"answered": False}, True),
@@ -218,6 +218,26 @@ class TestRegisteredInstrument:
 
     def test_is_looked_for_as_soon_as_it_is_known(self):
         assert self._instrument().is_due(NOW)
+
+    @pytest.mark.parametrize(
+        ("minutes", "extra", "due"),
+        [
+            (59, {}, False),
+            (60, {}, True),
+            (0, {"answered": False}, True),
+            (900, {"key": "AAPL"}, False),
+        ],
+    )
+    def test_is_looked_for_sooner_when_the_user_asks(self, minutes, extra, due):
+        instrument = self._instrument(
+            **{
+                "checked_at": NOW - timedelta(minutes=minutes),
+                "answered": True,
+                **extra,
+            }
+        )
+
+        assert instrument.is_due(NOW, force=True) is due
 
 
 class TestManualWeights:

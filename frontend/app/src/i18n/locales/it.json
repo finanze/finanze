@@ -2172,6 +2172,20 @@
         "REGION": "Nessuna regione",
         "SECTOR": "Nessun settore"
       }
+    },
+    "update": {
+      "hint": "Si aggiornano da soli. Ciò che indichi tu non cambia.",
+      "all": "Aggiorna tutti",
+      "one": "Aggiorna",
+      "updating": "Aggiornamento…",
+      "updated": "Dati aggiornati",
+      "foundOne": "Nuovi dati per un investimento",
+      "found": "Nuovi dati per {count} investimenti",
+      "nothingNew": "Non ci sono nuovi dati",
+      "kept": "Ciò che hai indicato tu non cambia.",
+      "unanswered": "Una fonte non ha risposto. Riprova più tardi.",
+      "noCode": "Senza ISIN non è possibile cercare i suoi dati.",
+      "error": "Impossibile aggiornare i dati"
     }
   },
   "export": {

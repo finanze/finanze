@@ -14,10 +14,12 @@ import {
   setInstrumentExposure,
   updateInstrumentProfiles,
 } from "@/services/api"
+import { useI18n } from "@/i18n"
 import { waitForLazyInit } from "@/lib/mobile"
 import { reportError } from "@/lib/telemetry"
 import type {
   ExposureHolding,
+  InstrumentProfilesUpdate,
   SetInstrumentExposureRequest,
 } from "@/types/instrumentExposure"
 import {
@@ -34,6 +36,13 @@ interface InstrumentExposureContextType {
   failed: boolean
   load: () => void
   refresh: () => Promise<void>
+  canUpdate: boolean
+  isUpdatingAll: boolean
+  /** Looks for all of them again, without waiting for its time, and tells what
+   * it found. */
+  updateAll: () => Promise<void>
+  /** Looks for one of them again and gives back what it found. */
+  updateOne: (key: string) => Promise<InstrumentProfilesUpdate>
   saveExposures: (requests: SetInstrumentExposureRequest[]) => Promise<void>
 }
 
@@ -47,7 +56,9 @@ export function InstrumentExposureProvider({
   children: ReactNode
 }) {
   const { positionsData, backgroundUpdatesReady } = useFinancialData()
-  const currency = useAppContext().settings.general.defaultCurrency
+  const { settings, showToast } = useAppContext()
+  const currency = settings.general.defaultCurrency
+  const { t } = useI18n()
   const [holdings, setHoldings] = useState<ExposureHolding[] | null>(null)
   const [failed, setFailed] = useState(false)
   // Nothing is asked until something shows it
@@ -98,6 +109,68 @@ export function InstrumentExposureProvider({
     })
   }, [backgroundUpdatesReady, positionsData])
 
+  const [asked, setAsked] = useState<"all" | "one" | null>(null)
+  const canUpdate = backgroundUpdatesReady && asked === null
+  // It goes on when the settings are left, but not when the user logs out
+  const isMounted = useRef(true)
+  useEffect(() => {
+    isMounted.current = true
+    return () => {
+      isMounted.current = false
+    }
+  }, [])
+
+  const updateNow = useCallback(async (key?: string) => {
+    setAsked(key ? "one" : "all")
+    // The backend does one at a time
+    const update = updating.current.then(async () => {
+      await waitForLazyInit()
+      return updateInstrumentProfiles(key ? { key } : { force: true })
+    })
+    updating.current = update.then(
+      () => {},
+      () => {},
+    )
+    try {
+      const result = await update
+      if (isMounted.current) await refreshRef.current()
+      return result
+    } catch (error) {
+      if (isMounted.current) {
+        console.error("Error updating the instruments again:", error)
+        reportError(error, { phase: "update_instrument_profiles" })
+      }
+      throw error
+    } finally {
+      setAsked(null)
+    }
+  }, [])
+
+  const updateAll = useCallback(async () => {
+    if (!canUpdate) return
+    const copy = t.exposure.update
+    let text: string
+    let kind: "success" | "warning" | "error" = "success"
+    try {
+      const { updated, unanswered } = await updateNow()
+      const found =
+        updated === 1
+          ? copy.foundOne
+          : updated > 1
+            ? copy.found.replace("{count}", String(updated))
+            : null
+      text = found ?? copy.nothingNew
+      if (unanswered > 0) {
+        text = [found, copy.unanswered].filter(Boolean).join(". ")
+        kind = "warning"
+      }
+    } catch {
+      text = copy.error
+      kind = "error"
+    }
+    if (isMounted.current) showToast(text, kind)
+  }, [canUpdate, updateNow, showToast, t])
+
   const load = useCallback(() => setWanted(true), [])
 
   const saveExposures = useCallback(
@@ -118,9 +191,23 @@ export function InstrumentExposureProvider({
       failed,
       load,
       refresh,
+      canUpdate,
+      isUpdatingAll: asked === "all",
+      updateAll,
+      updateOne: updateNow,
       saveExposures,
     }),
-    [holdings, failed, load, refresh, saveExposures],
+    [
+      holdings,
+      failed,
+      load,
+      refresh,
+      canUpdate,
+      asked,
+      updateAll,
+      updateNow,
+      saveExposures,
+    ],
   )
 
   return (
