@@ -982,7 +982,7 @@ export async function installEntityAndRatesMocks(
                     )
                 }
                 if (
-                    pluginName === 'TlsHttpPlugin' &&
+                    pluginName === 'TlsHttp' &&
                     methodName === 'request'
                 ) {
                     return rewriteOptionsAndForward(options, (nextOpts) =>
