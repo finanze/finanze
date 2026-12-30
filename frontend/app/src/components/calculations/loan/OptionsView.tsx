@@ -19,7 +19,8 @@ import {
   repaymentOptions,
   type LoanScenario,
 } from "@/utils/loanCalculation"
-import { formatShortAmount, formatShortDuration } from "@/utils/loanChart"
+import { formatShortAmount } from "@/utils/chartAxis"
+import { formatShortDuration } from "@/utils/loanChart"
 import { shadeOf } from "@/utils/rentalFinancings"
 import { MAX_SCENARIOS, scenarioColor } from "@/utils/rentalScenario"
 import { parseNumberInput } from "@/utils/manualData"

@@ -12,8 +12,6 @@ import {
 } from "recharts"
 
 import {
-  AXIS_GAP,
-  axisWidth,
   ChartTooltip,
   useLoanMoney,
   type LoanChartProps,
@@ -23,6 +21,7 @@ import { Slider } from "@/components/ui/Slider"
 import { useI18n } from "@/i18n"
 import { formatNumber } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
+import { AXIS_GAP, AXIS_TEXT, axisWidth } from "@/utils/chartAxis"
 import { returnIndex, type returnScale } from "@/utils/loanCalculation"
 import { axisTicks } from "@/utils/rentalFinancings"
 
@@ -81,7 +80,6 @@ export function WorthView({
   const [bottom, top] = [ticks[0], ticks.at(-1)!]
   const signed = (value: number) =>
     `${value > 0 ? "+" : value < 0 ? "−" : ""}${money(Math.abs(value))}`
-  const axisText = { fontSize: 11, fill: "hsl(var(--muted-foreground))" }
 
   return (
     <div className="space-y-4">
@@ -179,12 +177,12 @@ export function WorthView({
               domain={[0, max]}
               ticks={axisTicks(0, max)}
               tickFormatter={value => percent(value)}
-              tick={axisText}
+              tick={AXIS_TEXT}
               tickLine={false}
               axisLine={false}
             />
             <YAxis
-              tick={axisText}
+              tick={AXIS_TEXT}
               tickLine={false}
               axisLine={false}
               width={axisWidth(ticks.map(tick))}

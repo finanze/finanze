@@ -11,8 +11,6 @@ import {
 } from "recharts"
 
 import {
-  AXIS_GAP,
-  axisWidth,
   ChartTooltip,
   LOAN_COLORS,
   useLoanMoney,
@@ -24,6 +22,7 @@ import { useI18n } from "@/i18n"
 import { formatDate } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import type { LoanSchedule } from "@/types/loanSimulation"
+import { AXIS_GAP, AXIS_TEXT, axisWidth } from "@/utils/chartAxis"
 import { axisMarks, formatDuration, groupPeriods } from "@/utils/loanChart"
 import { axisTicks } from "@/utils/rentalFinancings"
 
@@ -102,7 +101,6 @@ export function DebtView({
     "installment",
     Math.max(Math.floor((width - left) / 56), 2),
   )
-  const axisText = { fontSize: 11, fill: "hsl(var(--muted-foreground))" }
   const repaidSlots = ({ schedule }: Series) => {
     const slots = (schedule.periods ?? []).flatMap(({ repaid }, index) =>
       repaid > 0 ? [index + 1] : [],
@@ -134,13 +132,13 @@ export function DebtView({
                     })
                   : mark.date.slice(0, 4)
               }}
-              tick={axisText}
+              tick={AXIS_TEXT}
               tickLine={false}
               axisLine={{ stroke: "hsl(var(--muted-foreground))" }}
               interval={0}
             />
             <YAxis
-              tick={axisText}
+              tick={AXIS_TEXT}
               tickLine={false}
               axisLine={false}
               width={left}

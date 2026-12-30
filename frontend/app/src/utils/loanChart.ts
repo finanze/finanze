@@ -4,7 +4,6 @@ import {
   parseISO,
 } from "date-fns"
 
-import { formatNumber } from "@/lib/formatters"
 import type { LoanPeriod } from "@/types/loanSimulation"
 
 export type LoanGrouping = "installment" | "year"
@@ -143,14 +142,6 @@ export function stepsPath(
       return `M${[...top, ...bottom].join("L")}Z`
     })
     .join("")
-}
-
-/** An amount in thousands or millions, as short as an axis needs it. */
-export function formatShortAmount(value: number, locale: string) {
-  const size = Math.abs(value)
-  const [unit, times] =
-    size >= 1e6 ? ["M", 1e6] : size >= 1e3 ? ["K", 1e3] : ["", 1]
-  return `${formatNumber(value / times, locale, { maximumFractionDigits: 2 })}${unit}`
 }
 
 /** The time between two dates in words, with years and months at most. */

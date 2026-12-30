@@ -1,8 +1,6 @@
 import { useEffect, useId, useState, type PointerEvent } from "react"
 
 import {
-  AXIS_GAP,
-  axisWidth,
   ChartTooltip,
   LOAN_COLORS,
   useLoanMoney,
@@ -11,6 +9,7 @@ import {
 import { useElementWidth } from "@/hooks/useElementWidth"
 import { useI18n } from "@/i18n"
 import { formatDate } from "@/lib/formatters"
+import { AXIS_GAP, axisWidth } from "@/utils/chartAxis"
 import {
   axisMarks,
   paidIn,
