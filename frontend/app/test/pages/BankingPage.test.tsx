@@ -510,6 +510,7 @@ describe("Responsive banking loans and credits", () => {
         "bank-a": [
           makeLoan(),
           makeLoan({ id: "paid", name: "Paid loan", principal_outstanding: 0 }),
+          makeLoan({ id: "unnamed", name: undefined }),
         ],
       },
     )
@@ -532,6 +533,7 @@ describe("Responsive banking loans and credits", () => {
     expect(
       within(getCard("Paid loan")).queryByRole("button", { name }),
     ).toBeNull()
+    expect(screen.getAllByRole("button", { name })).toHaveLength(2)
     fireEvent.click(within(getCard("Home loan")).getByRole("button", { name }))
     expect(screen.getByRole("status")).toHaveTextContent(
       '["/calculations?tab=loan",{"loanId":"home-loan"}]',

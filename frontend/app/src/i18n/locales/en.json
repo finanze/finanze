@@ -4675,6 +4675,7 @@
       "title": "Loan",
       "load": "Load a loan",
       "simulate": "Simulate a repayment",
+      "simulateShort": "Simulate",
       "empty": {
         "title": "Type how much you borrow",
         "description": "The installments are worked out as you type.",

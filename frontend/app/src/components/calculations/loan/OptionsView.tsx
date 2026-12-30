@@ -19,7 +19,7 @@ import {
   repaymentOptions,
   type LoanScenario,
 } from "@/utils/loanCalculation"
-import { formatShortDuration } from "@/utils/loanChart"
+import { formatShortAmount, formatShortDuration } from "@/utils/loanChart"
 import { shadeOf } from "@/utils/rentalFinancings"
 import { MAX_SCENARIOS, scenarioColor } from "@/utils/rentalScenario"
 import { parseNumberInput } from "@/utils/manualData"
@@ -109,7 +109,7 @@ export function OptionsView({
       >
         <thead>
           <tr className="text-xs text-muted-foreground">
-            <td className="w-[4.75rem] sm:w-24" />
+            <td className="w-9 sm:w-11" />
             {moments.map(({ months, date }, column) => (
               <th
                 key={date}
@@ -139,9 +139,9 @@ export function OptionsView({
             <tr key={amount}>
               <th
                 scope="row"
-                className="whitespace-nowrap pr-2 text-left text-xs font-normal sm:text-sm"
+                className="whitespace-nowrap pr-1.5 text-left text-xs font-normal sm:text-sm"
               >
-                <Sensitive>{money(amount)}</Sensitive>
+                <Sensitive>{formatShortAmount(amount, locale)}</Sensitive>
               </th>
               {moments.map(({ date }, column) => {
                 const result = isReady

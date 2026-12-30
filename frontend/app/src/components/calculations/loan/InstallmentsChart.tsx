@@ -1,9 +1,10 @@
 import { useEffect, useId, useState, type PointerEvent } from "react"
 
 import {
+  AXIS_GAP,
+  axisWidth,
   ChartTooltip,
   LOAN_COLORS,
-  TICK_CHARACTER_WIDTH,
   useLoanMoney,
   type TooltipRow,
 } from "@/components/calculations/loan/chartParts"
@@ -87,9 +88,7 @@ export function InstallmentsChart({
   const loanBySlot = new Map(loan.map(bar => [bar.slot, bar]))
 
   const ticks = axisTicks(0, top).slice(0, 7)
-  const left =
-    Math.max(...ticks.map(value => tick(value).length)) * TICK_CHARACTER_WIDTH +
-    10
+  const left = axisWidth(ticks.map(tick))
   const plotWidth = Math.max(width - left - RIGHT, 0)
   const band = plotWidth / slots
   const base = height - BOTTOM
@@ -243,7 +242,7 @@ export function InstallmentsChart({
                 stroke="hsl(var(--border))"
               />
               <text
-                x={left - 6}
+                x={left - AXIS_GAP}
                 y={y(value) + 4}
                 textAnchor="end"
                 fill="hsl(var(--muted-foreground))"

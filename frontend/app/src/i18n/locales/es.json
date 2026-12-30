@@ -4687,6 +4687,7 @@
       "title": "Préstamo",
       "load": "Cargar un préstamo",
       "simulate": "Simular amortización",
+      "simulateShort": "Simular",
       "empty": {
         "title": "Escribe cuánto pides",
         "description": "Las cuotas se calculan mientras escribes.",

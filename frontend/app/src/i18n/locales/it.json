@@ -4668,6 +4668,7 @@
       "title": "Prestito",
       "load": "Carica un prestito",
       "simulate": "Simula un rimborso",
+      "simulateShort": "Simula",
       "empty": {
         "title": "Scrivi quanto chiedi",
         "description": "Le rate si calcolano mentre scrivi.",

@@ -4675,6 +4675,7 @@
       "title": "Darlehen",
       "load": "Darlehen laden",
       "simulate": "Sondertilgung simulieren",
+      "simulateShort": "Simulieren",
       "empty": {
         "title": "Gib ein, wie viel du leihst",
         "description": "Die Raten werden beim Tippen berechnet.",

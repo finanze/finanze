@@ -4602,6 +4602,7 @@
       "title": "Empréstimo",
       "load": "Carregar um empréstimo",
       "simulate": "Simular amortização",
+      "simulateShort": "Simular",
       "empty": {
         "title": "Escreve quanto pedes",
         "description": "As prestações são calculadas enquanto escreves.",

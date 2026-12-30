@@ -4599,6 +4599,7 @@
       "title": "Prêt",
       "load": "Charger un prêt",
       "simulate": "Simuler un remboursement",
+      "simulateShort": "Simuler",
       "empty": {
         "title": "Saisissez combien vous empruntez",
         "description": "Les échéances se calculent pendant la saisie.",

@@ -11,9 +11,10 @@ import {
 } from "recharts"
 
 import {
+  AXIS_GAP,
+  axisWidth,
   ChartTooltip,
   LOAN_COLORS,
-  TICK_CHARACTER_WIDTH,
   useLoanMoney,
   type LoanChartProps,
 } from "@/components/calculations/loan/chartParts"
@@ -26,7 +27,7 @@ import type { LoanSchedule } from "@/types/loanSimulation"
 import { axisMarks, formatDuration, groupPeriods } from "@/utils/loanChart"
 import { axisTicks } from "@/utils/rentalFinancings"
 
-const RIGHT = 12
+const RIGHT = 8
 const MAX_DOTS = 6
 const LOAN_ID = "loan"
 
@@ -95,9 +96,7 @@ export function DebtView({
   })
 
   const ticks = axisTicks(0, principal, true)
-  const left =
-    Math.max(...ticks.map(value => tick(value).length)) * TICK_CHARACTER_WIDTH +
-    12
+  const left = axisWidth(ticks.map(tick))
   const marks = axisMarks(
     groupPeriods(periods, "installment", 0),
     "installment",
@@ -145,6 +144,8 @@ export function DebtView({
               tickLine={false}
               axisLine={false}
               width={left}
+              tickSize={0}
+              tickMargin={AXIS_GAP}
               tickFormatter={tick}
               ticks={ticks}
               domain={[0, ticks.at(-1)!]}

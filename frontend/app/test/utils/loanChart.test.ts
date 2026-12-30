@@ -5,6 +5,7 @@ import {
   axisMarks,
   barScale,
   formatDuration,
+  formatShortAmount,
   formatShortDuration,
   groupPeriods,
   stepsPath,
@@ -118,6 +119,19 @@ describe("stepsPath", () => {
     expect(path).toContain(
       "M0.00 98.00L10.00 98.00L10.00 99.00L20.00 99.00L20.00 100.00",
     )
+  })
+})
+
+describe("formatShortAmount", () => {
+  it.each([
+    [0, "0"],
+    [750, "750"],
+    [2500, "2,5K"],
+    [150000, "150K"],
+    [-20000, "-20K"],
+    [1200000, "1,2M"],
+  ])("writes %d in as little as possible", (value, expected) => {
+    expect(formatShortAmount(value, "es-ES")).toBe(expected)
   })
 })
 

@@ -12,8 +12,9 @@ import {
 } from "recharts"
 
 import {
+  AXIS_GAP,
+  axisWidth,
   ChartTooltip,
-  TICK_CHARACTER_WIDTH,
   useLoanMoney,
   type LoanChartProps,
 } from "@/components/calculations/loan/chartParts"
@@ -80,9 +81,6 @@ export function WorthView({
   const [bottom, top] = [ticks[0], ticks.at(-1)!]
   const signed = (value: number) =>
     `${value > 0 ? "+" : value < 0 ? "−" : ""}${money(Math.abs(value))}`
-  const width =
-    Math.max(...ticks.map(value => tick(value).length)) * TICK_CHARACTER_WIDTH +
-    12
   const axisText = { fontSize: 11, fill: "hsl(var(--muted-foreground))" }
 
   return (
@@ -189,7 +187,9 @@ export function WorthView({
               tick={axisText}
               tickLine={false}
               axisLine={false}
-              width={width}
+              width={axisWidth(ticks.map(tick))}
+              tickSize={0}
+              tickMargin={AXIS_GAP}
               tickFormatter={tick}
               ticks={ticks}
               domain={[bottom, top]}
