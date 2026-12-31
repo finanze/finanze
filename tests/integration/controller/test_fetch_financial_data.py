@@ -39,6 +39,7 @@ from infrastructure.client.entity.financial.myinvestor.v2.myinvestor_client impo
 )
 from infrastructure.client.entity.financial.myinvestor.v2.myinvestor_fetcher import (
     DIVIDENDS_POINTER,
+    OLD_ACCOUNT_TXS_POINTER,
     MyInvestorFetcherV2,
 )
 from infrastructure.client.http.http_session import HttpSession
@@ -1044,6 +1045,58 @@ class TestMyInvestorStockTransactions:
         assert row["amount"] == 100
 
 
+async def _use_database(
+    db_client,
+    account,
+    entity_account_port,
+    transaction_port,
+    fetch_pointers_port,
+    transaction_handler_port,
+    transaction_labeler,
+):
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    db_client.set_connection(connection)
+    await DatabaseUpgrader(
+        db_client, versions, DatasourceInitContext(config=AsyncMock())
+    ).upgrade()
+    account_repo = EntityAccountRepository(db_client)
+    await account_repo.create(account)
+    entity_account_port.get_by_id.side_effect = account_repo.get_by_id
+    tx_repo = TransactionSQLRepository(db_client)
+    pointer_repo = FetchPointersRepository(db_client)
+    label_repo = TransactionLabelRepository(db_client)
+    handler = TransactionHandler(db_client)
+    for method in (
+        "save",
+        "get_refs_by_entity_account",
+        "get_by_filters",
+        "delete_by_entity_account_id",
+    ):
+        getattr(transaction_port, method).side_effect = getattr(tx_repo, method)
+    for method in (
+        "save",
+        "get_by_entity_account_id",
+        "delete_by_entity_account_id",
+    ):
+        getattr(fetch_pointers_port, method).side_effect = getattr(pointer_repo, method)
+    transaction_handler_port.start.side_effect = handler.start
+    labeler = TransactionLabelerAdapter(
+        transaction_port=tx_repo,
+        transaction_label_port=label_repo,
+        labeling_rule_port=LabelingRuleRepository(db_client),
+        label_port=LabelRepository(db_client),
+        config_port=AsyncMock(),
+        external_integration_port=AsyncMock(),
+        providers={},
+        transaction_handler_port=handler,
+    )
+    transaction_labeler.classify.side_effect = labeler.classify
+    transaction_labeler.link_settlements.side_effect = labeler.link_settlements
+    return tx_repo, pointer_repo
+
+
 class TestMyInvestorDividends:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("delayed_event", [False, True])
@@ -1062,53 +1115,16 @@ class TestMyInvestorDividends:
         transaction_labeler,
         delayed_event,
     ):
-        connection = sqlite3.connect(":memory:")
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
-        db_client.set_connection(connection)
-        await DatabaseUpgrader(
-            db_client, versions, DatasourceInitContext(config=AsyncMock())
-        ).upgrade()
-        account = EntityAccount(
-            id=uuid.UUID(ENTITY_ACCOUNT_ID),
-            entity_id=MY_INVESTOR.id,
-            created_at=datetime.now(tzlocal()),
+        account = _make_entity_account()
+        tx_repo, pointer_repo = await _use_database(
+            db_client,
+            account,
+            entity_account_port,
+            transaction_port,
+            fetch_pointers_port,
+            transaction_handler_port,
+            transaction_labeler,
         )
-        account_repo = EntityAccountRepository(db_client)
-        await account_repo.create(account)
-        entity_account_port.get_by_id.side_effect = account_repo.get_by_id
-        tx_repo = TransactionSQLRepository(db_client)
-        pointer_repo = FetchPointersRepository(db_client)
-        label_repo = TransactionLabelRepository(db_client)
-        handler = TransactionHandler(db_client)
-        for method in (
-            "save",
-            "get_refs_by_entity_account",
-            "get_by_filters",
-            "delete_by_entity_account_id",
-        ):
-            getattr(transaction_port, method).side_effect = getattr(tx_repo, method)
-        for method in (
-            "save",
-            "get_by_entity_account_id",
-            "delete_by_entity_account_id",
-        ):
-            getattr(fetch_pointers_port, method).side_effect = getattr(
-                pointer_repo, method
-            )
-        transaction_handler_port.start.side_effect = handler.start
-        labeler = TransactionLabelerAdapter(
-            transaction_port=tx_repo,
-            transaction_label_port=label_repo,
-            labeling_rule_port=LabelingRuleRepository(db_client),
-            label_port=LabelRepository(db_client),
-            config_port=AsyncMock(),
-            external_integration_port=AsyncMock(),
-            providers={},
-            transaction_handler_port=handler,
-        )
-        transaction_labeler.classify.side_effect = labeler.classify
-        transaction_labeler.link_settlements.side_effect = labeler.link_settlements
 
         today = date.today()
         paid_date = today - timedelta(days=10)
@@ -1250,6 +1266,147 @@ class TestMyInvestorDividends:
             p.key: p for p in await pointer_repo.get_by_entity_account_id(account.id)
         }
         assert pointers[f"{DIVIDENDS_POINTER}:security-account"].threshold == today
+
+
+class TestMyInvestorOldMovements:
+    @pytest.mark.asyncio
+    async def test_stores_each_approval_resumes_later_and_survives_a_deep_refresh(
+        self,
+        client,
+        db_client,
+        entity_fetchers,
+        credentials_port,
+        sessions_port,
+        last_fetches_port,
+        entity_account_port,
+        transaction_port,
+        fetch_pointers_port,
+        transaction_handler_port,
+        transaction_labeler,
+    ):
+        account = _make_entity_account()
+        tx_repo, pointer_repo = await _use_database(
+            db_client,
+            account,
+            entity_account_port,
+            transaction_port,
+            fetch_pointers_port,
+            transaction_handler_port,
+            transaction_labeler,
+        )
+        today = date.today()
+        days = [today - timedelta(days=d) for d in (300, 250, 200, 150, 5)]
+        flows = [
+            {
+                "reference": f"tx-{index}",
+                "operationClass": "TRANSFERENCIAS",
+                "operationType": "TRANSFERENCIA RECIBIDA",
+                "operationDate": f"{day.isoformat()}T12:00:00.000Z",
+                "currency": "EUR",
+                "concept": "transfer",
+                "amount": 10,
+            }
+            for index, day in enumerate(days)
+        ]
+        signatures = []
+
+        async def movements(_, from_date, to_date, version, signature_id=None):
+            if from_date < today - timedelta(days=90) and not signature_id:
+                signatures.append(f"signature-{len(signatures)}")
+                return {
+                    "signatureRequestId": signatures[-1],
+                    "pendingSignatureMethods": [["INAPP"]],
+                }
+            found = [i for i, day in enumerate(days) if from_date <= day <= to_date]
+            if signature_id:
+                found = found[:2]
+            if not found:
+                return {"flowList": []}
+            return {
+                "flowList": [flows[i] for i in reversed(found)],
+                "startBalance": found[0] * 10,
+                "endBalance": (found[-1] + 1) * 10,
+            }
+
+        bank_client = AsyncMock(spec=MyInvestorAPIV2Client)
+        bank_client.get_account_movements.side_effect = movements
+        bank_client.get_signature.return_value = {"status": "COMPLETE"}
+        bank_client.get_cash_accounts.return_value = [
+            {
+                "accountId": "cash-account",
+                "accountUuid": "cash-uuid",
+                "accountType": "CASH_ACCOUNT",
+                "status": "ACTIVE",
+                "holders": [{"me": True}],
+                "creationDate": days[0].isoformat(),
+            }
+        ]
+        bank_client.get_security_accounts.return_value = []
+        bank_client.get_pension_accounts.return_value = []
+        fetcher = MyInvestorFetcherV2()
+        fetcher._client = bank_client
+        fetcher.login = AsyncMock(
+            return_value=EntityLoginResult(code=LoginResultCode.RESUMED)
+        )
+        entity_fetchers[MY_INVESTOR] = fetcher
+        credentials_port.get.return_value = {"user": "user", "password": "password"}
+        sessions_port.get.return_value = None
+        last_fetches_port.get_by_entity_account_id.return_value = []
+
+        async def fetch(**options):
+            response = await client.post(
+                FETCH_URL,
+                json={
+                    "entityAccountId": str(account.id),
+                    "features": ["TRANSACTIONS"],
+                    **options,
+                },
+            )
+            assert response.status_code == 200
+            return await response.get_json()
+
+        async def approve(body):
+            return await fetch(
+                twoFactorOldTxs=True,
+                stage="TWO_FACTOR_OLD_TXS",
+                processId=body["details"]["processId"],
+            )
+
+        async def stored_refs():
+            return sorted(
+                tx.ref for tx in (await tx_repo.get_by_entity(MY_INVESTOR.id)).account
+            )
+
+        async def fetched_until():
+            pointers = await pointer_repo.get_by_entity_account_id(account.id)
+            return {p.key: p.threshold for p in pointers}[
+                f"{OLD_ACCOUNT_TXS_POINTER}:cash-account"
+            ]
+
+        first = await fetch(twoFactorOldTxs=True)
+        assert first["code"] == "CODE_REQUESTED"
+        assert "oldTxsFetchedUntil" not in first["details"]
+        assert await stored_refs() == ["tx-4"]
+
+        second = await approve(first)
+        assert second["code"] == "CODE_REQUESTED"
+        assert second["details"]["oldTxsFetchedUntil"] == days[1].isoformat()
+        assert await stored_refs() == ["tx-0", "tx-1", "tx-4"]
+        assert await fetched_until() == days[1]
+
+        # Left here and taken up again in another fetch
+        resumed = await fetch(twoFactorOldTxs=True)
+        assert resumed["details"]["oldTxsFetchedUntil"] == days[1].isoformat()
+        third = await approve(resumed)
+        assert third["details"]["oldTxsFetchedUntil"] == days[2].isoformat()
+        assert (await approve(third))["code"] == "COMPLETED"
+        everything = ["tx-0", "tx-1", "tx-2", "tx-3", "tx-4"]
+        assert await stored_refs() == everything
+        assert await fetched_until() == today
+        assert (await fetch(twoFactorOldTxs=True))["code"] == "COMPLETED"
+
+        assert (await fetch(deep=True))["code"] == "COMPLETED"
+        assert await stored_refs() == everything
 
 
 class TestChallengeFlow:

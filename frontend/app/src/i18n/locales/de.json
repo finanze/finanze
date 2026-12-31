@@ -487,6 +487,7 @@
     "inAppConfirmationTitle": "Anmeldung bestätigen in",
     "inAppConfirmationMessage": "Öffne die App des Finanzinstituts auf deinem Smartphone und bestätige die Anmeldeanfrage.",
     "inAppOldTxsConfirmationMessage": "Öffne die App des Finanzinstituts auf deinem Smartphone und bestätige die Anfrage für den Zugriff auf ältere Transaktionen.",
+    "inAppOldTxsNextConfirmationMessage": "Die Transaktionen bis zum {date} sind bereits gespeichert. Bestätige die nächste Anfrage in der App des Finanzinstituts, um fortzufahren, oder brich ab und mach an einem anderen Tag ab diesem Datum weiter.",
     "challengeTitle": "Sicherheitsüberprüfung für",
     "challengeMessage": "Bitte schließe die Sicherheitsüberprüfung ab, um fortzufahren.",
     "cloudRestore": {
@@ -728,6 +729,7 @@
     "twoFactorOldTxs": "Ältere Kontotransaktionen einbeziehen",
     "twoFactorOldTxsDescription": "Ruft Kontotransaktionen über die übliche 3-Monats-Grenze hinaus ab. Am Ende wird ein zusätzlicher Bestätigungscode angefordert.",
     "twoFactorOldTxsEntityDescription": {
+      "e0000000-0000-0000-0000-000000000001": "Ruft Kontotransaktionen über die übliche 3-Monats-Grenze hinaus ab. MyInvestor liefert sie in Teilen: Du musst in der App etwa alle 200 Transaktionen eine Anfrage bestätigen. Du kannst abbrechen und an einem anderen Tag weitermachen.",
       "e0000000-0000-0000-0000-000000000011": "Ruft Kontotransaktionen über die übliche 3-Monats-Grenze hinaus ab. Fordere vor dem Abruf Umsätze, die älter als 3 Monate sind, in der Cajamar-App auf deinem Hauptgerät an und bestätige dort die Signatur."
     },
     "twoFactorOldTxsSkipped": "Ältere Kontotransaktionen von {entity} wurden übersprungen",

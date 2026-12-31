@@ -487,6 +487,7 @@
     "inAppConfirmationTitle": "Confirm login in",
     "inAppConfirmationMessage": "Open the financial institution app on your phone and confirm the login request.",
     "inAppOldTxsConfirmationMessage": "Open the financial institution app on your phone and confirm the request to access older transactions.",
+    "inAppOldTxsNextConfirmationMessage": "Transactions up to {date} are already saved. Confirm the next request in the financial institution app to continue, or cancel and carry on from that date another day.",
     "challengeTitle": "Security verification for",
     "challengeMessage": "Please complete the security verification to continue.",
     "cloudRestore": {
@@ -728,6 +729,7 @@
     "twoFactorOldTxs": "Include older account transactions",
     "twoFactorOldTxsDescription": "Fetch account transactions beyond the usual 3-month limit. An extra verification code will be requested at the end.",
     "twoFactorOldTxsEntityDescription": {
+      "e0000000-0000-0000-0000-000000000001": "Fetch account transactions beyond the usual 3-month limit. MyInvestor delivers them in parts: you will have to approve one request in its app for roughly every 200 transactions. You can cancel and carry on another day.",
       "e0000000-0000-0000-0000-000000000011": "Fetch account transactions beyond the usual 3-month limit. Before fetching, request movements older than 3 months in the Cajamar app on your main device and approve the signature there."
     },
     "twoFactorOldTxsSkipped": "Older account transactions from {entity} were skipped",

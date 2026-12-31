@@ -3,7 +3,6 @@ from datetime import date, timedelta
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
-import httpx
 import pytest
 
 from domain.dezimal import Dezimal
@@ -21,6 +20,7 @@ from infrastructure.client.entity.financial.myinvestor.v2.myinvestor_fetcher imp
     DEPOSIT_TXS_POINTER,
     DIVIDENDS_POINTER,
     FUND_ORDERS_POINTER,
+    OLD_ACCOUNT_TXS_POINTER,
     MyInvestorFetcherV2,
     PENSION_ORDERS_POINTER,
     STOCK_ORDERS_POINTER,
@@ -420,32 +420,126 @@ async def test_fund_orders_fetch_all_statuses_and_bookkeep_registered_pending_or
     assert pointer.threshold == date(2024, 1, 1)
 
 
-@pytest.mark.asyncio
-async def test_complete_fund_order_without_execution_date_is_skipped():
-    fetcher = MyInvestorFetcherV2()
-    fetcher._client = MagicMock()
-    fetcher._client.get_fund_orders = AsyncMock(
-        return_value=[
-            _complete_fund_order("cancelled-ref"),
-            _complete_fund_order("executed-ref"),
-        ]
-    )
-    cancelled = {
+def _cancelled_fund_order_details():
+    return {
         **_complete_fund_order_details(),
         "executionDate": None,
         "executedShares": "0",
         "grossAmountOperationFundCurrency": "0",
         "netAmountFundCurrency": "0",
     }
-    fetcher._client.get_fund_order_details = AsyncMock(
-        side_effect=[cancelled, _complete_fund_order_details()]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "details, retried",
+    [
+        (_cancelled_fund_order_details(), False),
+        (
+            {
+                **_cancelled_fund_order_details(),
+                "relatedOperations": [
+                    {"executedShares": None, "liquidationValue": None}
+                ],
+            },
+            False,
+        ),
+        ({**_complete_fund_order_details(), "executionDate": None}, True),
+        ({**_complete_fund_order_details(), "executedShares": "unknown"}, True),
+    ],
+)
+async def test_unreadable_fund_order_does_not_discard_the_others(details, retried):
+    fetcher = MyInvestorFetcherV2()
+    fetcher._client = MagicMock()
+    fetcher._client.get_fund_orders = AsyncMock(
+        return_value=[
+            _complete_fund_order("unreadable-ref", order_date="2024-06-01"),
+            _complete_fund_order("executed-ref"),
+        ]
     )
+    fetcher._client.get_fund_order_details = AsyncMock(
+        side_effect=[details, _complete_fund_order_details()]
+    )
+    options = _pointer_options()
 
     transactions = await fetcher.fetch_fund_txs(
-        "security-account", set(), date(2020, 1, 1), _pointer_options()
+        "security-account", set(), date(2020, 1, 1), options
     )
 
     assert [transaction.ref for transaction in transactions] == ["executed-ref"]
+    pointer = options.pointer_context.pointers[
+        f"{FUND_ORDERS_POINTER}:security-account"
+    ]
+    assert pointer.threshold == (date(2024, 6, 1) if retried else date.today())
+    assert fetcher._has_unread_txs == retried
+
+
+@pytest.mark.asyncio
+async def test_fund_order_without_shares_but_executed_is_kept():
+    fetcher = MyInvestorFetcherV2()
+    fetcher._client = MagicMock()
+    fetcher._client.get_fund_orders = AsyncMock(
+        return_value=[_complete_fund_order("no-shares-ref")]
+    )
+    fetcher._client.get_fund_order_details = AsyncMock(
+        return_value={**_complete_fund_order_details(), "executedShares": "0"}
+    )
+
+    [transaction] = await fetcher.fetch_fund_txs(
+        "security-account", set(), date(2020, 1, 1), _pointer_options()
+    )
+
+    assert transaction.ref == "no-shares-ref"
+    assert transaction.shares == Dezimal(0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("shares, retried", [("0", False), ("3", True)])
+async def test_unreadable_pension_order_does_not_discard_the_others(shares, retried):
+    def order(ref, order_date):
+        return {
+            "reference": ref,
+            "status": "COMPLETE",
+            "orderDate": order_date,
+            "operationType": "PLAN_CONTRIBUTION",
+            "fundName": "Test Plan",
+            "currency": "EUR",
+            "dgsCode": "N0000",
+            "market": "TEST",
+        }
+
+    fetcher = MyInvestorFetcherV2()
+    fetcher._client = MagicMock()
+    fetcher._client.get_pension_plan_orders = AsyncMock(
+        return_value=[order("unreadable", "2024-06-01"), order("good", "2025-01-01")]
+    )
+    fetcher._client.get_pension_plan_order_details = AsyncMock(
+        side_effect=[
+            {"executedShares": shares, "relatedOperations": []},
+            {
+                "executedShares": "2",
+                "relatedOperations": [
+                    {
+                        "grossAmountOperationFundCurrency": "20",
+                        "netAmountFundCurrency": "20",
+                        "liquidationValue": "10",
+                    }
+                ],
+            },
+        ]
+    )
+    options = _pointer_options()
+
+    transactions = await fetcher._fetch_pension_fund_txs(
+        "pension-account", set(), date(2020, 1, 1), options
+    )
+
+    assert [transaction.ref for transaction in transactions] == ["good"]
+    pointer = options.pointer_context.pointers[
+        f"{PENSION_ORDERS_POINTER}:pension-account"
+    ]
+    assert pointer.threshold == (date(2024, 6, 1) if retried else date.today())
+    assert fetcher._has_unread_txs == retried
 
 
 def _dividend_flow(tx_date=None, **changes):
@@ -1043,12 +1137,14 @@ async def _requested_old_txs_fetcher():
 @pytest.mark.asyncio
 async def test_signature_locked_movements_keep_recent_windows():
     recent = date.today() - timedelta(days=3)
+    unsigned_from = date.today() - timedelta(days=90)
     fetcher = MyInvestorFetcherV2()
     fetcher._client = MagicMock()
     fetcher._client.get_account_movements = AsyncMock(
         side_effect=[
             {"flowList": [_movement_flow("recent", recent)]},
             _signature_pending("main-request"),
+            {"flowList": [_movement_flow("unsigned", unsigned_from)]},
         ]
     )
     options = _pointer_options()
@@ -1057,8 +1153,9 @@ async def test_signature_locked_movements_keep_recent_windows():
         SIGNED_ACCOUNT, set(), None, date.today() - timedelta(days=300), options
     )
 
-    assert [tx.ref for tx in result["movements"]] == ["recent"]
-    assert fetcher._client.get_account_movements.await_count == 2
+    assert [tx.ref for tx in result["movements"]] == ["recent", "unsigned"]
+    assert fetcher._client.get_account_movements.await_count == 3
+    assert fetcher._client.get_account_movements.await_args.args[1] == unsigned_from
     pointer = options.pointer_context.pointers[f"{ACCOUNT_TXS_POINTER}:account-id"]
     assert pointer.threshold == recent
     assert await fetcher.request_old_txs_code() is None
@@ -1075,9 +1172,9 @@ async def test_old_txs_signature_unlocks_older_movements(monkeypatch):
         side_effect=[
             {"flowList": [_movement_flow("recent", today - timedelta(days=3))]},
             _signature_pending("main-request"),
+            {"flowList": []},
             _signature_pending("old-request"),
             {"flowList": [_movement_flow("old", today - timedelta(days=200))]},
-            {"flowList": []},
         ]
     )
     fetcher._client.start_inapp_signature = AsyncMock(return_value={})
@@ -1099,7 +1196,7 @@ async def test_old_txs_signature_unlocks_older_movements(monkeypatch):
     options.two_factor_old_txs = True
 
     await fetcher._classify_account_txs(SIGNED_ACCOUNT, set(), None, min_date, options)
-    locked_to = fetcher._client.get_account_movements.await_args_list[1].args[2]
+    locked_to = today - timedelta(days=91)
 
     requested = await fetcher.request_old_txs_code()
 
@@ -1120,119 +1217,216 @@ async def test_old_txs_signature_unlocks_older_movements(monkeypatch):
 
     assert [tx.ref for tx in transactions.account] == ["old"]
     calls = fetcher._client.get_account_movements.await_args_list
-    assert calls[2].args == calls[3].args == ("cash-uuid", min_date, locked_to)
-    assert calls[2].kwargs == {"version": 3}
-    assert calls[3].kwargs == {"version": 3, "signature_id": "old-request"}
+    assert calls[3].args == calls[4].args == ("cash-uuid", min_date, locked_to)
+    assert calls[3].kwargs == {"version": 3}
+    assert calls[4].kwargs == {"version": 3, "signature_id": "old-request"}
     assert len(calls) == 5
     assert await fetcher.request_old_txs_code() is None
 
 
-async def _confirmed_old_txs_fetcher(flow_responses):
-    fetcher = await _requested_old_txs_fetcher()
+class _FakeBank:
+    """Movements of an account with the limits measured in the real API."""
+
+    MAX_MOVEMENTS = 4
+    UNSIGNED_DAYS = 90
+
+    def __init__(self, tx_dates, balances=True):
+        self.flows = [
+            _movement_flow(f"tx-{index}", tx_date)
+            for index, tx_date in enumerate(sorted(tx_dates))
+        ]
+        self.balances = balances
+        self.used_signatures = []
+        self.requested = 0
+
+    async def get_account_movements(
+        self, account_id, from_date, to_date, version=2, signature_id=None
+    ):
+        if from_date < date.today() - timedelta(days=self.UNSIGNED_DAYS):
+            if not signature_id:
+                self.requested += 1
+                return _signature_pending(f"request-{self.requested}")
+            if signature_id in self.used_signatures:
+                raise RuntimeError("HTTP 500")
+            self.used_signatures.append(signature_id)
+        found = [
+            (index, flow)
+            for index, flow in enumerate(self.flows)
+            if from_date.isoformat()
+            <= flow["operationDate"][:10]
+            <= to_date.isoformat()
+        ]
+        if signature_id:
+            found = found[: self.MAX_MOVEMENTS]
+        data = {"flowList": [flow for _, flow in reversed(found)]}
+        if self.balances and found:
+            data["startBalance"] = found[0][0] * 10
+            data["endBalance"] = (found[-1][0] + 1) * 10
+        return data
+
+
+def _old_txs_fetcher(bank, opened):
+    fetcher = MyInvestorFetcherV2()
+    fetcher._client = MagicMock()
+    fetcher._client.get_account_movements = bank.get_account_movements
+    fetcher._client.get_cash_accounts = AsyncMock(
+        return_value=[
+            {
+                **SIGNED_ACCOUNT,
+                "status": "ACTIVE",
+                "holders": [{"me": True}],
+                "creationDate": opened.isoformat(),
+            }
+        ]
+    )
+    fetcher._client.get_security_accounts = AsyncMock(return_value=[])
+    fetcher._client.get_pension_accounts = AsyncMock(return_value=[])
+    fetcher._client.start_inapp_signature = AsyncMock(return_value={})
     fetcher._client.get_signature = AsyncMock(
         return_value={"status": "COMPLETE", "pendingSignatureMethods": []}
     )
-    await fetcher.confirm_old_txs_code(TwoFactor(process_id="old-request"))
-    fetcher._client.get_account_movements = AsyncMock(side_effect=flow_responses)
     return fetcher
 
 
-@pytest.mark.asyncio
-async def test_truncated_old_txs_are_requested_until_the_range_is_complete():
-    today = date.today()
-    first, second, third = (today - timedelta(days=d) for d in (250, 150, 80))
-    fetcher = await _confirmed_old_txs_fetcher(
-        [
-            {"flowList": [_movement_flow("a", first), _movement_flow("b", second)]},
-            {"flowList": [_movement_flow("b", second), _movement_flow("c", third)]},
-            {"flowList": [_movement_flow("c", third)]},
+async def _fetch_old_txs(fetcher, options, approvals=20):
+    """Runs a fetch approving up to that many requests. Returns the received refs,
+    the dates shown in each request and whether there was nothing left to ask."""
+    options.two_factor_old_txs = True
+    transactions = await fetcher.transactions(set(), options)
+    refs = [tx.ref for tx in transactions.account]
+    shown = []
+    pointers = options.pointer_context.pointers
+    while (request := await fetcher.request_old_txs_code()) and approvals:
+        approvals -= 1
+        shown.append((request.details or {}).get("oldTxsFetchedUntil"))
+        await fetcher.confirm_old_txs_code(TwoFactor(process_id=request.process_id))
+        stage = FetchOptions(
+            two_factor_old_txs=True, stage=FetchStage.TWO_FACTOR_OLD_TXS
+        )
+        transactions = await fetcher.transactions(set(refs), stage)
+        refs += [tx.ref for tx in transactions.account]
+        assert list(stage.pointer_context.pointers) == [
+            f"{OLD_ACCOUNT_TXS_POINTER}:account-id"
         ]
-    )
+        pointers.update(stage.pointer_context.pointers)
+    return refs, shown, request is None
 
-    transactions = await fetcher.transactions(
-        set(),
-        FetchOptions(two_factor_old_txs=True, stage=FetchStage.TWO_FACTOR_OLD_TXS),
-    )
 
-    assert [tx.ref for tx in transactions.account] == ["a", "b", "c"]
-    calls = fetcher._client.get_account_movements.await_args_list
-    assert [call.args[1] for call in calls] == [
-        today - timedelta(days=300),
-        second,
-        third,
-    ]
-    assert {call.args[2] for call in calls} == {today - timedelta(days=61)}
-    assert {call.kwargs["signature_id"] for call in calls} == {"old-request"}
-    assert await fetcher.request_old_txs_code() is None
+def _days_ago(*days):
+    return [date.today() - timedelta(days=d) for d in days]
 
 
 @pytest.mark.asyncio
-async def test_truncated_old_txs_resume_when_the_used_signature_fails():
-    today = date.today()
-    latest = today - timedelta(days=150)
-    fetcher = await _confirmed_old_txs_fetcher(
-        [
-            {"flowList": [_movement_flow("old", latest)]},
-            httpx.HTTPStatusError(
-                "Server error", request=MagicMock(), response=httpx.Response(500)
-            ),
-            _signature_pending("next-request"),
-        ]
+async def test_old_txs_ask_for_one_approval_per_answer_until_complete():
+    # Two movements on the day where the first answer is cut
+    days = _days_ago(300, 290, 280, 270, 270, 260, 250, 240, 100, 80, 5)
+    bank = _FakeBank(days)
+    options = _pointer_options()
+
+    refs, shown, complete = await _fetch_old_txs(
+        _old_txs_fetcher(bank, days[0]), options
     )
 
-    transactions = await fetcher.transactions(
-        set(),
-        FetchOptions(two_factor_old_txs=True, stage=FetchStage.TWO_FACTOR_OLD_TXS),
-    )
-    requested = await fetcher.request_old_txs_code()
-
-    assert [tx.ref for tx in transactions.account] == ["old"]
-    assert requested.code == LoginResultCode.CODE_REQUESTED
-    assert requested.process_id == "next-request"
-    resumed = fetcher._client.get_account_movements.await_args
-    assert resumed.args == ("cash-uuid", latest, today - timedelta(days=61))
+    assert sorted(refs) == sorted(flow["reference"] for flow in bank.flows)
+    assert len(refs) == len(set(refs))
+    assert shown == [None, days[3].isoformat(), days[6].isoformat()]
+    assert len(set(bank.used_signatures)) == len(bank.used_signatures) == 3
+    assert complete
+    pointer = options.pointer_context.pointers[f"{OLD_ACCOUNT_TXS_POINTER}:account-id"]
+    assert pointer.threshold == date.today()
 
 
 @pytest.mark.asyncio
-async def test_old_txs_reaching_the_end_of_the_range_need_no_extra_request():
-    end = date.today() - timedelta(days=61)
-    fetcher = await _confirmed_old_txs_fetcher(
-        [{"flowList": [_movement_flow("last", end)]}]
+async def test_old_txs_in_a_single_answer_need_a_single_approval():
+    days = _days_ago(300, 200, 100, 80, 5)
+    bank = _FakeBank(days)
+
+    refs, shown, complete = await _fetch_old_txs(
+        _old_txs_fetcher(bank, days[0]), _pointer_options()
     )
 
-    transactions = await fetcher.transactions(
-        set(),
-        FetchOptions(two_factor_old_txs=True, stage=FetchStage.TWO_FACTOR_OLD_TXS),
-    )
-
-    assert [tx.ref for tx in transactions.account] == ["last"]
-    assert fetcher._client.get_account_movements.await_count == 1
+    assert len(refs) == 5
+    assert shown == [None]
+    assert complete
 
 
 @pytest.mark.asyncio
-async def test_truncated_old_txs_resume_with_a_new_signature():
-    today = date.today()
-    latest = today - timedelta(days=150)
-    fetcher = await _confirmed_old_txs_fetcher(
-        [
-            {"flowList": [_movement_flow("old", latest)]},
-            _signature_pending("ignored-request"),
-            _signature_pending("next-request"),
-        ]
+@pytest.mark.parametrize("days", [(300, 200), (300, 200, 100, 95, 92)])
+async def test_old_txs_without_recent_movements_are_complete(days):
+    days = _days_ago(*days)
+    bank = _FakeBank(days)
+
+    refs, _, complete = await _fetch_old_txs(
+        _old_txs_fetcher(bank, days[0]), _pointer_options()
     )
+
+    assert len(refs) == len(days)
+    assert complete
+
+
+@pytest.mark.asyncio
+async def test_old_txs_without_balances_ask_once():
+    days = _days_ago(300, 200, 5)
+
+    _, shown, complete = await _fetch_old_txs(
+        _old_txs_fetcher(_FakeBank(days, balances=False), days[0]), _pointer_options()
+    )
+
+    assert shown == [None]
+    assert complete
+
+
+@pytest.mark.asyncio
+async def test_old_txs_resume_another_day_where_they_were_left():
+    days = _days_ago(300, 290, 280, 270, 260, 250, 240, 230, 5)
+    bank = _FakeBank(days)
+    options = _pointer_options()
+
+    first, _, complete = await _fetch_old_txs(
+        _old_txs_fetcher(bank, days[0]), options, approvals=1
+    )
+    assert not complete
+    second, shown, complete = await _fetch_old_txs(
+        _old_txs_fetcher(bank, days[0]), options
+    )
+
+    assert set(first) | set(second) == {flow["reference"] for flow in bank.flows}
+    assert shown == [days[3].isoformat(), days[6].isoformat()]
+    assert complete
+
+    _, shown, complete = await _fetch_old_txs(_old_txs_fetcher(bank, days[0]), options)
+    assert shown == []
+    assert complete
+
+
+@pytest.mark.asyncio
+async def test_old_txs_day_larger_than_an_answer_does_not_ask_forever(caplog):
+    days = _days_ago(300, *[200] * 6, 5)
+
+    _, shown, complete = await _fetch_old_txs(
+        _old_txs_fetcher(_FakeBank(days), days[0]), _pointer_options()
+    )
+
+    assert len(shown) == 2
+    assert complete
+    assert "may be missing" in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("old_txs", [False, True])
+@pytest.mark.parametrize("opened_days_ago, incomplete", [(300, True), (85, False)])
+async def test_locked_movements_mark_the_fetch_as_incomplete(
+    old_txs, opened_days_ago, incomplete
+):
+    days = _days_ago(opened_days_ago, 5)
+    fetcher = _old_txs_fetcher(_FakeBank(days), days[0])
 
     transactions = await fetcher.transactions(
-        set(),
-        FetchOptions(two_factor_old_txs=True, stage=FetchStage.TWO_FACTOR_OLD_TXS),
+        set(), FetchOptions(two_factor_old_txs=old_txs)
     )
-    requested = await fetcher.request_old_txs_code()
 
-    assert [tx.ref for tx in transactions.account] == ["old"]
-    assert requested.code == LoginResultCode.CODE_REQUESTED
-    assert requested.process_id == "next-request"
-    resumed = fetcher._client.get_account_movements.await_args
-    assert resumed.args == ("cash-uuid", latest, today - timedelta(days=61))
-    assert resumed.kwargs == {"version": 3}
+    assert transactions.incomplete == incomplete
+    assert len(transactions.account) == (1 if incomplete else 2)
 
 
 @pytest.mark.asyncio
