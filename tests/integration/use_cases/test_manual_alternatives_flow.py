@@ -588,6 +588,14 @@ class TestLoans:
         assert entry.state == HistoricState.COMPLETED.value
         assert entry.net_return == Dezimal(540)
         metrics = await env.gains()
+        # it is held since it was lent, though it was added two months later
+        assert min(metrics) == date(2025, 1, 10)
+        for day, held in (
+            (date(2025, 1, 10), 500),
+            (date(2025, 5, 31), 500),
+            (date(2025, 6, 1), 300),
+        ):
+            assert (metrics[day].value, metrics[day].gain) == (held, 0)
         assert metrics[date(2026, 1, 10)].gain == Dezimal(40)
 
     @pytest.mark.asyncio

@@ -87,6 +87,7 @@ FLATS = {
 
 class Env:
     def __init__(self, db):
+        self.db = db
         self.positions = PositionSQLRepository(db)
         self.transactions = TransactionSQLRepository(db)
         self.historic = HistoricSQLRepository(db)
