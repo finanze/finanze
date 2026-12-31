@@ -86,7 +86,8 @@ async function expandCard(page: Page, name: string) {
     const card = cardOf(page, name)
     const header = card.locator('[role="button"][aria-expanded]').first()
     if ((await header.getAttribute('aria-expanded')) !== 'true') {
-        await header.click()
+        // the middle of the header may be over the button of the source
+        await card.getByRole('heading', { name }).click()
     }
     return card
 }
@@ -169,7 +170,7 @@ test.describe('Manual alternatives', () => {
         await expect(closed).toContainText('Sold')
         await expect(closed).toContainText('+€400.00')
 
-        await closed.locator('[role="button"][aria-expanded]').click()
+        await closed.getByRole('heading', { name }).click()
         await closed.getByRole('button', { name: 'Unsettle' }).click()
         await lastDialog(page).getByRole('button', { name: 'Unsettle' }).click()
         await expect(closed).toHaveCount(0)
