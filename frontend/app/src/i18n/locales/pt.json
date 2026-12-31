@@ -487,6 +487,7 @@
     "inAppConfirmationTitle": "Confirme o início de sessão em",
     "inAppConfirmationMessage": "Abra a aplicação da instituição financeira no seu telemóvel e confirme o pedido de início de sessão.",
     "inAppOldTxsConfirmationMessage": "Abra a aplicação da instituição financeira no seu telemóvel e confirme o pedido de acesso a transações mais antigas.",
+    "inAppOldTxsNextConfirmationMessage": "As transações até {date} já estão guardadas. Confirme o próximo pedido na aplicação da instituição financeira para continuar, ou cancele e retome noutro dia a partir dessa data.",
     "challengeTitle": "Verificação de segurança para",
     "challengeMessage": "Conclua a verificação de segurança para continuar.",
     "cloudRestore": {
@@ -728,6 +729,7 @@
     "twoFactorOldTxs": "Incluir transações de conta mais antigas",
     "twoFactorOldTxsDescription": "Obtém transações de conta anteriores ao limite habitual de 3 meses. No final será pedido um código de verificação adicional.",
     "twoFactorOldTxsEntityDescription": {
+      "e0000000-0000-0000-0000-000000000001": "Obtém transações de conta anteriores ao limite habitual de 3 meses. A MyInvestor entrega-as por partes: terá de aprovar um pedido na aplicação por cada 200 transações, aproximadamente. Pode cancelar e retomar noutro dia.",
       "e0000000-0000-0000-0000-000000000011": "Obtém transações de conta anteriores ao limite habitual de 3 meses. Antes de obter os dados, solicite os movimentos com mais de 3 meses na aplicação Cajamar no seu dispositivo principal e aprove aí a assinatura."
     },
     "twoFactorOldTxsSkipped": "As transações de conta mais antigas de {entity} foram ignoradas",

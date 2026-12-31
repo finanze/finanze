@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Optional
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from dateutil.relativedelta import relativedelta
 from dateutil.tz import tzlocal
@@ -30,7 +30,7 @@ from domain.entity_login import (
 )
 from domain.exception.exceptions import EntityAccessBlocked
 from domain.fetch_record import DataSource
-from domain.fetch_pointer import FetchPointer
+from domain.fetch_pointer import FetchPointer, FetchPointerContext
 from domain.fetch_result import FetchOptions, FetchStage
 from domain.global_position import (
     Account,
@@ -122,6 +122,7 @@ FUND_CATEGORIES = ["INDEXED_FUND", "FUND"]
 BEGINNING = date.fromisocalendar(2018, 1, 1)
 
 ACCOUNT_TX_FETCH_STEP = relativedelta(months=2)
+ACCOUNT_TX_UNSIGNED_LOOKBACK = timedelta(days=90)
 STOCKS_TX_FETCH_STEP = relativedelta(months=4)
 ACCOUNT_MOVEMENTS_MAX_LOOKBACK = timedelta(days=ACCOUNT_MOVEMENTS_MAX_LOOKBACK_DAYS)
 
@@ -134,6 +135,7 @@ FUND_ORDERS_POINTER = "fund_orders"
 PENSION_ORDERS_POINTER = "pension_orders"
 DEPOSIT_TXS_POINTER = "deposit_txs"
 ACCOUNT_TXS_POINTER = "account_txs"
+OLD_ACCOUNT_TXS_POINTER = "old_account_txs"
 DIVIDENDS_POINTER = "dividends"
 
 DEPOSIT_MOVEMENT_CLASS = "MOVIMIENTOS DEPOSITOS"
@@ -155,7 +157,9 @@ class _OldTxsCursor:
     related_security_account_id: Optional[str]
     from_date: date
     to_date: date
-    signature_request_id: Optional[str] = None
+    entity_account_id: Optional[UUID] = None
+    next_balance: Optional[Dezimal] = None
+    resumed: bool = False
 
 
 @dataclass(frozen=True)
@@ -413,18 +417,62 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             return Transactions(investment=[], account=[])
 
         cursor = self._old_txs_cursors.pop(0)
+        data = await self._get_account_flows(
+            cursor.account, cursor.from_date, cursor.to_date, signature_request_id
+        )
+        if data.get("signatureRequestId"):
+            raise ValueError("MyInvestor did not accept older movements signature")
+
         result = await self._classify_account_txs(
             cursor.account,
             registered_txs,
             cursor.related_security_account_id,
             cursor.from_date,
             options,
-            replace(cursor, signature_request_id=signature_request_id),
+            data["flowList"],
         )
+        self._advance_old_txs(cursor, data, options)
         return Transactions(
             investment=result["deposit"] + result["portfolio"] + result["dividends"],
             account=result["interests"] + result["movements"],
         )
+
+    def _advance_old_txs(
+        self, cursor: _OldTxsCursor, data: dict, options: FetchOptions
+    ):
+        # Each signature serves a single request, whose answer is silently cut to its
+        # oldest movements. It is complete if its final balance is the one the next
+        # movements, already read, start from.
+        fetched_until = self._latest_account_tx_date(data["flowList"])
+        is_cut = (
+            fetched_until is not None
+            and self._flows_balance(data, "endBalance") != cursor.next_balance
+        )
+        if is_cut and fetched_until > cursor.from_date:
+            self._old_txs_cursors.insert(
+                0, replace(cursor, from_date=fetched_until, resumed=True)
+            )
+        else:
+            if is_cut and cursor.next_balance is not None:
+                self._log.warning(
+                    f"MyInvestor movements after {fetched_until} may be missing"
+                )
+            fetched_until = date.today()
+
+        if cursor.entity_account_id:
+            options.pointer_context = FetchPointerContext(
+                entity_id=MY_INVESTOR.id, entity_account_id=cursor.entity_account_id
+            )
+            self._update_pointer(
+                options,
+                self._pointer_key(OLD_ACCOUNT_TXS_POINTER, cursor.account["accountId"]),
+                fetched_until,
+            )
+
+    @staticmethod
+    def _flows_balance(data: dict, key: str) -> Optional[Dezimal]:
+        balance = data.get(key)
+        return Dezimal(balance) if balance is not None else None
 
     async def request_old_txs_code(self) -> Optional[EntityLoginResult]:
         self._pending_signature = None
@@ -453,6 +501,9 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             LoginResultCode.CODE_REQUESTED,
             confirmation_type=LoginConfirmationType.IN_APP,
             process_id=signature_request_id,
+            details={"oldTxsFetchedUntil": cursor.from_date.isoformat()}
+            if cursor.resumed
+            else None,
         )
 
     async def confirm_old_txs_code(self, two_factor: TwoFactor) -> EntityLoginResult:
@@ -646,7 +697,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
         related_security_account_id,
         min_date: date,
         options: Optional[FetchOptions] = None,
-        old_txs: Optional[_OldTxsCursor] = None,
+        old_flows: Optional[list[dict]] = None,
     ):
         account_id = account["accountId"]
         account_type = account.get("accountType")
@@ -656,7 +707,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
         has_pointer_context = (
             options is not None and options.pointer_context is not None
         )
-        ignore_pointers = old_txs is not None or bool(
+        ignore_pointers = old_flows is not None or bool(
             options and options.two_factor_old_txs
         )
         today = date.today()
@@ -709,8 +760,8 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
         }
 
         flows = (
-            self._signed_account_flows(old_txs)
-            if old_txs
+            self._fetched_account_flows(old_flows)
+            if old_flows is not None
             else self._account_flows(
                 account,
                 related_security_account_id,
@@ -945,41 +996,63 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
         clamp: bool,
         options: Optional[FetchOptions],
     ):
-        to_date = from_date = date.today()
-        from_date += timedelta(days=1)
+        to_date = date.today()
+        from_date = to_date + timedelta(days=1)
+        unsigned_from_date = to_date - ACCOUNT_TX_UNSIGNED_LOOKBACK
+        next_balance = None
         while from_date > min_date:
             from_date -= ACCOUNT_TX_FETCH_STEP
             if clamp:
                 from_date = max(from_date, min_date)
             data = await self._get_account_flows(account, from_date, to_date)
-            if data.get("signatureRequestId"):
-                if options and options.two_factor_old_txs:
-                    self._old_txs_cursors.append(
+            is_locked = bool(data.get("signatureRequestId"))
+            if is_locked and from_date < unsigned_from_date <= to_date:
+                from_date = unsigned_from_date
+                data = await self._get_account_flows(account, from_date, to_date)
+            if not data.get("signatureRequestId"):
+                yield data["flowList"]
+                if data["flowList"]:
+                    next_balance = self._flows_balance(data, "startBalance")
+                to_date = from_date - timedelta(days=1)
+            if is_locked:
+                if min_date <= to_date:
+                    self._queue_old_txs(
                         _OldTxsCursor(
                             account=account,
                             related_security_account_id=related_security_account_id,
                             from_date=min_date,
                             to_date=to_date,
-                        )
-                    )
-                else:
-                    self._log.info(
-                        f"MyInvestor requires signature for movements until {to_date}, skipping"
+                            next_balance=next_balance,
+                        ),
+                        options,
                     )
                 return
-            yield data["flowList"]
-            to_date -= ACCOUNT_TX_FETCH_STEP
 
-    async def _signed_account_flows(self, cursor: _OldTxsCursor):
-        data = await self._get_account_flows(
-            cursor.account,
+    def _queue_old_txs(self, cursor: _OldTxsCursor, options: Optional[FetchOptions]):
+        self._has_unread_txs = True
+        if not options or not options.two_factor_old_txs:
+            self._log.info(
+                f"MyInvestor requires signature for movements until {cursor.to_date}, skipping"
+            )
+            return
+
+        if options.pointer_context:
+            cursor = replace(
+                cursor, entity_account_id=options.pointer_context.entity_account_id
+            )
+        fetched_until = self._pointer_date(
+            options,
+            self._pointer_key(OLD_ACCOUNT_TXS_POINTER, cursor.account["accountId"]),
             cursor.from_date,
-            cursor.to_date,
-            cursor.signature_request_id,
         )
-        if data.get("signatureRequestId"):
-            raise ValueError("MyInvestor did not accept older movements signature")
-        yield data["flowList"]
+        if fetched_until > cursor.from_date:
+            cursor = replace(cursor, from_date=fetched_until, resumed=True)
+        if cursor.from_date <= cursor.to_date:
+            self._old_txs_cursors.append(cursor)
+
+    @staticmethod
+    async def _fetched_account_flows(flows: list[dict]):
+        yield flows
 
     @staticmethod
     def _dividend_ref(securities_account_id: str, cash_ref: str) -> str:
@@ -1559,6 +1632,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             status=None,
         )
         oldest_open_order_date = self._oldest_open_order_date(raw_fund_orders)
+        unread_order_dates = [oldest_open_order_date] if oldest_open_order_date else []
 
         for order in raw_fund_orders:
             ref = order["reference"]
@@ -1581,48 +1655,60 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             raw_order_details = await self._client.get_pension_plan_order_details(
                 pension_account_id, ref
             )
-            order_date = datetime.strptime(order["orderDate"], DATE_FORMAT)
-            execution_op = None
-            linked_ops = raw_order_details["relatedOperations"]
-            if linked_ops:
-                execution_op = linked_ops[0]
-            execution_date = order_date
-
-            fund_txs.append(
-                FundTx(
-                    id=uuid4(),
-                    ref=ref,
-                    name=order["fundName"].strip(),
-                    amount=round(
-                        Dezimal(
-                            execution_op.get("grossAmountOperationFundCurrency") or 0
-                        ),
-                        2,
-                    ),
-                    net_amount=round(
-                        Dezimal(execution_op.get("netAmountFundCurrency") or 0), 2
-                    ),
-                    currency=order["currency"],
-                    type=operation_type,
-                    order_date=order_date,
-                    entity=MY_INVESTOR,
-                    isin=order["dgsCode"],
-                    shares=round(
-                        Dezimal(raw_order_details.get("executedShares") or 0), 4
-                    ),
-                    price=round(Dezimal(execution_op.get("liquidationValue") or 0), 4),
-                    market=order["market"],
-                    fees=round(Dezimal(execution_op.get("commissions") or 0), 2),
-                    retentions=Dezimal(0),
-                    date=execution_date,
-                    product_type=ProductType.FUND,
-                    fund_type=FundType.PENSION_FUND,
-                    source=DataSource.REAL,
+            try:
+                fund_tx = self._map_pension_order(
+                    order, raw_order_details, operation_type
                 )
-            )
+            except Exception as e:
+                self._log.exception(f"Error reading pension order {ref}: {e}")
+                self._has_unread_txs = True
+                unread_order_dates.append(self._order_date(order) or min_date)
+                continue
+            if fund_tx:
+                fund_txs.append(fund_tx)
 
-        self._update_pointer(options, pointer_key, oldest_open_order_date)
+        self._update_pointer(
+            options, pointer_key, min(unread_order_dates, default=None)
+        )
         return fund_txs
+
+    def _map_pension_order(
+        self, order: dict, raw_order_details: dict, operation_type: TxType
+    ) -> Optional[FundTx]:
+        ref = order["reference"]
+        order_date = datetime.strptime(order["orderDate"], DATE_FORMAT)
+        shares = Dezimal(raw_order_details.get("executedShares") or 0)
+        linked_ops = raw_order_details.get("relatedOperations")
+        if not linked_ops and shares == 0:
+            self._log.info(f"Skipping cancelled pension order {ref}")
+            return None
+
+        execution_op = linked_ops[0]
+        return FundTx(
+            id=uuid4(),
+            ref=ref,
+            name=order["fundName"].strip(),
+            amount=round(
+                Dezimal(execution_op.get("grossAmountOperationFundCurrency") or 0), 2
+            ),
+            net_amount=round(
+                Dezimal(execution_op.get("netAmountFundCurrency") or 0), 2
+            ),
+            currency=order["currency"],
+            type=operation_type,
+            order_date=order_date,
+            entity=MY_INVESTOR,
+            isin=order["dgsCode"],
+            shares=round(shares, 4),
+            price=round(Dezimal(execution_op.get("liquidationValue") or 0), 4),
+            market=order["market"],
+            fees=round(Dezimal(execution_op.get("commissions") or 0), 2),
+            retentions=Dezimal(0),
+            date=order_date,
+            product_type=ProductType.FUND,
+            fund_type=FundType.PENSION_FUND,
+            source=DataSource.REAL,
+        )
 
     def _map_periodic_contribution(self, auto_contribution):
         raw_frequency = auto_contribution.get("contributionTimeFrame", {}).get(
@@ -1703,6 +1789,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             status=None,
         )
         oldest_open_order_date = self._oldest_open_order_date(raw_fund_orders)
+        unread_order_dates = [oldest_open_order_date] if oldest_open_order_date else []
 
         fund_txs = []
         for order in raw_fund_orders:
@@ -1736,89 +1823,103 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             raw_order_details = await self._client.get_fund_order_details(
                 securities_account_id, ref
             )
-            order_date = _parse_datetime(raw_order_details["orderDate"])
-            execution_op, execution_date = None, None
+            try:
+                fund_tx = self._map_fund_order(order, raw_order_details, operation_type)
+            except Exception as e:
+                self._log.exception(f"Error reading fund order {ref}: {e}")
+                self._has_unread_txs = True
+                unread_order_dates.append(self._order_date(order) or min_date)
+                continue
+            if fund_tx:
+                fund_txs.append(fund_tx)
 
-            shares = Dezimal(raw_order_details.get("executedShares") or 0)
-            price = Dezimal(raw_order_details.get("liquidationValue") or 0)
-            amount = Dezimal(
-                raw_order_details.get("grossAmountOperationFundCurrency") or 0
-            )
-            net_amount = Dezimal(raw_order_details.get("netAmountFundCurrency") or 0)
-            fees = Dezimal(raw_order_details.get("commissions") or 0)
-
-            if raw_order_details.get("executionDate"):
-                execution_date = _parse_datetime(raw_order_details["executionDate"])
-
-            linked_ops = raw_order_details.get("relatedOperations", [])
-            if linked_ops:
-                ops_amount, ops_net_amount, ops_fees, counted_shares = (Dezimal(0),) * 4
-                execution_op = linked_ops[0]
-                if execution_op and execution_op.get("executionDate"):
-                    execution_date = _parse_datetime(execution_op["executionDate"])
-
-                if execution_op:
-                    price = Dezimal(execution_op.get("liquidationValue") or 0)
-
-                for op in linked_ops:
-                    if not op:
-                        continue
-
-                    current_shares = Dezimal(counted_shares)
-
-                    exec_shares = Dezimal(op.get("executedShares", 0))
-                    liquidation_value = Dezimal(op.get("liquidationValue", 0))
-                    if current_shares + exec_shares > 0:
-                        price = (
-                            (price * current_shares) + (liquidation_value * exec_shares)
-                        ) / (current_shares + exec_shares)
-
-                    counted_shares += exec_shares
-
-                    if op.get("grossAmountOperationFundCurrency"):
-                        ops_amount += Dezimal(
-                            op["grossAmountOperationFundCurrency"] or 0
-                        )
-                    if op.get("netAmountFundCurrency"):
-                        ops_net_amount += Dezimal(op["netAmountFundCurrency"] or 0)
-                    if op.get("commissions"):
-                        ops_fees += Dezimal(op["commissions"] or 0)
-
-                if ops_amount > 0:
-                    amount = ops_amount
-                if ops_net_amount > 0:
-                    net_amount = ops_net_amount
-                if ops_fees > 0:
-                    fees = ops_fees
-                if counted_shares > 0:
-                    shares = counted_shares
-
-            fund_txs.append(
-                FundTx(
-                    id=uuid4(),
-                    ref=ref,
-                    name=order["fundName"].strip(),
-                    amount=round(amount, 2),
-                    net_amount=round(net_amount, 2),
-                    currency=order["currency"],
-                    type=operation_type,
-                    order_date=order_date,
-                    entity=MY_INVESTOR,
-                    isin=order["isin"],
-                    shares=round(shares, 4),
-                    price=round(price, 4),
-                    market=order["market"],
-                    fees=round(fees, 2),
-                    retentions=Dezimal(0),
-                    date=execution_date,
-                    product_type=ProductType.FUND,
-                    fund_type=FundType.MUTUAL_FUND,
-                    source=DataSource.REAL,
-                )
-            )
-
-        self._update_pointer(options, pointer_key, oldest_open_order_date)
+        self._update_pointer(
+            options, pointer_key, min(unread_order_dates, default=None)
+        )
         return fund_txs
+
+    def _map_fund_order(
+        self, order: dict, raw_order_details: dict, operation_type: TxType
+    ) -> Optional[FundTx]:
+        ref = order["reference"]
+        order_date = _parse_datetime(raw_order_details["orderDate"])
+        execution_op, execution_date = None, None
+
+        shares = Dezimal(raw_order_details.get("executedShares") or 0)
+        price = Dezimal(raw_order_details.get("liquidationValue") or 0)
+        amount = Dezimal(raw_order_details.get("grossAmountOperationFundCurrency") or 0)
+        net_amount = Dezimal(raw_order_details.get("netAmountFundCurrency") or 0)
+        fees = Dezimal(raw_order_details.get("commissions") or 0)
+
+        if raw_order_details.get("executionDate"):
+            execution_date = _parse_datetime(raw_order_details["executionDate"])
+
+        linked_ops = raw_order_details.get("relatedOperations", [])
+        if linked_ops:
+            ops_amount, ops_net_amount, ops_fees, counted_shares = (Dezimal(0),) * 4
+            execution_op = linked_ops[0]
+            if execution_op and execution_op.get("executionDate"):
+                execution_date = _parse_datetime(execution_op["executionDate"])
+
+            if execution_op:
+                price = Dezimal(execution_op.get("liquidationValue") or 0)
+
+            for op in linked_ops:
+                if not op:
+                    continue
+
+                current_shares = Dezimal(counted_shares)
+
+                exec_shares = Dezimal(op.get("executedShares") or 0)
+                liquidation_value = Dezimal(op.get("liquidationValue") or 0)
+                if current_shares + exec_shares > 0:
+                    price = (
+                        (price * current_shares) + (liquidation_value * exec_shares)
+                    ) / (current_shares + exec_shares)
+
+                counted_shares += exec_shares
+
+                if op.get("grossAmountOperationFundCurrency"):
+                    ops_amount += Dezimal(op["grossAmountOperationFundCurrency"] or 0)
+                if op.get("netAmountFundCurrency"):
+                    ops_net_amount += Dezimal(op["netAmountFundCurrency"] or 0)
+                if op.get("commissions"):
+                    ops_fees += Dezimal(op["commissions"] or 0)
+
+            if ops_amount > 0:
+                amount = ops_amount
+            if ops_net_amount > 0:
+                net_amount = ops_net_amount
+            if ops_fees > 0:
+                fees = ops_fees
+            if counted_shares > 0:
+                shares = counted_shares
+
+        if execution_date is None and shares == 0:
+            self._log.info(f"Skipping cancelled fund order {ref}")
+            return None
+
+        return FundTx(
+            id=uuid4(),
+            ref=ref,
+            name=order["fundName"].strip(),
+            amount=round(amount, 2),
+            net_amount=round(net_amount, 2),
+            currency=order["currency"],
+            type=operation_type,
+            order_date=order_date,
+            entity=MY_INVESTOR,
+            isin=order["isin"],
+            shares=round(shares, 4),
+            price=round(price, 4),
+            market=order["market"],
+            fees=round(fees, 2),
+            retentions=Dezimal(0),
+            date=execution_date,
+            product_type=ProductType.FUND,
+            fund_type=FundType.MUTUAL_FUND,
+            source=DataSource.REAL,
+        )
 
     async def fetch_stock_txs(
         self,

@@ -124,7 +124,7 @@ export default function EntityIntegrationsPage() {
     pinRequired,
     challengeRequired,
     inAppConfirmation,
-    inAppOldTxsConfirmation,
+    inAppConfirmationMessage,
     cancelInAppConfirmation,
     cancelChallenge,
     selectEntity,
@@ -1050,9 +1050,7 @@ export default function EntityIntegrationsPage() {
                 <CardContent className="flex flex-col items-center py-8">
                   <LoadingSpinner size="lg" />
                   <p className="mt-4 text-center text-muted-foreground">
-                    {inAppOldTxsConfirmation
-                      ? t.login.inAppOldTxsConfirmationMessage
-                      : t.login.inAppConfirmationMessage}
+                    {inAppConfirmationMessage}
                   </p>
                   <Button
                     variant="outline"

@@ -487,6 +487,7 @@
     "inAppConfirmationTitle": "Confirmez la connexion dans",
     "inAppConfirmationMessage": "Ouvrez l'application de l'établissement financier sur votre téléphone et confirmez la demande de connexion.",
     "inAppOldTxsConfirmationMessage": "Ouvrez l'application de l'établissement financier sur votre téléphone et confirmez la demande d'accès aux transactions plus anciennes.",
+    "inAppOldTxsNextConfirmationMessage": "Les transactions jusqu'au {date} sont déjà enregistrées. Confirmez la demande suivante dans l'application de l'établissement financier pour continuer, ou annulez et reprenez un autre jour à partir de cette date.",
     "challengeTitle": "Vérification de sécurité pour",
     "challengeMessage": "Effectuez la vérification de sécurité pour continuer.",
     "cloudRestore": {
@@ -728,6 +729,7 @@
     "twoFactorOldTxs": "Inclure les transactions plus anciennes du compte",
     "twoFactorOldTxsDescription": "Récupère les transactions du compte au-delà de la limite habituelle de 3 mois. Un code de vérification supplémentaire sera demandé à la fin.",
     "twoFactorOldTxsEntityDescription": {
+      "e0000000-0000-0000-0000-000000000001": "Récupère les transactions du compte au-delà de la limite habituelle de 3 mois. MyInvestor les fournit par parties : vous devrez approuver une demande dans son application toutes les 200 transactions environ. Vous pouvez annuler et reprendre un autre jour.",
       "e0000000-0000-0000-0000-000000000011": "Récupère les transactions du compte au-delà de la limite habituelle de 3 mois. Avant la récupération, demandez les mouvements de plus de 3 mois dans l'application Cajamar sur votre appareil principal et approuvez-y la signature."
     },
     "twoFactorOldTxsSkipped": "Les transactions plus anciennes du compte {entity} ont été ignorées",

@@ -389,6 +389,7 @@ export interface FetchResponse {
     pinLength?: number
     pinChannel?: PinChannel
     oldTxsRequirement?: OldTxsRequirement
+    oldTxsFetchedUntil?: string
     incomplete?: IncompleteFetch[]
   }
 }
