@@ -3,6 +3,7 @@ import { useId, type ReactNode } from "react"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
 import { useI18n } from "@/i18n"
+import { formatNumber } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import type { FieldRange } from "@/utils/rentalScenario"
 
@@ -33,13 +34,13 @@ export function NumberField({
   isInvalid = false,
   className,
 }: NumberFieldProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const id = useId()
   const note =
     isInvalid && range
       ? t.calculations.rental.range
-          .replace("{min}", String(range.min))
-          .replace("{max}", String(range.max))
+          .replace("{min}", formatNumber(range.min, locale))
+          .replace("{max}", formatNumber(range.max, locale))
       : hint
 
   return (

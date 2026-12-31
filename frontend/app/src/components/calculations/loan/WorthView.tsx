@@ -254,6 +254,7 @@ export function WorthView({
           </LineChart>
         </ResponsiveContainer>
       </div>
+      <p className="text-xs text-muted-foreground">{texts.withoutDeductions}</p>
     </div>
   )
 }

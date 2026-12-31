@@ -11,6 +11,7 @@ import { cn, getCurrencySymbol } from "@/lib/utils"
 import { InstallmentFrequency } from "@/types/position"
 import {
   addPeriods,
+  AMORTIZATION_TYPES,
   getInvalidLoanFields,
   loanRanges,
   MAX_RATE_CHANGES,
@@ -18,11 +19,15 @@ import {
   principalOf,
   toggleDownPaymentUnit,
   toggleTermUnit,
+  toggleUnit,
+  withAmortization,
   withDownPayment,
   withFrequency,
+  withInterestOnly,
   withoutDownPayment,
   type LoanInputs,
   type RateChangeInputs,
+  type TermUnit,
 } from "@/utils/loanCalculation"
 
 const YEARS_BETWEEN_RATES = 5
@@ -127,7 +132,14 @@ export function LoanForm({
   const symbol = getCurrencySymbol(currency)
   const ranges = loanRanges(inputs)
   const invalid = getInvalidLoanFields(inputs)
-  const { downPayment, installment, rateChanges, termUnit } = inputs
+  const {
+    amortization,
+    downPayment,
+    installment,
+    interestOnly,
+    rateChanges,
+    termUnit,
+  } = inputs
   const principal = principalOf(inputs)
 
   const set = (changes: Partial<LoanInputs>) =>
@@ -153,7 +165,8 @@ export function LoanForm({
     })
 
   const inAmount = downPayment?.unit === "amount"
-  const otherTermUnit = termUnit === "years" ? "installments" : "years"
+  const otherUnit = (unit: TermUnit) =>
+    texts.units[unit === "years" ? "installments" : "years"]
 
   return (
     <div className="grid grid-cols-2 gap-3">
@@ -238,7 +251,7 @@ export function LoanForm({
             <UnitButton
               field={texts.fields.term}
               unit={texts.units[termUnit]}
-              otherUnit={texts.units[otherTermUnit]}
+              otherUnit={otherUnit(termUnit)}
               onClick={() => onChange(toggleTermUnit(inputs))}
             />
           }
@@ -263,7 +276,7 @@ export function LoanForm({
           {texts.installmentTooLow}
         </p>
       )}
-      {installment === null && (
+      {installment === null && amortization === "CONSTANT_INSTALLMENT" && (
         <AskButton onClick={() => set({ installment: "" })}>
           {texts.askInstallment}
         </AskButton>
@@ -281,6 +294,53 @@ export function LoanForm({
         value={inputs.firstInstallment}
         onChange={firstInstallment => set({ firstInstallment })}
       />
+
+      <SelectField
+        label={texts.fields.amortization}
+        value={amortization}
+        options={AMORTIZATION_TYPES}
+        labelOf={type => texts.amortizations[type]}
+        onChange={type => onChange(withAmortization(inputs, type))}
+        className="col-span-2"
+      />
+      {interestOnly ? (
+        <>
+          <NumberField
+            key={`interestOnly-${interestOnly.unit}`}
+            label={texts.fields.interestOnly}
+            value={interestOnly.value}
+            onChange={value =>
+              set({ interestOnly: { ...interestOnly, value } })
+            }
+            suffix={texts.units[interestOnly.unit]}
+            range={ranges.interestOnly}
+            isInvalid={invalid.has("interestOnly")}
+            hint={texts.interestOnlyHint}
+            className="col-span-2"
+            action={
+              <UnitButton
+                field={texts.fields.interestOnly}
+                unit={texts.units[interestOnly.unit]}
+                otherUnit={otherUnit(interestOnly.unit)}
+                onClick={() =>
+                  set({
+                    interestOnly: toggleUnit(interestOnly, inputs.frequency),
+                  })
+                }
+              />
+            }
+          />
+          <AskButton onClick={() => set({ interestOnly: null })}>
+            {texts.withoutInterestOnly}
+          </AskButton>
+        </>
+      ) : (
+        amortization !== "INTEREST_ONLY" && (
+          <AskButton onClick={() => onChange(withInterestOnly(inputs))}>
+            {texts.askInterestOnly}
+          </AskButton>
+        )
+      )}
 
       {rateChanges.map(change => (
         <fieldset

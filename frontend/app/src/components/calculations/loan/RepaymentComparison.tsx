@@ -35,7 +35,7 @@ export function RepaymentComparison({
 
   const headers = [texts.savings, texts.end, texts.installment, texts.worthIt]
   const cellsOf = ({ result }: LoanChartProps["columns"][number]): Cell[] => {
-    const less = loan.last_installment - result.last_installment
+    const less = result.installment_drop
     const breakEven = result.break_even_return
     return [
       {
@@ -68,7 +68,7 @@ export function RepaymentComparison({
         wrapsNote: true,
       },
       {
-        value: <Sensitive>{money(result.last_installment, 2)}</Sensitive>,
+        value: <Sensitive>{money(result.installment_after, 2)}</Sensitive>,
         note:
           less > 0 ? (
             <Sensitive className={MUTED}>

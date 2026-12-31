@@ -15,6 +15,7 @@ const HATCHED =
 
 interface InstallmentsViewProps extends LoanChartProps {
   grouping: LoanGrouping
+  isInterestOnly: boolean
   onSelect: (id: string) => void
 }
 
@@ -25,6 +26,7 @@ export function InstallmentsView({
   activeId,
   currency,
   grouping,
+  isInterestOnly,
   onSelect,
 }: InstallmentsViewProps) {
   const { t } = useI18n()
@@ -41,6 +43,7 @@ export function InstallmentsView({
   const top = barScale(
     loan,
     scenarios.map(({ bars }) => bars),
+    isInterestOnly,
   )
   const chart = { loan, grouping, top, currency }
 

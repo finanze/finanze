@@ -4693,6 +4693,8 @@
         "term": "Term",
         "installment": "Installment",
         "frequency": "Frequency",
+        "amortization": "How it is paid back",
+        "interestOnly": "Interest only at first",
         "firstInstallment": "First installment",
         "since": "From",
         "newRate": "New rate",
@@ -4701,6 +4703,11 @@
       "units": {
         "years": "years",
         "installments": "installments"
+      },
+      "amortizations": {
+        "CONSTANT_INSTALLMENT": "Constant installment",
+        "CONSTANT_PRINCIPAL": "Constant principal, falling installment",
+        "INTEREST_ONLY": "Interest only, principal at the end"
       },
       "askDownPayment": "Making a down payment?",
       "withoutDownPayment": "No down payment",
@@ -4711,6 +4718,9 @@
       "askRateChange": "Does the rate change later on?",
       "addRateChange": "Another rate change",
       "removeRateChange": "Remove rate change",
+      "askInterestOnly": "Paying only interest at first?",
+      "withoutInterestOnly": "No interest-only period",
+      "interestOnlyHint": "It counts as part of the term.",
       "feeHint": "What the bank charges on the money you repay early.",
       "withoutRepayments": "Without repayments",
       "interestsOf": "{amount} in interest",
@@ -4722,6 +4732,8 @@
         "interests": "Interest",
         "shareOfLoan": "{share} of what you borrow",
         "atTheEnd": "{amount} at the end",
+        "since": "{amount} from {date}",
+        "principalAtTheEnd": "You pay back {amount} with the last one",
         "total": "You pay in total",
         "end": "Last installment",
         "installments": "{count} installments"
@@ -4765,7 +4777,8 @@
         "betterToInvest": "Better to invest it",
         "repay": "Better to repay",
         "invest": "Better to invest",
-        "ifYields": "If it yields {rate}"
+        "ifYields": "If it yields {rate}",
+        "withoutDeductions": "It does not count tax deductions for the loan."
       },
       "options": {
         "tooShort": "The loan is too short to compare dates.",

@@ -4682,18 +4682,25 @@
         "amount": "Importo",
         "price": "Prezzo",
         "downPayment": "Anticipo",
-        "interestRate": "Interesse (TAN)",
+        "interestRate": "Tasso (TAN)",
         "term": "Durata",
         "installment": "Rata",
         "frequency": "Frequenza",
+        "amortization": "Come si rimborsa",
+        "interestOnly": "Solo interessi all'inizio",
         "firstInstallment": "Prima rata",
         "since": "A partire dal",
         "newRate": "Nuovo tasso",
-        "fee": "Commissione di rimborso"
+        "fee": "Penale di estinzione anticipata"
       },
       "units": {
         "years": "anni",
         "installments": "rate"
+      },
+      "amortizations": {
+        "CONSTANT_INSTALLMENT": "Rata costante",
+        "CONSTANT_PRINCIPAL": "Capitale costante, rata decrescente",
+        "INTEREST_ONLY": "Solo interessi, capitale alla fine"
       },
       "askDownPayment": "Versi un anticipo?",
       "withoutDownPayment": "Senza anticipo",
@@ -4704,6 +4711,9 @@
       "askRateChange": "Il tasso cambia più avanti?",
       "addRateChange": "Altro cambio di tasso",
       "removeRateChange": "Rimuovi cambio di tasso",
+      "askInterestOnly": "All'inizio paghi solo interessi?",
+      "withoutInterestOnly": "Senza preammortamento",
+      "interestOnlyHint": "È compreso nella durata.",
       "feeHint": "Quanto addebita la banca su ciò che rimborsi.",
       "withoutRepayments": "Senza rimborsi",
       "interestsOf": "{amount} di interessi",
@@ -4715,6 +4725,8 @@
         "interests": "Interessi",
         "shareOfLoan": "{share} di quanto chiedi",
         "atTheEnd": "Alla fine {amount}",
+        "since": "Da {date}, {amount}",
+        "principalAtTheEnd": "Con l'ultima restituisci {amount}",
         "total": "Paghi in totale",
         "end": "Ultima rata",
         "installments": "{count} rate"
@@ -4730,7 +4742,7 @@
         "noLongerPaid": "La parte tratteggiata è ciò che non paghi più.",
         "debt": "Quanto devi in ogni momento, fino all'ultima rata.",
         "worth": "Quanto guadagni o perdi rispetto a non rimborsare e investire gli stessi soldi, contato quando il prestito sarebbe finito. Anche le rate risparmiate si investono.",
-        "options": "Quanto risparmi con un solo rimborso secondo l'importo e la data, tolta la commissione. Tocca una casella per confrontarla."
+        "options": "Quanto risparmi con un solo rimborso secondo l'importo e la data, tolta la penale. Tocca una casella per confrontarla."
       },
       "grouping": {
         "installment": "Per rata",
@@ -4746,7 +4758,7 @@
         "interests": "Interessi",
         "principal": "Capitale",
         "repaid": "Rimborsi",
-        "fee": "Commissione",
+        "fee": "Penale",
         "before": "Rata senza rimborsi",
         "outstanding": "Resta da pagare",
         "noLongerPaid": "Non lo paghi più"
@@ -4758,7 +4770,8 @@
         "betterToInvest": "Meglio investirli",
         "repay": "Meglio rimborsare",
         "invest": "Meglio investire",
-        "ifYields": "Se rendono il {rate}"
+        "ifYields": "Se rendono il {rate}",
+        "withoutDeductions": "Non tiene conto delle detrazioni fiscali per il prestito."
       },
       "options": {
         "tooShort": "Il prestito dura troppo poco per confrontare le date.",
@@ -4768,7 +4781,7 @@
         "scenario": "Scenario",
         "repaid": "Rimborsi {amount}",
         "savings": "Risparmi",
-        "afterFees": "Dopo {amount} di commissione",
+        "afterFees": "Dopo {amount} di penale",
         "inInterests": "In interessi",
         "end": "Ultima rata",
         "same": "Uguale",

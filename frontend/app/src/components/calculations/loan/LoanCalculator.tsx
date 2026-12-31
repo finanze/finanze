@@ -42,6 +42,7 @@ import {
   buildLoanRequest,
   buildScenarioRequest,
   currentLoans,
+  effectOf,
   loanFingerprint,
   loanInputsFrom,
   newLoanCalculation,
@@ -151,7 +152,7 @@ export function LoanCalculator() {
         formatDate(first.date, locale, { month: "short", year: "numeric" }),
       )
     return [
-      `${name} · ${names.effects[first.effect]}`,
+      `${name} · ${names.effects[effectOf(first.effect, inputs)]}`,
       ...(rest.length > 0 ? [`+${rest.length}`] : []),
     ].join(" ")
   }
@@ -394,8 +395,7 @@ export function LoanCalculator() {
                 <Card className={CARD_CLASS}>
                   <LoanFigures
                     loan={chart.simulation.loan}
-                    principal={request.principal}
-                    frequency={inputs.frequency}
+                    request={request}
                     currency={currency}
                   />
                 </Card>
@@ -451,6 +451,7 @@ export function LoanCalculator() {
                     <InstallmentsView
                       {...chart}
                       grouping={grouping}
+                      isInterestOnly={inputs.amortization === "INTEREST_ONLY"}
                       onSelect={select}
                     />
                   )}

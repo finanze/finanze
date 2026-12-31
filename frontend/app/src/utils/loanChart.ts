@@ -49,17 +49,25 @@ export function groupPeriods(
 export const paidIn = (bar: LoanBar | undefined) =>
   bar ? bar.interests + bar.principal : 0
 
-/** How much taller than the installments a repayment may be drawn. */
-const MAX_REPAID_HEIGHT = 1.6
+/** How much taller than the installments something else may be drawn. */
+const MAX_HEIGHT = 1.6
 
-/** The same scale for every chart, without letting a big repayment crush it. */
-export function barScale(loan: LoanBar[], scenarios: LoanBar[][]) {
-  const paid = Math.max(...[loan, ...scenarios].flat().map(paidIn))
-  const highest = Math.max(
-    paid,
-    ...scenarios.flat().map(bar => paidIn(bar) + bar.repaid),
+/**
+ * The same scale for every chart, without letting a big repayment crush it, nor
+ * the principal of an interest-only loan, which is paid with the last one.
+ */
+export function barScale(
+  loan: LoanBar[],
+  scenarios: LoanBar[][],
+  isInterestOnly = false,
+) {
+  const bars = [loan, ...scenarios].flat()
+  const usual = Math.max(
+    ...bars.map(bar => (isInterestOnly ? bar.interests : paidIn(bar))),
   )
-  return Math.min(highest, paid * MAX_REPAID_HEIGHT)
+  const highest = Math.max(...bars.map(bar => paidIn(bar) + bar.repaid))
+  // without interests there is only the principal to draw
+  return usual > 0 ? Math.min(highest, usual * MAX_HEIGHT) : highest
 }
 
 interface AxisMark {

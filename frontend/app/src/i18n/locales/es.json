@@ -4705,6 +4705,8 @@
         "term": "Plazo",
         "installment": "Cuota",
         "frequency": "Frecuencia",
+        "amortization": "Cómo se devuelve",
+        "interestOnly": "Solo intereses al principio",
         "firstInstallment": "Primera cuota",
         "since": "A partir de",
         "newRate": "Interés nuevo",
@@ -4713,6 +4715,11 @@
       "units": {
         "years": "años",
         "installments": "cuotas"
+      },
+      "amortizations": {
+        "CONSTANT_INSTALLMENT": "Cuota constante",
+        "CONSTANT_PRINCIPAL": "Capital constante, cuota decreciente",
+        "INTEREST_ONLY": "Solo intereses, capital al final"
       },
       "askDownPayment": "¿Das una entrada?",
       "withoutDownPayment": "Sin entrada",
@@ -4723,6 +4730,9 @@
       "askRateChange": "¿Cambia el interés más adelante?",
       "addRateChange": "Otro cambio de interés",
       "removeRateChange": "Quitar cambio de interés",
+      "askInterestOnly": "¿Empiezas pagando solo intereses?",
+      "withoutInterestOnly": "Sin periodo de solo intereses",
+      "interestOnlyHint": "Va incluido en el plazo.",
       "feeHint": "Lo que cobra el banco sobre lo que amortizas.",
       "withoutRepayments": "Sin amortizar",
       "interestsOf": "{amount} de intereses",
@@ -4734,6 +4744,8 @@
         "interests": "Intereses",
         "shareOfLoan": "{share} de lo que pides",
         "atTheEnd": "Al final, {amount}",
+        "since": "Desde {date}, {amount}",
+        "principalAtTheEnd": "Con la última devuelves {amount}",
         "total": "Pagas en total",
         "end": "Última cuota",
         "installments": "{count} cuotas"
@@ -4777,7 +4789,8 @@
         "betterToInvest": "Mejor invertirlo",
         "repay": "Mejor amortizar",
         "invest": "Mejor invertir",
-        "ifYields": "Si rinde un {rate}"
+        "ifYields": "Si rinde un {rate}",
+        "withoutDeductions": "No tiene en cuenta deducciones fiscales por el préstamo."
       },
       "options": {
         "tooShort": "El préstamo dura muy poco para comparar fechas.",

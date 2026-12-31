@@ -105,6 +105,8 @@ export function InstallmentsChart({
     source.map(bar => ({ slot: bar.slot, from: from(bar), to: to(bar) }))
 
   const repaidBars = bars.filter(bar => bar.repaid > 0)
+  // the principal of an interest-only loan, paid with its last installment
+  const outgrown = bars.filter(bar => paidIn(bar) > top)
   const areMarks = isSolid && repaidBars.length <= MAX_REPAID_MARKS
   const paid = layer(
     () => 0,
@@ -332,16 +334,7 @@ export function InstallmentsChart({
                     />
                   )}
                   {total > top && (isSolid ? areMarks : true) && (
-                    <path
-                      d={[8, 12]
-                        .map(
-                          gap =>
-                            `M${middle - markWidth / 2 - 2} ${TOP + gap + 2}L${middle + markWidth / 2 + 2} ${TOP + gap - 2}`,
-                        )
-                        .join("")}
-                      stroke={CARD}
-                      strokeWidth={1.6}
-                    />
+                    <BreakMark middle={middle} width={markWidth} />
                   )}
                   {repaidBars.length <= MAX_REPAID_LABELS && (
                     <text
@@ -357,6 +350,36 @@ export function InstallmentsChart({
                 </g>
               )
             })}
+
+          {outgrown.map(bar => {
+            const markWidth = isSolid ? MIN_REPAID_WIDTH : barWidth
+            const middle = isSolid
+              ? x(bar.slot + 1) - markWidth / 2
+              : x(bar.slot + 0.5)
+            return (
+              <g key={bar.slot}>
+                {isSolid && (
+                  <rect
+                    x={middle - markWidth / 2}
+                    y={y(top)}
+                    width={markWidth}
+                    height={y(bar.interests) - y(top)}
+                    fill={LOAN_COLORS.loan}
+                  />
+                )}
+                <BreakMark middle={middle} width={markWidth} />
+                <text
+                  x={width - RIGHT}
+                  y={y(top) - 6}
+                  textAnchor="end"
+                  fill="hsl(var(--foreground))"
+                  className="font-medium"
+                >
+                  {drawn(bar.principal)}
+                </text>
+              </g>
+            )
+          })}
 
           <line
             x1={left}
@@ -380,5 +403,21 @@ export function InstallmentsChart({
         </div>
       )}
     </div>
+  )
+}
+
+/** Says that a bar is taller than what is drawn. */
+function BreakMark({ middle, width }: { middle: number; width: number }) {
+  return (
+    <path
+      d={[8, 12]
+        .map(
+          gap =>
+            `M${middle - width / 2 - 2} ${TOP + gap + 2}L${middle + width / 2 + 2} ${TOP + gap - 2}`,
+        )
+        .join("")}
+      stroke={CARD}
+      strokeWidth={1.6}
+    />
   )
 }

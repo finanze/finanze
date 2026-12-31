@@ -15,13 +15,13 @@ import { useI18n } from "@/i18n"
 import { cn, getCurrencySymbol } from "@/lib/utils"
 import {
   copyRepayments,
+  effectsOf,
   getInvalidLoanFields,
   loanRanges,
   loanStart,
   MAX_REPAYMENTS,
   newRepayment,
   otherEffect,
-  REPAYMENT_EFFECTS,
   REPAYMENT_FREQUENCIES,
   repaymentError,
   type LoanInputs,
@@ -68,6 +68,7 @@ export function RepaymentsForm({
   const { single, plural } = t.calculations.saved.scenarios
   const isFull = scenarios.length >= MAX_SCENARIOS
   const isFeeInvalid = getInvalidLoanFields(inputs).has("fee")
+  const hasOtherEffect = effectsOf(inputs).length > 1
 
   return (
     <FormSection
@@ -163,22 +164,24 @@ export function RepaymentsForm({
             )}
             {!isFull && (
               <>
-                <AskButton
-                  isAnother
-                  onClick={() =>
-                    onAdd(
-                      copyRepayments(active.repayments, ({ effect }) => ({
-                        effect: otherEffect(effect),
-                      })),
-                    )
-                  }
-                >
-                  {
-                    texts.repayments.compareWith[
-                      otherEffect(active.repayments[0].effect)
-                    ]
-                  }
-                </AskButton>
+                {hasOtherEffect && (
+                  <AskButton
+                    isAnother
+                    onClick={() =>
+                      onAdd(
+                        copyRepayments(active.repayments, ({ effect }) => ({
+                          effect: otherEffect(effect),
+                        })),
+                      )
+                    }
+                  >
+                    {
+                      texts.repayments.compareWith[
+                        otherEffect(active.repayments[0].effect)
+                      ]
+                    }
+                  </AskButton>
+                )}
                 <AskButton isAnother onClick={() => onAdd()}>
                   {t.calculations.savings.addScenario}
                 </AskButton>
@@ -229,6 +232,7 @@ function RepaymentFields({
   const { t } = useI18n()
   const texts = t.calculations.loan.repayments
   const isRepeated = repayment.frequency !== "ONCE"
+  const effects = effectsOf(inputs)
   const error = repaymentError(repayment, inputs)
   const fromYear = Number(loanStart(inputs).slice(0, 4))
 
@@ -284,28 +288,30 @@ function RepaymentFields({
           )}
         </div>
       )}
-      <div
-        role="group"
-        aria-label={texts.effect}
-        className="col-span-2 grid grid-cols-2 gap-1 rounded-md bg-muted p-1"
-      >
-        {REPAYMENT_EFFECTS.map(effect => (
-          <button
-            key={effect}
-            type="button"
-            aria-pressed={repayment.effect === effect}
-            onClick={() => onChange({ effect })}
-            className={cn(
-              "h-8 rounded-sm text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              repayment.effect === effect
-                ? "bg-background font-medium shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {texts.effects[effect]}
-          </button>
-        ))}
-      </div>
+      {effects.length > 1 && (
+        <div
+          role="group"
+          aria-label={texts.effect}
+          className="col-span-2 grid grid-cols-2 gap-1 rounded-md bg-muted p-1"
+        >
+          {effects.map(effect => (
+            <button
+              key={effect}
+              type="button"
+              aria-pressed={repayment.effect === effect}
+              onClick={() => onChange({ effect })}
+              className={cn(
+                "h-8 rounded-sm text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                repayment.effect === effect
+                  ? "bg-background font-medium shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {texts.effects[effect]}
+            </button>
+          ))}
+        </div>
+      )}
     </fieldset>
   )
 }

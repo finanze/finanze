@@ -136,6 +136,56 @@ test.describe('Loan calculator', () => {
         )
     })
 
+    test('pays the loan back in other ways', async ({
+        authenticatedPage: page,
+    }) => {
+        await openCalculator(page)
+        await amount(page).fill('150000')
+        const way = page.getByRole('combobox', { name: 'How it is paid back' })
+
+        // the same principal each time, so the installment goes down
+        await way.selectOption('CONSTANT_PRINCIPAL')
+        await expect(figure(page, 'Monthly Installment')).toContainText(
+            '€875.00',
+        )
+        await expect(page.getByText('€501.25 at the end')).toBeVisible()
+
+        // only interests in the first year
+        await button(page, 'Paying only interest at first?').click()
+        await expect(figure(page, 'Monthly Installment')).toContainText(
+            '€375.00',
+        )
+        await expect(page.getByText(/€895\.83 from/)).toBeVisible()
+
+        // only interests until the end
+        await way.selectOption('INTEREST_ONLY')
+        await expect(figure(page, 'Interest')).toContainText('€112,500')
+        await expect(
+            page.getByText('You pay back €150,000 with the last one'),
+        ).toBeVisible()
+        await button(page, 'Early repayments').click()
+        await button(page, 'Add a repayment').click()
+        await expect(
+            page.getByRole('row').filter({ hasText: '· installment' }),
+        ).toContainText('€37.50 less')
+        await expect(button(page, 'Shorter term')).toHaveCount(0)
+
+        // the table of amounts and dates follows what can be lowered
+        await view(page, 'How much and when').click()
+        await expect(
+            page.getByRole('button', { name: /€9,863/ }),
+        ).toBeVisible()
+        await expect(view(page, 'Lower installment')).toHaveCount(0)
+        await way.selectOption('CONSTANT_INSTALLMENT')
+        await expect(
+            page.getByRole('button', { name: /€12,582/ }),
+        ).toBeVisible()
+        await view(page, 'Lower installment').click()
+        await expect(
+            page.getByRole('button', { name: /€5,485/ }),
+        ).toBeVisible()
+    })
+
     test('compares repayments, and saves them to come back', async ({
         authenticatedPage: page,
     }) => {

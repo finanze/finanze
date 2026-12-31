@@ -40,8 +40,11 @@ import {
   suggestedRepayment,
   toggleDownPaymentUnit,
   toggleTermUnit,
+  toggleUnit,
+  withAmortization,
   withDownPayment,
   withFrequency,
+  withInterestOnly,
   withoutDownPayment,
   type LoanCalculation,
   type LoanInputs,
@@ -95,6 +98,8 @@ describe("buildLoanRequest", () => {
       installments: 300,
       installment: null,
       frequency: InstallmentFrequency.MONTHLY,
+      amortization: "CONSTANT_INSTALLMENT",
+      interest_only_installments: 0,
       rate_changes: [],
       repayment_fee_rate: 0,
       scenarios: [],
@@ -211,6 +216,81 @@ describe("term", () => {
     expect(withFrequency(inputs(), InstallmentFrequency.QUARTERLY).term).toBe(
       "25",
     )
+  })
+})
+
+describe("how it is paid back", () => {
+  it("counts the interest-only installments in any unit", () => {
+    const started = withInterestOnly(inputs())
+    const count = (changes: Partial<LoanInputs>) =>
+      buildLoanRequest({ ...started, ...changes })?.interest_only_installments
+
+    expect(started.interestOnly).toEqual({ value: "1", unit: "years" })
+    expect(count({})).toBe(12)
+    expect(count({ interestOnly: { value: "18", unit: "installments" } })).toBe(
+      18,
+    )
+    expect(count({ frequency: InstallmentFrequency.QUARTERLY })).toBe(4)
+    expect(toggleUnit(started.interestOnly!, started.frequency)).toEqual({
+      value: "12",
+      unit: "installments",
+    })
+  })
+
+  it("keeps how long they last with another frequency", () => {
+    const interestOnly = { value: "24", unit: "installments" } as const
+
+    expect(
+      withFrequency(inputs({ interestOnly }), InstallmentFrequency.QUARTERLY)
+        .interestOnly,
+    ).toEqual({ value: "8", unit: "installments" })
+  })
+
+  it("leaves something to type when a year is the whole loan", () => {
+    expect(withInterestOnly(inputs({ term: "1" })).interestOnly?.value).toBe("")
+  })
+
+  it.each([
+    [{ value: "24.9", unit: "years" }, true],
+    [{ value: "25", unit: "years" }, false],
+    [{ value: "299", unit: "installments" }, true],
+    [{ value: "300", unit: "installments" }, false],
+    [{ value: "", unit: "years" }, true],
+  ] as const)(
+    "needs something left after them: %o",
+    (interestOnly, isRight) => {
+      const typed = inputs({ interestOnly })
+
+      expect(getInvalidLoanFields(typed).has("interestOnly")).toBe(!isRight)
+      expect(buildLoanRequest(typed) !== null).toBe(isRight)
+    },
+  )
+
+  it("forgets what makes no sense for each type", () => {
+    const typed = inputs({
+      installment: "700",
+      interestOnly: { value: "2", unit: "years" },
+    })
+
+    expect(withAmortization(typed, "CONSTANT_PRINCIPAL")).toMatchObject({
+      installment: null,
+      interestOnly: { value: "2" },
+    })
+    expect(withAmortization(typed, "INTEREST_ONLY")).toMatchObject({
+      installment: null,
+      interestOnly: null,
+    })
+  })
+
+  it("can only lower the installment when just interests are paid", () => {
+    const typed = inputs({ amortization: "INTEREST_ONLY" })
+    const { scenarios } = buildScenarioRequest(
+      buildLoanRequest(typed)!,
+      scenario(once({ effect: "TERM" })),
+      typed,
+    )
+
+    expect(scenarios[0][0].effect).toBe("INSTALLMENT")
   })
 })
 
@@ -477,6 +557,16 @@ describe("the loans of the user", () => {
       firstInstallment: "2027-01-05",
       rateChanges: [],
     })
+  })
+
+  it("tells the ones that only pay interests", () => {
+    const amortization = (installment_interests: number | null) =>
+      brought({ current_installment: 295.83, installment_interests })
+        .amortization
+
+    expect(amortization(295.83)).toBe("INTEREST_ONLY")
+    expect(amortization(200)).toBe("CONSTANT_INSTALLMENT")
+    expect(amortization(null)).toBe("CONSTANT_INSTALLMENT")
   })
 
   it("adds the reference to a variable rate", () => {

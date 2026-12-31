@@ -10,6 +10,7 @@ import {
 
 import { FlowFrequency } from "@/types"
 import type {
+  AmortizationType,
   LoanRepaymentRequest,
   LoanSchedule,
   LoanSimulationRequest,
@@ -75,7 +76,19 @@ export type RepaymentFrequency = (typeof REPAYMENT_FREQUENCIES)[number]
 
 export const REPAYMENT_EFFECTS: RepaymentEffect[] = ["TERM", "INSTALLMENT"]
 
+export const AMORTIZATION_TYPES: AmortizationType[] = [
+  "CONSTANT_INSTALLMENT",
+  "CONSTANT_PRINCIPAL",
+  "INTEREST_ONLY",
+]
+
 export type TermUnit = "years" | "installments"
+
+/** A length of time and how it was typed. */
+export interface TermInputs {
+  value: string
+  unit: TermUnit
+}
 
 /** What is bought and how much of it is paid without the loan. */
 export interface DownPaymentInputs {
@@ -101,6 +114,9 @@ export interface LoanInputs {
   /** Null while the term is the known one. */
   installment: string | null
   frequency: InstallmentFrequency
+  amortization: AmortizationType
+  /** How long only interests are paid at first. Null if it is not the case. */
+  interestOnly: TermInputs | null
   firstInstallment: string
   rateChanges: RateChangeInputs[]
   fee: string
@@ -132,7 +148,8 @@ export interface LoanCalculation {
   expectedReturn: number
 }
 
-export type LoanField = "downPayment" | "interestRate" | "term" | "fee"
+export type LoanField =
+  "downPayment" | "interestRate" | "term" | "interestOnly" | "fee"
 
 let lastId = 0
 const newId = () => `${Date.now()}-${lastId++}`
@@ -168,6 +185,8 @@ export const newLoanInputs = (): LoanInputs => ({
   termUnit: "years",
   installment: null,
   frequency: InstallmentFrequency.MONTHLY,
+  amortization: "CONSTANT_INSTALLMENT",
+  interestOnly: null,
   firstInstallment: toText(startOfMonth(addMonths(new Date(), 1))),
   rateChanges: [],
   fee: "",
@@ -234,61 +253,138 @@ export function toggleDownPaymentUnit(
   }
 }
 
-export function toggleTermUnit(inputs: LoanInputs): LoanInputs {
-  const term = parseNumberInput(inputs.term)
-  const perYear = INSTALLMENTS_PER_YEAR[inputs.frequency]
-  const isYears = inputs.termUnit === "years"
+/** The same time, written in the other unit. */
+export function toggleUnit(
+  { value, unit }: TermInputs,
+  frequency: InstallmentFrequency,
+): TermInputs {
+  const time = parseNumberInput(value)
+  const perYear = INSTALLMENTS_PER_YEAR[frequency]
+  const isYears = unit === "years"
   return {
-    ...inputs,
-    termUnit: isYears ? "installments" : "years",
-    term:
-      term === null
+    unit: isYears ? "installments" : "years",
+    value:
+      time === null
         ? ""
-        : amountText(isYears ? Math.round(term * perYear) : term / perYear),
+        : amountText(isYears ? Math.round(time * perYear) : time / perYear),
   }
 }
 
-/** The term is kept, although the installments are others. */
-export const withFrequency = (
-  inputs: LoanInputs,
-  frequency: InstallmentFrequency,
-): LoanInputs => ({
-  ...inputs,
-  frequency,
-  term:
-    inputs.termUnit === "installments" && inputs.term.trim()
-      ? String(
-          Math.max(
-            1,
-            Math.round(
-              (numberOf(inputs.term) * INSTALLMENTS_PER_YEAR[frequency]) /
-                INSTALLMENTS_PER_YEAR[inputs.frequency],
-            ),
-          ),
-        )
-      : inputs.term,
+export const termOf = ({ term, termUnit }: LoanInputs): TermInputs => ({
+  value: term,
+  unit: termUnit,
 })
 
-export const loanRanges = ({
-  downPayment,
-  termUnit,
-  frequency,
-}: LoanInputs): Record<LoanField, FieldRange> => ({
-  downPayment: {
-    min: 0,
-    max: downPayment?.unit === "amount" ? numberOf(downPayment.price) : 100,
-  },
-  interestRate: { min: 0, max: 100 },
-  term:
-    termUnit === "years"
-      ? { min: 0, max: MAX_LOAN_YEARS }
-      : {
-          min: 1,
-          max: MAX_LOAN_YEARS * INSTALLMENTS_PER_YEAR[frequency],
-          integer: true,
-        },
-  fee: { min: 0, max: 100 },
+export function toggleTermUnit(inputs: LoanInputs): LoanInputs {
+  const { value, unit } = toggleUnit(termOf(inputs), inputs.frequency)
+  return { ...inputs, term: value, termUnit: unit }
+}
+
+const installmentsIn = (
+  { value, unit }: TermInputs,
+  frequency: InstallmentFrequency,
+) =>
+  Math.round(
+    numberOf(value) * (unit === "years" ? INSTALLMENTS_PER_YEAR[frequency] : 1),
+  )
+
+/** The term is kept, although the installments are others. */
+export function withFrequency(
+  inputs: LoanInputs,
+  frequency: InstallmentFrequency,
+): LoanInputs {
+  const convert = ({ value, unit }: TermInputs): TermInputs => ({
+    unit,
+    value:
+      unit === "installments" && value.trim()
+        ? String(
+            Math.max(
+              1,
+              Math.round(
+                (numberOf(value) * INSTALLMENTS_PER_YEAR[frequency]) /
+                  INSTALLMENTS_PER_YEAR[inputs.frequency],
+              ),
+            ),
+          )
+        : value,
+  })
+  return {
+    ...inputs,
+    frequency,
+    term: convert(termOf(inputs)).value,
+    interestOnly: inputs.interestOnly && convert(inputs.interestOnly),
+  }
+}
+
+/** Without what makes no sense for a loan that is paid back in that way. */
+export const withAmortization = (
+  inputs: LoanInputs,
+  amortization: AmortizationType,
+): LoanInputs => ({
+  ...inputs,
+  amortization,
+  // only a constant one says how long the loan lasts
+  installment:
+    amortization === "CONSTANT_INSTALLMENT" ? inputs.installment : null,
+  interestOnly: amortization === "INTEREST_ONLY" ? null : inputs.interestOnly,
 })
+
+/** A year of them to begin with, if the loan is longer than that. */
+export function withInterestOnly(inputs: LoanInputs): LoanInputs {
+  const { frequency, termUnit: unit } = inputs
+  const year = INSTALLMENTS_PER_YEAR[frequency]
+  const isLonger =
+    inputs.installment !== null ||
+    installmentsIn(termOf(inputs), frequency) > year
+  return {
+    ...inputs,
+    interestOnly: {
+      value: isLonger ? String(unit === "years" ? 1 : year) : "",
+      unit,
+    },
+  }
+}
+
+/** How many of the first installments only pay interests. */
+export const interestOnlyInstallments = ({
+  interestOnly,
+  frequency,
+}: LoanInputs) => (interestOnly ? installmentsIn(interestOnly, frequency) : 0)
+
+/** Something has to be left to pay the loan back. */
+function interestOnlyRange(inputs: LoanInputs): FieldRange {
+  const { interestOnly, installment, frequency } = inputs
+  const perYear = INSTALLMENTS_PER_YEAR[frequency]
+  const total =
+    installment === null
+      ? installmentsIn(termOf(inputs), frequency)
+      : MAX_LOAN_YEARS * perYear
+  const max = Math.max(total - 1, 0)
+  return interestOnly?.unit === "installments"
+    ? { min: 0, max, integer: true }
+    : { min: 0, max: Math.floor((max / perYear) * 10) / 10 }
+}
+
+export function loanRanges(inputs: LoanInputs): Record<LoanField, FieldRange> {
+  const { downPayment, termUnit, frequency } = inputs
+  return {
+    downPayment: {
+      min: 0,
+      max: downPayment?.unit === "amount" ? numberOf(downPayment.price) : 100,
+    },
+    interestRate: { min: 0, max: 100 },
+    term:
+      termUnit === "years"
+        ? { min: 0, max: MAX_LOAN_YEARS }
+        : {
+            min: 1,
+            max: MAX_LOAN_YEARS * INSTALLMENTS_PER_YEAR[frequency],
+            integer: true,
+          },
+    interestOnly: interestOnlyRange(inputs),
+    fee: { min: 0, max: 100 },
+  }
+}
 
 export function getInvalidLoanFields(inputs: LoanInputs): Set<LoanField> {
   const ranges = loanRanges(inputs)
@@ -296,6 +392,7 @@ export function getInvalidLoanFields(inputs: LoanInputs): Set<LoanField> {
     downPayment: inputs.downPayment?.value ?? "",
     interestRate: inputs.interestRate,
     term: inputs.installment === null ? inputs.term : "",
+    interestOnly: inputs.interestOnly?.value ?? "",
     fee: inputs.fee,
   }
   return new Set(
@@ -332,14 +429,31 @@ export const repaymentsOf = (scenario: LoanScenario, inputs: LoanInputs) =>
       !repaymentError(repayment, inputs),
   )
 
-const repaymentRequest = (repayment: RepaymentInputs): LoanRepaymentRequest => {
+/** With interests only there is nothing else to lower than the installment. */
+export const effectsOf = ({
+  amortization,
+}: Pick<LoanInputs, "amortization">): RepaymentEffect[] =>
+  amortization === "INTEREST_ONLY" ? ["INSTALLMENT"] : REPAYMENT_EFFECTS
+
+export const effectOf = (
+  effect: RepaymentEffect,
+  loan: Pick<LoanInputs, "amortization">,
+) => {
+  const effects = effectsOf(loan)
+  return effects.includes(effect) ? effect : effects[0]
+}
+
+const repaymentRequest = (
+  repayment: RepaymentInputs,
+  inputs: LoanInputs,
+): LoanRepaymentRequest => {
   const isOnce = repayment.frequency === "ONCE"
   return {
     amount: numberOf(repayment.amount),
     date: repayment.date,
     frequency: repayment.frequency === "ONCE" ? null : repayment.frequency,
     until: isOnce ? null : repayment.until || null,
-    effect: repayment.effect,
+    effect: effectOf(repayment.effect, inputs),
   }
 }
 
@@ -358,11 +472,7 @@ export function buildLoanRequest(
     return null
   }
 
-  const perYear = INSTALLMENTS_PER_YEAR[inputs.frequency]
-  const term = numberOf(inputs.term)
-  const installments = Math.round(
-    inputs.termUnit === "years" ? term * perYear : term,
-  )
+  const installments = installmentsIn(termOf(inputs), inputs.frequency)
   const installment =
     inputs.installment === null ? null : numberOf(inputs.installment)
   if (installment === null ? installments < 1 : installment <= 0) return null
@@ -374,6 +484,8 @@ export function buildLoanRequest(
     installments: installment === null ? installments : null,
     installment,
     frequency: inputs.frequency,
+    amortization: inputs.amortization,
+    interest_only_installments: interestOnlyInstallments(inputs),
     rate_changes: inputs.rateChanges.flatMap(change => {
       const rate = parseNumberInput(change.interestRate)
       return change.date &&
@@ -396,7 +508,11 @@ export const buildScenarioRequest = (
   inputs: LoanInputs,
 ): LoanSimulationRequest => ({
   ...request,
-  scenarios: [repaymentsOf(scenario, inputs).map(repaymentRequest)],
+  scenarios: [
+    repaymentsOf(scenario, inputs).map(repayment =>
+      repaymentRequest(repayment, inputs),
+    ),
+  ],
   returns: returnScale(inputs).values.map(fraction),
 })
 
@@ -642,6 +758,12 @@ function installmentsLeft(
   return Math.max(1, Math.floor(periods) + 1)
 }
 
+/** When nothing of what is paid now lowers the debt. */
+const paysOnlyInterests = ({
+  current_installment: installment,
+  installment_interests: interests,
+}: Loan) => installment > 0 && (interests ?? 0) >= installment
+
 /** What is left of a loan of the user, from its next installment. */
 export function loanInputsFrom(
   loan: Loan,
@@ -676,6 +798,9 @@ export function loanInputsFrom(
     term: String(installmentsLeft(next, maturity, frequency)),
     termUnit: "installments",
     frequency,
+    amortization: paysOnlyInterests(loan)
+      ? "INTEREST_ONLY"
+      : blank.amortization,
     firstInstallment: next,
     rateChanges: change
       ? [{ id: newId(), date: change, interestRate: rateText(variable) }]

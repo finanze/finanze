@@ -11,6 +11,7 @@ from domain.dezimal import Dezimal
 from domain.earnings_expenses import PAYMENTS_PER_YEAR
 from domain.exception.exceptions import CalculationInputError
 from domain.loan_simulation import (
+    AmortizationType,
     LoanPeriod,
     LoanRepayment,
     LoanScenario,
@@ -73,6 +74,11 @@ class _Terms:
     def __init__(self, params: LoanSimulationParams, calculator: LoanCalculatorPort):
         self._calculator = calculator
         self._payments_per_year = params.frequency.payments_per_year
+        self.is_interest_only = params.amortization == AmortizationType.INTEREST_ONLY
+        self.has_constant_principal = (
+            params.amortization == AmortizationType.CONSTANT_PRINCIPAL
+        )
+        self.interest_only = params.interest_only_installments
         self.principal = params.principal.val
         self.fee_rate = params.repayment_fee_rate.val
         self.rate = self._period_rate(params.interest_rate)
@@ -88,17 +94,23 @@ class _Terms:
                 raise CalculationInputError(
                     f"the loan must last between one installment and {MAX_YEARS} years"
                 )
-            self.installment = self.installment_for(
-                self.principal, self.rate, self.installments
+            if self.is_interest_only:
+                self.interest_only = self.installments - 1
+            if self.interest_only >= self.installments:
+                raise CalculationInputError(
+                    "the interest-only installments must be fewer than the total"
+                )
+            self.constant = self.constant_for(
+                self.principal, self.rate, self.installments - self.interest_only
             )
         else:
-            self.installment = _cents(params.installment.val)
-            if self.installment <= self.principal * self.rate:
+            self.constant = _cents(params.installment.val)
+            if self.constant <= self.principal * self.rate:
                 raise CalculationInputError(
                     "the installment does not cover the interests"
                 )
-            self.installments = _installments_to_pay(
-                self.principal, self.rate, self.installment
+            self.installments = self.interest_only + _installments_to_pay(
+                self.principal, self.rate, self.constant
             )
             if self.installments > max_installments:
                 raise CalculationInputError(
@@ -118,7 +130,10 @@ class _Terms:
     def end(self) -> date:
         return self.dates[-1]
 
-    def installment_for(self, debt: Decimal, rate: Decimal, left: int) -> Decimal:
+    def constant_for(self, debt: Decimal, rate: Decimal, left: int) -> Decimal:
+        """The part that is the same in every installment that pays principal."""
+        if self.has_constant_principal:
+            return _cents(debt / left)
         return _cents(
             self._calculator.installment(Dezimal(debt), Dezimal(rate), left).val
         )
@@ -135,7 +150,8 @@ class _Run:
         self._debt = terms.principal
         self._rate = terms.rate
         self._left = terms.installments
-        self._installment = self.first_installment = terms.installment
+        self._interest_only_left = terms.interest_only
+        self._constant = terms.constant
         # Interests since the last installment, and the share of the period to come
         self._accrued, self._share = ZERO, ONE
         self._repaid = self._fee = ZERO
@@ -144,6 +160,8 @@ class _Run:
         self.interests = self.repaid = self.fees = ZERO
         self.periods: list[LoanPeriod] = []
         self.payments: list[Decimal] = []
+        # What is due in each period, even if there is less than that left to pay
+        self.usual: list[Decimal] = []
         # What was repaid in each period with its fee, and how much of that money
         # was given for the whole period
         self.repayments: list[tuple[Decimal, Decimal]] = []
@@ -153,8 +171,8 @@ class _Run:
         self._pay(self._in_order(repayments))
 
     @property
-    def last_installment(self) -> Decimal:
-        return self._installment
+    def _amortizing_left(self) -> int:
+        return self._left - self._interest_only_left
 
     def _in_order(
         self, repayments: list[LoanRepayment]
@@ -182,6 +200,7 @@ class _Run:
                 interests, principal = self._pay_installment()
             else:
                 interests, principal = _cents(self._accrued), ZERO
+                self.usual.append(self._due(interests))
 
             while self._debt and pending and pending[-1][0] == day:
                 self._repay(pending.pop()[1], ONE)
@@ -210,20 +229,28 @@ class _Run:
             self._rate = self._next_change[1]
             self._next_change = next(self._changes)
             changed = True
-        if changed:
-            self._installment = self._terms.installment_for(
-                self._debt, self._rate, self._left
+        if changed and not self._terms.has_constant_principal:
+            self._constant = self._terms.constant_for(
+                self._debt, self._rate, self._amortizing_left
             )
-            if not self.periods:
-                self.first_installment = self._installment
+
+    def _due(self, interests: Decimal) -> Decimal:
+        if self._interest_only_left or self._terms.is_interest_only:
+            return interests
+        if self._terms.has_constant_principal:
+            return self._constant + interests
+        return self._constant
 
     def _pay_installment(self) -> tuple[Decimal, Decimal]:
         interests = _cents(self._accrued + self._debt * self._rate * self._share)
-        principal = self._installment - interests
+        due = self._due(interests)
+        principal = due - interests
         if self._left == 1 or principal > self._debt:
             principal = self._debt
+        self.usual.append(due)
         self._debt -= principal
         self._left -= 1
+        self._interest_only_left = max(self._interest_only_left - 1, 0)
         self._accrued, self._share = ZERO, ONE
         self.installments += 1
         return interests, principal
@@ -241,17 +268,19 @@ class _Run:
         return amount + fee
 
     def _recalculate(self, effect: RepaymentEffect) -> None:
-        # The debt that would get to the next installment with the same interests
-        interests = self._accrued + self._debt * self._rate * self._share
-        debt = (self._debt + interests) / (ONE + self._rate)
+        debt, rate, left = self._debt, self._rate, self._amortizing_left
+        if self._terms.has_constant_principal:
+            rate = ZERO
+        elif not self._interest_only_left:
+            # The debt that would get to the next installment with the same interests
+            interests = self._accrued + debt * rate * self._share
+            debt = (debt + interests) / (ONE + rate)
         if effect == RepaymentEffect.INSTALLMENT:
-            self._installment = self._terms.installment_for(
-                debt, self._rate, self._left
-            )
-        elif self._installment > debt * self._rate:
-            self._left = min(
-                self._left, _installments_to_pay(debt, self._rate, self._installment)
-            )
+            self._constant = self._terms.constant_for(debt, rate, left)
+        elif self._constant > debt * rate:
+            # The cents lost by rounding every installment do not need another one
+            needed = _installments_to_pay(debt - CENT * left, rate, self._constant)
+            self._left = self._interest_only_left + min(left, needed)
 
 
 @dataclass
@@ -321,14 +350,16 @@ def _rate(value: Decimal) -> Decimal:
 
 class LoanSimulator(LoanSimulatorPort):
     """
-    Pays a loan with constant installments and repeats it with the repayments of
-    each scenario.
+    Pays a loan and repeats it with the repayments of each scenario.
 
     - Installments are rounded to cents, and the last one settles what is left.
+    - The interest-only installments go first, and the rest pay the whole principal.
+      An interest-only loan is one where only the last installment pays it.
     - A repayment made between two installments saves interests from that day. The
       ones on the day of an installment come right after it.
     - A new rate applies from the first installment that starts to count on its
-      date or later, and changes the installment, never the term.
+      date or later, and changes the installment, never the term. With constant
+      principal only the interests change.
     - Lowering the installment spreads the debt over the installments that are
       left at that moment, so it keeps what earlier repayments shortened.
     """
@@ -365,6 +396,17 @@ class LoanSimulator(LoanSimulatorPort):
             raise CalculationInputError(
                 "either the installments or the installment is needed, not both"
             )
+        if (
+            params.installment is not None
+            and params.amortization != AmortizationType.CONSTANT_INSTALLMENT
+        ):
+            raise CalculationInputError(
+                "only a constant installment tells how long the loan lasts"
+            )
+        if params.interest_only_installments < 0:
+            raise CalculationInputError(
+                "the interest-only installments cannot be negative"
+            )
         rates = [params.interest_rate, params.repayment_fee_rate]
         if any(
             rate < zero
@@ -385,12 +427,26 @@ class LoanSimulator(LoanSimulatorPort):
             raise CalculationInputError("repayments must be positive")
 
     @staticmethod
+    def _installment_after(
+        loan: _Run, run: _Run, first: int
+    ) -> tuple[Decimal, Decimal]:
+        """The usual installment that follows the last repayment, not before the
+        first one that counts, and how much lower it is than in the loan."""
+        repaid = [i for i, (amount, _) in enumerate(run.repayments) if amount]
+        with_debt_left = [i for i in repaid if run.periods[i].outstanding.val]
+        if repaid and not with_debt_left:
+            return ZERO, loan.usual[min(repaid[0] + 1, len(loan.usual) - 1)]
+        position = max([first, *(i + 1 for i in with_debt_left)])
+        position = min(position, len(run.usual) - 1)
+        return run.usual[position], loan.usual[position] - run.usual[position]
+
+    @staticmethod
     def _schedule(run: _Run, params: LoanSimulationParams) -> dict:
         return dict(
             installments=run.installments,
             end=run.periods[-1].date,
-            first_installment=Dezimal(run.first_installment),
-            last_installment=Dezimal(run.last_installment),
+            first_installment=Dezimal(run.usual[0]),
+            last_installment=Dezimal(run.usual[-1]),
             interests=Dezimal(run.interests),
             total=params.principal + Dezimal(run.interests + run.fees),
             periods=run.periods if params.with_periods else None,
@@ -403,12 +459,21 @@ class LoanSimulator(LoanSimulatorPort):
         break_even: Optional[Dezimal] = None
         if run.repaid:
             break_even = Dezimal(difference.break_even_return())
+        installment_after, installment_drop = self._installment_after(
+            loan,
+            run,
+            first=0
+            if params.amortization == AmortizationType.INTEREST_ONLY
+            else params.interest_only_installments,
+        )
         return LoanScenario(
             **self._schedule(run, params),
             repaid=Dezimal(run.repaid),
             fees=Dezimal(run.fees),
             savings=Dezimal(loan.interests - run.interests - run.fees),
             installments_saved=loan.installments - run.installments,
+            installment_after=Dezimal(installment_after),
+            installment_drop=Dezimal(installment_drop),
             break_even_return=break_even,
             advantages=[
                 Dezimal(_cents(difference.value(annual_return.val)))

@@ -537,6 +537,20 @@ class TestMcpTools:
         assert cheaper["last_installment"] < 711.32
 
     @pytest.mark.asyncio
+    async def test_loan_simulation_with_interests_only(self, tools):
+        result = await tools.ok(
+            "simulate_loan",
+            principal="150000",
+            interest_rate="0.03",
+            first_installment="2027-01-01",
+            installments=300,
+            amortization="INTEREST_ONLY",
+        )
+
+        assert result["loan"]["first_installment"] == 375
+        assert result["loan"]["interests"] == 112500
+
+    @pytest.mark.asyncio
     async def test_loan_simulation_needs_the_term_or_the_installment(self, tools):
         message = await tools.error(
             "simulate_loan",

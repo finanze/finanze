@@ -13,7 +13,11 @@ from domain.earnings_expenses import FlowFrequency
 from domain.forecast import ForecastRequest
 from domain.global_position import InstallmentFrequency, InterestType
 from domain.loan_calculator import LoanCalculationParams
-from domain.loan_simulation import LoanSimulationParams, RepaymentEffect
+from domain.loan_simulation import (
+    AmortizationType,
+    LoanSimulationParams,
+    RepaymentEffect,
+)
 from domain.rental_calculator import RentalParams, RentalTax
 from pydantic import BaseModel, Field
 
@@ -232,9 +236,25 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         ] = None,
         installment: Annotated[
             Optional[Decimal],
-            Field(gt=0, description="Paid each time, to work out how long it lasts."),
+            Field(
+                gt=0,
+                description="Paid each time, to work out how long it lasts. Only if it is constant.",
+            ),
         ] = None,
         frequency: InstallmentFrequency = InstallmentFrequency.MONTHLY,
+        amortization: Annotated[
+            AmortizationType,
+            Field(
+                description="CONSTANT_INSTALLMENT is an annuity, CONSTANT_PRINCIPAL a linear loan whose installments go down, and INTEREST_ONLY pays the principal with the last installment."
+            ),
+        ] = AmortizationType.CONSTANT_INSTALLMENT,
+        interest_only_installments: Annotated[
+            int,
+            Field(
+                ge=0,
+                description="How many of the first installments pay only interests (grace period).",
+            ),
+        ] = 0,
         rate_changes: Annotated[
             Optional[list[LoanRateChangeInput]],
             Field(description="New rates over time. They change the installment."),
@@ -265,7 +285,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             bool, Field(description="Adds every installment of each schedule.")
         ] = False,
     ):
-        """Loan with constant installments and what changes by repaying part of it ahead of time: interests, end, savings and whether it is worth it. The break-even return is the yearly return after taxes under which repaying beats investing that money, and each advantage is the difference at the end of the original loan for one of the given returns."""
+        """Loan paid by installments and what changes by repaying part of it ahead of time: interests, end, savings and whether it is worth it. The break-even return is the yearly return after taxes under which repaying beats investing that money, and each advantage is the difference at the end of the original loan for one of the given returns."""
         return await ucs.simulate_loan.execute(
             LoanSimulationParams(
                 principal=principal,
@@ -274,6 +294,8 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 installments=installments,
                 installment=installment,
                 frequency=frequency,
+                amortization=amortization,
+                interest_only_installments=interest_only_installments,
                 rate_changes=[c.model_dump() for c in rate_changes or []],
                 repayment_fee_rate=repayment_fee_rate,
                 scenarios=[

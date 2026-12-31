@@ -4688,22 +4688,29 @@
       "fields": {
         "amount": "Betrag",
         "price": "Preis",
-        "downPayment": "Anzahlung",
+        "downPayment": "Eigenkapital",
         "interestRate": "Sollzins",
         "term": "Laufzeit",
         "installment": "Rate",
         "frequency": "Häufigkeit",
+        "amortization": "Rückzahlung",
+        "interestOnly": "Anfangs nur Zinsen",
         "firstInstallment": "Erste Rate",
         "since": "Ab",
         "newRate": "Neuer Zins",
-        "fee": "Entschädigung für die Tilgung"
+        "fee": "Vorfälligkeitsentschädigung"
       },
       "units": {
         "years": "Jahre",
         "installments": "Raten"
       },
-      "askDownPayment": "Leistest du eine Anzahlung?",
-      "withoutDownPayment": "Ohne Anzahlung",
+      "amortizations": {
+        "CONSTANT_INSTALLMENT": "Gleiche Rate (Annuität)",
+        "CONSTANT_PRINCIPAL": "Gleiche Tilgung, sinkende Rate",
+        "INTEREST_ONLY": "Nur Zinsen, Tilgung am Ende"
+      },
+      "askDownPayment": "Bringst du Eigenkapital ein?",
+      "withoutDownPayment": "Ohne Eigenkapital",
       "borrowed": "Du leihst {amount}",
       "askInstallment": "Kennst du die Rate schon?",
       "backToTerm": "Zurück zur Laufzeit",
@@ -4711,6 +4718,9 @@
       "askRateChange": "Ändert sich der Zins später?",
       "addRateChange": "Weitere Zinsänderung",
       "removeRateChange": "Zinsänderung entfernen",
+      "askInterestOnly": "Zahlst du anfangs nur Zinsen?",
+      "withoutInterestOnly": "Ohne tilgungsfreie Zeit",
+      "interestOnlyHint": "Zählt zur Laufzeit.",
       "feeHint": "Was die Bank auf den vorzeitig getilgten Betrag verlangt.",
       "withoutRepayments": "Ohne Sondertilgung",
       "interestsOf": "{amount} Zinsen",
@@ -4722,6 +4732,8 @@
         "interests": "Zinsen",
         "shareOfLoan": "{share} des Darlehens",
         "atTheEnd": "Am Ende {amount}",
+        "since": "Ab {date}: {amount}",
+        "principalAtTheEnd": "Mit der letzten zahlst du {amount} zurück",
         "total": "Du zahlst insgesamt",
         "end": "Letzte Rate",
         "installments": "{count} Raten"
@@ -4765,7 +4777,8 @@
         "betterToInvest": "Besser anlegen",
         "repay": "Besser tilgen",
         "invest": "Besser anlegen",
-        "ifYields": "Bei {rate} Rendite"
+        "ifYields": "Bei {rate} Rendite",
+        "withoutDeductions": "Steuerabzüge für das Darlehen sind nicht berücksichtigt."
       },
       "options": {
         "tooShort": "Das Darlehen ist zu kurz, um Daten zu vergleichen.",

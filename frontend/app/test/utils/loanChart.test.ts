@@ -69,6 +69,18 @@ describe("barScale", () => {
   it("does not let a big repayment crush the installments", () => {
     expect(barScale(loan, [repaying(50000)])).toBeCloseTo(160)
   })
+
+  it("does not let the principal paid at the end crush the interests", () => {
+    const interestOnly = loan.map((bar, index) => ({
+      ...bar,
+      principal: index === 2 ? 100000 : 0,
+    }))
+    const { interests } = interestOnly[0]
+
+    expect(barScale(interestOnly, [], true)).toBeCloseTo(interests * 1.6)
+    const free = interestOnly.map(bar => ({ ...bar, interests: 0 }))
+    expect(barScale(free, [], true)).toBe(100000)
+  })
 })
 
 describe("axisMarks", () => {

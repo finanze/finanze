@@ -63,6 +63,7 @@ const PERIOD: Omit<LoanPeriod, "date"> = {
 /** Figures that tell which request they are the answer to. */
 const simulate = ({
   principal,
+  interest_only_installments: interestOnly,
   scenarios,
   returns,
 }: LoanSimulationRequest): LoanSimulation => {
@@ -73,10 +74,10 @@ const simulate = ({
     last_installment: principal / 100,
     interests: 63394,
     total: principal + 63394,
-    periods: [
-      { ...PERIOD, date: "2027-01-01" },
-      { ...PERIOD, date: "2027-02-01" },
-    ],
+    periods: Array.from({ length: interestOnly + 2 }, (_, index) => ({
+      ...PERIOD,
+      date: `${2027 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01`,
+    })),
   }
   return {
     start: "2026-12-01",
@@ -88,6 +89,8 @@ const simulate = ({
       fees: 0,
       savings: repayments[0]?.effect === "TERM" ? 12582 : 5485,
       installments_saved: 38,
+      installment_after: principal / 100,
+      installment_drop: 0,
       break_even_return: 0.0304,
       advantages: returns.map(rate => 3000 - rate * 100000),
     })),
@@ -227,6 +230,49 @@ describe("the loan alone", () => {
   })
 })
 
+describe("how it is paid back", () => {
+  it("can start paying only interests, and tells what is paid later", async () => {
+    await show()
+    type("Amount", "150000")
+    press("Paying only interest at first?")
+
+    expect(await screen.findByText("€711.32 from Jan 2028")).toBeInTheDocument()
+    expect(lastRequest()).toMatchObject({
+      amortization: "CONSTANT_INSTALLMENT",
+      interest_only_installments: 12,
+    })
+
+    type("Interest only at first", "30")
+    expect(screen.getByText("Between 0 and 24.9")).toBeInTheDocument()
+    expect(screen.getByText("Fill in the loan details")).toBeInTheDocument()
+    press("No interest-only period")
+    await screen.findByRole("tab", { name: "Installments" })
+  })
+
+  it("only asks for what makes sense with interests only", async () => {
+    await show()
+    type("Amount", "150000")
+    type("How it is paid back", "INTEREST_ONLY")
+
+    expect(
+      await screen.findByText("You pay back €150,000 with the last one"),
+    ).toBeInTheDocument()
+    expect(lastRequest().amortization).toBe("INTEREST_ONLY")
+    expect(screen.queryByText("Already know the installment?")).toBeNull()
+    expect(screen.queryByText("Paying only interest at first?")).toBeNull()
+
+    press("Early repayments")
+    press("Add a repayment")
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Worth it?" }))
+    expect(
+      screen.getByText("It does not count tax deductions for the loan."),
+    ).toBeInTheDocument()
+    expect(lastRequest().scenarios[0][0].effect).toBe("INSTALLMENT")
+    expect(screen.queryByText("Shorter term")).toBeNull()
+    expect(screen.queryByText("Compare with a lower installment")).toBeNull()
+  })
+})
+
 describe("repayments", () => {
   const repay = async () => {
     await show()
@@ -257,9 +303,26 @@ describe("repayments", () => {
     expect(returns).toHaveLength(61)
   })
 
+  it("tells how much and when is better for each effect", async () => {
+    await repay()
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "How much and when" }))
+    // the one that is already compared, and every box of the table
+    await waitFor(() => expect(screen.getAllByText("€12,582")).toHaveLength(31))
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Lower installment" }))
+    expect(await screen.findAllByText("€5,485")).toHaveLength(30)
+
+    type("How it is paid back", "INTEREST_ONLY")
+    expect(screen.queryByRole("tab", { name: "Lower installment" })).toBeNull()
+    type("How it is paid back", "CONSTANT_PRINCIPAL")
+    expect(
+      screen.getByRole("tab", { name: "Lower installment" }),
+    ).toHaveAttribute("aria-selected", "true")
+  })
+
   it("goes back to the loan alone when the last one is removed", async () => {
     await repay()
-    fireEvent.click(screen.getByRole("tab", { name: "Worth it?" }))
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Worth it?" }))
     press("Remove repayment")
 
     await waitFor(() =>

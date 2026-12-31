@@ -15,7 +15,8 @@ import type {
 } from "@/types/loanSimulation"
 import {
   buildOptionsRequest,
-  REPAYMENT_EFFECTS,
+  effectOf,
+  effectsOf,
   repaymentOptions,
   type LoanScenario,
 } from "@/utils/loanCalculation"
@@ -51,7 +52,9 @@ export function OptionsView({
   const { t, locale } = useI18n()
   const texts = t.calculations.loan
   const { money } = useLoanMoney(currency)
-  const [effect, setEffect] = useState<RepaymentEffect>("TERM")
+  const [chosenEffect, setEffect] = useState<RepaymentEffect>("TERM")
+  const effects = effectsOf(request)
+  const effect = effectOf(chosenEffect, request)
 
   const options = useMemo(
     () =>
@@ -76,7 +79,7 @@ export function OptionsView({
       ({ repayments }) =>
         repayments.length === 1 &&
         repayments[0].frequency === "ONCE" &&
-        repayments[0].effect === effect &&
+        effectOf(repayments[0].effect, request) === effect &&
         repayments[0].date === date &&
         parseNumberInput(repayments[0].amount) === amount,
     )
@@ -88,18 +91,20 @@ export function OptionsView({
   }
   return (
     <div className="space-y-4">
-      <Tabs
-        value={effect}
-        onValueChange={value => setEffect(value as RepaymentEffect)}
-      >
-        <TabsList className="h-9">
-          {REPAYMENT_EFFECTS.map(value => (
-            <TabsTrigger key={value} value={value} className="py-1">
-              {texts.repayments.effects[value]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      {effects.length > 1 && (
+        <Tabs
+          value={effect}
+          onValueChange={value => setEffect(value as RepaymentEffect)}
+        >
+          <TabsList className="h-9">
+            {effects.map(value => (
+              <TabsTrigger key={value} value={value} className="py-1">
+                {texts.repayments.effects[value]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
 
       <table
         className={cn(
@@ -150,10 +155,6 @@ export function OptionsView({
                   : undefined
                 const chosen = scenarioOf(amount, date)
                 const shade = result && shadeOf(result.savings, savings)
-                const less =
-                  effect === "INSTALLMENT"
-                    ? loan.last_installment - (result?.last_installment ?? 0)
-                    : 0
                 return (
                   <td
                     key={date}
@@ -192,7 +193,7 @@ export function OptionsView({
                               <Sensitive className="text-muted-foreground">
                                 {texts.options.lessInstallment.replace(
                                   "{amount}",
-                                  money(less),
+                                  money(result.installment_drop),
                                 )}
                               </Sensitive>
                             )}

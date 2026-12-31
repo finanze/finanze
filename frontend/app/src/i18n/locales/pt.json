@@ -4616,18 +4616,25 @@
         "amount": "Montante",
         "price": "Preço",
         "downPayment": "Entrada",
-        "interestRate": "Juro (TAN)",
+        "interestRate": "Taxa de juro (TAN)",
         "term": "Prazo",
         "installment": "Prestação",
         "frequency": "Frequência",
+        "amortization": "Como se devolve",
+        "interestOnly": "Só juros no início",
         "firstInstallment": "Primeira prestação",
         "since": "A partir de",
         "newRate": "Novo juro",
-        "fee": "Comissão por amortizar"
+        "fee": "Comissão de reembolso antecipado"
       },
       "units": {
         "years": "anos",
         "installments": "prestações"
+      },
+      "amortizations": {
+        "CONSTANT_INSTALLMENT": "Prestação constante",
+        "CONSTANT_PRINCIPAL": "Capital constante, prestação decrescente",
+        "INTEREST_ONLY": "Só juros, capital no fim"
       },
       "askDownPayment": "Dás uma entrada?",
       "withoutDownPayment": "Sem entrada",
@@ -4638,6 +4645,9 @@
       "askRateChange": "O juro muda mais tarde?",
       "addRateChange": "Outra mudança de juro",
       "removeRateChange": "Remover mudança de juro",
+      "askInterestOnly": "Começas por pagar só juros?",
+      "withoutInterestOnly": "Sem carência de capital",
+      "interestOnlyHint": "Está incluído no prazo.",
       "feeHint": "O que o banco cobra sobre o que amortizas.",
       "withoutRepayments": "Sem amortizar",
       "interestsOf": "{amount} de juros",
@@ -4649,6 +4659,8 @@
         "interests": "Juros",
         "shareOfLoan": "{share} do que pedes",
         "atTheEnd": "No fim, {amount}",
+        "since": "A partir de {date}, {amount}",
+        "principalAtTheEnd": "Com a última devolves {amount}",
         "total": "Pagas no total",
         "end": "Última prestação",
         "installments": "{count} prestações"
@@ -4664,7 +4676,7 @@
         "noLongerPaid": "O tracejado é o que já não pagas.",
         "debt": "O que deves em cada momento, até acabares de pagar.",
         "worth": "O que ganhas ou perdes face a não amortizar e investir esse mesmo dinheiro, contado quando o empréstimo acabaria. As prestações que poupas também são investidas.",
-        "options": "O que poupas com uma só amortização segundo o montante e a data, já sem a comissão. Toca numa casa para a comparar."
+        "options": "O que poupas com uma só amortização consoante o montante e a data, já sem a comissão. Toca numa casa para a comparar."
       },
       "grouping": {
         "installment": "Por prestação",
@@ -4686,13 +4698,14 @@
         "noLongerPaid": "Já não pagas"
       },
       "worth": {
-        "title": "Vantagem de amortizar segundo o que renda o teu dinheiro",
+        "title": "Vantagem de amortizar consoante o que o teu dinheiro render",
         "expectedReturn": "O teu dinheiro rende por ano, após impostos",
         "betterToRepay": "Melhor amortizar",
         "betterToInvest": "Melhor investi-lo",
         "repay": "Melhor amortizar",
         "invest": "Melhor investir",
-        "ifYields": "Se render {rate}"
+        "ifYields": "Se render {rate}",
+        "withoutDeductions": "Não tem em conta deduções fiscais pelo empréstimo."
       },
       "options": {
         "tooShort": "O empréstimo dura muito pouco para comparar datas.",

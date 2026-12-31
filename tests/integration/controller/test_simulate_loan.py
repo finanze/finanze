@@ -67,6 +67,23 @@ async def test_compares_repayments(client):
     assert shorter["advantages"][0] == shorter["savings"]
     assert cheaper["repaid"] == 1200
     assert cheaper["installments_saved"] == 0
+    assert cheaper["installment_drop"] > 0
+
+
+@pytest.mark.asyncio
+async def test_pays_the_principal_in_other_ways(client):
+    linear, interest_only = [
+        await (await client.post(URL, json=_body(**overrides))).get_json()
+        for overrides in (
+            {"amortization": "CONSTANT_PRINCIPAL", "interest_only_installments": 12},
+            {"amortization": "INTEREST_ONLY"},
+        )
+    ]
+
+    assert linear["loan"]["first_installment"] == 375
+    assert linear["loan"]["periods"][12]["principal"] == 520.83
+    assert interest_only["loan"]["interests"] == 112500
+    assert interest_only["loan"]["periods"][-1]["principal"] == 150000
 
 
 @pytest.mark.asyncio
@@ -79,6 +96,7 @@ async def test_compares_repayments(client):
         ({"installments": None, "installment": 100}, "cover the interests"),
         ({"first_installment": "soon"}, "first_installment"),
         ({"frequency": "DAILY"}, "frequency"),
+        ({"amortization": "NEVER"}, "amortization"),
         (
             {"scenarios": [[{"amount": 1, "date": "2020-01-01"}]]},
             "before the loan starts",
