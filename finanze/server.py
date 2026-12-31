@@ -143,7 +143,16 @@ from application.use_cases.record_manual_dividends import RecordManualDividendsI
 from application.use_cases.get_manual_holding_transactions import (
     GetManualHoldingTransactionsImpl,
 )
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
+from application.use_cases.delete_alternative_valuation import (
+    DeleteAlternativeValuationImpl,
+)
 from application.use_cases.manual_historic_common import ManualHistoricWriter
+from application.use_cases.save_alternative_valuation import (
+    SaveAlternativeValuationImpl,
+)
 from application.use_cases.update_periodic_flow import UpdatePeriodicFlowImpl
 from application.use_cases.update_position import UpdatePositionImpl
 from application.use_cases.update_real_estate import UpdateRealEstateImpl
@@ -421,6 +430,9 @@ from infrastructure.repository import (
     HistoricRepository,
     PositionRepository,
     TransactionRepository,
+)
+from infrastructure.repository.alternatives.alternative_valuation_repository import (
+    AlternativeValuationRepository,
 )
 from infrastructure.repository.credentials.credentials_repository import (
     CredentialsRepository,
@@ -777,6 +789,12 @@ class FinanzeServer:
         auto_contrib_repository = AutoContributionsRepository(client=db_client)
         transaction_repository = TransactionRepository(client=db_client)
         historic_repository = HistoricRepository(client=db_client)
+        alternative_valuation_repository = AlternativeValuationRepository(
+            client=db_client
+        )
+        alternative_valuation_ledger = AlternativeValuationLedger(
+            alternative_valuation_repository
+        )
         entity_repository = EntityRepository(client=db_client)
         sessions_repository = SessionsRepository(client=db_client)
         virtual_import_registry = VirtualImportRepository(client=db_client)
@@ -949,6 +967,7 @@ class FinanzeServer:
             transaction_labeler=transaction_labeler,
             stock_identity_port=StockIdentityRepository(client=db_client),
             error_reporter=self._error_reporter,
+            valuation_ledger=alternative_valuation_ledger,
         )
         fetch_crypto_data = FetchCryptoDataImpl(
             position_repository,
@@ -1358,6 +1377,20 @@ class FinanzeServer:
             historic_writer=manual_historic_writer,
             deposit_ledger=manual_deposit_ledger,
             holding_ledger=manual_holding_ledger,
+            valuation_port=alternative_valuation_repository,
+        )
+        save_alternative_valuation = SaveAlternativeValuationImpl(
+            valuation_port=alternative_valuation_repository,
+            valuation_ledger=alternative_valuation_ledger,
+            position_port=position_repository,
+            virtual_import_registry=virtual_import_registry,
+            snapshot_writer=manual_position_snapshot_writer,
+            transaction_handler_port=transaction_handler,
+        )
+        delete_alternative_valuation = DeleteAlternativeValuationImpl(
+            valuation_port=alternative_valuation_repository,
+            valuation_ledger=alternative_valuation_ledger,
+            transaction_handler_port=transaction_handler,
         )
         trade_manual_position = TradeManualPositionImpl(
             holding_ledger=manual_holding_ledger,
@@ -1484,6 +1517,7 @@ class FinanzeServer:
             virtual_import_registry=virtual_import_registry,
             snapshot_writer=manual_position_snapshot_writer,
             transaction_handler_port=transaction_handler,
+            valuation_ledger=alternative_valuation_ledger,
         )
         unsettle_manual_investment = UnsettleManualInvestmentImpl(
             historic_port=historic_repository,
@@ -1492,6 +1526,7 @@ class FinanzeServer:
             virtual_import_registry=virtual_import_registry,
             snapshot_writer=manual_position_snapshot_writer,
             transaction_handler_port=transaction_handler,
+            valuation_ledger=alternative_valuation_ledger,
         )
         delete_manual_historic_entry = DeleteManualHistoricEntryImpl(
             historic_port=historic_repository,
@@ -1845,6 +1880,8 @@ class FinanzeServer:
             get_portfolio_exposure_uc=get_portfolio_exposure,
             set_instrument_exposure_uc=set_instrument_exposure,
             update_instrument_profiles_uc=update_instrument_profiles,
+            save_alternative_valuation_uc=save_alternative_valuation,
+            delete_alternative_valuation_uc=delete_alternative_valuation,
         )
 
         self._log.info("Setting up MCP server...")

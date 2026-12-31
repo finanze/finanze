@@ -30,7 +30,7 @@ EntryId = Annotated[
 HistoricEntryId = Annotated[
     UUID, Field(description="Historic entry ID, from get_historic_positions.")
 ]
-ManualInvestmentType = Literal["FACTORING", "REAL_ESTATE_CF"]
+ManualInvestmentType = Literal["FACTORING", "REAL_ESTATE_CF", "ALTERNATIVE"]
 NonNegative = Annotated[Decimal, Field(ge=0)]
 CreateInvestmentTx = Annotated[
     bool,
@@ -71,9 +71,16 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 ge=0,
             ),
         ] = Decimal(0),
+        proceeds: Annotated[
+            Optional[Decimal],
+            Field(
+                description="ALTERNATIVE with EQUITY structure only, instead of interests and pending_capital: what it was sold for. Zero or omitted marks it as lost (DEFAULTED).",
+                ge=0,
+            ),
+        ] = None,
         create_investment_tx: CreateInvestmentTx = False,
     ):
-        """Settle a manual Factoring or Real Estate Crowdfunding investment: removes it from the current position and moves it to the historic, registering its repayment and interest transactions."""
+        """Settle a manual Factoring, Real Estate Crowdfunding or Alternative investment: removes it from the current position and moves it to the historic, registering its repayment and interest transactions, or the sale of a stake."""
         await ucs.settle_manual_investment.execute(
             SettleManualInvestmentRequest(
                 entity_id=entity_id,
@@ -84,6 +91,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 fees=Dezimal(fees),
                 retentions=Dezimal(retentions),
                 pending_capital=Dezimal(pending_capital),
+                proceeds=Dezimal(proceeds) if proceeds is not None else None,
                 create_investment_tx=create_investment_tx,
             )
         )
@@ -128,7 +136,13 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         entity_id: EntityId,
         entry_id: EntryId,
         product_type: ManualInvestmentType,
-        amount: Annotated[Decimal, Field(description="Capital returned.", ge=0)],
+        amount: Annotated[
+            Decimal,
+            Field(
+                description="Capital returned, or what the sold part of a stake was sold for.",
+                ge=0,
+            ),
+        ],
         payment_date: Annotated[
             Optional[date], Field(description="Payment date. Defaults to today.")
         ] = None,
@@ -137,9 +151,16 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         ] = Decimal(0),
         fees: NonNegative = Decimal(0),
         retentions: NonNegative = Decimal(0),
+        remaining_value: Annotated[
+            Optional[Decimal],
+            Field(
+                description="ALTERNATIVE with EQUITY structure only: what the part that was not sold is worth. Defaults to its value minus the amount.",
+                ge=0,
+            ),
+        ] = None,
         create_investment_tx: CreateInvestmentTx = False,
     ):
-        """Register a partial repayment of a manual Factoring or Real Estate Crowdfunding investment that stays ongoing, reducing its pending amount and adding repayment and interest transactions."""
+        """Register a partial repayment of a manual Factoring, Real Estate Crowdfunding or Alternative investment that stays ongoing, or the sale of a part of a stake, reducing its pending amount and adding its transactions."""
         await ucs.partial_amortize_manual_investment.execute(
             PartialAmortizeManualInvestmentRequest(
                 entity_id=entity_id,
@@ -150,6 +171,9 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 interests=Dezimal(interests),
                 fees=Dezimal(fees),
                 retentions=Dezimal(retentions),
+                remaining_value=(
+                    Dezimal(remaining_value) if remaining_value is not None else None
+                ),
                 create_investment_tx=create_investment_tx,
             )
         )
@@ -157,7 +181,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
 
     @registry.write("Unsettle manual investment", category="positions")
     async def unsettle_manual_investment(historic_entry_id: HistoricEntryId):
-        """Revert the settlement of a manual Factoring or Real Estate Crowdfunding investment: deletes its settlement transactions and moves it back to the current position."""
+        """Revert the settlement of a manual Factoring, Real Estate Crowdfunding or Alternative investment: deletes its settlement transactions and moves it back to the current position."""
         await ucs.unsettle_manual_investment.execute(
             UnsettleManualInvestmentRequest(entry_id=historic_entry_id)
         )
@@ -178,7 +202,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
             ),
         ] = HistoricTxDeletion.NONE,
     ):
-        """Delete a manual historic Factoring or Real Estate Crowdfunding entry, optionally with its related transactions."""
+        """Delete a manual historic Factoring, Real Estate Crowdfunding or Alternative entry, optionally with its related transactions."""
         await ucs.delete_manual_historic_entry.execute(
             DeleteManualHistoricEntryRequest(
                 entry_id=historic_entry_id, tx_deletion=tx_deletion

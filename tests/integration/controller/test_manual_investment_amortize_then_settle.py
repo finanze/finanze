@@ -4,6 +4,9 @@ from uuid import uuid4
 import pytest
 from dateutil.tz import tzlocal
 
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from application.use_cases.manual_position_snapshot import (
     ManualPositionSnapshotWriter,
 )
@@ -28,6 +31,9 @@ from domain.historic import (
 )
 from domain.transactions import TxType
 from infrastructure.calculations.loan_calculator import LoanCalculator
+from infrastructure.repository.alternatives.alternative_valuation_repository import (
+    AlternativeValuationRepository,
+)
 from infrastructure.repository.db.transaction_handler import TransactionHandler
 from infrastructure.repository.entity.entity_repository import EntitySQLRepository
 from infrastructure.repository.historic.historic_repository import (
@@ -145,6 +151,9 @@ async def test_factoring_settle_repays_pending_after_amortize(client, app):
         virtual_import_registry=virtual_import_registry,
         snapshot_writer=snapshot_writer,
         transaction_handler_port=transaction_handler,
+        valuation_ledger=AlternativeValuationLedger(
+            AlternativeValuationRepository(client=db_client)
+        ),
     )
     settle_uc = SettleManualInvestmentImpl(
         entity_port=entity_port,

@@ -150,6 +150,17 @@ _SCHEMA = """
         extended_maturity DATE,
         extended_interest_rate TEXT
     );
+    CREATE TABLE alternative_positions (
+        id CHAR(36) PRIMARY KEY,
+        global_position_id CHAR(36),
+        name TEXT,
+        currency CHAR(3),
+        pending_amount TEXT,
+        market_value TEXT,
+        interest_rate TEXT,
+        start DATETIME,
+        maturity DATE
+    );
     CREATE TABLE crowdlending_positions (
         id CHAR(36) PRIMARY KEY,
         global_position_id CHAR(36),
@@ -347,6 +358,13 @@ def _insert_supported_position(connection, product_type, position_id, market_val
                 "VALUES (?, ?, 'Project', 'USD', ?, ?, '0', '2025-01-01', '2025-12-31', NULL, NULL)",
                 (str(uuid4()), position_id, market_value, market_value),
             )
+        case ProductType.ALTERNATIVE:
+            connection.execute(
+                "INSERT INTO alternative_positions "
+                "(id, global_position_id, name, currency, pending_amount, market_value, interest_rate, start, maturity) "
+                "VALUES (?, ?, 'Startup', 'USD', ?, ?, NULL, '2025-01-01', NULL)",
+                (str(uuid4()), position_id, market_value, market_value),
+            )
         case _:
             raise ValueError(f"Unsupported parity product type: {product_type.value}")
 
@@ -455,6 +473,7 @@ class TestGainsNetworthValueParity:
             ProductType.DEPOSIT,
             ProductType.FACTORING,
             ProductType.REAL_ESTATE_CF,
+            ProductType.ALTERNATIVE,
         ],
     )
     @pytest.mark.asyncio

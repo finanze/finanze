@@ -14,18 +14,22 @@ from domain.dezimal import Dezimal
 from domain.entity import Entity, Feature
 from domain.fetch_record import DataSource
 from domain.global_position import (
+    AlternativeDetail,
+    AlternativeStructure,
     GlobalPosition,
     ProductType,
     compute_investment_hash,
 )
 from domain.historic import (
     FINAL_HISTORIC_STATES,
+    AlternativeEntry,
     BaseHistoricEntry,
     FactoringEntry,
     RealEstateCFEntry,
 )
 from domain.investment_returns import compute_return_values
 from domain.transactions import (
+    AlternativeTx,
     BaseInvestmentTx,
     FactoringTx,
     RealEstateCFTx,
@@ -34,7 +38,13 @@ from domain.transactions import (
 )
 from domain.virtual_data import VirtualDataSource
 
-MANUAL_HISTORIC_PRODUCT_TYPES = {ProductType.FACTORING, ProductType.REAL_ESTATE_CF}
+MANUAL_HISTORIC_PRODUCT_TYPES = {
+    ProductType.FACTORING,
+    ProductType.REAL_ESTATE_CF,
+    ProductType.ALTERNATIVE,
+}
+
+ALTERNATIVE_KEY_PREFIX = "alternative:"
 
 SETTLEMENT_TX_REF_PREFIX = "manual-settlement-"
 
@@ -48,9 +58,22 @@ def is_settlement_tx(tx) -> bool:
     return bool(ref) and ref.startswith(SETTLEMENT_TX_REF_PREFIX)
 
 
+def entry_state(entry) -> str:
+    if isinstance(entry, AlternativeDetail):
+        return entry.state.value
+    return entry.state
+
+
+def is_stake(entry) -> bool:
+    return (
+        isinstance(entry, AlternativeDetail)
+        and entry.structure == AlternativeStructure.EQUITY
+    )
+
+
 class ManualHistoricWriter:
-    """Keeps a single persistent historic row in sync for each manual factoring
-    and real-estate-CF investment entry.
+    """Keeps a single persistent historic row in sync for each manual factoring,
+    real-estate-CF and alternative investment entry.
 
     While the investment is ongoing the row is upserted (keyed by a deterministic
     manual key) on every manual snapshot save. Rows already in a final state
@@ -73,6 +96,8 @@ class ManualHistoricWriter:
 
     @staticmethod
     def manual_key_for(entity_id, entry) -> str:
+        if isinstance(entry, AlternativeDetail):
+            return f"{ALTERNATIVE_KEY_PREFIX}{entry.key}"
         start = entry.start
         start_iso = (
             start.date().isoformat() if hasattr(start, "date") else start.isoformat()
@@ -159,7 +184,7 @@ class ManualHistoricWriter:
             entry,
             product_type,
             entry_id=entry_id,
-            state=entry.state,
+            state=entry_state(entry),
             effective_maturity=None,
             related_txs=related_txs,
             manual_key=manual_key,
@@ -213,7 +238,7 @@ class ManualHistoricWriter:
                     entity,
                     entry,
                     product_type,
-                    TxType.REPAYMENT,
+                    TxType.SELL if is_stake(entry) else TxType.REPAYMENT,
                     repaid_amount,
                     Dezimal(0),
                     Dezimal(0),
@@ -279,6 +304,15 @@ class ManualHistoricWriter:
                 maturity=entry.maturity,
                 type=entry.type,
             )
+        if product_type == ProductType.ALTERNATIVE:
+            return AlternativeEntry(
+                **common,
+                structure=entry.structure,
+                category=entry.category,
+                interest_rate=entry.interest_rate,
+                maturity=entry.maturity,
+                info=entry.info,
+            )
         return RealEstateCFEntry(
             **common,
             interest_rate=entry.interest_rate,
@@ -308,7 +342,7 @@ def make_investment_tx(
         amount=amount,
         currency=entry.currency,
         type=tx_type,
-        date=tx_date,
+        date=tx_date if tx_date.tzinfo else tx_date.replace(tzinfo=tzlocal()),
         entity=entity,
         source=DataSource.MANUAL,
         product_type=product_type,
@@ -317,6 +351,8 @@ def make_investment_tx(
     )
     if product_type == ProductType.FACTORING:
         return FactoringTx(**common)
+    if product_type == ProductType.ALTERNATIVE:
+        return AlternativeTx(**common)
     return RealEstateCFTx(**common)
 
 

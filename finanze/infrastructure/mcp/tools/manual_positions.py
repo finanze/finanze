@@ -18,6 +18,11 @@ from domain.manual_entry_options import (
 from domain.manual_holdings import HOLDING_PRODUCT_TYPES, InvalidManualTrade
 from domain.global_position import (
     AccountType,
+    AlternativeCategory,
+    AlternativeDetail,
+    AlternativeInterestPayment,
+    AlternativeState,
+    AlternativeStructure,
     AssetType,
     CardType,
     EquityType,
@@ -240,6 +245,57 @@ class RealEstateCFInput(BaseModel):
     extended_interest_rate: Rate
 
 
+class AlternativeInfoInput(BaseModel):
+    """Details that are only shown."""
+
+    shares: Amount
+    entry_company_value: Optional[Decimal] = Field(
+        default=None,
+        ge=0,
+        description="Worth of the whole company when it was bought, not of the stake.",
+    )
+    company_value: Optional[Decimal] = Field(
+        default=None, ge=0, description="Worth of the whole company today."
+    )
+    tax_relief: Optional[bool] = None
+    variable_interest: Optional[bool] = None
+    interest_payment: Optional[AlternativeInterestPayment] = None
+
+
+class AlternativeInput(BaseModel):
+    """Alternative investment: a stake whose worth moves (EQUITY: startups, films, collectibles...) or a loan to a project (LENDING). Required on create: name, structure, category, amount, currency and start."""
+
+    required_on_create: ClassVar[tuple[str, ...]] = (
+        "name",
+        "structure",
+        "category",
+        "amount",
+        "currency",
+        "start",
+    )
+    product_type: Literal["ALTERNATIVE"]
+    name: Optional[str] = None
+    structure: Optional[AlternativeStructure] = None
+    category: Optional[AlternativeCategory] = None
+    amount: Amount
+    pending_amount: Optional[Decimal] = Field(
+        default=None,
+        ge=0,
+        description="Capital not recovered yet. Defaults to the amount.",
+    )
+    market_value: Optional[Decimal] = Field(
+        default=None,
+        ge=0,
+        description="EQUITY only: what the stake is worth today, kept as a valuation. Without it, it is worth what it cost.",
+    )
+    currency: Currency
+    start: Optional[date] = None
+    state: Optional[AlternativeState] = None
+    interest_rate: Rate
+    maturity: Optional[date] = None
+    info: Optional[AlternativeInfoInput] = None
+
+
 class LoanInput(BaseModel):
     """Loan or mortgage. Required on create: type, currency, loan_amount, principal_outstanding, current_installment, interest_rate, creation and maturity."""
 
@@ -333,6 +389,7 @@ PositionInput = Annotated[
         DepositInput,
         FactoringInput,
         RealEstateCFInput,
+        AlternativeInput,
         LoanInput,
         CreditInput,
         CryptoInput,
@@ -351,6 +408,7 @@ ManualProductType = Literal[
     "DEPOSIT",
     "FACTORING",
     "REAL_ESTATE_CF",
+    "ALTERNATIVE",
     "LOAN",
     "CREDIT",
     "CRYPTO",
@@ -363,12 +421,14 @@ _DATETIME_FIELDS = {
     ProductType.DEPOSIT: "creation",
     ProductType.FACTORING: "start",
     ProductType.REAL_ESTATE_CF: "start",
+    ProductType.ALTERNATIVE: "start",
 }
 _UPPERCASE_FIELDS = ("currency", "investment_currency", "symbol", "ticker", "isin")
 _INVESTMENT_TYPES = {
     ProductType.DEPOSIT,
     ProductType.FACTORING,
     ProductType.REAL_ESTATE_CF,
+    ProductType.ALTERNATIVE,
 }
 _QUANTITY_FIELDS = {
     ProductType.FUND: "shares",
@@ -401,6 +461,9 @@ def _payload(entry) -> dict:
     data = _plain(entry)
     if "manual_data" in data and data["manual_data"] is None:
         data["manual_data"] = {}
+    if isinstance(entry, AlternativeDetail):
+        # a value that is sent is a new valuation
+        data.pop("market_value")
     return data
 
 
@@ -598,7 +661,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         create_investment_tx: Annotated[
             bool,
             Field(
-                description="When creating a DEPOSIT, FACTORING or REAL_ESTATE_CF entry, also register its investment transaction on its start date."
+                description="When creating a DEPOSIT, FACTORING, REAL_ESTATE_CF or ALTERNATIVE entry, also register its investment transaction on its start date."
             ),
         ] = True,
         purchases: Annotated[

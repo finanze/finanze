@@ -37,6 +37,7 @@ GOAL_PRODUCT_TYPES = {
     ProductType.DEPOSIT,
     ProductType.FACTORING,
     ProductType.REAL_ESTATE_CF,
+    ProductType.ALTERNATIVE,
 }
 
 ASSET_GOAL_PRODUCT_TYPES = {

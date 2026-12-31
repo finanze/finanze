@@ -322,7 +322,11 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 asset.product_type.value
                 for asset in assets
                 if asset.product_type
-                in {ProductType.FACTORING, ProductType.REAL_ESTATE_CF}
+                in {
+                    ProductType.FACTORING,
+                    ProductType.REAL_ESTATE_CF,
+                    ProductType.ALTERNATIVE,
+                }
             }
         )
         if not product_types or not entity_ids:

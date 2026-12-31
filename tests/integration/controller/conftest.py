@@ -171,6 +171,9 @@ from application.use_cases.manual_deposit_common import ManualDepositLedger
 from application.use_cases.manual_historic_common import ManualHistoricWriter
 from application.use_cases.update_position import UpdatePositionImpl
 from application.use_cases.add_manual_transaction import AddManualTransactionImpl
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from application.use_cases.unsettle_manual_investment import (
     UnsettleManualInvestmentImpl,
 )
@@ -459,6 +462,7 @@ async def app(tmp_path):
         virtual_import_registry,
         manual_position_snapshot_writer,
         transaction_handler_port,
+        AsyncMock(spec=AlternativeValuationLedger),
     )
     delete_manual_historic_entry_uc = DeleteManualHistoricEntryImpl(
         historic_port,

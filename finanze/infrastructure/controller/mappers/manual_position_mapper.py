@@ -24,6 +24,14 @@ from domain.global_position import (
     Account,
     Accounts,
     AccountType,
+    AlternativeCategory,
+    AlternativeDetail,
+    AlternativeInfo,
+    AlternativeInterestPayment,
+    AlternativeInvestments,
+    AlternativeState,
+    AlternativeStructure,
+    AlternativeValueSource,
     AssetType,
     Card,
     Cards,
@@ -251,6 +259,54 @@ def _map_real_estate_cf(entries: list[dict]) -> RealEstateCFInvestments:
             )
         )
     return RealEstateCFInvestments(result)
+
+
+def _map_alternative_info(raw: dict | None) -> AlternativeInfo | None:
+    if not raw:
+        return None
+    info = AlternativeInfo(
+        shares=_dez(raw.get("shares")),
+        entry_company_value=_dez(raw.get("entry_company_value")),
+        company_value=_dez(raw.get("company_value")),
+        tax_relief=bool(raw.get("tax_relief", False)),
+        variable_interest=bool(raw.get("variable_interest", False)),
+        interest_payment=AlternativeInterestPayment(raw["interest_payment"])
+        if raw.get("interest_payment")
+        else None,
+    )
+    return info if info != AlternativeInfo() else None
+
+
+def _map_alternatives(entries: list[dict]) -> AlternativeInvestments:
+    result = []
+    for e in entries:
+        for req in ("name", "structure", "category", "amount", "currency", "start"):
+            if e.get(req) in (None, ""):
+                raise MissingFieldsError([req])
+        value = _dez(e.get("market_value"))
+        result.append(
+            AlternativeDetail(
+                id=_uuid(e.get("id")),
+                key=e.get("key"),
+                name=e["name"],
+                structure=AlternativeStructure(e["structure"]),
+                category=AlternativeCategory(e["category"]),
+                state=AlternativeState(e.get("state") or AlternativeState.ACTIVE),
+                amount=_dez(e["amount"]),
+                pending_amount=_dez(e.get("pending_amount")),
+                market_value=value,
+                value_source=AlternativeValueSource.COST
+                if value is None
+                else AlternativeValueSource.VALUATION,
+                currency=e["currency"],
+                start=_dt(e["start"]),
+                interest_rate=_dez(e.get("interest_rate"), 6),
+                maturity=_date(e.get("maturity") or None),
+                info=_map_alternative_info(e.get("info")),
+                source=DataSource.MANUAL,
+            )
+        )
+    return AlternativeInvestments(result)
 
 
 def _map_factoring(entries: list[dict]) -> FactoringInvestments:
@@ -510,6 +566,7 @@ _MAPPER_DISPATCH = {
     ProductType.FUND: _map_funds,
     ProductType.REAL_ESTATE_CF: _map_real_estate_cf,
     ProductType.FACTORING: _map_factoring,
+    ProductType.ALTERNATIVE: _map_alternatives,
     ProductType.DEPOSIT: _map_deposits,
     ProductType.LOAN: _map_loans,
     ProductType.STOCK_ETF: _map_stocks,

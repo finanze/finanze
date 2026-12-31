@@ -18,6 +18,7 @@ from domain.global_position import (
 from domain.transactions import (
     AccountTx,
     AccountTxSelection,
+    AlternativeTx,
     BaseInvestmentTx,
     BaseTx,
     CryptoCurrencyTx,
@@ -258,6 +259,14 @@ def _map_investment_row(
             retentions=Dezimal(row["retentions"]),
             retentions_estimated=bool(row["retentions_estimated"]),
         )
+    elif row["product_type"] == ProductType.ALTERNATIVE.value:
+        return AlternativeTx(
+            **common,
+            net_amount=Dezimal(row["net_amount"]),
+            fees=Dezimal(row["fees"]),
+            retentions=Dezimal(row["retentions"]),
+            retentions_estimated=bool(row["retentions_estimated"]),
+        )
     elif row["product_type"] == ProductType.DEPOSIT.value:
         return DepositTx(
             **common,
@@ -311,7 +320,9 @@ class TransactionSQLRepository(TransactionPort):
                     "net_amount": None,
                     "fees": None,
                     "retentions": None,
-                    "retentions_estimated": isinstance(tx, RealEstateCFTx)
+                    "retentions_estimated": isinstance(
+                        tx, (RealEstateCFTx, AlternativeTx)
+                    )
                     and tx.retentions_estimated,
                     "order_date": None,
                     "linked_tx": None,
@@ -419,7 +430,9 @@ class TransactionSQLRepository(TransactionPort):
                             "iban": str(tx.iban) if tx.iban else None,
                         }
                     )
-                elif isinstance(tx, (FactoringTx, RealEstateCFTx, DepositTx)):
+                elif isinstance(
+                    tx, (FactoringTx, RealEstateCFTx, AlternativeTx, DepositTx)
+                ):
                     entry.update(
                         {
                             "net_amount": str(tx.net_amount)

@@ -38,6 +38,7 @@ async def settle_manual_investment(settle_uc: SettleManualInvestment):
             fees=_dez(body.get("fees")) or Dezimal(0),
             retentions=_dez(body.get("retentions")) or Dezimal(0),
             pending_capital=_dez(body.get("pending_capital")) or Dezimal(0),
+            proceeds=_dez(body.get("proceeds")),
             create_investment_tx=bool(body.get("create_investment_tx", False)),
         )
     except (KeyError, ValueError, TypeError) as e:

@@ -6,6 +6,7 @@ def compute_return_values(related_inv_txs):
     repayment_txs = [tx for tx in related_inv_txs if tx.type == TxType.REPAYMENT]
     interest_txs = [tx for tx in related_inv_txs if tx.type == TxType.INTEREST]
     dividend_txs = [tx for tx in related_inv_txs if tx.type == TxType.DIVIDEND]
+    sell_txs = [tx for tx in related_inv_txs if tx.type == TxType.SELL]
 
     returned, repaid, fees, retentions, interests, net_return = (
         Dezimal(0),
@@ -57,5 +58,20 @@ def compute_return_values(related_inv_txs):
 
         net_return += total_dividends - dividend_fees - dividend_retentions
         returned += total_dividends
+
+    if sell_txs:
+        sell_fees = sum([tx.fees for tx in sell_txs], start=Dezimal(0))
+        sell_retentions = sum([tx.retentions for tx in sell_txs], start=Dezimal(0))
+        sold = sum([tx.amount for tx in sell_txs], start=Dezimal(0))
+
+        fees += sell_fees
+        retentions += sell_retentions
+
+        net_return += sold - sell_fees - sell_retentions
+        returned += sold
+
+        last_sell = max(tx.date for tx in sell_txs)
+        if last_return_tx is None or last_sell > last_return_tx:
+            last_return_tx = last_sell
 
     return fees, interests, net_return, repaid, retentions, returned, last_return_tx

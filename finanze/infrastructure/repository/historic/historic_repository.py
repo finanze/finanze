@@ -8,8 +8,13 @@ from application.ports.historic_port import HistoricPort
 from domain.dezimal import Dezimal
 from domain.entity import Entity
 from domain.fetch_record import DataSource
-from domain.global_position import ProductType
+from domain.global_position import (
+    AlternativeCategory,
+    AlternativeStructure,
+    ProductType,
+)
 from domain.historic import (
+    AlternativeEntry,
     BaseHistoricEntry,
     FactoringEntry,
     Historic,
@@ -18,6 +23,10 @@ from domain.historic import (
     RealEstateCFEntry,
 )
 from domain.transactions import BaseInvestmentTx
+from infrastructure.repository.alternatives.info_mapper import (
+    dump_alternative_info,
+    load_alternative_info,
+)
 from infrastructure.repository.db.client import DBClient
 from infrastructure.repository.historic.queries import HistoricQueries
 from infrastructure.repository.transaction.transaction_repository import (
@@ -81,6 +90,19 @@ def _map_historic_row(row) -> BaseHistoricEntry:
             type=row["type"],
             business_type=row["business_type"],
         )
+    elif common["product_type"] == ProductType.ALTERNATIVE:
+        return AlternativeEntry(
+            **common,
+            structure=AlternativeStructure(row["business_type"]),
+            category=AlternativeCategory(row["type"]),
+            interest_rate=Dezimal(row["interest_rate"])
+            if row["interest_rate"]
+            else None,
+            maturity=datetime.fromisoformat(row["maturity"]).date()
+            if row["maturity"]
+            else None,
+            info=load_alternative_info(row["info"]),
+        )
     else:
         raise ValueError(f"Unsupported historic product type: {common['product_type']}")
 
@@ -129,6 +151,7 @@ class HistoricSQLRepository(HistoricPort):
                     else None,
                     "source": entry.source.value,
                     "manual_key": entry.manual_key,
+                    "info": None,
                 }
 
                 if isinstance(entry, FactoringEntry):
@@ -148,6 +171,20 @@ class HistoricSQLRepository(HistoricPort):
                             "extended_maturity": entry.extended_maturity,
                             "type": entry.type,
                             "business_type": entry.business_type,
+                        }
+                    )
+                elif isinstance(entry, AlternativeEntry):
+                    base_data.update(
+                        {
+                            "interest_rate": str(entry.interest_rate)
+                            if entry.interest_rate is not None
+                            else None,
+                            "maturity": entry.maturity.isoformat()
+                            if entry.maturity
+                            else None,
+                            "type": entry.category.value,
+                            "business_type": entry.structure.value,
+                            "info": dump_alternative_info(entry.info),
                         }
                     )
 

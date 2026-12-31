@@ -9,13 +9,13 @@ class HistoricQueries(str, Enum):
                                          retentions, interests, state, entity_id, product_type,
                                          interest_rate, gross_interest_rate, maturity,
                                          extended_maturity, type, business_type, created_at,
-                                         entity_account_id, source, manual_key)
+                                         entity_account_id, source, manual_key, info)
         VALUES (:id, :name, :invested, :repaid, :returned, :currency, :last_invest_date,
                 :last_tx_date, :effective_maturity, :net_return, :fees,
                 :retentions, :interests, :state, :entity_id, :product_type,
                 :interest_rate, :gross_interest_rate, :maturity,
                 :extended_maturity, :type, :business_type, :created_at,
-                :entity_account_id, :source, :manual_key)
+                :entity_account_id, :source, :manual_key, :info)
     """
 
     INSERT_HISTORIC_TX = """

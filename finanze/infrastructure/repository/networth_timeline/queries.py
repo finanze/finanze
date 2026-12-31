@@ -59,6 +59,8 @@ class NetworthTimelineQueries(str, Enum):
         UNION ALL
         SELECT global_position_id, 'REAL_ESTATE_CF', currency, pending_amount, NULL, NULL, NULL, NULL FROM real_estate_cf_positions
         UNION ALL
+        SELECT global_position_id, 'ALTERNATIVE', currency, market_value, NULL, NULL, NULL, NULL FROM alternative_positions
+        UNION ALL
         SELECT global_position_id, 'CROWDLENDING', currency, total, NULL, NULL, NULL, NULL FROM crowdlending_positions
         UNION ALL
         SELECT global_position_id, 'CRYPTO', currency, market_value, NULL, NULL, NULL, NULL FROM crypto_currency_positions

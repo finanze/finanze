@@ -19,6 +19,12 @@ from domain.entity import Entity, EntityOrigin, EntityType
 from domain.fetch_record import DataSource
 from domain.forecast import ForecastRequest
 from domain.global_position import (
+    AlternativeCategory,
+    AlternativeDetail,
+    AlternativeInfo,
+    AlternativeInterestPayment,
+    AlternativeInvestments,
+    AlternativeStructure,
     Deposit,
     Deposits,
     FactoringDetail,
@@ -186,6 +192,71 @@ class TestLiquidateRecf:
         assert len(gp.products[ProductType.REAL_ESTATE_CF].entries) == 1
         assert gp.products[ProductType.REAL_ESTATE_CF].entries[0] is kept
         assert "EUR" in cash_delta
+
+
+class TestLiquidateAlternatives:
+    @staticmethod
+    def _run(target, **changes):
+        entry = AlternativeDetail(
+            **{
+                "id": uuid4(),
+                "name": "A Film",
+                "structure": AlternativeStructure.LENDING,
+                "category": AlternativeCategory.AUDIOVISUAL,
+                "amount": Dezimal(1000),
+                "pending_amount": Dezimal(600),
+                "currency": "EUR",
+                "start": datetime(2025, 3, 1),
+                "interest_rate": Dezimal("0.10"),
+                "profitability": Dezimal("0.10"),
+                "maturity": date(2026, 3, 1),
+                **changes,
+            }
+        )
+        gp = GlobalPosition(
+            id=uuid4(),
+            entity=_entity(),
+            products={ProductType.ALTERNATIVE: AlternativeInvestments([entry])},
+        )
+        cash_delta = {}
+        _forecast_impl()._liquidate_alternatives(
+            gp, target, Dezimal("0.19"), cash_delta
+        )
+        return gp.products[ProductType.ALTERNATIVE].entries, cash_delta
+
+    def test_a_loan_is_collected_when_it_ends(self):
+        entries, cash = self._run(date(2026, 3, 1))
+
+        assert entries == []
+        assert cash == {"EUR": Dezimal("648.6")}
+
+    def test_interest_paid_along_the_way_only_counts_from_today(self):
+        maturity = date.today() + relativedelta(days=73)
+
+        _, cash = self._run(
+            maturity,
+            start=datetime(2020, 1, 1),
+            maturity=maturity,
+            profitability=None,
+            info=AlternativeInfo(interest_payment=AlternativeInterestPayment.QUARTERLY),
+        )
+
+        # 600 lent at 10% for a fifth of a year, minus 19% of taxes
+        assert cash == {"EUR": Dezimal("609.72")}
+
+    @pytest.mark.parametrize(
+        "target, changes",
+        [
+            (date(2026, 2, 28), {}),
+            (date(2030, 1, 1), {"maturity": None}),
+            (date(2030, 1, 1), {"structure": AlternativeStructure.EQUITY}),
+        ],
+    )
+    def test_everything_else_is_kept(self, target, changes):
+        entries, cash = self._run(target, **changes)
+
+        assert len(entries) == 1
+        assert cash == {}
 
 
 class TestInterestWithholding:

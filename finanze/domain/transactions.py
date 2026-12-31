@@ -217,6 +217,14 @@ class RealEstateCFTx(BaseInvestmentTx):
 
 
 @dataclass(kw_only=True)
+class AlternativeTx(BaseInvestmentTx):
+    fees: Dezimal
+    retentions: Dezimal
+    retentions_estimated: bool = False
+    net_amount: Optional[Dezimal] = None
+
+
+@dataclass(kw_only=True)
 class DepositTx(BaseInvestmentTx):
     fees: Dezimal
     retentions: Dezimal

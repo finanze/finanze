@@ -217,6 +217,21 @@ class ManualInvestmentNotFound(Exception):
         super().__init__(f"Manual investment not found: {entry_id}")
 
 
+class AlternativeInvestmentNotFound(Exception):
+    def __init__(self, key: str):
+        super().__init__(f"Alternative investment not found: {key}")
+
+
+class AlternativeValuationNotFound(Exception):
+    def __init__(self, valuation_id):
+        super().__init__(f"Alternative valuation not found: {valuation_id}")
+
+
+class InvalidAlternativeValuation(Exception):
+    def __init__(self, reason: str):
+        super().__init__(f"Invalid valuation: {reason}")
+
+
 class InvalidDepositSettlement(Exception):
     def __init__(self, reason: str):
         self.reason = reason

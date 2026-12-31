@@ -5,6 +5,9 @@ from uuid import uuid4
 import pytest
 from dateutil.tz import tzlocal
 
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from application.use_cases.manual_historic_common import (
     SETTLEMENT_TX_REF_PREFIX,
 )
@@ -152,6 +155,7 @@ def _build_uc(entry, position=None):
         virtual_import_registry=registry,
         snapshot_writer=snapshot_writer,
         transaction_handler_port=_make_transaction_handler(),
+        valuation_ledger=AsyncMock(spec=AlternativeValuationLedger),
     )
     return uc, {
         "historic_port": historic_port,

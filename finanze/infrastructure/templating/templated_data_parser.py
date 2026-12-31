@@ -15,6 +15,8 @@ from domain.export import NumberFormat
 from domain.global_position import (
     Account,
     Accounts,
+    AlternativeDetail,
+    AlternativeInvestments,
     Card,
     Cards,
     CryptoCurrencies,
@@ -62,6 +64,7 @@ from domain.template_header_aliases import normalize_header
 from domain.transactions import (
     MAX_COUNTERPARTY_LENGTH,
     AccountTx,
+    AlternativeTx,
     BaseTx,
     CryptoCurrencyTx,
     DepositTx,
@@ -334,6 +337,7 @@ class TemplateDataParser(TemplateParserPort):
         ProductType.STOCK_ETF: (StockInvestments, StockDetail),
         ProductType.FACTORING: (FactoringInvestments, FactoringDetail),
         ProductType.REAL_ESTATE_CF: (RealEstateCFInvestments, RealEstateCFDetail),
+        ProductType.ALTERNATIVE: (AlternativeInvestments, AlternativeDetail),
         ProductType.CRYPTO: (CryptoCurrencies, CryptoCurrencyWallet),
     }
 
@@ -344,6 +348,7 @@ class TemplateDataParser(TemplateParserPort):
         ProductType.FUND_PORTFOLIO: FundPortfolioTx,
         ProductType.CRYPTO: CryptoCurrencyTx,
         ProductType.REAL_ESTATE_CF: RealEstateCFTx,
+        ProductType.ALTERNATIVE: AlternativeTx,
         ProductType.FACTORING: FactoringTx,
         ProductType.DEPOSIT: DepositTx,
     }

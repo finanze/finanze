@@ -136,6 +136,12 @@ class LazyComponents:
         from infrastructure.repository.historic.historic_repository import (
             HistoricSQLRepository as HistoricRepository,
         )
+        from infrastructure.repository.alternatives.alternative_valuation_repository import (
+            AlternativeValuationRepository,
+        )
+        from application.use_cases.alternative_valuation_common import (
+            AlternativeValuationLedger,
+        )
         from infrastructure.repository.crypto.crypto_asset_repository import (
             CryptoAssetRegistryRepository,
         )
@@ -433,6 +439,12 @@ class LazyComponents:
         from application.use_cases.delete_manual_historic_entry import (
             DeleteManualHistoricEntryImpl,
         )
+        from application.use_cases.save_alternative_valuation import (
+            SaveAlternativeValuationImpl,
+        )
+        from application.use_cases.delete_alternative_valuation import (
+            DeleteAlternativeValuationImpl,
+        )
         from application.use_cases.get_historic import GetHistoricImpl
         from application.use_cases.get_instruments import GetInstrumentsImpl
         from application.use_cases.get_instrument_info import GetInstrumentInfoImpl
@@ -574,6 +586,10 @@ class LazyComponents:
             sessions_repo = SessionsRepository(client=db_client)
 
         historic_repo = HistoricRepository(client=db_client)
+        alternative_valuation_repo = AlternativeValuationRepository(client=db_client)
+        alternative_valuation_ledger = AlternativeValuationLedger(
+            alternative_valuation_repo
+        )
         crypto_asset_repo = CryptoAssetRegistryRepository(client=db_client)
         temp_repo = TemplateRepository(client=db_client)
         tx_label_repo = TransactionLabelRepository(client=db_client)
@@ -626,6 +642,7 @@ class LazyComponents:
                 transaction_labeler=transaction_labeler,
                 stock_identity_port=StockIdentityRepository(client=db_client),
                 error_reporter=self._core.error_reporter,
+                valuation_ledger=alternative_valuation_ledger,
             )
             self.fetch_crypto = FetchCryptoDataImpl(
                 d.position_repo,
@@ -917,6 +934,20 @@ class LazyComponents:
             manual_historic_writer,
             manual_deposit_ledger,
             manual_holding_ledger,
+            alternative_valuation_repo,
+        )
+        self.save_alternative_valuation = SaveAlternativeValuationImpl(
+            alternative_valuation_repo,
+            alternative_valuation_ledger,
+            d.position_repo,
+            d.virtual_repo,
+            manual_position_snapshot_writer,
+            d.tx_handler,
+        )
+        self.delete_alternative_valuation = DeleteAlternativeValuationImpl(
+            alternative_valuation_repo,
+            alternative_valuation_ledger,
+            d.tx_handler,
         )
         self.trade_manual_position = TradeManualPositionImpl(
             manual_holding_ledger, self.up_pos, d.tx_handler
@@ -1037,6 +1068,7 @@ class LazyComponents:
             d.virtual_repo,
             manual_position_snapshot_writer,
             d.tx_handler,
+            alternative_valuation_ledger,
         )
         self.unsettle_manual_inv = UnsettleManualInvestmentImpl(
             historic_repo,
@@ -1045,6 +1077,7 @@ class LazyComponents:
             d.virtual_repo,
             manual_position_snapshot_writer,
             d.tx_handler,
+            alternative_valuation_ledger,
         )
         self.delete_manual_historic = DeleteManualHistoricEntryImpl(
             historic_repo,

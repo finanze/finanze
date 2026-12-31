@@ -8,8 +8,13 @@ from application.ports.position_port import PositionPort
 from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.ports.transaction_port import TransactionPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from application.use_cases.manual_historic_common import (
+    ALTERNATIVE_KEY_PREFIX,
     ManualHistoricWriter,
+    entry_state,
     is_settlement_tx,
     load_manual_position,
 )
@@ -25,6 +30,10 @@ from domain.exception.exceptions import (
 )
 from domain.fetch_record import DataSource
 from domain.global_position import (
+    AlternativeDetail,
+    AlternativeInvestments,
+    AlternativeState,
+    AlternativeStructure,
     FactoringDetail,
     FactoringInvestments,
     ProductType,
@@ -33,6 +42,7 @@ from domain.global_position import (
 )
 from domain.historic import (
     FINAL_HISTORIC_STATES,
+    AlternativeEntry,
     FactoringEntry,
     RealEstateCFEntry,
     UnsettleManualInvestmentRequest,
@@ -41,6 +51,12 @@ from domain.transactions import TxType
 from domain.use_cases.unsettle_manual_investment import UnsettleManualInvestment
 
 RESTORED_STATE = "FUNDED"
+
+CONTAINERS = {
+    ProductType.FACTORING: FactoringInvestments,
+    ProductType.REAL_ESTATE_CF: RealEstateCFInvestments,
+    ProductType.ALTERNATIVE: AlternativeInvestments,
+}
 
 
 class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
@@ -52,6 +68,7 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
         virtual_import_registry: VirtualImportRegistry,
         snapshot_writer: ManualPositionSnapshotWriter,
         transaction_handler_port: TransactionHandlerPort,
+        valuation_ledger: AlternativeValuationLedger,
     ):
         self._historic_port = historic_port
         self._position_port = position_port
@@ -59,6 +76,7 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
         self._virtual_import_registry = virtual_import_registry
         self._snapshot_writer = snapshot_writer
         self._transaction_handler_port = transaction_handler_port
+        self._valuation_ledger = valuation_ledger
         self._tx_helper = ManualTransactionVirtualImportHelper(virtual_import_registry)
 
     async def execute(self, request: UnsettleManualInvestmentRequest):
@@ -79,7 +97,7 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
 
         repaid = Dezimal(0)
         for tx in kept:
-            if tx.type == TxType.REPAYMENT:
+            if tx.type in (TxType.REPAYMENT, TxType.SELL):
                 repaid += tx.amount
 
         detail = self._reconstruct_detail(entry, product_type, repaid)
@@ -92,13 +110,13 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
 
         container = position.products.get(product_type)
         if container is None:
-            container = (
-                FactoringInvestments(entries=[])
-                if product_type == ProductType.FACTORING
-                else RealEstateCFInvestments(entries=[])
-            )
+            container = CONTAINERS[product_type](entries=[])
             position.products[product_type] = container
         container.entries = list(container.entries) + [detail]
+        if isinstance(detail, AlternativeDetail):
+            await self._valuation_ledger.apply(
+                entity.id, None, AlternativeInvestments(entries=[detail])
+            )
 
         position.id = uuid4()
         position.date = datetime.now(tzlocal())
@@ -110,7 +128,7 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
             detail,
             product_type,
             entry_id=entry.id,
-            state=detail.state,
+            state=entry_state(detail),
             effective_maturity=None,
             related_txs=kept,
             manual_key=manual_key,
@@ -166,6 +184,26 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
                 business_type=entry.business_type,
                 last_invest_date=entry.last_invest_date,
                 extended_maturity=entry.extended_maturity,
+                source=DataSource.MANUAL,
+            )
+        if isinstance(entry, AlternativeEntry):
+            sold_part = repaid > 0 and entry.structure == AlternativeStructure.EQUITY
+            return AlternativeDetail(
+                id=uuid4(),
+                key=entry.manual_key.removeprefix(ALTERNATIVE_KEY_PREFIX),
+                name=entry.name,
+                structure=entry.structure,
+                category=entry.category,
+                state=AlternativeState.PARTIALLY_SOLD
+                if sold_part
+                else AlternativeState.ACTIVE,
+                amount=entry.invested,
+                pending_amount=max(entry.invested - repaid, Dezimal(0)),
+                currency=entry.currency,
+                start=start,
+                interest_rate=entry.interest_rate,
+                maturity=entry.maturity,
+                info=entry.info,
                 source=DataSource.MANUAL,
             )
         raise ManualHistoricEntryNotFound(entry.id)

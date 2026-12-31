@@ -42,6 +42,7 @@ async def partial_amortize_manual_investment(
             interests=_dez(body.get("interests")) or Dezimal(0),
             fees=_dez(body.get("fees")) or Dezimal(0),
             retentions=_dez(body.get("retentions")) or Dezimal(0),
+            remaining_value=_dez(body.get("remaining_value")),
             create_investment_tx=bool(body.get("create_investment_tx", False)),
         )
     except (KeyError, ValueError, TypeError) as e:

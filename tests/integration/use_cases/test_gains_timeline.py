@@ -98,6 +98,11 @@ _SCHEMA = """
         currency CHAR(3), pending_amount TEXT, interest_rate TEXT, start DATETIME,
         maturity DATE, extended_maturity DATE, extended_interest_rate TEXT
     );
+    CREATE TABLE alternative_positions (
+        id CHAR(36) PRIMARY KEY, global_position_id CHAR(36), name TEXT,
+        currency CHAR(3), pending_amount TEXT, market_value TEXT,
+        interest_rate TEXT, start DATETIME, maturity DATE
+    );
     CREATE TABLE investment_transactions (
         id CHAR(36) PRIMARY KEY, ref TEXT, entity_id CHAR(36),
         entity_account_id CHAR(36), source TEXT, product_type TEXT, type TEXT,

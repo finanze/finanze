@@ -230,6 +230,32 @@ class GainsTimelineQueries(str, Enum):
              NULL AS piece_key,
              NULL AS cost_currency
         FROM real_estate_cf_positions
+        UNION ALL
+        SELECT global_position_id,
+               'ALTERNATIVE' AS product_type,
+               name AS asset_key,
+               NULL AS portfolio_name,
+               NULL AS equity_type,
+               currency,
+               market_value,
+               NULL AS quantity,
+               NULL AS quantity_unit,
+               NULL AS commodity_type,
+               NULL AS weight,
+               NULL AS weight_unit,
+               pending_amount AS cost_basis,
+               interest_rate,
+               start AS start_date,
+               maturity,
+               NULL AS extended_maturity,
+               NULL AS extended_interest_rate,
+             NULL AS late_interest_rate,
+             NULL AS wallet_id,
+             NULL AS purchase_date,
+             NULL AS piece_row_id,
+             NULL AS piece_key,
+             NULL AS cost_currency
+        FROM alternative_positions
     """
 
     # what a movement does not say about its asset is taken from the snapshots that
@@ -480,21 +506,29 @@ class GainsTimelineQueries(str, Enum):
                h.name AS asset_key,
                COALESCE(h.effective_maturity, h.last_tx_date) AS date,
                h.currency,
-               COALESCE(
-                   h.returned,
-                   COALESCE(h.repaid, '0') + COALESCE(h.interests, '0')
-               ) - COALESCE(h.fees, '0') - COALESCE(h.retentions, '0') AS net_proceeds
+               CASE WHEN r.last_date IS NULL THEN
+                   COALESCE(
+                       h.returned,
+                       COALESCE(h.repaid, '0') + COALESCE(h.interests, '0')
+                   ) - COALESCE(h.fees, '0') - COALESCE(h.retentions, '0')
+               ELSE 0 END AS net_proceeds
         FROM investment_historic h
+            LEFT JOIN (
+                SELECT ht.historic_entry_id, MAX(substr(it.date, 1, 10)) AS last_date
+                FROM investment_historic_txs ht
+                    JOIN investment_transactions it ON it.id = ht.tx_id
+                WHERE it.type IN ('REPAYMENT', 'INTEREST', 'SELL')
+                   OR it.ref LIKE 'manual-settlement-%'
+                GROUP BY ht.historic_entry_id
+            ) r ON r.historic_entry_id = h.id
         WHERE h.state IN ('COMPLETED', 'DEFAULTED')
-          AND NOT EXISTS (
-              SELECT 1
-              FROM investment_historic_txs ht
-                  JOIN investment_transactions it ON it.id = ht.tx_id
-              WHERE ht.historic_entry_id = h.id
-                AND (
-                    it.type IN ('REPAYMENT', 'INTEREST')
-                    OR it.ref LIKE 'manual-settlement-%'
-                )
+          -- its movements tell what came back, but not that the rest was lost
+          AND (
+              r.last_date IS NULL
+              OR (
+                  h.state = 'DEFAULTED'
+                  AND r.last_date < substr(h.effective_maturity, 1, 10)
+              )
           )
     """
 

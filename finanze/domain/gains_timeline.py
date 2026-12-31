@@ -21,6 +21,7 @@ GAINS_PRODUCT_TYPES = frozenset(
         ProductType.DEPOSIT,
         ProductType.FACTORING,
         ProductType.REAL_ESTATE_CF,
+        ProductType.ALTERNATIVE,
     }
 )
 

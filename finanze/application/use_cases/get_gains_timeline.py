@@ -96,7 +96,10 @@ _FIXED_INCOME_TYPES = {
     ProductType.DEPOSIT,
     ProductType.FACTORING,
     ProductType.REAL_ESTATE_CF,
+    ProductType.ALTERNATIVE,
 }
+# legs that give principal back
+_PRINCIPAL_RETURN_TYPES = {TxType.REPAYMENT, TxType.SELL}
 _INFLOW_TYPES = {
     TxType.BUY,
     TxType.RIGHT_ISSUE,
@@ -296,7 +299,8 @@ class _FixedIncomeBackfill:
     def valuation_at(self, day: date) -> Optional[AssetValuation]:
         if not self.start <= day <= self.end:
             return None
-        principal = self.valuation.market_value - sum(
+        # the cost, as a stake may have been valued since
+        principal = (self.valuation.cost_basis or self.valuation.market_value) - sum(
             (
                 change
                 for change_day, change in self.principal_changes
@@ -3647,17 +3651,21 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         ] = defaultdict(list)
         for flow in flows:
             if flow.product_type not in _FIXED_INCOME_TYPES or (
-                flow.transaction_type not in (TxType.INVESTMENT, TxType.REPAYMENT)
+                flow.transaction_type != TxType.INVESTMENT
+                and flow.transaction_type not in _PRINCIPAL_RETURN_TYPES
             ):
                 continue
             is_investment = flow.transaction_type == TxType.INVESTMENT
-            principal_legs[self._identity_key(self._flow_identity(flow))].append(
-                (
-                    flow.moment.date(),
-                    flow.amount if is_investment else -flow.amount,
-                    is_investment,
-                )
-            )
+            legs = principal_legs[self._identity_key(self._flow_identity(flow))]
+            if is_investment:
+                change = flow.amount
+            elif flow.transaction_type == TxType.SELL:
+                # a stake sold for more than it cost gives back its cost
+                put_in = sum((leg_change for _, leg_change, _ in legs), Dezimal(0))
+                change = -min(flow.amount, max(put_in, Dezimal(0)))
+            else:
+                change = -flow.amount
+            legs.append((flow.moment.date(), change, is_investment))
         backfills: dict[_AssetIdentity, _FixedIncomeBackfill] = {}
         for key, (first_day, identity, valuation) in first_seen.items():
             legs = principal_legs.get(key, [])
@@ -6364,7 +6372,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         for identity, flows in list(pending_flows.items()):
             asset_exists = identity in current_assets
             has_repayment = any(
-                flow.transaction_type == TxType.REPAYMENT for flow in flows
+                flow.transaction_type in _PRINCIPAL_RETURN_TYPES for flow in flows
             )
             if asset_exists and not has_repayment:
                 ready_flows = flows
@@ -6384,15 +6392,17 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     (
                         flow.amount
                         for flow in flows
-                        if flow.transaction_type == TxType.REPAYMENT
+                        if flow.transaction_type in _PRINCIPAL_RETURN_TYPES
                     ),
                     Dezimal(0),
                 )
-                principal_reduction = (
-                    previous.market_value - current_assets[identity].market_value
-                    if previous is not None
-                    else Dezimal(0)
+                principal = self._principal(previous)
+                principal_reduction = principal - self._principal(
+                    current_assets[identity] if previous is not None else None
                 )
+                if any(flow.transaction_type == TxType.SELL for flow in flows):
+                    # sold for more than it cost
+                    repayment_total = min(repayment_total, principal)
                 if principal_reduction + Dezimal("0.01") >= repayment_total:
                     ready_flows = flows
                 else:
@@ -6418,6 +6428,14 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             else:
                 del pending_flows[identity]
         return recorded_flows
+
+    @staticmethod
+    def _principal(valuation: Optional[AssetValuation]) -> Dezimal:
+        if valuation is None:
+            return Dezimal(0)
+        if valuation.cost_basis is not None:
+            return valuation.cost_basis
+        return valuation.market_value
 
     @staticmethod
     def _has_unobserved_inflow(

@@ -44,6 +44,12 @@ from domain.fetch_result import FetchResult, FetchResultCode
 from domain.gains_timeline import GainsMetrics, GainsTimeline, GainsTimelinePoint
 from domain.entity_login import LoginConfirmationType
 from domain.global_position import (
+    AlternativeCategory,
+    AlternativeDetail,
+    AlternativeInfo,
+    AlternativeInvestments,
+    AlternativeStructure,
+    AlternativeValueSource,
     Account,
     Accounts,
     AccountType,
@@ -279,6 +285,23 @@ def _manual_products():
                     type="LENDING",
                     state="FUNDED",
                     business_type="RESIDENTIAL",
+                    source=MANUAL,
+                )
+            ]
+        ),
+        ProductType.ALTERNATIVE: AlternativeInvestments(
+            [
+                AlternativeDetail(
+                    id=uuid4(),
+                    key="stake-key",
+                    name="Startup",
+                    structure=AlternativeStructure.EQUITY,
+                    category=AlternativeCategory.STARTUP,
+                    amount=Dezimal("1000"),
+                    market_value=Dezimal("1500"),
+                    currency="EUR",
+                    start=NOW,
+                    info=AlternativeInfo(tax_relief=True),
                     source=MANUAL,
                 )
             ]
@@ -865,6 +888,25 @@ class TestManualPositionTools:
                     "pending_amount": Dezimal("1500"),
                     "business_type": "RESIDENTIAL",
                     "start": NOW,
+                },
+            ),
+            (
+                "ALTERNATIVE",
+                {"name": "Renamed"},
+                {
+                    "name": "Renamed",
+                    "key": "stake-key",
+                    "value_source": AlternativeValueSource.COST,
+                    "info": AlternativeInfo(tax_relief=True),
+                    "start": NOW,
+                },
+            ),
+            (
+                "ALTERNATIVE",
+                {"market_value": "1800"},
+                {
+                    "market_value": Dezimal("1800"),
+                    "value_source": AlternativeValueSource.VALUATION,
                 },
             ),
             (
@@ -1726,6 +1768,25 @@ class TestExposureTool:
 
 
 class TestHistoricTools:
+    @pytest.mark.asyncio
+    async def test_stake_sale_maps_request(self, tools, mcp_env):
+        entity_id, entry_id = uuid4(), uuid4()
+        stake = dict(
+            entity_id=str(entity_id), entry_id=str(entry_id), product_type="ALTERNATIVE"
+        )
+
+        await tools.ok("settle_manual_investment", **stake, proceeds="2500")
+        await tools.ok(
+            "amortize_manual_investment", **stake, amount="400", remaining_value="900"
+        )
+
+        sold = mcp_env.ucs.settle_manual_investment.execute.await_args.args[0]
+        assert sold.product_type == ProductType.ALTERNATIVE
+        assert sold.proceeds == Dezimal("2500")
+        part = mcp_env.ucs.partial_amortize_manual_investment.execute.await_args.args[0]
+        assert part.amount == Dezimal("400")
+        assert part.remaining_value == Dezimal("900")
+
     @pytest.mark.asyncio
     async def test_settle_maps_request(self, tools, mcp_env):
         entity_id, entry_id = uuid4(), uuid4()

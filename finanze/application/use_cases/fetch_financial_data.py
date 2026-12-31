@@ -29,6 +29,9 @@ from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.ports.transaction_label_port import TransactionLabelPort
 from application.ports.transaction_labeler import TransactionLabeler
 from application.ports.transaction_port import TransactionPort
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from dateutil.tz import tzlocal
 from domain import native_entities
 from domain.dezimal import Dezimal
@@ -53,6 +56,8 @@ from domain.fetch_result import (
     FetchStage,
 )
 from domain.global_position import (
+    AlternativeDetail,
+    AlternativeState,
     FactoringDetail,
     GlobalPosition,
     HistoricalPosition,
@@ -62,9 +67,11 @@ from domain.global_position import (
 from domain.investment_returns import compute_return_values as _compute_return_values
 from domain.loan_calculator import LoanCalculationParams
 from domain.historic import (
+    AlternativeEntry,
     BaseHistoricEntry,
     FactoringEntry,
     Historic,
+    HistoricState,
     RealEstateCFEntry,
 )
 from domain.stock_identity import stock_corrections
@@ -197,6 +204,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
         transaction_labeler: TransactionLabeler,
         stock_identity_port: StockIdentityPort,
         error_reporter: Optional[ErrorReporterPort] = None,
+        valuation_ledger: Optional[AlternativeValuationLedger] = None,
     ):
         self._position_port = position_port
         self._auto_contr_repository = auto_contr_port
@@ -220,6 +228,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
         self._transaction_label_port = transaction_label_port
         self._transaction_labeler = transaction_labeler
         self._stock_identity_port = stock_identity_port
+        self._valuation_ledger = valuation_ledger
 
         self._locks: dict[UUID, Lock] = {}
 
@@ -664,6 +673,12 @@ class FetchFinancialDataImpl(FetchFinancialData):
         position.entity_account_id = entity_account_id
         await self._enrich_crypto_assets(position)
         await self._enrich_loans(position)
+        if self._valuation_ledger is not None:
+            await self._valuation_ledger.apply(
+                entity.id,
+                entity_account_id,
+                position.products.get(ProductType.ALTERNATIVE),
+            )
 
         old_position_id = None
         if position.entity_account_id:
@@ -854,6 +869,8 @@ class FetchFinancialDataImpl(FetchFinancialData):
             inv = RealEstateCFDetail(**inv)
         elif product_type == ProductType.FACTORING:
             inv = FactoringDetail(**inv)
+        elif product_type == ProductType.ALTERNATIVE:
+            inv = AlternativeDetail(**inv)
         else:
             self._log.warning(
                 f"Skipping investment with unsupported product type {product_type}"
@@ -870,6 +887,13 @@ class FetchFinancialDataImpl(FetchFinancialData):
             if (not hasattr(inv, "pending_amount") or inv.pending_amount == 0)
             else None
         )
+        state = inv.state
+        if isinstance(inv, AlternativeDetail):
+            if inv.ended and inv.state != AlternativeState.FAILED:
+                effective_maturity = last_return_tx or inv.ended
+            else:
+                effective_maturity = inv.ended
+            state = self._alternative_historic_state(inv)
 
         historic_entry_base = {
             "id": uuid4(),
@@ -885,7 +909,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
             "fees": fees,
             "retentions": retentions,
             "interests": interests,
-            "state": inv.state,
+            "state": state,
             "entity": entity,
             "product_type": product_type,
             "related_txs": related_inv_txs,
@@ -911,7 +935,25 @@ class FetchFinancialDataImpl(FetchFinancialData):
                 type=inv.type,
             )
 
+        elif product_type == ProductType.ALTERNATIVE:
+            return AlternativeEntry(
+                **historic_entry_base,
+                structure=inv.structure,
+                category=inv.category,
+                interest_rate=inv.interest_rate,
+                maturity=inv.maturity,
+                info=inv.info,
+            )
+
         return None
+
+    @staticmethod
+    def _alternative_historic_state(inv: AlternativeDetail) -> str:
+        if inv.ended is None:
+            return inv.state.value
+        if inv.state == AlternativeState.FAILED:
+            return HistoricState.DEFAULTED.value
+        return HistoricState.COMPLETED.value
 
     async def build_historic(
         self,

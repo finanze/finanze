@@ -11,6 +11,7 @@ from domain.transactions import (
     MAX_COUNTERPARTY_LENGTH,
     AccountTx,
     AddManualTransactionRequest,
+    AlternativeTx,
     BaseTx,
     CryptoCurrencyTx,
     DepositTx,
@@ -206,6 +207,7 @@ def _build_factoring_like(
         ProductType.FACTORING: FactoringTx,
         ProductType.REAL_ESTATE_CF: RealEstateCFTx,
         ProductType.DEPOSIT: DepositTx,
+        ProductType.ALTERNATIVE: AlternativeTx,
     }
     cls = cls_map[product_type]
     return cls(
@@ -317,6 +319,7 @@ def map_manual_transaction(body: dict, tx_id: Optional[UUID] = None) -> BaseTx:
         ProductType.FACTORING,
         ProductType.REAL_ESTATE_CF,
         ProductType.DEPOSIT,
+        ProductType.ALTERNATIVE,
     ):
         return _build_factoring_like(body, base_kwargs, tx_id, product_type)
 

@@ -19,6 +19,13 @@ from domain.global_position import (
     Account,
     Accounts,
     AccountType,
+    AlternativeCategory,
+    AlternativeDetail,
+    AlternativeInvestments,
+    AlternativeState,
+    AlternativeStructure,
+    AlternativeValuation,
+    AlternativeValueSource,
     AssetType,
     Card,
     Cards,
@@ -62,6 +69,13 @@ from domain.global_position import (
     RealEstateCFInvestments,
     StockDetail,
     StockInvestments,
+)
+from infrastructure.repository.alternatives.alternative_valuation_repository import (
+    map_valuation_row,
+)
+from infrastructure.repository.alternatives.info_mapper import (
+    dump_alternative_info,
+    load_alternative_info,
 )
 from infrastructure.repository.common.json_serialization import DezimalJSONEncoder
 from infrastructure.repository.crypto.crypto_wallet_repository import (
@@ -379,6 +393,35 @@ async def _save_deposits(cursor, position: GlobalPosition, deposits: Deposits):
         )
 
 
+async def _save_alternatives(
+    cursor, position: GlobalPosition, alternatives: AlternativeInvestments
+):
+    for detail in alternatives.entries:
+        await cursor.execute(
+            PositionWriteQueries.INSERT_ALTERNATIVE_POSITION,
+            (
+                str(detail.id),
+                str(position.id),
+                detail.key,
+                detail.name,
+                detail.structure.value,
+                detail.category.value,
+                detail.state.value,
+                detail.currency,
+                str(detail.amount),
+                str(detail.pending_amount),
+                str(detail.market_value),
+                detail.value_source.value,
+                detail.value_date.isoformat() if detail.value_date else None,
+                detail.start.isoformat(),
+                detail.last_invest_date.isoformat(),
+                str(detail.interest_rate) if detail.interest_rate is not None else None,
+                detail.maturity.isoformat() if detail.maturity else None,
+                dump_alternative_info(detail.info),
+            ),
+        )
+
+
 async def _save_real_estate_cf(
     cursor, position: GlobalPosition, real_estate: RealEstateCFInvestments
 ):
@@ -539,6 +582,7 @@ async def _save_product_positions(cursor, position: GlobalPosition):
     await _save_position(
         cursor, position, ProductType.REAL_ESTATE_CF, _save_real_estate_cf
     )
+    await _save_position(cursor, position, ProductType.ALTERNATIVE, _save_alternatives)
     await _save_position(cursor, position, ProductType.DEPOSIT, _save_deposits)
     await _save_position(cursor, position, ProductType.CROWDLENDING, _save_crowdlending)
     await _save_position(cursor, position, ProductType.CRYPTO, _save_crypto_currencies)
@@ -1106,6 +1150,81 @@ class PositionSQLRepository(PositionPort):
                 )
             return {UUID(k): RealEstateCFInvestments(v) for k, v in grouped.items()}
 
+    async def _get_all_alternatives(
+        self, positions: list[GlobalPosition]
+    ) -> dict[UUID, AlternativeInvestments]:
+        by_id = {str(p.id): p for p in positions}
+        async with self._db_client.read() as cursor:
+            await cursor.execute(
+                PositionQueries.GET_ALTERNATIVES_BY_GLOBAL_POSITION_IDS.value.format(
+                    placeholders=",".join("?" for _ in by_id)
+                ),
+                tuple(by_id),
+            )
+            rows = await cursor.fetchall()
+            keys = sorted({row["asset_key"] for row in rows if row["asset_key"]})
+            valuations: dict[tuple, list[AlternativeValuation]] = {}
+            if keys:
+                await cursor.execute(
+                    PositionQueries.GET_ALTERNATIVE_VALUATIONS_BY_KEYS.value.format(
+                        placeholders=",".join("?" for _ in keys)
+                    ),
+                    tuple(keys),
+                )
+                for valuation in map(map_valuation_row, await cursor.fetchall()):
+                    valuations.setdefault(
+                        (
+                            valuation.entity_id,
+                            valuation.entity_account_id,
+                            valuation.asset_key,
+                        ),
+                        [],
+                    ).append(valuation)
+
+        grouped: dict[UUID, list[AlternativeDetail]] = {}
+        for row in rows:
+            position = by_id[row["global_position_id"]]
+            grouped.setdefault(position.id, []).append(
+                AlternativeDetail(
+                    id=UUID(row["id"]),
+                    key=row["asset_key"],
+                    name=row["name"],
+                    structure=AlternativeStructure(row["structure"]),
+                    category=AlternativeCategory(row["category"]),
+                    state=AlternativeState(row["state"]),
+                    currency=row["currency"],
+                    amount=Dezimal(row["amount"]),
+                    pending_amount=Dezimal(row["pending_amount"]),
+                    market_value=Dezimal(row["market_value"]),
+                    value_source=AlternativeValueSource(row["value_source"]),
+                    value_date=date.fromisoformat(row["value_date"])
+                    if row["value_date"]
+                    else None,
+                    start=datetime.fromisoformat(row["start"]),
+                    last_invest_date=datetime.fromisoformat(row["last_invest_date"]),
+                    interest_rate=Dezimal(row["interest_rate"])
+                    if row["interest_rate"] is not None
+                    else None,
+                    maturity=date.fromisoformat(row["maturity"])
+                    if row["maturity"]
+                    else None,
+                    info=load_alternative_info(row["info"]),
+                    valuations=valuations.get(
+                        (
+                            position.entity.id,
+                            position.entity_account_id,
+                            row["asset_key"],
+                        ),
+                        [],
+                    ),
+                    source=position.source,
+                )
+            )
+        return {
+            position_id: AlternativeInvestments(entries)
+            for position_id, entries in grouped.items()
+        }
+
     async def _get_all_deposits(
         self, positions: list[GlobalPosition]
     ) -> dict[UUID, Deposits]:
@@ -1479,6 +1598,7 @@ class PositionSQLRepository(PositionPort):
             (ProductType.FUND_PORTFOLIO, self._get_all_fund_portfolios),
             (ProductType.FACTORING, self._get_all_factoring),
             (ProductType.REAL_ESTATE_CF, self._get_all_real_estate_cf),
+            (ProductType.ALTERNATIVE, self._get_all_alternatives),
             (ProductType.DEPOSIT, self._get_all_deposits),
             (ProductType.CROWDLENDING, self._get_all_crowdlending),
             (ProductType.CRYPTO, self._get_all_cryptocurrency),
