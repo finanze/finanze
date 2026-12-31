@@ -659,6 +659,7 @@
     "INCOMPLETE_DATA_NEVER": "mai",
     "PARTIALLY_COMPLETED": "Non tutte le fonti sono state caricate correttamente per {entity}.",
     "PARTIALLY_COMPLETED_FEATURES": "Alcune funzionalità non sono state caricate per {entity}: {features}.",
+    "PARTIALLY_COMPLETED_PRODUCTS": "Alcuni dati di questi prodotti di {entity} non sono stati caricati: {products}. I dati che avevi già sono stati mantenuti.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} non ha consentito di recuperare i movimenti più vecchi di 3 mesi. Richiedili prima nell'app di {entity} sul tuo dispositivo principale, approva la firma lì e aggiorna di nuovo.",
     "COOLDOWN_WITH_WAIT": "Attendi {time} prima di riprovare con {entity}.",
     "DISABLED": "Importazione dati disabilitata nelle impostazioni.",

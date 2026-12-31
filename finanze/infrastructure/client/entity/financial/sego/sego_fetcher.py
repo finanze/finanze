@@ -17,6 +17,7 @@ from domain.global_position import (
     FactoringInvestments,
     GlobalPosition,
     HistoricalPosition,
+    PartialPosition,
     ProductType,
 )
 from domain.native_entities import SEGO
@@ -81,15 +82,18 @@ class SegoFetcher(FinancialEntityFetcher):
             if mapped_inv:
                 factoring_investments.append(mapped_inv)
 
+        projects = await self._projects.held()
         products = {
             ProductType.ACCOUNT: Accounts([account]),
             ProductType.FACTORING: FactoringInvestments(
                 factoring_investments,
             ),
-            **await self._projects.held(),
+            **projects.positions,
         }
 
-        return GlobalPosition(id=uuid4(), entity=SEGO, products=products)
+        return PartialPosition(
+            id=uuid4(), entity=SEGO, products=products, unread=projects.unread
+        )
 
     def _map_investment(self, investment) -> FactoringDetail | None:
         raw_proj_type = investment["tipoOperacionCodigo"]
@@ -311,9 +315,11 @@ class SegoFetcher(FinancialEntityFetcher):
             if mapped_inv:
                 factoring_investments.append(mapped_inv)
 
+        projects = await self._projects.history()
         return HistoricalPosition(
             {
                 ProductType.FACTORING: FactoringInvestments(factoring_investments),
-                **await self._projects.history(),
-            }
+                **projects.positions,
+            },
+            unread=projects.unread,
         )

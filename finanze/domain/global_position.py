@@ -6,6 +6,7 @@ from typing import List, Optional, Union
 from uuid import UUID
 
 from dateutil.tz import tzlocal
+from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass
 
 from domain.base import BaseData
@@ -836,9 +837,25 @@ class GlobalPosition:
             self.date = datetime.now(tzlocal())
 
 
+@dataclass(config=ConfigDict(arbitrary_types_allowed=True))
+class UnreadProduct:
+    """A product with investments that could not be read. What is stored of it is
+    kept, but for the ones in ``read``: those were, and may have ended."""
+
+    product_type: ProductType
+    error: Exception
+    read: set[str] = field(default_factory=set)
+
+
+@dataclass
+class PartialPosition(GlobalPosition):
+    unread: list[UnreadProduct] = field(default_factory=list)
+
+
 @dataclass
 class HistoricalPosition:
     positions: ProductPositions
+    unread: list[UnreadProduct] = field(default_factory=list)
 
 
 @dataclass

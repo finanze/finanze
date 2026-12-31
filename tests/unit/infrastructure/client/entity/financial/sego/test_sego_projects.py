@@ -110,9 +110,20 @@ def _client(
     return client
 
 
-async def _alternatives(client):
+async def _held(client):
     held = await SegoProjects(client).held()
-    products = held.get(ProductType.ALTERNATIVE)
+    assert held.unread == []
+    return held.positions
+
+
+async def _history(client):
+    history = await SegoProjects(client).history()
+    assert history.unread == []
+    return history.positions
+
+
+async def _alternatives(client):
+    products = (await _held(client)).get(ProductType.ALTERNATIVE)
     return products.entries if products else []
 
 
@@ -121,6 +132,7 @@ async def _txs(client, registered=(), stored=()):
         set(registered), FetchOptions(stored_investment_txs=list(stored))
     )
     assert result.incomplete is False
+    assert result.unread == []
     return result.investment
 
 
@@ -136,7 +148,7 @@ class TestHeld:
     async def test_nothing_invested_adds_no_products_nor_requests(self):
         client = _client()
 
-        assert await SegoProjects(client).held() == {}
+        assert await _held(client) == {}
         client.get_movements.assert_not_awaited()
         client.get_real_estate_returns.assert_not_awaited()
 
@@ -199,7 +211,7 @@ class TestHeld:
         )
         client = _client(real_estate=[REAL_ESTATE_ROW], movements=[returned])
 
-        products = await SegoProjects(client).held()
+        products = await _held(client)
 
         assert list(products) == [ProductType.REAL_ESTATE_CF]
         [project] = products[ProductType.REAL_ESTATE_CF].entries
@@ -215,7 +227,7 @@ class TestHeld:
     async def test_real_estate_equity(self):
         row = {**REAL_ESTATE_ROW, "tipoInversion": "Equity"}
 
-        products = await SegoProjects(_client(real_estate=[row])).held()
+        products = await _held(_client(real_estate=[row]))
 
         [project] = products[ProductType.REAL_ESTATE_CF].entries
         assert project.business_type == "EQUITY"
@@ -250,24 +262,9 @@ class TestHeld:
         rows = [
             {**CREATIVE_ROW, "tipoEstadoPagoId": "reserva"},
             {**CREATIVE_ROW, "slug": "zero", "importe": 0},
-            {**CREATIVE_ROW, "slug": "none", "importe": None},
         ]
 
         assert await _alternatives(_client(creative=rows)) == []
-
-    @pytest.mark.asyncio
-    async def test_unreadable_rows_do_not_hide_the_rest(self):
-        rows = [
-            {**CREATIVE_ROW, "slug": "bad-date", "fechaInversion": "yesterday"},
-            {**CREATIVE_ROW, "slug": "bad-amount", "importe": "1-2"},
-            {**CREATIVE_ROW, "slug": None},
-            {**CREATIVE_ROW, "slug": "unnamed", "proyectoNombre": None},
-            CREATIVE_ROW,
-        ]
-
-        [loan] = await _alternatives(_client(creative=rows))
-
-        assert loan.key == "a-film"
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("state", [None, "something-new"])
@@ -295,7 +292,7 @@ class TestHeld:
             real_estate=[{**REAL_ESTATE_ROW, "tipoEstadoRondaId": state}],
         )
 
-        assert await SegoProjects(client).held() == {}
+        assert await _held(client) == {}
 
     @pytest.mark.asyncio
     async def test_open_round_takes_the_day_of_its_payment(self):
@@ -340,8 +337,13 @@ class TestDivestment:
         client = _client(venture=[row])
         client.get_venture_investment.side_effect = _http_error(500)
 
-        with pytest.raises(httpx.HTTPStatusError):
-            await SegoProjects(client).held()
+        held = await SegoProjects(client).held()
+
+        assert held.positions == {}
+        [unread] = held.unread
+        assert unread.product_type == ProductType.ALTERNATIVE
+        assert unread.read == set()
+        assert isinstance(unread.error, httpx.HTTPStatusError)
 
     @pytest.mark.asyncio
     async def test_partial_sale(self):
@@ -378,9 +380,7 @@ class TestDivestment:
         )
 
         assert await _alternatives(client) == []
-        [stake] = (await SegoProjects(client).history())[
-            ProductType.ALTERNATIVE
-        ].entries
+        [stake] = (await _history(client))[ProductType.ALTERNATIVE].entries
         assert stake.state == AlternativeState.SOLD
         assert stake.ended == datetime(2026, 5, 4, 10, tzinfo=timezone.utc)
         assert stake.pending_amount == Dezimal(0)
@@ -404,9 +404,7 @@ class TestDivestment:
         client = _client(venture=[row])
 
         assert await _alternatives(client) == []
-        [stake] = (await SegoProjects(client).history())[
-            ProductType.ALTERNATIVE
-        ].entries
+        [stake] = (await _history(client))[ProductType.ALTERNATIVE].entries
         assert stake.state == AlternativeState.FAILED
         assert stake.ended is not None
         assert [tx.type for tx in await _txs(client)] == [TxType.INVESTMENT]
@@ -561,7 +559,7 @@ class TestTransactions:
         client = _client(creative=[{**CREATIVE_ROW, "tipoEstadoRondaId": "sin-exito"}])
 
         assert await _txs(client) == []
-        assert await SegoProjects(client).history() == {}
+        assert await _history(client) == {}
 
     @pytest.mark.asyncio
     async def test_real_estate_payments_come_from_the_wallet(self):
@@ -666,10 +664,176 @@ class TestHistory:
             "fechaEstimadaDevolucion": "2026-10-09T12:00:00+00:00",
         }
 
-        history = await SegoProjects(
-            _client(creative=[CREATIVE_ROW, returned])
-        ).history()
+        history = await _history(_client(creative=[CREATIVE_ROW, returned]))
 
         ended = {e.name: e.ended for e in history[ProductType.ALTERNATIVE].entries}
         assert ended["A Film"] is None
         assert ended["Old Film"].date() == date(2026, 10, 9)
+
+
+SECTIONS = {
+    "venture": ("Acme Loan", ProductType.ALTERNATIVE),
+    "creative": ("A Film", ProductType.ALTERNATIVE),
+    "real_estate": ("Harbour Flats", ProductType.REAL_ESTATE_CF),
+}
+
+
+class TestUnread:
+    @staticmethod
+    def _all_sections(**changes):
+        return _client(
+            **{
+                "venture": [LOAN_ROW],
+                "creative": [CREATIVE_ROW],
+                "real_estate": [REAL_ESTATE_ROW],
+                **changes,
+            }
+        )
+
+    @staticmethod
+    def _names(positions):
+        return {
+            entry.name for product in positions.values() for entry in product.entries
+        }
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failing", SECTIONS)
+    @pytest.mark.parametrize("answer", [_http_error(500), None])
+    async def test_a_section_that_fails_does_not_stop_the_others(self, failing, answer):
+        client = self._all_sections()
+        setattr(
+            client,
+            f"get_{failing}_investments",
+            AsyncMock(side_effect=answer, return_value=["unexpected"]),
+        )
+        missing, product_type = SECTIONS[failing]
+        others = {name for name, _ in SECTIONS.values()} - {missing}
+        same_product = {
+            name for name, product in SECTIONS.values() if product == product_type
+        } - {missing}
+        projects = SegoProjects(client)
+
+        held = await projects.held()
+        history = await projects.history()
+        txs = await projects.transactions(set(), FetchOptions())
+
+        assert self._names(held.positions) == others
+        assert self._names(history.positions) == others
+        assert {tx.name for tx in txs.investment} == others
+        for result in (held, history, txs):
+            [unread] = result.unread
+            assert unread.product_type == product_type
+            assert unread.read == same_product
+
+    @pytest.mark.asyncio
+    async def test_every_section_can_fail(self):
+        client = _client()
+        for section in SECTIONS:
+            setattr(
+                client,
+                f"get_{section}_investments",
+                AsyncMock(side_effect=_http_error(503)),
+            )
+
+        held = await SegoProjects(client).held()
+
+        assert held.positions == {}
+        assert {unread.product_type for unread in held.unread} == {
+            ProductType.ALTERNATIVE,
+            ProductType.REAL_ESTATE_CF,
+        }
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "changes",
+        [
+            {"fechaInversion": "yesterday"},
+            {"importe": "1-2"},
+            {"importe": None},
+            {"slug": None},
+            {"proyectoNombre": None},
+            {"plazoMeses": [], "fechaEstimadaDevolucion": 7},
+        ],
+    )
+    async def test_an_unreadable_project_does_not_hide_the_rest(self, changes):
+        other = {**CREATIVE_ROW, "slug": "other", "proyectoNombre": "Other", **changes}
+
+        held = await SegoProjects(_client(creative=[other, CREATIVE_ROW])).held()
+
+        assert self._names(held.positions) == {"A Film"}
+        [unread] = held.unread
+        assert unread.read == {"A Film"}
+
+    @pytest.mark.asyncio
+    async def test_a_project_without_an_id_that_makes_sense_fails_with_its_section(
+        self,
+    ):
+        client = self._all_sections(creative=[{**CREATIVE_ROW, "proyectoId": "x"}])
+
+        held = await SegoProjects(client).held()
+
+        assert self._names(held.positions) == {"Acme Loan", "Harbour Flats"}
+        assert [unread.read for unread in held.unread] == [{"Acme Loan"}]
+
+    @pytest.mark.asyncio
+    async def test_names_do_not_change_when_a_namesake_is_unreadable(self):
+        first = {**VENTURE_ROW, "proyectoId": 5, "slug": "acme-1", "fechaCierre": "?"}
+
+        held = await SegoProjects(_client(venture=[VENTURE_ROW, first])).held()
+
+        assert self._names(held.positions) == {"Acme Robots (2)"}
+        assert [unread.read for unread in held.unread] == [{"Acme Robots (2)"}]
+
+    @pytest.mark.asyncio
+    async def test_a_purchase_that_cannot_be_read_leaves_out_its_project(self):
+        broken = {**CREATIVE_ROW, "fechaInversion": "yesterday"}
+
+        for rows in ([CREATIVE_ROW, broken], [broken, CREATIVE_ROW]):
+            held = await SegoProjects(_client(creative=rows)).held()
+
+            assert held.positions == {}
+            assert [unread.read for unread in held.unread] == [set()]
+
+    @pytest.mark.asyncio
+    async def test_payments_that_fail_leave_out_only_their_project(self):
+        other = {
+            **CREATIVE_ROW,
+            "proyectoId": 22,
+            "slug": "other",
+            "proyectoNombre": "Other",
+        }
+        client = self._all_sections(creative=[CREATIVE_ROW, other])
+        client.get_creative_returns.side_effect = [_http_error(500), []] * 2
+
+        held = await SegoProjects(client).held()
+        txs = await SegoProjects(client).transactions(set(), FetchOptions())
+
+        read = {"Acme Loan", "Harbour Flats", "Other"}
+        assert self._names(held.positions) == read
+        assert {tx.name for tx in txs.investment} == read
+        for result in (held, txs):
+            assert [unread.read for unread in result.unread] == [{"Acme Loan", "Other"}]
+
+    @pytest.mark.asyncio
+    async def test_ended_projects_count_as_read(self):
+        client = self._all_sections(
+            creative=[{**CREATIVE_ROW, "tipoEstadoRondaId": "devuelto"}]
+        )
+        client.get_venture_investments.side_effect = _http_error(500)
+
+        held = await SegoProjects(client).held()
+
+        assert self._names(held.positions) == {"Harbour Flats"}
+        assert [unread.read for unread in held.unread] == [{"A Film"}]
+
+    @pytest.mark.asyncio
+    async def test_a_wallet_that_fails_leaves_out_what_needs_it(self):
+        client = self._all_sections()
+        client.get_movements.side_effect = _http_error(500)
+
+        held = await SegoProjects(client).held()
+
+        assert self._names(held.positions) == {"Acme Loan", "A Film"}
+        assert [unread.product_type for unread in held.unread] == [
+            ProductType.REAL_ESTATE_CF
+        ]

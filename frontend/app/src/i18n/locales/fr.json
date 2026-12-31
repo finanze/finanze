@@ -660,6 +660,7 @@
     "INCOMPLETE_DATA_NEVER": "jamais",
     "PARTIALLY_COMPLETED": "Toutes les sources de {entity} n'ont pas pu être chargées.",
     "PARTIALLY_COMPLETED_FEATURES": "Certaines fonctionnalités de {entity} n'ont pas pu être chargées : {features}.",
+    "PARTIALLY_COMPLETED_PRODUCTS": "Certaines données de ces produits de {entity} n'ont pas pu être chargées : {products}. Ce que vous aviez déjà a été conservé.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} n'a pas autorisé la récupération des mouvements de plus de 3 mois. Demandez-les d'abord dans l'application {entity} sur votre appareil principal, approuvez-y la signature, puis relancez la récupération.",
     "COOLDOWN_WITH_WAIT": "Patientez {time} avant de réessayer avec {entity}.",
     "DISABLED": "L'importation des données est désactivée dans les paramètres.",

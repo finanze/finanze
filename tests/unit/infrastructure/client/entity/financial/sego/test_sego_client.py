@@ -2,12 +2,29 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
+import pytest_asyncio
 
 from domain.entity_login import LoginOptions, LoginResultCode
 from infrastructure.client.entity.financial.sego.sego_client import SegoAPIClient
 from infrastructure.client.http.http_response import HttpResponse
 
 LOGIN_PATH = "/core/v1/Login/Inversor"
+CACHED = (
+    SegoAPIClient.get_venture_investments,
+    SegoAPIClient.get_venture_repayments,
+    SegoAPIClient.get_venture_interests,
+    SegoAPIClient.get_creative_investments,
+    SegoAPIClient.get_real_estate_investments,
+    SegoAPIClient.get_real_estate_returns,
+)
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def clear_cache():
+    """The cache tells the clients apart by their address, which a new one may
+    take from the previous one."""
+    for method in CACHED:
+        await method.cache.clear()
 
 
 def _response(status: int, body: dict) -> HttpResponse:
@@ -170,3 +187,20 @@ async def test_venture_returns(method, path, response, rows):
     assert await getattr(client, method)(7) == rows
 
     client._post_request.assert_awaited_once_with(path, body={"proyectoId": 7})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "method, args",
+    [
+        ("get_venture_investments", ()),
+        ("get_creative_investments", ()),
+        ("get_real_estate_investments", ()),
+        ("get_venture_repayments", (7,)),
+    ],
+)
+async def test_an_unknown_answer_is_not_taken_as_nothing_invested(method, args):
+    client = _client({"items": [{"slug": "one"}]})
+
+    with pytest.raises(KeyError):
+        await getattr(client, method)(*args)

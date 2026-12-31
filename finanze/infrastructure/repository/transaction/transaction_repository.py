@@ -1,5 +1,6 @@
 import json
 import unicodedata
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import List, Optional, Set
 from uuid import UUID
@@ -14,6 +15,7 @@ from domain.global_position import (
     EquityType,
     FundType,
     ProductType,
+    UnreadProduct,
 )
 from domain.transactions import (
     AccountTx,
@@ -37,6 +39,7 @@ from domain.transactions import (
     TxType,
 )
 from infrastructure.repository.common.asset_keys import crypto_key
+from infrastructure.repository.common.unread_products import except_unread
 from infrastructure.repository.db.client import DBClient, DBCursor
 from infrastructure.repository.labeling.common import (
     load_transfer_pairs,
@@ -823,20 +826,24 @@ class TransactionSQLRepository(TransactionPort):
             )
 
     async def delete_by_entity_account_id(
-        self, entity_account_id: UUID, only_refs: Optional[set[str]] = None
+        self,
+        entity_account_id: UUID,
+        only_refs: Optional[set[str]] = None,
+        unread: Sequence[UnreadProduct] = (),
     ):
+        condition, params = except_unread(unread)
         async with self._db_client.tx() as cursor:
-            for query in (
-                TransactionQueries.DELETE_INVESTMENT_BY_ENTITY_ACCOUNT,
-                TransactionQueries.DELETE_ACCOUNT_BY_ENTITY_ACCOUNT,
+            for query, query_params in (
+                (
+                    TransactionQueries.DELETE_INVESTMENT_BY_ENTITY_ACCOUNT + condition,
+                    params,
+                ),
+                (TransactionQueries.DELETE_ACCOUNT_BY_ENTITY_ACCOUNT, []),
             ):
-                if only_refs is None:
-                    await cursor.execute(query, (str(entity_account_id),))
-                else:
-                    await cursor.execute(
-                        query + TransactionQueries.WITH_REF_IN,
-                        (str(entity_account_id), json.dumps(sorted(only_refs))),
-                    )
+                if only_refs is not None:
+                    query += TransactionQueries.WITH_REF_IN
+                    query_params = [*query_params, json.dumps(sorted(only_refs))]
+                await cursor.execute(query, (str(entity_account_id), *query_params))
 
     async def delete_by_entity_and_source(self, entity_id: UUID, source: DataSource):
         async with self._db_client.tx() as cursor:

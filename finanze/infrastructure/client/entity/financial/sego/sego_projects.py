@@ -1,6 +1,7 @@
 import logging
 import re
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from enum import Enum
 from hashlib import sha1
@@ -23,10 +24,11 @@ from domain.global_position import (
     AlternativeInvestments,
     AlternativeState,
     AlternativeStructure,
-    ProductPositions,
+    HistoricalPosition,
     ProductType,
     RealEstateCFDetail,
     RealEstateCFInvestments,
+    UnreadProduct,
 )
 from domain.native_entities import SEGO
 from domain.transactions import (
@@ -61,6 +63,23 @@ class SegoSection(str, Enum):
     VENTURE = "VENTURE"
     CREATIVE = "CREATIVE"
     REAL_ESTATE = "REAL_ESTATE"
+
+    @property
+    def product_type(self) -> ProductType:
+        if self == SegoSection.REAL_ESTATE:
+            return ProductType.REAL_ESTATE_CF
+        return ProductType.ALTERNATIVE
+
+
+CONTAINERS = {
+    ProductType.ALTERNATIVE: AlternativeInvestments,
+    ProductType.REAL_ESTATE_CF: RealEstateCFInvestments,
+}
+TITLE_FIELDS = {
+    SegoSection.VENTURE: "nombreProyecto",
+    SegoSection.CREATIVE: "proyectoNombre",
+    SegoSection.REAL_ESTATE: "nombre",
+}
 
 
 class SegoOutcome(str, Enum):
@@ -137,10 +156,10 @@ class SegoProject:
     project_id: int
     # as SEGO calls it, which two projects may share
     title: str
-    lending: bool
-    outcome: SegoOutcome
-    state: AlternativeState
-    purchases: list[SegoPurchase]
+    lending: bool = True
+    outcome: SegoOutcome = SegoOutcome.HELD
+    state: AlternativeState = AlternativeState.ACTIVE
+    purchases: list[SegoPurchase] = field(default_factory=list)
     name: str = ""
     interest_rate: Optional[Dezimal] = None
     start: Optional[datetime] = None
@@ -148,12 +167,12 @@ class SegoProject:
     info: Optional[AlternativeInfo] = None
     recovered: Dezimal = field(default_factory=lambda: Dezimal(0))
     ended: Optional[datetime] = None
+    # why what SEGO tells of it could not be understood
+    error: Optional[Exception] = None
 
     @property
     def product_type(self) -> ProductType:
-        if self.section == SegoSection.REAL_ESTATE:
-            return ProductType.REAL_ESTATE_CF
-        return ProductType.ALTERNATIVE
+        return self.section.product_type
 
     @property
     def amount(self) -> Dezimal:
@@ -208,108 +227,181 @@ def _name_key(name: str) -> str:
 
 class SegoProjects:
     """The Venture, Creative and Real Estate sections of SEGO, which share how a
-    project is invested in and returned but not how they tell it."""
+    project is invested in and returned but not how they tell it. The ones that
+    fail are told apart and do not stop the rest."""
 
     def __init__(self, client: SegoAPIClient):
         self._client = client
         self._log = logging.getLogger(__name__)
 
-    async def held(self) -> ProductPositions:
-        projects = [
-            project
-            for project in await self._load()
-            if project.outcome == SegoOutcome.HELD
-        ]
-        for project in projects:
-            await self._read_recovered(project)
-        return self._products(
-            project for project in projects if project.outcome == SegoOutcome.HELD
-        )
+    async def held(self) -> HistoricalPosition:
+        async def is_held(project: SegoProject) -> bool:
+            if project.outcome == SegoOutcome.HELD:
+                await self._date(project)
+                await self._read_recovered(project)
+            return project.outcome == SegoOutcome.HELD
 
-    async def history(self) -> ProductPositions:
-        projects = [
-            project
-            for project in await self._load()
-            if project.outcome != SegoOutcome.CANCELLED
-        ]
-        for project in projects:
+        return await self._positions(is_held)
+
+    async def history(self) -> HistoricalPosition:
+        async def is_history(project: SegoProject) -> bool:
+            if project.outcome == SegoOutcome.CANCELLED:
+                return False
+            await self._date(project)
             if not project.lending:
                 await self._read_divestment(project)
-        return self._products(projects)
+            return True
+
+        return await self._positions(is_history)
 
     async def transactions(
         self, registered_txs: set[str], options: FetchOptions
     ) -> Transactions:
-        projects = await self._load()
+        projects, failures = await self._load()
         # reading everything again without what is stored, the payments the wallet
         # forgot are unknown: the stored ones stay and the next sync, which knows
         # them, completes the rest
         incomplete = options.deep and any(
             project.section == SegoSection.REAL_ESTATE
             and project.outcome == SegoOutcome.HELD
+            and project.start is not None
             and project.start < datetime.now(tzlocal()) - WALLET_MEMORY
             for project in projects
         )
         txs: list[BaseInvestmentTx] = []
-        for project in projects:
+
+        async def read(project: SegoProject):
+            await self._date(project)
             stored = [
                 tx
                 for tx in options.stored_investment_txs
                 if tx.name == project.name and tx.product_type == project.product_type
             ]
-            txs += await self._project_txs(
-                project,
-                registered_txs,
-                stored,
-                fill_gaps=not incomplete or project.section != SegoSection.REAL_ESTATE,
+            txs.extend(
+                await self._project_txs(
+                    project,
+                    registered_txs,
+                    stored,
+                    fill_gaps=not incomplete
+                    or project.section != SegoSection.REAL_ESTATE,
+                )
             )
-        return Transactions(investment=txs, incomplete=incomplete)
+
+        unread = await self._read_each(projects, failures, read)
+        return Transactions(investment=txs, incomplete=incomplete, unread=unread)
 
     # ---------- Projects ----------
-    async def _load(self) -> list[SegoProject]:
-        mappers = (
-            (self._client.get_venture_investments, self._map_venture),
-            (self._client.get_creative_investments, self._map_creative),
-            (self._client.get_real_estate_investments, self._map_real_estate),
+    async def _load(self) -> tuple[list[SegoProject], dict[ProductType, Exception]]:
+        """The projects of every section and why the ones missing could not be read."""
+        sections = (
+            (
+                SegoSection.VENTURE,
+                self._client.get_venture_investments,
+                self._map_venture,
+            ),
+            (
+                SegoSection.CREATIVE,
+                self._client.get_creative_investments,
+                self._map_creative,
+            ),
+            (
+                SegoSection.REAL_ESTATE,
+                self._client.get_real_estate_investments,
+                self._map_real_estate,
+            ),
         )
         projects: list[SegoProject] = []
-        for read, map_row in mappers:
+        failures: dict[ProductType, Exception] = {}
+        for section, read, map_row in sections:
             by_slug: dict[str, SegoProject] = {}
-            for row in await read():
-                project = self._map_row(row, map_row)
-                if project is None:
-                    continue
-                known = by_slug.get(project.slug)
-                if known:
-                    known.purchases += project.purchases
-                else:
-                    by_slug[project.slug] = project
-            projects += by_slug.values()
+            try:
+                for row in await read():
+                    project = self._map_row(section, row, map_row)
+                    if project is None:
+                        continue
+                    known = by_slug.setdefault(project.slug, project)
+                    if known is not project:
+                        known.purchases += project.purchases
+                        known.error = known.error or project.error
+            except Exception as e:
+                self._log.exception("Could not read SEGO %s", section.value)
+                failures.setdefault(section.product_type, e)
+            else:
+                projects += by_slug.values()
 
-        for project in projects:
-            await self._date(project)
         self._make_names_unique(projects)
-        return projects
+        return projects, failures
 
-    def _map_row(self, row: dict, map_row) -> Optional[SegoProject]:
+    @staticmethod
+    def _map_row(section: SegoSection, row: dict, map_row) -> Optional[SegoProject]:
+        if row.get("tipoEstadoPagoId") == "reserva":
+            return None
+        project = SegoProject(
+            section=section,
+            slug=str(row.get("slug") or ""),
+            project_id=int(row.get("proyectoId") or 0),
+            title=(row.get(TITLE_FIELDS[section]) or "").strip(),
+        )
         try:
-            if (
-                row.get("tipoEstadoPagoId") == "reserva"
-                or _euros(row.get("importe")) == 0
-            ):
+            if not project.slug or not project.title or row.get("importe") is None:
+                raise ValueError(f"Incomplete SEGO {section.value} project")
+            if _euros(row["importe"]) == 0:
                 return None
-            project = map_row(row)
-        except (ArithmeticError, AttributeError, TypeError, ValueError):
-            self._log.exception("Unreadable SEGO project %s", row.get("slug"))
-            return None
-        if not project.slug or not project.title:
-            self._log.warning(
-                "SEGO %s project without a name or slug", project.section.value
-            )
-            return None
-        return project
+            return replace(project, **map_row(row))
+        except Exception as e:
+            project.error = e
+            return project
 
-    def _map_venture(self, row: dict) -> SegoProject:
+    async def _read_each(
+        self,
+        projects: list[SegoProject],
+        failures: dict[ProductType, Exception],
+        read: Callable[[SegoProject], Awaitable[None]],
+    ) -> list[UnreadProduct]:
+        done: list[SegoProject] = []
+        for project in projects:
+            try:
+                if project.error:
+                    raise project.error
+                await read(project)
+            except Exception as e:
+                self._log.exception("Could not read SEGO project %s", project.slug)
+                failures.setdefault(project.product_type, e)
+            else:
+                done.append(project)
+        return [
+            UnreadProduct(
+                product_type=product_type,
+                error=error,
+                read={p.name for p in done if p.product_type == product_type},
+            )
+            for product_type, error in failures.items()
+        ]
+
+    async def _positions(
+        self, belongs: Callable[[SegoProject], Awaitable[bool]]
+    ) -> HistoricalPosition:
+        entries: dict[ProductType, list] = {}
+
+        async def read(project: SegoProject):
+            if await belongs(project):
+                detail = (
+                    self._real_estate_detail(project)
+                    if project.section == SegoSection.REAL_ESTATE
+                    else self._alternative_detail(project)
+                )
+                entries.setdefault(project.product_type, []).append(detail)
+
+        unread = await self._read_each(*await self._load(), read)
+        return HistoricalPosition(
+            {
+                product_type: CONTAINERS[product_type](details)
+                for product_type, details in entries.items()
+            },
+            unread=unread,
+        )
+
+    def _map_venture(self, row: dict) -> dict:
         lending = row.get("tipoProyectoId") == "prestamo"
         outcome, state = self._round_outcome(row.get("tipoEstadoProyectoCodigo"))
         stake_state = row.get("tipoEstadoProyectoFinanciadoId") or "activa"
@@ -330,11 +422,7 @@ class SegoProjects:
         if lending and maturity is None and start and months:
             maturity = start.date() + relativedelta(months=months)
 
-        return SegoProject(
-            section=SegoSection.VENTURE,
-            slug=row.get("slug") or "",
-            project_id=row.get("proyectoId") or 0,
-            title=(row.get("nombreProyecto") or "").strip(),
+        return dict(
             lending=lending,
             outcome=outcome,
             state=state,
@@ -359,7 +447,7 @@ class SegoProjects:
             ),
         )
 
-    def _map_creative(self, row: dict) -> SegoProject:
+    def _map_creative(self, row: dict) -> dict:
         outcome, state = self._round_outcome(row.get("tipoEstadoRondaId"))
         invested_at = _moment(row.get("fechaInversion"))
         start = _moment(row.get("fechaInicioPrestamo")) or invested_at
@@ -368,11 +456,7 @@ class SegoProjects:
             maturity = start.date() + relativedelta(
                 months=_months(row.get("plazoMeses"))
             )
-        return SegoProject(
-            section=SegoSection.CREATIVE,
-            slug=row.get("slug") or "",
-            project_id=row.get("proyectoId") or 0,
-            title=(row.get("proyectoNombre") or "").strip(),
+        return dict(
             lending=True,
             outcome=outcome,
             state=state,
@@ -385,15 +469,11 @@ class SegoProjects:
             ),
         )
 
-    def _map_real_estate(self, row: dict) -> SegoProject:
+    def _map_real_estate(self, row: dict) -> dict:
         outcome, state = self._round_outcome(row.get("tipoEstadoRondaId"))
         invested_at = _moment(row.get("fechaCreacion"))
         lending = (row.get("tipoInversion") or "").lower() != "equity"
-        return SegoProject(
-            section=SegoSection.REAL_ESTATE,
-            slug=row.get("slug") or "",
-            project_id=row.get("proyectoId") or 0,
-            title=(row.get("nombre") or "").strip(),
+        return dict(
             lending=lending,
             outcome=outcome,
             state=state,
@@ -597,20 +677,6 @@ class SegoProjects:
         )
 
     # ---------- Positions ----------
-    def _products(self, projects) -> ProductPositions:
-        alternatives, real_estate = [], []
-        for project in projects:
-            if project.section == SegoSection.REAL_ESTATE:
-                real_estate.append(self._real_estate_detail(project))
-            else:
-                alternatives.append(self._alternative_detail(project))
-        products: ProductPositions = {}
-        if alternatives:
-            products[ProductType.ALTERNATIVE] = AlternativeInvestments(alternatives)
-        if real_estate:
-            products[ProductType.REAL_ESTATE_CF] = RealEstateCFInvestments(real_estate)
-        return products
-
     @staticmethod
     def _alternative_detail(project: SegoProject) -> AlternativeDetail:
         return AlternativeDetail(

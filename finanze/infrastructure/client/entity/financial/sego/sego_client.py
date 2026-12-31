@@ -25,8 +25,8 @@ PROJECTS_LIMIT = 1000
 
 
 def _rows(response: dict | list | None) -> list[dict]:
-    if isinstance(response, dict):
-        response = response.get("list")
+    if response and isinstance(response, dict):
+        response = response["list"]
     return response or []
 
 
@@ -245,7 +245,7 @@ class SegoAPIClient:
         response = await self._post_request(
             f"/venture/v1/Devoluciones/{kind}", body={"proyectoId": project_id}
         )
-        return (response or {}).get("inversionesGanancias") or []
+        return (response["inversionesGanancias"] or []) if response else []
 
     @cached(cache=Cache.MEMORY, ttl=120)
     async def get_creative_investments(self) -> list[dict]:

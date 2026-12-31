@@ -1,7 +1,9 @@
 import abc
+from collections.abc import Sequence
 from typing import List, Optional
 from uuid import UUID
 
+from domain.global_position import UnreadProduct
 from domain.historic import BaseHistoricEntry, Historic, HistoricQueryRequest
 
 
@@ -17,7 +19,9 @@ class HistoricPort(metaclass=abc.ABCMeta):
         raise NotImplementedError
 
     @abc.abstractmethod
-    async def delete_by_entity_account_id(self, entity_account_id: UUID):
+    async def delete_by_entity_account_id(
+        self, entity_account_id: UUID, unread: Sequence[UnreadProduct] = ()
+    ):
         raise NotImplementedError
 
     @abc.abstractmethod

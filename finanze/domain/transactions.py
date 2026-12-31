@@ -12,6 +12,7 @@ from domain.global_position import (
     EquityType,
     FundType,
     ProductType,
+    UnreadProduct,
 )
 from pydantic.dataclasses import dataclass
 
@@ -240,6 +241,7 @@ class Transactions:
     # some of what was asked for could not be read, so what is stored and does
     # not come here may still exist
     incomplete: bool = False
+    unread: list[UnreadProduct] = field(default_factory=list)
 
     def __add__(self, other):
         investment = (self.investment or []) + (other.investment or [])
@@ -249,6 +251,7 @@ class Transactions:
             account=account,
             renamed_investments=self.renamed_investments | other.renamed_investments,
             incomplete=self.incomplete or other.incomplete,
+            unread=self.unread + other.unread,
         )
 
 

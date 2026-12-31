@@ -660,6 +660,7 @@
     "INCOMPLETE_DATA_NEVER": "nie",
     "PARTIALLY_COMPLETED": "Für {entity} konnten nicht alle Quellen erfolgreich geladen werden.",
     "PARTIALLY_COMPLETED_FEATURES": "Einige Funktionen konnten für {entity} nicht geladen werden: {features}.",
+    "PARTIALLY_COMPLETED_PRODUCTS": "Einige Daten dieser Produkte von {entity} konnten nicht geladen werden: {products}. Deine bisherigen Daten wurden beibehalten.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} hat den Abruf von Umsätzen, die älter als 3 Monate sind, nicht zugelassen. Fordere sie zuerst in der {entity}-App auf deinem Hauptgerät an, bestätige dort die Signatur und rufe die Daten erneut ab.",
     "COOLDOWN_WITH_WAIT": "Bitte warte {time}, bevor du es erneut mit {entity} versuchst.",
     "DISABLED": "Datenimport in den Einstellungen deaktiviert.",

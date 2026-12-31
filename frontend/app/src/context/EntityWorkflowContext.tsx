@@ -9,7 +9,7 @@ import {
 } from "react"
 import { useNavigate } from "react-router-dom"
 import { useAuth } from "@/context/AuthContext"
-import { useI18n, type Translations } from "@/i18n"
+import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
 import {
   CredentialType,
@@ -48,6 +48,11 @@ import { getExternalLoginAPI } from "@/lib/externalLogin"
 import { getChallengeWindowAPI } from "@/lib/challengeWindow"
 import { getConnectedAccountIds } from "@/utils/entityUtils"
 import { formatIncompleteFetchMessage } from "@/utils/incompleteFetch"
+import {
+  formatPartialFetchMessage,
+  hasMissingData,
+  missesOnlyProducts,
+} from "@/utils/partialFetch"
 import { startSmsOtpListening, stopSmsOtpListening } from "@/lib/mobile/smsOtp"
 
 export interface FetchOptions {
@@ -172,27 +177,6 @@ const failureToastOptions = (code: LoginResultCode | FetchResultCode) => {
   return code === FetchResultCode.INVALID_CREDENTIALS
     ? { reportable: false }
     : undefined
-}
-
-const formatPartialFetchMessage = (
-  t: Translations,
-  entityName: string,
-  failedFeatures?: Feature[],
-  blocked?: boolean,
-): string => {
-  if (blocked) {
-    return `${formatPartialFetchMessage(t, entityName, failedFeatures)} ${t.errors.BLOCKED.replace("{entity}", entityName)}`
-  }
-  if (failedFeatures && failedFeatures.length > 0) {
-    const labels = failedFeatures
-      .map(feature => t.features[feature] || feature)
-      .join(", ")
-    return t.errors.PARTIALLY_COMPLETED_FEATURES.replace(
-      "{entity}",
-      entityName,
-    ).replace("{features}", labels)
-  }
-  return t.errors.PARTIALLY_COMPLETED.replace("{entity}", entityName)
 }
 
 const featuresToStampLastFetch = (
@@ -1080,12 +1064,12 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
                   LoginConfirmationType.IN_APP &&
                 stageResponse.details?.processId
               ) {
-                if (stageResponse.details.failedFeatures?.length) {
+                if (hasMissingData(stageResponse.details)) {
                   notify(
                     formatPartialFetchMessage(
                       t,
                       entity.name,
-                      stageResponse.details.failedFeatures,
+                      stageResponse.details,
                     ),
                     "warning",
                   )
@@ -1181,8 +1165,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
                     ? formatPartialFetchMessage(
                         t,
                         entity.name,
-                        confirmResponse.details?.failedFeatures,
-                        confirmResponse.details?.blocked,
+                        confirmResponse.details,
                       )
                     : t.common.fetchSuccessEntity.replace(
                         "{entity}",
@@ -1195,7 +1178,10 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
                       ? { duration: BLOCKED_TOAST_DURATION_MS }
                       : undefined,
                   )
-                  if (!isPartial) {
+                  if (
+                    !isPartial ||
+                    missesOnlyProducts(confirmResponse.details)
+                  ) {
                     recordAutoRefreshSuccess(entity.id)
                   }
                   updateEntityLastFetch(
@@ -1317,13 +1303,9 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
               if (response.details?.pinChannel === PinChannel.SMS) {
                 await startSmsOtpListening()
               }
-              if (response.details?.failedFeatures?.length) {
+              if (hasMissingData(response.details)) {
                 notify(
-                  formatPartialFetchMessage(
-                    t,
-                    entity.name,
-                    response.details.failedFeatures,
-                  ),
+                  formatPartialFetchMessage(t, entity.name, response.details),
                   "warning",
                 )
               }
@@ -1406,8 +1388,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
           const warningMessage = formatPartialFetchMessage(
             t,
             entityName,
-            response.details?.failedFeatures,
-            response.details?.blocked,
+            response.details,
           )
           notify(
             warningMessage,
@@ -1457,7 +1438,9 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
             advancedToNext = activateNextPending()
           }
 
-          if (silent && entity) {
+          if (entity && missesOnlyProducts(response.details)) {
+            recordAutoRefreshSuccess(entity.id)
+          } else if (silent && entity) {
             recordAutoRefreshFailure(entity.id, response)
           }
 

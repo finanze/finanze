@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
@@ -12,6 +13,7 @@ from domain.global_position import (
     AlternativeCategory,
     AlternativeStructure,
     ProductType,
+    UnreadProduct,
 )
 from domain.historic import (
     AlternativeEntry,
@@ -27,6 +29,7 @@ from infrastructure.repository.alternatives.info_mapper import (
     dump_alternative_info,
     load_alternative_info,
 )
+from infrastructure.repository.common.unread_products import except_unread
 from infrastructure.repository.db.client import DBClient
 from infrastructure.repository.historic.queries import HistoricQueries
 from infrastructure.repository.transaction.transaction_repository import (
@@ -238,11 +241,14 @@ class HistoricSQLRepository(HistoricPort):
 
         return historic_entries
 
-    async def delete_by_entity_account_id(self, entity_account_id: UUID):
+    async def delete_by_entity_account_id(
+        self, entity_account_id: UUID, unread: Sequence[UnreadProduct] = ()
+    ):
+        condition, params = except_unread(unread)
         async with self._db_client.tx() as cursor:
             await cursor.execute(
-                HistoricQueries.DELETE_BY_ENTITY_ACCOUNT,
-                (str(entity_account_id),),
+                HistoricQueries.DELETE_BY_ENTITY_ACCOUNT + condition,
+                (str(entity_account_id), *params),
             )
 
     async def get_by_id(

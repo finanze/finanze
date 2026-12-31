@@ -16,6 +16,7 @@ _SAFE_DETAILS = {
     "lastUpdate": "last_update",
     "completedFeatures": "completed_features",
     "failedFeatures": "failed_features",
+    "failedProducts": "failed_products",
     "blocked": "blocked",
 }
 

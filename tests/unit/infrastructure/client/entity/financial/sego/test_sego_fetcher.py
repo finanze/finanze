@@ -84,8 +84,23 @@ async def test_known_transactions_are_not_repeated(fetcher):
 
 
 @pytest.mark.asyncio
-async def test_a_section_that_fails_stops_the_sync(fetcher):
+async def test_a_section_that_fails_does_not_stop_factoring(fetcher):
     fetcher._client.get_creative_investments.side_effect = RuntimeError
+
+    position = await fetcher.global_position()
+    history = await fetcher.historical_position()
+    txs = await fetcher.transactions(set(), FetchOptions())
+
+    assert set(position.products) == {ProductType.ACCOUNT, ProductType.FACTORING}
+    assert set(history.positions) == {ProductType.FACTORING}
+    assert [tx.product_type for tx in txs.investment] == [ProductType.FACTORING]
+    for result in (position, history, txs):
+        assert [u.product_type for u in result.unread] == [ProductType.ALTERNATIVE]
+
+
+@pytest.mark.asyncio
+async def test_factoring_that_fails_stops_the_sync(fetcher):
+    fetcher._client.get_investments.side_effect = RuntimeError
 
     with pytest.raises(RuntimeError):
         await fetcher.global_position()

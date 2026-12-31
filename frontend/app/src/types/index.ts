@@ -382,6 +382,7 @@ export interface FetchResponse {
     challengeDomain?: string
     credentials?: Record<string, string>
     failedFeatures?: Feature[]
+    failedProducts?: ProductType[]
     blocked?: boolean
     completedFeatures?: Feature[]
     stage?: FetchStage

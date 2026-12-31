@@ -660,6 +660,7 @@
     "INCOMPLETE_DATA_NEVER": "nunca",
     "PARTIALLY_COMPLETED": "Nem todas as origens de {entity} foram carregadas com sucesso.",
     "PARTIALLY_COMPLETED_FEATURES": "Não foi possível carregar algumas funcionalidades de {entity}: {features}.",
+    "PARTIALLY_COMPLETED_PRODUCTS": "Não foi possível carregar todos os dados destes produtos de {entity}: {products}. O que já tinha foi mantido.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} não permitiu obter movimentos com mais de 3 meses. Solicite-os primeiro na aplicação de {entity} no seu dispositivo principal, aprove aí a assinatura e volte a obter os dados.",
     "COOLDOWN_WITH_WAIT": "Aguarde {time} antes de tentar novamente com {entity}.",
     "DISABLED": "A importação de dados está desativada nas definições.",

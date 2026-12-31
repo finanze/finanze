@@ -1,10 +1,11 @@
 import abc
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Optional
 from uuid import UUID
 
 from domain.fetch_record import DataSource
-from domain.global_position import ProductType
+from domain.global_position import ProductType, UnreadProduct
 from domain.transactions import (
     AccountTx,
     AccountTxSelection,
@@ -64,7 +65,10 @@ class TransactionPort(metaclass=abc.ABCMeta):
 
     @abc.abstractmethod
     async def delete_by_entity_account_id(
-        self, entity_account_id: UUID, only_refs: Optional[set[str]] = None
+        self,
+        entity_account_id: UUID,
+        only_refs: Optional[set[str]] = None,
+        unread: Sequence[UnreadProduct] = (),
     ):
         raise NotImplementedError
 
