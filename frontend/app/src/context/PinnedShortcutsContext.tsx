@@ -13,6 +13,7 @@ export type PinnedShortcutId =
   | "deposits"
   | "factoring"
   | "real-estate-cf"
+  | "alternatives"
   | "crypto"
   | "market-forecast"
   | "commodities"
@@ -39,6 +40,7 @@ export const KNOWN_SHORTCUT_IDS: PinnedShortcutId[] = [
   "deposits",
   "factoring",
   "real-estate-cf",
+  "alternatives",
   "crypto",
   "market-forecast",
   "commodities",

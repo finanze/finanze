@@ -76,6 +76,7 @@ import {
   type ManualFundPortfolioTransactionPayload,
   type ManualFactoringTransactionPayload,
   type ManualRealEstateTransactionPayload,
+  ManualAlternativeTransactionPayload,
   type ManualDepositTransactionPayload,
   type ManualCryptoCurrencyTransactionPayload,
   type FundPortfolioTx,
@@ -90,6 +91,7 @@ const SUPPORTED_PRODUCT_TYPES = [
   ProductType.FUND_PORTFOLIO,
   ProductType.FACTORING,
   ProductType.REAL_ESTATE_CF,
+  ProductType.ALTERNATIVE,
   ProductType.DEPOSIT,
   ProductType.CRYPTO,
 ] as const
@@ -103,6 +105,7 @@ const NET_AMOUNT_PRODUCT_TYPES = new Set<SupportedManualProductType>([
   ProductType.FUND,
   ProductType.FACTORING,
   ProductType.REAL_ESTATE_CF,
+  ProductType.ALTERNATIVE,
   ProductType.DEPOSIT,
 ])
 
@@ -235,6 +238,7 @@ const TX_TYPES_BY_PRODUCT: Record<
   [ProductType.FUND_PORTFOLIO]: [TxType.FEE],
   [ProductType.FACTORING]: INVESTMENT_FLOW_TX_TYPES,
   [ProductType.REAL_ESTATE_CF]: INVESTMENT_FLOW_TX_TYPES,
+  [ProductType.ALTERNATIVE]: [...INVESTMENT_FLOW_TX_TYPES, TxType.SELL],
   [ProductType.DEPOSIT]: INVESTMENT_FLOW_TX_TYPES,
   [ProductType.CRYPTO]: [
     TxType.BUY,
@@ -506,6 +510,7 @@ const createExtraDefaults = (
       }
     case ProductType.FACTORING:
     case ProductType.REAL_ESTATE_CF:
+    case ProductType.ALTERNATIVE:
     case ProductType.DEPOSIT:
       return {
         fees: "0",
@@ -730,6 +735,7 @@ const getFieldConfigs = (
       ]
     case ProductType.FACTORING:
     case ProductType.REAL_ESTATE_CF:
+    case ProductType.ALTERNATIVE:
     case ProductType.DEPOSIT:
       return [
         {
@@ -1937,6 +1943,7 @@ export function ManualTransactionDialog({
         }
         case ProductType.FACTORING:
         case ProductType.REAL_ESTATE_CF:
+        case ProductType.ALTERNATIVE:
         case ProductType.DEPOSIT:
           nextState.extra = {
             ...baseExtra,
@@ -2717,6 +2724,15 @@ export function ManualTransactionDialog({
         const payload: ManualRealEstateTransactionPayload = {
           ...base,
           product_type: ProductType.REAL_ESTATE_CF,
+          fees: resolvedFees,
+          retentions: parseNumberValue(formState.extra.retentions, 0),
+        }
+        return payload
+      }
+      case ProductType.ALTERNATIVE: {
+        const payload: ManualAlternativeTransactionPayload = {
+          ...base,
+          product_type: ProductType.ALTERNATIVE,
           fees: resolvedFees,
           retentions: parseNumberValue(formState.extra.retentions, 0),
         }

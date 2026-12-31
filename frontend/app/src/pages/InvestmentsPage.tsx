@@ -83,6 +83,15 @@ export default function InvestmentsPage() {
         assetId: "real-estate-cf" as const,
       },
       {
+        path: "/investments/alternatives",
+        label: t.common.alternativesInvestments,
+        icon: getIconForProductType(ProductType.ALTERNATIVE, "h-8 w-8"),
+        color:
+          "bg-yellow-100 text-yellow-900 dark:bg-yellow-950 dark:text-yellow-100",
+        productType: ProductType.ALTERNATIVE,
+        assetId: "alternatives" as const,
+      },
+      {
         path: "/investments/crypto",
         label: t.common.cryptoInvestments,
         icon: getIconForProductType(ProductType.CRYPTO, "h-8 w-8"),

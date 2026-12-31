@@ -70,6 +70,7 @@
     "depositsInvestments": "Dépôts",
     "factoringInvestments": "Affacturage",
     "realEstateCfInvestments": "Crowdfunding immo.",
+    "alternativesInvestments": "Alternatifs",
     "cryptoInvestments": "Cryptoactifs",
     "marketForecast": "Prévisions du marché",
     "distributionByEntity": "Répartition par entité",
@@ -84,6 +85,7 @@
     "deposits": "Dépôts",
     "factoring": "Affacturage",
     "realEstateCf": "Financement participatif immobilier",
+    "alternatives": "Alternatifs",
     "search": "Rechercher...",
     "copy": "Copier",
     "copied": "Copié",
@@ -353,6 +355,101 @@
       "sortMaturity": "Échéance",
       "sortStartDate": "Date de début",
       "sortInvested": "Montant"
+    }
+  },
+  "alternatives": {
+    "form": "Forme de l'investissement",
+    "stakes": "Participations",
+    "loans": "Prêts",
+    "stakesPartlyAtCost": "{total}, dont {cost} au prix d'achat",
+    "toPayBack": "{total} à rembourser",
+    "byCategory": "Par catégorie",
+    "atCost": "au prix d'achat",
+    "valuedOn": "Valorisée le {date}",
+    "neverValued": "Non valorisée depuis l'achat",
+    "dueOn": "échéance le {date}",
+    "closedOn": "Terminée le {date}",
+    "variable": "variable",
+    "collected": "Encaissé",
+    "collectedAmount": "{amount} encaissés",
+    "nothingCollected": "rien d'encaissé pour l'instant",
+    "gain": "Gain",
+    "multiple": "Multiple",
+    "investedOn": "Date d'investissement",
+    "annualInterest": "Intérêt annuel",
+    "interestPayment": "Paiement des intérêts",
+    "shares": "Parts",
+    "entryCompanyValue": "Entreprise à l'entrée",
+    "companyValue": "Entreprise aujourd'hui",
+    "taxRelief": "Réduction d'impôt",
+    "taxReliefUntil": "À conserver jusqu'au {date} (3 ans en Espagne)",
+    "valuations": "Valorisations",
+    "noteless": "Valeur saisie",
+    "purchasePrice": "Prix d'achat",
+    "payments": "Encaissements",
+    "soldUntold": "{entity} la donne pour vendue, mais ne connaît pas le montant. Indiquez-le sur son site et elle sera clôturée à la prochaine synchronisation.",
+    "states": {
+      "FUNDING": "En financement",
+      "ACTIVE": "En cours",
+      "PARTIALLY_SOLD": "Vendue en partie",
+      "LISTED": "Cotée en bourse",
+      "DISPUTE": "En litige",
+      "SOLD": "Vendue",
+      "REPAID": "Remboursé",
+      "FAILED": "Échouée",
+      "DEFAULTED": "Impayé"
+    },
+    "actions": {
+      "updateValue": "Mettre à jour la valeur",
+      "sell": "Enregistrer une vente",
+      "lose": "Déclarer perdue",
+      "recordPayment": "Enregistrer un encaissement"
+    },
+    "valuation": {
+      "title": "Mettre à jour la valeur",
+      "value": "Valeur de votre part",
+      "date": "Date",
+      "note": "Note",
+      "notePlaceholder": "Dernier tour",
+      "equivalent": "Cela représente {multiple} les {invested} investis.",
+      "equivalentCollected": "Cela représente {multiple} les {invested} investis, en comptant les {collected} déjà encaissés.",
+      "companyHint": "La valeur de l'entreprise est passée de {before} à {now}.",
+      "useMultiple": "Utiliser {multiple}",
+      "dilution": "S'il y a eu de nouveaux tours, votre part a été diluée et vaut moins.",
+      "success": "Valeur mise à jour",
+      "error": "Impossible de mettre à jour la valeur",
+      "invalid": "Saisissez une valeur et une date valides",
+      "beforePurchase": "La date est antérieure à l'investissement"
+    },
+    "deleteValuation": {
+      "action": "Supprimer la valorisation",
+      "title": "Supprimer la valorisation",
+      "message": "La valeur redeviendra celle de la valorisation précédente ou, à défaut, le prix d'achat.",
+      "success": "Valorisation supprimée",
+      "error": "Impossible de supprimer la valorisation"
+    },
+    "sale": {
+      "title": "Enregistrer une vente",
+      "portion": "Ce que vous avez vendu",
+      "whole": "Tout",
+      "part": "Une partie",
+      "amount": "Montant de la vente",
+      "remaining": "Valeur de ce que vous conservez",
+      "remainingHint": "C'est la valeur actuelle moins ce que vous avez encaissé. Modifiez-la si le prix de vente en indique une autre.",
+      "date": "Date de vente",
+      "confirm": "Enregistrer",
+      "success": "Vente enregistrée",
+      "error": "Impossible d'enregistrer la vente",
+      "invalidAmount": "Saisissez un montant valide",
+      "invalidRemaining": "Indiquez la valeur de ce que vous conservez"
+    },
+    "loss": {
+      "title": "Déclarer perdue",
+      "message": "Elle sera clôturée sans autre encaissement, avec une perte de {amount}. Vous pourrez l'annuler depuis les investissements terminés.",
+      "date": "Date",
+      "confirm": "Déclarer perdue",
+      "success": "Investissement déclaré perdu",
+      "error": "Impossible de clôturer l'investissement"
     }
   },
   "marketForecast": {
@@ -2512,6 +2609,7 @@
         "average_balance": "Solde moyen",
         "average_buy_price": "Prix d'achat moyen",
         "business_type": "Type d'activité",
+        "category": "Catégorie",
         "creation": "Date de création",
         "current_installment": "Échéance actuelle",
         "currency": "Devise",
@@ -2565,6 +2663,7 @@
         "since": "Depuis",
         "start": "Date de début",
         "state": "État",
+        "structure": "Forme",
         "subtype": "Sous-type",
         "target": "Cible",
         "target_name": "Nom de la cible",
@@ -3226,6 +3325,7 @@
       "STOCK_ETF": "Action/ETF",
       "FACTORING": "Affacturage",
       "REAL_ESTATE_CF": "Crowdfunding immo.",
+      "ALTERNATIVE": "Alternatifs",
       "REAL_ESTATE": "Immobilier",
       "REAL_ESTATE_RESIDENCE": "Résidence",
       "DEPOSIT": "Dépôt",
@@ -3238,6 +3338,24 @@
       "DERIVATIVE": "Produit dérivé",
       "CREDIT": "Crédit",
       "MARKET_FORECAST": "Prévision de marché"
+    },
+    "alternativeStructure": {
+      "EQUITY": "Participation",
+      "LENDING": "Prêt"
+    },
+    "alternativeCategory": {
+      "STARTUP": "Start-ups",
+      "AUDIOVISUAL": "Audiovisuel",
+      "ENERGY": "Énergie",
+      "COLLECTIBLE": "Objets de collection",
+      "OTHER": "Autres"
+    },
+    "alternativeInterestPayment": {
+      "AT_MATURITY": "À l'échéance",
+      "MONTHLY": "Mensuel",
+      "QUARTERLY": "Trimestriel",
+      "SEMIANNUALLY": "Semestriel",
+      "YEARLY": "Annuel"
     },
     "assetType": {
       "EQUITY": "Actions",
@@ -4277,6 +4395,40 @@
           "type": "Type",
           "businessType": "Type d'activité",
           "state": "État"
+        }
+      },
+      "alternatives": {
+        "title": "Alternatifs manuels",
+        "description": "Suivez des start-ups, des prêts participatifs et d'autres investissements hors marchés.",
+        "add": "Ajouter",
+        "empty": {
+          "title": "Aucun investissement alternatif manuel",
+          "description": "Ajoutez-en un pour suivre sa valeur et ses encaissements."
+        },
+        "form": {
+          "createTitle": "Ajouter un alternatif",
+          "createDescription": "Indiquez dans quoi vous avez investi et combien.",
+          "editTitle": "Modifier l'alternatif",
+          "editDescription": "Mettez à jour l'investissement. Sa valeur se modifie depuis sa fiche."
+        },
+        "fields": {
+          "structure": "Forme",
+          "stakeHint": "Une part d'une entreprise ou d'un projet, dont la valeur évolue.",
+          "loanHint": "De l'argent qui vous est remboursé avec des intérêts.",
+          "category": "Catégorie",
+          "amount": "Montant investi",
+          "start": "Date d'investissement",
+          "marketValue": "Valeur actuelle (facultatif)",
+          "marketValueHint": "Si vous laissez le champ vide, elle vaut ce que vous avez investi.",
+          "interestRate": "Intérêt annuel",
+          "shares": "Nombre de parts",
+          "taxRelief": "Avec réduction d'impôt",
+          "entryCompanyValue": "Valeur de l'entreprise à l'entrée",
+          "companyValue": "Valeur actuelle de l'entreprise",
+          "maturity": "Échéance",
+          "recovered": "Capital déjà remboursé",
+          "interestPayment": "Paiement des intérêts",
+          "variableInterest": "Avec intérêt variable"
         }
       },
       "toasts": {

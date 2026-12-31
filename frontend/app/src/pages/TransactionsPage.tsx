@@ -24,6 +24,7 @@ import {
   type FundPortfolioTx,
   type FactoringTx,
   type RealEstateCFTx,
+  type AlternativeTx,
   type DepositTx,
 } from "@/types/transactions"
 import { ProductType } from "@/types/position"
@@ -129,6 +130,7 @@ const INVESTMENT_PRODUCT_TYPES: ProductType[] = [
   ProductType.DEPOSIT,
   ProductType.FACTORING,
   ProductType.REAL_ESTATE_CF,
+  ProductType.ALTERNATIVE,
   ProductType.CRYPTO,
   ProductType.MARKET_FORECAST,
 ]
@@ -1647,18 +1649,19 @@ export default function TransactionsPage() {
         )
       }
 
-      case ProductType.REAL_ESTATE_CF: {
-        const realEstateTx = tx as RealEstateCFTx
+      case ProductType.REAL_ESTATE_CF:
+      case ProductType.ALTERNATIVE: {
+        const projectTx = tx as RealEstateCFTx | AlternativeTx
         return (
           <>
             {commonFields}
             {grossAmountField}
-            {realEstateTx.fees > 0 && (
+            {projectTx.fees > 0 && (
               <div className={detailRowClass}>
                 <span className={detailLabelClass}>{t.transactions.fees}:</span>{" "}
                 <Sensitive>
                   {formatCurrency(
-                    realEstateTx.fees,
+                    projectTx.fees,
                     locale,
                     settings.general.defaultCurrency,
                     tx.currency,
@@ -1666,20 +1669,20 @@ export default function TransactionsPage() {
                 </Sensitive>
               </div>
             )}
-            {realEstateTx.retentions > 0 && (
+            {projectTx.retentions > 0 && (
               <div className={detailRowClass}>
                 <span className={detailLabelClass}>
                   {t.transactions.retentions}:
                 </span>{" "}
                 <Sensitive>
                   {formatCurrency(
-                    realEstateTx.retentions,
+                    projectTx.retentions,
                     locale,
                     settings.general.defaultCurrency,
                     tx.currency,
                   )}
                 </Sensitive>
-                <EstimatedRetentionsNote tx={realEstateTx} />
+                <EstimatedRetentionsNote tx={projectTx} />
               </div>
             )}
           </>
@@ -1787,9 +1790,10 @@ export default function TransactionsPage() {
         const factoringTx = tx as FactoringTx
         return !!(factoringTx.fees > 0 || factoringTx.retentions > 0)
       }
-      case ProductType.REAL_ESTATE_CF: {
-        const realEstateTx = tx as RealEstateCFTx
-        return !!(realEstateTx.fees > 0 || realEstateTx.retentions > 0)
+      case ProductType.REAL_ESTATE_CF:
+      case ProductType.ALTERNATIVE: {
+        const projectTx = tx as RealEstateCFTx | AlternativeTx
+        return !!(projectTx.fees > 0 || projectTx.retentions > 0)
       }
       case ProductType.DEPOSIT: {
         const depositTx = tx as DepositTx

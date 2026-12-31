@@ -70,6 +70,7 @@
     "depositsInvestments": "Depósitos",
     "factoringInvestments": "Factoring",
     "realEstateCfInvestments": "Crowdfunding imobiliário",
+    "alternativesInvestments": "Alternativos",
     "cryptoInvestments": "Criptoativos",
     "marketForecast": "Previsão de mercado",
     "distributionByEntity": "Distribuição por entidade",
@@ -84,6 +85,7 @@
     "deposits": "Depósitos",
     "factoring": "Factoring",
     "realEstateCf": "Crowdfunding imobiliário",
+    "alternatives": "Alternativos",
     "search": "Pesquisar...",
     "copy": "Copiar",
     "copied": "Copiado",
@@ -353,6 +355,101 @@
       "sortMaturity": "Vencimento",
       "sortStartDate": "Data de início",
       "sortInvested": "Montante"
+    }
+  },
+  "alternatives": {
+    "form": "Forma do investimento",
+    "stakes": "Participações",
+    "loans": "Empréstimos",
+    "stakesPartlyAtCost": "{total}, dos quais {cost} a preço de custo",
+    "toPayBack": "{total} por devolver",
+    "byCategory": "Por categoria",
+    "atCost": "a preço de custo",
+    "valuedOn": "Avaliada em {date}",
+    "neverValued": "Sem avaliação desde a compra",
+    "dueOn": "vence em {date}",
+    "closedOn": "Terminada em {date}",
+    "variable": "variável",
+    "collected": "Recebido",
+    "collectedAmount": "{amount} recebidos",
+    "nothingCollected": "ainda sem recebimentos",
+    "gain": "Ganho",
+    "multiple": "Múltiplo",
+    "investedOn": "Data do investimento",
+    "annualInterest": "Juro anual",
+    "interestPayment": "Pagamento de juros",
+    "shares": "Quotas",
+    "entryCompanyValue": "Empresa à entrada",
+    "companyValue": "Empresa agora",
+    "taxRelief": "Dedução fiscal",
+    "taxReliefUntil": "Manter até {date} (3 anos em Espanha)",
+    "valuations": "Avaliações",
+    "noteless": "Valor registado",
+    "purchasePrice": "Preço de compra",
+    "payments": "Recebimentos",
+    "soldUntold": "{entity} dá-a como vendida, mas não conhece o montante. Indique-o no site da plataforma e será fechada na próxima sincronização.",
+    "states": {
+      "FUNDING": "Em financiamento",
+      "ACTIVE": "Em curso",
+      "PARTIALLY_SOLD": "Vendida em parte",
+      "LISTED": "Cotada em bolsa",
+      "DISPUTE": "Em litígio",
+      "SOLD": "Vendida",
+      "REPAID": "Devolvido",
+      "FAILED": "Falhada",
+      "DEFAULTED": "Em incumprimento"
+    },
+    "actions": {
+      "updateValue": "Atualizar valor",
+      "sell": "Registar venda",
+      "lose": "Dar como perdida",
+      "recordPayment": "Registar recebimento"
+    },
+    "valuation": {
+      "title": "Atualizar valor",
+      "value": "Valor da sua parte",
+      "date": "Data",
+      "note": "Nota",
+      "notePlaceholder": "Última ronda",
+      "equivalent": "Equivale a {multiple} sobre os {invested} investidos.",
+      "equivalentCollected": "Equivale a {multiple} sobre os {invested} investidos, contando os {collected} já recebidos.",
+      "companyHint": "O valor da empresa passou de {before} para {now}.",
+      "useMultiple": "Usar {multiple}",
+      "dilution": "Se houve novas rondas, a sua parte foi diluída e vale menos.",
+      "success": "Valor atualizado",
+      "error": "Não foi possível atualizar o valor",
+      "invalid": "Introduza um valor e uma data válidos",
+      "beforePurchase": "A data é anterior ao investimento"
+    },
+    "deleteValuation": {
+      "action": "Eliminar avaliação",
+      "title": "Eliminar avaliação",
+      "message": "O valor voltará a ser o da avaliação anterior ou, se não houver outra, o preço de compra.",
+      "success": "Avaliação eliminada",
+      "error": "Não foi possível eliminar a avaliação"
+    },
+    "sale": {
+      "title": "Registar venda",
+      "portion": "O que vendeu",
+      "whole": "Tudo",
+      "part": "Uma parte",
+      "amount": "Montante da venda",
+      "remaining": "Valor do que mantém",
+      "remainingHint": "É o valor atual menos o que recebeu. Altere-o se o preço de venda indicar outro.",
+      "date": "Data da venda",
+      "confirm": "Registar",
+      "success": "Venda registada",
+      "error": "Não foi possível registar a venda",
+      "invalidAmount": "Introduza um montante válido",
+      "invalidRemaining": "Indique quanto vale o que mantém"
+    },
+    "loss": {
+      "title": "Dar como perdida",
+      "message": "Será fechada sem receber mais nada, com uma perda de {amount}. Poderá desfazê-lo nos investimentos concluídos.",
+      "date": "Data",
+      "confirm": "Dar como perdida",
+      "success": "Investimento dado como perdido",
+      "error": "Não foi possível fechar o investimento"
     }
   },
   "marketForecast": {
@@ -2509,6 +2606,7 @@
         "average_balance": "Saldo médio",
         "average_buy_price": "Preço médio de compra",
         "business_type": "Tipo de negócio",
+        "category": "Categoria",
         "creation": "Data de criação",
         "current_installment": "Prestação atual",
         "currency": "Moeda",
@@ -2562,6 +2660,7 @@
         "since": "Desde",
         "start": "Data de início",
         "state": "Estado",
+        "structure": "Forma",
         "subtype": "Subtipo",
         "target": "Destino",
         "target_name": "Nome do destino",
@@ -3223,6 +3322,7 @@
       "STOCK_ETF": "Ação/ETF",
       "FACTORING": "Factoring",
       "REAL_ESTATE_CF": "Crowdfunding imobiliário",
+      "ALTERNATIVE": "Alternativos",
       "REAL_ESTATE": "Imobiliário",
       "REAL_ESTATE_RESIDENCE": "Habitação própria",
       "DEPOSIT": "Depósito",
@@ -3235,6 +3335,24 @@
       "DERIVATIVE": "Derivado",
       "CREDIT": "Crédito",
       "MARKET_FORECAST": "Previsão de mercado"
+    },
+    "alternativeStructure": {
+      "EQUITY": "Participação",
+      "LENDING": "Empréstimo"
+    },
+    "alternativeCategory": {
+      "STARTUP": "Startups",
+      "AUDIOVISUAL": "Audiovisual",
+      "ENERGY": "Energia",
+      "COLLECTIBLE": "Colecionáveis",
+      "OTHER": "Outros"
+    },
+    "alternativeInterestPayment": {
+      "AT_MATURITY": "No vencimento",
+      "MONTHLY": "Mensal",
+      "QUARTERLY": "Trimestral",
+      "SEMIANNUALLY": "Semestral",
+      "YEARLY": "Anual"
     },
     "assetType": {
       "EQUITY": "Ações",
@@ -4280,6 +4398,40 @@
           "type": "Tipo",
           "businessType": "Tipo de negócio",
           "state": "Estado"
+        }
+      },
+      "alternatives": {
+        "title": "Alternativos manuais",
+        "description": "Acompanhe startups, empréstimos a projetos e outros investimentos fora dos mercados.",
+        "add": "Adicionar",
+        "empty": {
+          "title": "Não há investimentos alternativos manuais",
+          "description": "Adicione um para acompanhar o seu valor e os seus recebimentos."
+        },
+        "form": {
+          "createTitle": "Adicionar alternativo",
+          "createDescription": "Indique em que investiu e quanto.",
+          "editTitle": "Editar alternativo",
+          "editDescription": "Atualize os dados do investimento. O valor altera-se na sua ficha."
+        },
+        "fields": {
+          "structure": "Forma",
+          "stakeHint": "Uma parte de uma empresa ou de um projeto, cujo valor muda.",
+          "loanHint": "Dinheiro que lhe devolvem com juros.",
+          "category": "Categoria",
+          "amount": "Montante investido",
+          "start": "Data do investimento",
+          "marketValue": "Valor atual (opcional)",
+          "marketValueHint": "Se o deixar vazio, vale o que investiu.",
+          "interestRate": "Juro anual",
+          "shares": "Número de quotas",
+          "taxRelief": "Com dedução fiscal",
+          "entryCompanyValue": "Valor da empresa à entrada",
+          "companyValue": "Valor da empresa agora",
+          "maturity": "Vencimento",
+          "recovered": "Capital já devolvido",
+          "interestPayment": "Pagamento de juros",
+          "variableInterest": "Com juro variável"
         }
       },
       "toasts": {

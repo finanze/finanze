@@ -1,10 +1,14 @@
 import { useI18n } from "@/i18n"
-import type { AccountTx, RealEstateCFTx } from "@/types/transactions"
+import type {
+  AccountTx,
+  AlternativeTx,
+  RealEstateCFTx,
+} from "@/types/transactions"
 
 export function EstimatedRetentionsNote({
   tx,
 }: {
-  tx: AccountTx | RealEstateCFTx
+  tx: AccountTx | RealEstateCFTx | AlternativeTx
 }) {
   const { t } = useI18n()
 

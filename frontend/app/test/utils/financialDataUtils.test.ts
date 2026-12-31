@@ -6,22 +6,33 @@ import {
   classifyCryptoPositionKind,
   computeAdjustedKpis,
   computeForecastKpis,
+  getAssetDistribution,
+  getAvailableInvestmentTypes,
   getCryptoPositions,
   getCurrencyDisplayValue,
+  getEntityDistribution,
   getFundAssetKey,
+  getOngoingProjects,
   getReceivedUnits,
   getStockAssetKey,
   getCryptoRateKey,
+  getTotalAssets,
   getTotalCreditCardUsed,
+  getTotalInvestedAmount,
   getWalletAssets,
   tryConvertCurrency,
 } from "@/utils/financialDataUtils"
 import {
   AccountType,
+  AlternativeCategory,
+  AlternativeState,
+  AlternativeStructure,
+  AlternativeValueSource,
   CardType,
   CryptoCurrencyType,
   CryptoPositionType,
   ProductType,
+  type AlternativeDetail,
   type Card,
   type CryptoCurrencyPosition,
   type EntitiesPosition,
@@ -80,6 +91,84 @@ const makeCardPositions = (cards: Card[], balance = 0): EntitiesPosition => ({
       },
     ],
   },
+})
+
+describe("alternative investments in the totals", () => {
+  const alternative = (
+    overrides: Partial<AlternativeDetail>,
+  ): AlternativeDetail => ({
+    id: "alternative-id",
+    name: "Solar Startup",
+    structure: AlternativeStructure.EQUITY,
+    category: AlternativeCategory.STARTUP,
+    amount: 1000,
+    pending_amount: 1000,
+    market_value: 1000,
+    value_source: AlternativeValueSource.COST,
+    currency: "EUR",
+    start: "2025-01-10",
+    state: AlternativeState.ACTIVE,
+    source: DataSource.MANUAL,
+    ...overrides,
+  })
+  const positions: EntitiesPosition = {
+    positions: {
+      hub: [
+        {
+          id: "hub-position",
+          entity: { id: "hub", name: "Hub", origin: EntityOrigin.MANUAL },
+          date: "2026-01-01",
+          source: DataSource.MANUAL,
+          products: {
+            [ProductType.ALTERNATIVE]: {
+              entries: [
+                alternative({ pending_amount: 600, market_value: 900 }),
+                alternative({
+                  id: "loan",
+                  name: "Film Loan",
+                  structure: AlternativeStructure.LENDING,
+                  currency: "USD",
+                  amount: 500,
+                  pending_amount: 250,
+                  market_value: 250,
+                  interest_rate: 0.09,
+                  maturity: "2999-01-01",
+                }),
+              ],
+            },
+          } as ProductPositions,
+        },
+      ],
+    },
+  }
+  const rates = { EUR: { USD: 1.25 }, USD: { EUR: 0.8 } } as ExchangeRates
+
+  it("count at their value, in the currency of the user", () => {
+    expect(getTotalAssets(positions, "EUR", rates, [])).toBeCloseTo(1100)
+    expect(getAssetDistribution(positions, "EUR", rates)).toEqual([
+      expect.objectContaining({ type: "ALTERNATIVE", value: 1100 }),
+    ])
+    expect(getEntityDistribution(positions, "EUR", rates)).toEqual([
+      expect.objectContaining({ name: "Hub", value: 1100 }),
+    ])
+  })
+
+  it("count as invested the capital still in them", () => {
+    expect(getTotalInvestedAmount(positions, "EUR", rates, [])).toBeCloseTo(800)
+  })
+
+  it("are offered as a type and show the loans that are due", () => {
+    expect(getAvailableInvestmentTypes(positions)).toEqual([
+      ProductType.ALTERNATIVE,
+    ])
+    expect(getOngoingProjects(positions, "en-US", "EUR")).toEqual([
+      expect.objectContaining({
+        name: "Film Loan",
+        type: "ALTERNATIVE",
+        roi: 9,
+      }),
+    ])
+  })
 })
 
 describe("getTotalCreditCardUsed", () => {

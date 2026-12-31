@@ -1,6 +1,11 @@
 import type { Entity } from "."
 import { DataSource } from "."
-import { ProductType } from "./position"
+import {
+  ProductType,
+  type AlternativeCategory,
+  type AlternativeInfo,
+  type AlternativeStructure,
+} from "./position"
 import type { BaseInvestmentTx } from "./transactions"
 
 export interface BaseHistoricEntry {
@@ -41,6 +46,14 @@ export interface RealEstateCFEntry extends BaseHistoricEntry {
   business_type: string
 }
 
+export interface AlternativeEntry extends BaseHistoricEntry {
+  structure: AlternativeStructure
+  category: AlternativeCategory
+  interest_rate?: number | null
+  maturity?: string | null
+  info?: AlternativeInfo | null
+}
+
 export interface Historic {
   entries: BaseHistoricEntry[]
 }
@@ -66,6 +79,8 @@ export interface SettleManualInvestmentRequest {
   fees?: number
   retentions?: number
   pending_capital?: number
+  // what a stake was sold for; nothing when it was lost
+  proceeds?: number | null
   create_investment_tx?: boolean
 }
 
@@ -78,6 +93,8 @@ export interface PartialAmortizeManualInvestmentRequest {
   interests?: number
   fees?: number
   retentions?: number
+  // what the part of a stake that was not sold is worth
+  remaining_value?: number | null
   create_investment_tx?: boolean
 }
 

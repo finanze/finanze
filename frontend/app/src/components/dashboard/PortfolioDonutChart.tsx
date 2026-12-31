@@ -221,6 +221,7 @@ export function PortfolioDonutChart({
       DEPOSIT: "/investments/deposits",
       FACTORING: "/investments/factoring",
       REAL_ESTATE_CF: "/investments/real-estate-cf",
+      ALTERNATIVE: "/investments/alternatives",
       CRYPTO: "/investments/crypto",
       MARKET_FORECAST: "/investments/market-forecast",
       COMMODITY: "/investments/commodities",

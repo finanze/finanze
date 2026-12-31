@@ -70,6 +70,7 @@
     "depositsInvestments": "Einlagen",
     "factoringInvestments": "Factoring",
     "realEstateCfInvestments": "Immobilien-CF",
+    "alternativesInvestments": "Alternative Anlagen",
     "cryptoInvestments": "Krypto",
     "marketForecast": "Marktprognosen",
     "distributionByEntity": "Verteilung nach Institut",
@@ -84,6 +85,7 @@
     "deposits": "Einlagen",
     "factoring": "Factoring",
     "realEstateCf": "Immobilien-CF",
+    "alternatives": "Alternative Anlagen",
     "search": "Suchen...",
     "copy": "Kopieren",
     "copied": "Kopiert",
@@ -353,6 +355,101 @@
       "sortMaturity": "Fälligkeit",
       "sortStartDate": "Startdatum",
       "sortInvested": "Betrag"
+    }
+  },
+  "alternatives": {
+    "form": "Form der Anlage",
+    "stakes": "Beteiligungen",
+    "loans": "Darlehen",
+    "stakesPartlyAtCost": "{total}, davon {cost} zum Kaufpreis",
+    "toPayBack": "{total} noch zurückzuzahlen",
+    "byCategory": "Nach Kategorie",
+    "atCost": "zum Kaufpreis",
+    "valuedOn": "Bewertet am {date}",
+    "neverValued": "Seit dem Kauf nicht bewertet",
+    "dueOn": "fällig am {date}",
+    "closedOn": "Beendet am {date}",
+    "variable": "variabel",
+    "collected": "Erhalten",
+    "collectedAmount": "{amount} erhalten",
+    "nothingCollected": "noch nichts erhalten",
+    "gain": "Gewinn",
+    "multiple": "Multiplikator",
+    "investedOn": "Anlagedatum",
+    "annualInterest": "Jahreszins",
+    "interestPayment": "Zinszahlung",
+    "shares": "Anteile",
+    "entryCompanyValue": "Unternehmen beim Einstieg",
+    "companyValue": "Unternehmen jetzt",
+    "taxRelief": "Steuervorteil",
+    "taxReliefUntil": "Bis {date} halten (3 Jahre in Spanien)",
+    "valuations": "Bewertungen",
+    "noteless": "Eingetragener Wert",
+    "purchasePrice": "Kaufpreis",
+    "payments": "Erhaltene Zahlungen",
+    "soldUntold": "{entity} meldet sie als verkauft, kennt aber den Betrag nicht. Trage ihn auf der Website des Anbieters ein, dann wird sie bei der nächsten Synchronisierung geschlossen.",
+    "states": {
+      "FUNDING": "In Finanzierung",
+      "ACTIVE": "Laufend",
+      "PARTIALLY_SOLD": "Teilweise verkauft",
+      "LISTED": "Börsennotiert",
+      "DISPUTE": "Im Streitfall",
+      "SOLD": "Verkauft",
+      "REPAID": "Zurückgezahlt",
+      "FAILED": "Gescheitert",
+      "DEFAULTED": "Ausgefallen"
+    },
+    "actions": {
+      "updateValue": "Wert aktualisieren",
+      "sell": "Verkauf erfassen",
+      "lose": "Als verloren markieren",
+      "recordPayment": "Zahlung erfassen"
+    },
+    "valuation": {
+      "title": "Wert aktualisieren",
+      "value": "Wert deines Anteils",
+      "date": "Datum",
+      "note": "Notiz",
+      "notePlaceholder": "Letzte Runde",
+      "equivalent": "Das entspricht {multiple} der investierten {invested}.",
+      "equivalentCollected": "Das entspricht {multiple} der investierten {invested}, einschließlich der bereits erhaltenen {collected}.",
+      "companyHint": "Der Wert des Unternehmens ging von {before} auf {now}.",
+      "useMultiple": "{multiple} verwenden",
+      "dilution": "Gab es neue Runden, wurde dein Anteil verwässert und ist weniger wert.",
+      "success": "Wert aktualisiert",
+      "error": "Der Wert konnte nicht aktualisiert werden",
+      "invalid": "Gib einen gültigen Wert und ein gültiges Datum ein",
+      "beforePurchase": "Das Datum liegt vor der Anlage"
+    },
+    "deleteValuation": {
+      "action": "Bewertung löschen",
+      "title": "Bewertung löschen",
+      "message": "Der Wert richtet sich dann wieder nach der vorherigen Bewertung oder, falls es keine gibt, nach dem Kaufpreis.",
+      "success": "Bewertung gelöscht",
+      "error": "Die Bewertung konnte nicht gelöscht werden"
+    },
+    "sale": {
+      "title": "Verkauf erfassen",
+      "portion": "Was du verkauft hast",
+      "whole": "Alles",
+      "part": "Einen Teil",
+      "amount": "Verkaufsbetrag",
+      "remaining": "Wert des verbleibenden Teils",
+      "remainingHint": "Das ist der aktuelle Wert abzüglich des Erhaltenen. Ändere ihn, wenn der Verkaufspreis einen anderen nahelegt.",
+      "date": "Verkaufsdatum",
+      "confirm": "Erfassen",
+      "success": "Verkauf erfasst",
+      "error": "Der Verkauf konnte nicht erfasst werden",
+      "invalidAmount": "Gib einen gültigen Betrag ein",
+      "invalidRemaining": "Gib an, was der verbleibende Teil wert ist"
+    },
+    "loss": {
+      "title": "Als verloren markieren",
+      "message": "Sie wird ohne weitere Zahlungen geschlossen, mit einem Verlust von {amount}. Du kannst das bei den abgeschlossenen Anlagen rückgängig machen.",
+      "date": "Datum",
+      "confirm": "Als verloren markieren",
+      "success": "Anlage als verloren markiert",
+      "error": "Die Anlage konnte nicht geschlossen werden"
     }
   },
   "marketForecast": {
@@ -2533,6 +2630,7 @@
         "average_balance": "Durchschnittssaldo",
         "average_buy_price": "Durchschnittlicher Kaufkurs",
         "business_type": "Geschäftsart",
+        "category": "Kategorie",
         "creation": "Erstellungsdatum",
         "current_installment": "Aktuelle Rate",
         "currency": "Währung",
@@ -2586,6 +2684,7 @@
         "since": "Seit",
         "start": "Startdatum",
         "state": "Zustand",
+        "structure": "Form",
         "subtype": "Untertyp",
         "target": "Ziel",
         "target_name": "Zielname",
@@ -3253,6 +3352,7 @@
       "STOCK_ETF": "Aktie/ETF",
       "FACTORING": "Factoring",
       "REAL_ESTATE_CF": "Immobilien-CF",
+      "ALTERNATIVE": "Alternative Anlagen",
       "REAL_ESTATE": "Immobilien",
       "REAL_ESTATE_RESIDENCE": "Eigenheim",
       "DEPOSIT": "Einlage",
@@ -3265,6 +3365,24 @@
       "DERIVATIVE": "Derivat",
       "CREDIT": "Kredit",
       "MARKET_FORECAST": "Marktprognose"
+    },
+    "alternativeStructure": {
+      "EQUITY": "Beteiligung",
+      "LENDING": "Darlehen"
+    },
+    "alternativeCategory": {
+      "STARTUP": "Start-ups",
+      "AUDIOVISUAL": "Film & Medien",
+      "ENERGY": "Energie",
+      "COLLECTIBLE": "Sammlerstücke",
+      "OTHER": "Sonstige"
+    },
+    "alternativeInterestPayment": {
+      "AT_MATURITY": "Bei Fälligkeit",
+      "MONTHLY": "Monatlich",
+      "QUARTERLY": "Vierteljährlich",
+      "SEMIANNUALLY": "Halbjährlich",
+      "YEARLY": "Jährlich"
     },
     "assetType": {
       "EQUITY": "Aktien",
@@ -4353,6 +4471,40 @@
           "type": "Typ",
           "businessType": "Geschäftsart",
           "state": "Zustand"
+        }
+      },
+      "alternatives": {
+        "title": "Manuelle alternative Anlagen",
+        "description": "Verfolge Start-ups, Projektdarlehen und andere Anlagen außerhalb der Märkte.",
+        "add": "Hinzufügen",
+        "empty": {
+          "title": "Keine manuellen alternativen Anlagen",
+          "description": "Füge eine hinzu, um ihren Wert und ihre Zahlungen zu verfolgen."
+        },
+        "form": {
+          "createTitle": "Alternative Anlage hinzufügen",
+          "createDescription": "Gib an, worin und wie viel du investiert hast.",
+          "editTitle": "Alternative Anlage bearbeiten",
+          "editDescription": "Aktualisiere die Angaben. Der Wert wird auf der Karte der Anlage geändert."
+        },
+        "fields": {
+          "structure": "Form",
+          "stakeHint": "Ein Teil eines Unternehmens oder Projekts, dessen Wert sich ändert.",
+          "loanHint": "Geld, das dir mit Zinsen zurückgezahlt wird.",
+          "category": "Kategorie",
+          "amount": "Investierter Betrag",
+          "start": "Anlagedatum",
+          "marketValue": "Aktueller Wert (optional)",
+          "marketValueHint": "Bleibt das Feld leer, zählt der investierte Betrag.",
+          "interestRate": "Jahreszins",
+          "shares": "Anzahl der Anteile",
+          "taxRelief": "Mit Steuervorteil",
+          "entryCompanyValue": "Unternehmenswert beim Einstieg",
+          "companyValue": "Unternehmenswert jetzt",
+          "maturity": "Fälligkeit",
+          "recovered": "Bereits zurückgezahltes Kapital",
+          "interestPayment": "Zinszahlung",
+          "variableInterest": "Mit variablem Zins"
         }
       },
       "toasts": {

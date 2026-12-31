@@ -35,6 +35,8 @@ export interface SettleManualInvestmentDialogProps {
   currency: string
   startDate?: string | null
   defaultInterests: number
+  /** What was already paid of them. */
+  collectedInterests?: number
   onSubmitted: () => void
 }
 
@@ -57,6 +59,7 @@ export function SettleManualInvestmentDialog({
   currency,
   startDate,
   defaultInterests,
+  collectedInterests = 0,
   onSubmitted,
 }: SettleManualInvestmentDialogProps) {
   const { t } = useI18n()
@@ -91,10 +94,9 @@ export function SettleManualInvestmentDialog({
 
   const defaultInterestsForRepaid = useMemo<number>(() => {
     if (investedAmount <= 0) return defaultInterests
-    return Number(
-      (defaultInterests * (repaidCapital / investedAmount)).toFixed(2),
-    )
-  }, [defaultInterests, repaidCapital, investedAmount])
+    const total = defaultInterests * (repaidCapital / investedAmount)
+    return Number(Math.max(total - collectedInterests, 0).toFixed(2))
+  }, [defaultInterests, collectedInterests, repaidCapital, investedAmount])
 
   const resolvedInterests = useMemo<number | null>(() => {
     switch (interestMode) {
