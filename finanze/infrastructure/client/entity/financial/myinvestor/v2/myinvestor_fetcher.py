@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from typing import Optional
 from uuid import uuid4
 
+import httpx
 from dateutil.relativedelta import relativedelta
 from dateutil.tz import tzlocal
 
@@ -976,12 +977,18 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
         from_date = cursor.from_date
         seen_refs = set()
         while True:
-            data = await self._get_account_flows(
-                cursor.account,
-                from_date,
-                cursor.to_date,
-                cursor.signature_request_id,
-            )
+            try:
+                data = await self._get_account_flows(
+                    cursor.account,
+                    from_date,
+                    cursor.to_date,
+                    cursor.signature_request_id,
+                )
+            except httpx.HTTPStatusError as e:
+                # MyInvestor answers 500 when a signature is used for a second range
+                if not seen_refs or e.response.status_code != 500:
+                    raise
+                data = {"signatureRequestId": cursor.signature_request_id}
             if data.get("signatureRequestId"):
                 if not seen_refs:
                     raise ValueError(
@@ -1000,7 +1007,7 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
 
             seen_refs.update(tx["reference"] for tx in flows)
             latest_date = self._latest_account_tx_date(flows)
-            if latest_date <= from_date:
+            if latest_date <= from_date or latest_date >= cursor.to_date:
                 return
             from_date = latest_date
 

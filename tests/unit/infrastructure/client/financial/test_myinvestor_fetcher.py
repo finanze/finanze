@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
+import httpx
 import pytest
 
 from domain.dezimal import Dezimal
@@ -1163,6 +1164,49 @@ async def test_truncated_old_txs_are_requested_until_the_range_is_complete():
     assert {call.args[2] for call in calls} == {today - timedelta(days=61)}
     assert {call.kwargs["signature_id"] for call in calls} == {"old-request"}
     assert await fetcher.request_old_txs_code() is None
+
+
+@pytest.mark.asyncio
+async def test_truncated_old_txs_resume_when_the_used_signature_fails():
+    today = date.today()
+    latest = today - timedelta(days=150)
+    fetcher = await _confirmed_old_txs_fetcher(
+        [
+            {"flowList": [_movement_flow("old", latest)]},
+            httpx.HTTPStatusError(
+                "Server error", request=MagicMock(), response=httpx.Response(500)
+            ),
+            _signature_pending("next-request"),
+        ]
+    )
+
+    transactions = await fetcher.transactions(
+        set(),
+        FetchOptions(two_factor_old_txs=True, stage=FetchStage.TWO_FACTOR_OLD_TXS),
+    )
+    requested = await fetcher.request_old_txs_code()
+
+    assert [tx.ref for tx in transactions.account] == ["old"]
+    assert requested.code == LoginResultCode.CODE_REQUESTED
+    assert requested.process_id == "next-request"
+    resumed = fetcher._client.get_account_movements.await_args
+    assert resumed.args == ("cash-uuid", latest, today - timedelta(days=61))
+
+
+@pytest.mark.asyncio
+async def test_old_txs_reaching_the_end_of_the_range_need_no_extra_request():
+    end = date.today() - timedelta(days=61)
+    fetcher = await _confirmed_old_txs_fetcher(
+        [{"flowList": [_movement_flow("last", end)]}]
+    )
+
+    transactions = await fetcher.transactions(
+        set(),
+        FetchOptions(two_factor_old_txs=True, stage=FetchStage.TWO_FACTOR_OLD_TXS),
+    )
+
+    assert [tx.ref for tx in transactions.account] == ["last"]
+    assert fetcher._client.get_account_movements.await_count == 1
 
 
 @pytest.mark.asyncio
