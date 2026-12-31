@@ -971,15 +971,38 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
             to_date -= ACCOUNT_TX_FETCH_STEP
 
     async def _signed_account_flows(self, cursor: _OldTxsCursor):
-        data = await self._get_account_flows(
-            cursor.account,
-            cursor.from_date,
-            cursor.to_date,
-            cursor.signature_request_id,
-        )
-        if data.get("signatureRequestId"):
-            raise ValueError("MyInvestor did not accept older movements signature")
-        yield data["flowList"]
+        # Long ranges are truncated, oldest movements first, so keep asking from the
+        # latest date received until nothing new arrives.
+        from_date = cursor.from_date
+        seen_refs = set()
+        while True:
+            data = await self._get_account_flows(
+                cursor.account,
+                from_date,
+                cursor.to_date,
+                cursor.signature_request_id,
+            )
+            if data.get("signatureRequestId"):
+                if not seen_refs:
+                    raise ValueError(
+                        "MyInvestor did not accept older movements signature"
+                    )
+                # Keep what was received and resume from here with a new approval
+                self._old_txs_cursors.insert(
+                    0, replace(cursor, from_date=from_date, signature_request_id=None)
+                )
+                return
+
+            flows = [tx for tx in data["flowList"] if tx["reference"] not in seen_refs]
+            if not flows:
+                return
+            yield flows
+
+            seen_refs.update(tx["reference"] for tx in flows)
+            latest_date = self._latest_account_tx_date(flows)
+            if latest_date <= from_date:
+                return
+            from_date = latest_date
 
     @staticmethod
     def _dividend_ref(securities_account_id: str, cash_ref: str) -> str:
@@ -1792,6 +1815,11 @@ class MyInvestorFetcherV2(FinancialEntityFetcher):
                     fees = ops_fees
                 if counted_shares > 0:
                     shares = counted_shares
+
+            if execution_date is None:
+                # Cancelled orders are listed as complete but were never executed
+                self._log.warning(f"Skipping fund order {ref} without execution date")
+                continue
 
             fund_txs.append(
                 FundTx(
