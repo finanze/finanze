@@ -137,7 +137,12 @@ SEGO = NativeFinancialEntity(
     type=EntityType.FINANCIAL_INSTITUTION,
     origin=EntityOrigin.NATIVE,
     features=[Feature.POSITION, Feature.TRANSACTIONS, Feature.HISTORIC],
-    products=[ProductType.ACCOUNT, ProductType.FACTORING],
+    products=[
+        ProductType.ACCOUNT,
+        ProductType.FACTORING,
+        ProductType.REAL_ESTATE_CF,
+        ProductType.ALTERNATIVE,
+    ],
     setup_login_type=EntitySetupLoginType.AUTOMATED,
     session_category=EntitySessionCategory.MEDIUM,
     pin=PinDetails(positions=6, channel=PinChannel.EMAIL),
