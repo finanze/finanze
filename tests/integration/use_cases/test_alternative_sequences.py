@@ -317,6 +317,20 @@ class TestLoans:
         assert await _gains(env, date(2026, 3, 10)) == (0, -460)
 
     @pytest.mark.asyncio
+    async def test_the_last_interest_counts_when_all_had_come_back(self, env):  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        await _add(env, _loan(start="2026-02-01"))
+        env.at(_at(2026, 3, 5))
+        await env.sell_part(await env.entry(), _at(2026, 3, 5), amount=Dezimal(500))
+        assert (await env.entry()).pending_amount == 0
+        env.at(_at(2026, 3, 10))
+
+        await env.sell(await env.entry(), _at(2026, 3, 10), interests=Dezimal(40))
+
+        assert await _gains(env, date(2026, 3, 9)) == (0, 0)
+        assert await _gains(env, date(2026, 3, 10)) == (0, 40)
+
+    @pytest.mark.asyncio
     async def test_paid_back_in_part_the_day_it_was_lent(self, env):  # noqa: F811
         env.at(_at(2026, 3, 1))
         await _add(env, _loan(start="2026-03-01"))

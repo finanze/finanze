@@ -6472,7 +6472,15 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             )
             if asset_exists and not has_repayment:
                 ready_flows = flows
-            elif not asset_exists and (has_repayment or identity in settled):
+            elif not asset_exists and (
+                has_repayment
+                or identity in settled
+                # all of it had come back, only its last interest was left
+                or (
+                    (held := previous_assets.get(identity)) is not None
+                    and self._principal(held) <= 0
+                )
+            ):
                 ready_flows = (
                     [
                         flow
