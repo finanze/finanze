@@ -328,8 +328,8 @@ export function LoanCalculator() {
         />
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-6">
           <Card className={cn(CARD_CLASS, "space-y-5")}>
-            {/* the space above keeps it clear of the blur under the status bar */}
-            <div className="sticky top-0 z-20 -mx-4 -mt-4 flex min-h-14 items-center justify-between gap-3 bg-card px-4 pb-1 pt-[min(1.75rem,calc(1rem+var(--safe-area-inset-top,0px)))] sm:-mx-5 sm:px-5 lg:static lg:mt-0 lg:min-h-0 lg:py-0">
+            {/* the space above keeps both lines clear of the blur under the status bar */}
+            <div className="sticky top-[min(1rem,var(--safe-area-inset-top,0px))] z-20 -mx-4 -mt-4 flex min-h-14 items-center justify-between gap-3 bg-card px-4 pb-1 pt-[min(1.75rem,calc(1rem+var(--safe-area-inset-top,0px)))] sm:-mx-5 sm:px-5 lg:static lg:mt-0 lg:min-h-0 lg:py-0">
               <h3 className="text-base font-semibold">{texts.title}</h3>
               {simulation && (
                 <p
