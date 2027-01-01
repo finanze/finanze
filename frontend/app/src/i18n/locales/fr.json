@@ -721,16 +721,14 @@
     "investmentTransactions": "Transactions d'investissement",
     "HISTORIC": "Données historiques",
     "selectFeatures": "Sélectionnez les fonctionnalités à récupérer de",
-    "selectAll": "Tout sélectionner",
-    "unselectAll": "Tout désélectionner",
     "fetchSelected": "Récupérer",
     "deepScrape": "Forcer la récupération complète",
     "deepScrapeDescription": "Remplace l'historique des transactions récupéré par l'historique disponible, en appliquant les exclusions. Les données plus anciennes hors de la période disponible auprès du fournisseur peuvent être perdues. Cette opération peut être longue et les limites du fournisseur continuent de s'appliquer.",
     "twoFactorOldTxs": "Inclure les transactions plus anciennes du compte",
-    "twoFactorOldTxsDescription": "Récupère les transactions du compte au-delà de la limite habituelle de 3 mois. Un code de vérification supplémentaire sera demandé à la fin.",
+    "twoFactorOldTxsDescription": "Un code de vérification supplémentaire sera demandé à la fin.",
     "twoFactorOldTxsEntityDescription": {
-      "e0000000-0000-0000-0000-000000000001": "Récupère les transactions du compte au-delà de la limite habituelle de 3 mois. MyInvestor les fournit par parties : vous devrez approuver une demande dans son application toutes les 200 transactions environ. Vous pouvez annuler et reprendre un autre jour.",
-      "e0000000-0000-0000-0000-000000000011": "Récupère les transactions du compte au-delà de la limite habituelle de 3 mois. Avant la récupération, demandez les mouvements de plus de 3 mois dans l'application Cajamar sur votre appareil principal et approuvez-y la signature."
+      "e0000000-0000-0000-0000-000000000001": "MyInvestor les fournit par parties : vous devrez approuver une demande dans son application toutes les 200 transactions environ. Vous pouvez annuler et reprendre un autre jour.",
+      "e0000000-0000-0000-0000-000000000011": "Avant la récupération, demandez les mouvements de plus de 3 mois dans l'application Cajamar sur votre appareil principal et approuvez-y la signature."
     },
     "twoFactorOldTxsSkipped": "Les transactions plus anciennes du compte {entity} ont été ignorées",
     "advancedOptions": "Options avancées",
@@ -4565,7 +4563,8 @@
     "title": "Calculs",
     "tabs": {
       "savings": "Épargne",
-      "rental": "Location"
+      "rental": "Location",
+      "loan": "Prêt"
     },
     "saved": {
       "title": "Calculs enregistrés",
@@ -4594,6 +4593,176 @@
         "load": "Impossible de charger les calculs enregistrés.",
         "save": "Impossible d’enregistrer le calcul.",
         "delete": "Impossible de supprimer le calcul."
+      }
+    },
+    "loan": {
+      "title": "Prêt",
+      "load": "Charger un prêt",
+      "simulate": "Simuler un remboursement",
+      "simulateShort": "Simuler",
+      "empty": {
+        "title": "Saisissez combien vous empruntez",
+        "description": "Les échéances se calculent pendant la saisie.",
+        "incomplete": "Complétez les données du prêt"
+      },
+      "error": "Le prêt n'a pas pu être calculé.",
+      "sections": {
+        "repayments": "Remboursements anticipés"
+      },
+      "fields": {
+        "amount": "Montant",
+        "price": "Prix",
+        "downPayment": "Apport",
+        "interestRate": "Taux nominal",
+        "term": "Durée",
+        "installment": "Échéance",
+        "frequency": "Fréquence",
+        "amortization": "Mode de remboursement",
+        "interestOnly": "Intérêts seuls au début",
+        "firstInstallment": "Première échéance",
+        "since": "À partir du",
+        "newRate": "Nouveau taux",
+        "fee": "Indemnités de remboursement anticipé"
+      },
+      "units": {
+        "years": "ans",
+        "installments": "échéances"
+      },
+      "amortizations": {
+        "CONSTANT_INSTALLMENT": "Échéance constante",
+        "CONSTANT_PRINCIPAL": "Capital constant, échéance dégressive",
+        "INTEREST_ONLY": "In fine, capital à la fin"
+      },
+      "askDownPayment": "Avez-vous un apport ?",
+      "withoutDownPayment": "Sans apport",
+      "borrowed": "Vous empruntez {amount}",
+      "askInstallment": "Vous connaissez l'échéance ?",
+      "backToTerm": "Revenir à la durée",
+      "installmentTooLow": "Avec cette échéance, le prêt n'est pas remboursé en 50 ans.",
+      "askRateChange": "Le taux change plus tard ?",
+      "addRateChange": "Autre changement de taux",
+      "removeRateChange": "Retirer le changement de taux",
+      "askInterestOnly": "Seulement les intérêts au début ?",
+      "withoutInterestOnly": "Sans différé",
+      "interestOnlyHint": "Compris dans la durée.",
+      "feeHint": "Ce que la banque facture sur la somme remboursée.",
+      "withoutRepayments": "Sans remboursement",
+      "interestsOf": "{amount} d'intérêts",
+      "savesOf": "Vous économisez {amount}",
+      "losesOf": "Vous perdez {amount}",
+      "sooner": "{time} plus tôt",
+      "table": "Tableau d'amortissement",
+      "figures": {
+        "interests": "Intérêts",
+        "shareOfLoan": "{share} de l'emprunt",
+        "atTheEnd": "{amount} à la fin",
+        "since": "{amount} à partir de {date}",
+        "principalAtTheEnd": "Vous rendez {amount} avec la dernière",
+        "total": "Vous payez au total",
+        "end": "Dernière échéance",
+        "installments": "{count} échéances"
+      },
+      "views": {
+        "installments": "Échéances",
+        "debt": "Dette",
+        "worth": "Rentable ?",
+        "options": "Combien et quand"
+      },
+      "hints": {
+        "installments": "La part d'intérêts de chaque échéance et la part qui rembourse l'emprunt.",
+        "noLongerPaid": "La partie hachurée est ce que vous ne payez plus.",
+        "debt": "Ce que vous devez à chaque moment, jusqu'au dernier paiement.",
+        "worth": "Ce que vous gagnez ou perdez par rapport à ne pas rembourser et placer ce même argent, compté à la fin prévue du prêt. Les échéances économisées sont aussi placées.",
+        "options": "Ce qu'un seul remboursement économise selon le montant et la date, indemnités déduites. Touchez une case pour la comparer."
+      },
+      "grouping": {
+        "installment": "Par échéance",
+        "year": "Par an"
+      },
+      "chart": {
+        "title": "Ce que vous payez à chaque échéance",
+        "number": "Échéance {number}",
+        "date": "Date",
+        "year": "Année",
+        "installment": "Échéance",
+        "installments": "Échéances",
+        "interests": "Intérêts",
+        "principal": "Capital",
+        "repaid": "Vous remboursez",
+        "fee": "Indemnités",
+        "before": "Échéance sans rembourser",
+        "outstanding": "Reste à payer",
+        "noLongerPaid": "Plus à payer"
+      },
+      "worth": {
+        "title": "Avantage de rembourser selon le rendement de votre argent",
+        "expectedReturn": "Rendement annuel de votre argent, après impôts",
+        "betterToRepay": "Mieux vaut rembourser",
+        "betterToInvest": "Mieux vaut le placer",
+        "repay": "Mieux vaut rembourser",
+        "invest": "Mieux vaut placer",
+        "ifYields": "S'il rapporte {rate}",
+        "withoutDeductions": "Ne tient pas compte des réductions d'impôt liées au prêt."
+      },
+      "options": {
+        "tooShort": "Le prêt est trop court pour comparer des dates.",
+        "lessInstallment": "−{amount} par échéance"
+      },
+      "comparison": {
+        "scenario": "Scénario",
+        "repaid": "Vous remboursez {amount}",
+        "savings": "Vous économisez",
+        "afterFees": "Après {amount} d'indemnités",
+        "inInterests": "En intérêts",
+        "end": "Dernière échéance",
+        "same": "Identique",
+        "installment": "Échéance ensuite",
+        "less": "{amount} de moins",
+        "worthIt": "Rentable si votre argent rapporte moins de",
+        "perYear": "Par an, après impôts",
+        "never": "Jamais"
+      },
+      "repayments": {
+        "hint": "Essayez ce qui change si vous remboursez plus tôt.",
+        "add": "Ajouter un remboursement",
+        "another": "Autre remboursement",
+        "remove": "Retirer le remboursement",
+        "compareWith": {
+          "TERM": "Comparer avec une durée réduite",
+          "INSTALLMENT": "Comparer avec une échéance réduite"
+        },
+        "amount": "Montant",
+        "frequency": "À quel rythme",
+        "date": "Quand",
+        "since": "Depuis",
+        "until": "Jusqu'au",
+        "untilTheEnd": "Jusqu'à la fin",
+        "effect": "Ce qui baisse",
+        "effects": {
+          "TERM": "Durée réduite",
+          "INSTALLMENT": "Échéance réduite"
+        },
+        "frequencies": {
+          "ONCE": "Une fois",
+          "MONTHLY": "Chaque mois",
+          "QUARTERLY": "Chaque trimestre",
+          "YEARLY": "Chaque année"
+        },
+        "errors": {
+          "beforeLoan": "Avant le début du prêt",
+          "untilBeforeDate": "Avant le premier"
+        },
+        "names": {
+          "empty": "Aucun remboursement",
+          "ONCE": "{amount} en {date}",
+          "MONTHLY": "{amount} par mois",
+          "QUARTERLY": "{amount} par trimestre",
+          "YEARLY": "{amount} par an",
+          "effects": {
+            "TERM": "durée",
+            "INSTALLMENT": "échéance"
+          }
+        }
       }
     },
     "rental": {

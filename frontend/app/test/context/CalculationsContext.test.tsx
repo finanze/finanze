@@ -189,6 +189,23 @@ describe("useSessionState", () => {
     expect(screen.getByLabelText("field")).toHaveValue("empty")
   })
 
+  it("starts like any other when the key is another one", () => {
+    const page = (sessionKey: string) => (
+      <CalculationsProvider>
+        <Page sessionKey={sessionKey} />
+      </CalculationsProvider>
+    )
+    const { rerender } = render(page("text"))
+    fireEvent.change(screen.getByLabelText("field"), {
+      target: { value: "typed" },
+    })
+
+    rerender(page("other"))
+    expect(screen.getByLabelText("field")).toHaveValue("empty")
+    rerender(page("text"))
+    expect(screen.getByLabelText("field")).toHaveValue("typed")
+  })
+
   it("goes away with the session and is written nowhere", async () => {
     const store = vi.spyOn(Storage.prototype, "setItem")
     const { unmount } = render(<Page sessionKey="text" />, {

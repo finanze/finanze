@@ -434,6 +434,13 @@ def setup_lazy_routes(router: "Router", lazy: "LazyComponents") -> None:
         ),
         (
             "POST",
+            "/api/v1/calculations/loan",
+            "simulate_loan",
+            "simulate_loan",
+            lz.simulate_loan,
+        ),
+        (
+            "POST",
             "/api/v1/calculations/rental",
             "calculate_rental",
             "calculate_rental",

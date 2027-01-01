@@ -37,6 +37,8 @@ interface DatePickerProps {
   fromYear?: number
   /** Opens the calendar as soon as it is shown. */
   defaultOpen?: boolean
+  /** For narrow places: the date with a short month and nothing to clear it. */
+  isCompact?: boolean
 }
 
 const localeMap = {
@@ -72,6 +74,7 @@ function DatePicker({
   maxDate,
   fromYear,
   defaultOpen = false,
+  isCompact = false,
 }: DatePickerProps) {
   const { locale, t } = useI18n()
   const [isOpen, setIsOpen] = React.useState(defaultOpen)
@@ -263,7 +266,7 @@ function DatePicker({
   }
 
   const displayValue = selectedDate
-    ? format(selectedDate, "PPP", { locale: dateLocale })
+    ? format(selectedDate, isCompact ? "PP" : "PPP", { locale: dateLocale })
     : ""
 
   return (
@@ -281,13 +284,15 @@ function DatePicker({
             )}
           >
             <CalendarIcon className="mr-2 h-4 w-4 flex-shrink-0" />
-            <span className={cn("flex-1 truncate", value && "pr-6")}>
+            <span
+              className={cn("flex-1 truncate", value && !isCompact && "pr-6")}
+            >
               {displayValue || (placeholder ?? t.transactions.form.pickDate)}
             </span>
           </Button>
         </PopoverTrigger>
 
-        {value && !disabled && (
+        {value && !disabled && !isCompact && (
           <button
             type="button"
             aria-label={t.common.clear}

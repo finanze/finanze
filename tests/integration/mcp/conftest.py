@@ -19,6 +19,7 @@ from application.ports.sheets_initiator import SheetsInitiator
 from application.use_cases.authorize_mcp_access import AuthorizeMcpAccessImpl
 from application.use_cases.calculate_loan import CalculateLoanImpl
 from application.use_cases.calculate_rental import CalculateRentalImpl
+from application.use_cases.simulate_loan import SimulateLoanImpl
 from application.use_cases.create_label import CreateLabelImpl
 from application.use_cases.create_real_estate import CreateRealEstateImpl
 from application.use_cases.delete_label import DeleteLabelImpl
@@ -39,6 +40,7 @@ from application.use_cases.update_periodic_flow import UpdatePeriodicFlowImpl
 from application.use_cases.update_real_estate import UpdateRealEstateImpl
 from domain.user_login import LoginRequest
 from infrastructure.calculations.loan_calculator import LoanCalculator
+from infrastructure.calculations.loan_simulator import LoanSimulator
 from infrastructure.calculations.rental_calculator import RentalCalculator
 from infrastructure.config.file_legacy_config_source import FileLegacyConfigSource
 from infrastructure.controller.config import quart
@@ -177,6 +179,7 @@ async def mcp_env(tmp_path):
             real_estate_repo, periodic_flow_repo, transaction_handler, file_storage
         ),
         "calculate_loan": CalculateLoanImpl(LoanCalculator()),
+        "simulate_loan": SimulateLoanImpl(LoanSimulator(LoanCalculator())),
         "calculate_rental": CalculateRentalImpl(
             RentalCalculator(LoanCalculator()), exchange_rate_storage
         ),

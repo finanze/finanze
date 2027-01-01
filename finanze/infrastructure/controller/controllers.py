@@ -116,6 +116,7 @@ from domain.use_cases.delete_pending_flow import DeletePendingFlow
 from domain.use_cases.settle_pending_flow import SettlePendingFlow
 from domain.use_cases.save_periodic_flow import SavePeriodicFlow
 from domain.use_cases.search_crypto_assets import SearchCryptoAssets
+from domain.use_cases.simulate_loan import SimulateLoan
 from domain.use_cases.suggest_template_fields import SuggestTemplateFields
 from domain.use_cases.update_contributions import UpdateContributions
 from domain.use_cases.update_crypto_wallet import UpdateCryptoWalletConnection
@@ -400,6 +401,7 @@ from infrastructure.controller.routes.update_tracked_loans import update_tracked
 from infrastructure.controller.routes.upload_backup import upload_backup
 from infrastructure.controller.routes.user_login import user_login
 from infrastructure.controller.routes.search_crypto_assets import search_crypto_assets
+from infrastructure.controller.routes.simulate_loan import simulate_loan
 from infrastructure.controller.routes.suggest_template_fields import (
     suggest_template_fields,
 )
@@ -463,6 +465,7 @@ async def register_routes(
     delete_real_estate_uc: DeleteRealEstate,
     list_real_estate_uc: ListRealEstate,
     calculate_loan_uc: CalculateLoan,
+    simulate_loan_uc: SimulateLoan,
     calculate_rental_uc: CalculateRental,
     calculate_savings_uc: CalculateSavings,
     forecast_uc: Forecast,
@@ -1089,6 +1092,10 @@ async def register_routes(
     @app.route("/api/v1/templates/suggest", methods=["POST"])
     async def suggest_template_fields_route():
         return await suggest_template_fields(suggest_template_fields_uc)
+
+    @app.route("/api/v1/calculations/loan", methods=["POST"])
+    async def simulate_loan_route():
+        return await simulate_loan(simulate_loan_uc)
 
     @app.route("/api/v1/calculations/rental", methods=["POST"])
     async def calculate_rental_route():

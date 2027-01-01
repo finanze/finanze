@@ -507,6 +507,61 @@ class TestMcpTools:
         assert 900 < result["current_installment_payment"] < 1000
 
     @pytest.mark.asyncio
+    async def test_loan_simulation(self, tools):
+        result = await tools.ok(
+            "simulate_loan",
+            principal="150000",
+            interest_rate="0.03",
+            first_installment="2027-01-01",
+            installments=300,
+            repayment_fee_rate="0.01",
+            scenarios=[
+                [{"amount": "15000", "date": "2030-01-01"}],
+                [
+                    {
+                        "amount": "100",
+                        "date": "2027-01-01",
+                        "frequency": "MONTHLY",
+                        "effect": "INSTALLMENT",
+                    }
+                ],
+            ],
+            returns=["0.02"],
+        )
+
+        assert result["loan"]["interests"] == 63394.69
+        assert "periods" not in result["loan"]
+        shorter, cheaper = result["scenarios"]
+        assert shorter["installments_saved"] == 38
+        assert shorter["advantages"] == [5077.69]
+        assert cheaper["last_installment"] < 711.32
+
+    @pytest.mark.asyncio
+    async def test_loan_simulation_with_interests_only(self, tools):
+        result = await tools.ok(
+            "simulate_loan",
+            principal="150000",
+            interest_rate="0.03",
+            first_installment="2027-01-01",
+            installments=300,
+            amortization="INTEREST_ONLY",
+        )
+
+        assert result["loan"]["first_installment"] == 375
+        assert result["loan"]["interests"] == 112500
+
+    @pytest.mark.asyncio
+    async def test_loan_simulation_needs_the_term_or_the_installment(self, tools):
+        message = await tools.error(
+            "simulate_loan",
+            principal="150000",
+            interest_rate="0.03",
+            first_installment="2027-01-01",
+        )
+
+        assert "installment" in message
+
+    @pytest.mark.asyncio
     async def test_rental_calculation(self, tools):
         result = await tools.ok(
             "calculate_rental",

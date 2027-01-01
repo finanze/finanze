@@ -1,6 +1,7 @@
 export enum SavedCalculationType {
   SAVINGS = "SAVINGS",
   RENTAL = "RENTAL",
+  LOAN = "LOAN",
 }
 
 export interface SavedCalculationRequest {

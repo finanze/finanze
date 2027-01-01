@@ -302,6 +302,7 @@ def test_feature_routes_bind_lazy_services(
     assert bindings[("POST", "/api/v1/goals")] is lazy.create_goal
     assert bindings[("PUT", "/api/v1/goals/<goal_id>")] is lazy.update_goal
     assert bindings[("DELETE", "/api/v1/goals/<goal_id>")] is lazy.delete_goal
+    assert bindings[("POST", "/api/v1/calculations/loan")] is lazy.simulate_loan
     saved_calculations = "/api/v1/calculations/saved"
     saved_calculation = f"{saved_calculations}/<calculation_id>"
     assert bindings[("GET", saved_calculations)] is lazy.get_saved_calculations

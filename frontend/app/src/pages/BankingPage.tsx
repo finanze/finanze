@@ -29,6 +29,10 @@ import type {
 } from "@/components/manual/manualPositionTypes"
 import { convertCurrency } from "@/utils/financialDataUtils"
 import {
+  hasInstallmentsLeft,
+  type LoanCalculatorState,
+} from "@/utils/loanCalculation"
+import {
   formatCurrency,
   formatDate,
   formatIban,
@@ -78,6 +82,7 @@ import {
   Landmark,
   EyeOff,
   Hash,
+  Calculator,
 } from "lucide-react"
 import {
   ProductType,
@@ -2988,6 +2993,7 @@ function BankLoansSection({
   onToggleCollapsed,
   onBeginCreditCreate,
 }: BankLoansSectionProps) {
+  const navigate = useNavigate()
   const isMobile = useMediaQuery("(max-width: 767px)")
   const {
     asset,
@@ -3396,6 +3402,31 @@ function BankLoansSection({
                   </span>
                 </div>
               )
+              const simulateBadge = !isEditMode &&
+                hasInstallmentsLeft(position) && (
+                  <button
+                    type="button"
+                    aria-label={t.calculations.loan.simulate}
+                    title={t.calculations.loan.simulate}
+                    onClick={() =>
+                      navigate("/calculations?tab=loan", {
+                        state: {
+                          loanId: position.entryId,
+                        } satisfies LoanCalculatorState,
+                      })
+                    }
+                    // easier to tap than what is seen
+                    className="group relative inline-flex shrink-0 rounded-full after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Badge
+                      variant="outline"
+                      className="gap-1 px-2 font-medium text-muted-foreground group-hover:border-foreground/30 group-hover:text-foreground"
+                    >
+                      <Calculator className="h-3 w-3" />
+                      {t.calculations.loan.simulateShort}
+                    </Badge>
+                  </button>
+                )
               return (
                 <Card
                   key={item.key}
@@ -3413,6 +3444,7 @@ function BankLoansSection({
                         ? t.loanTypes.MORTGAGE
                         : t.loanTypes.STANDARD}
                     </Badge>
+                    {!position.name && simulateBadge}
                     <div className="ml-auto flex min-w-0 items-center gap-2">
                       <SourceBadge
                         source={position.source}
@@ -3432,7 +3464,12 @@ function BankLoansSection({
                   </div>
 
                   {position.name && (
-                    <h3 className="text-lg font-semibold">{position.name}</h3>
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="min-w-0 text-lg font-semibold">
+                        {position.name}
+                      </h3>
+                      {simulateBadge}
+                    </div>
                   )}
 
                   <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">

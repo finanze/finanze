@@ -56,6 +56,9 @@ from infrastructure.controller.routes.create_real_estate import (
 from infrastructure.controller.routes.update_real_estate import (
     update_real_estate as update_real_estate_route,
 )
+from infrastructure.controller.routes.simulate_loan import (
+    simulate_loan as simulate_loan_route,
+)
 from infrastructure.controller.routes.calculate_rental import (
     calculate_rental as calculate_rental_route,
 )
@@ -188,6 +191,7 @@ from application.use_cases.create_real_estate import CreateRealEstateImpl
 from application.use_cases.update_real_estate import UpdateRealEstateImpl
 from application.use_cases.delete_real_estate import DeleteRealEstateImpl
 from application.use_cases.calculate_rental import CalculateRentalImpl
+from application.use_cases.simulate_loan import SimulateLoanImpl
 from application.use_cases.list_real_estate import ListRealEstateImpl
 from application.use_cases.save_periodic_flow import SavePeriodicFlowImpl
 from application.use_cases.update_periodic_flow import UpdatePeriodicFlowImpl
@@ -201,6 +205,7 @@ from application.use_cases.query_pending_flows import QueryPendingFlowsImpl
 from application.use_cases.get_money_events import GetMoneyEventsImpl
 from application.use_cases.update_tracked_loans import UpdateTrackedLoansImpl
 from infrastructure.calculations.loan_calculator import LoanCalculator
+from infrastructure.calculations.loan_simulator import LoanSimulator
 from infrastructure.calculations.rental_calculator import RentalCalculator
 from application.ports.tracked_updates_port import TrackedUpdatesPort
 
@@ -527,6 +532,7 @@ async def app(tmp_path):
         real_estate_repo, position_port, rental_calculator, exchange_rate_storage
     )
     calculate_rental_uc = CalculateRentalImpl(rental_calculator, exchange_rate_storage)
+    simulate_loan_uc = SimulateLoanImpl(LoanSimulator(LoanCalculator()))
 
     save_periodic_flow_uc = SavePeriodicFlowImpl(periodic_flow_repo, label_port)
     update_periodic_flow_uc = UpdatePeriodicFlowImpl(periodic_flow_repo, label_port)
@@ -693,6 +699,10 @@ async def app(tmp_path):
     @test_app.route("/api/v1/real-estate/<real_estate_id>", methods=["DELETE"])
     async def delete_re_route(real_estate_id: str):
         return await delete_real_estate_route(delete_real_estate_uc, real_estate_id)
+
+    @test_app.route("/api/v1/calculations/loan", methods=["POST"])
+    async def simulate_loan_route_handler():
+        return await simulate_loan_route(simulate_loan_uc)
 
     @test_app.route("/api/v1/calculations/rental", methods=["POST"])
     async def calculate_rental_route_handler():

@@ -721,16 +721,14 @@
     "investmentTransactions": "Transações de investimento",
     "HISTORIC": "Dados históricos",
     "selectFeatures": "Selecione as funcionalidades a obter de",
-    "selectAll": "Selecionar tudo",
-    "unselectAll": "Desselecionar tudo",
     "fetchSelected": "Obter dados",
     "deepScrape": "Forçar obtenção completa",
     "deepScrapeDescription": "Substitui o histórico de transações obtido pelo histórico disponível, aplicando as exclusões. Os dados mais antigos fora do período disponível pelo fornecedor podem perder-se. Esta operação pode demorar e os limites do fornecedor continuam a aplicar-se.",
     "twoFactorOldTxs": "Incluir transações de conta mais antigas",
-    "twoFactorOldTxsDescription": "Obtém transações de conta anteriores ao limite habitual de 3 meses. No final será pedido um código de verificação adicional.",
+    "twoFactorOldTxsDescription": "No final será pedido um código de verificação adicional.",
     "twoFactorOldTxsEntityDescription": {
-      "e0000000-0000-0000-0000-000000000001": "Obtém transações de conta anteriores ao limite habitual de 3 meses. A MyInvestor entrega-as por partes: terá de aprovar um pedido na aplicação por cada 200 transações, aproximadamente. Pode cancelar e retomar noutro dia.",
-      "e0000000-0000-0000-0000-000000000011": "Obtém transações de conta anteriores ao limite habitual de 3 meses. Antes de obter os dados, solicite os movimentos com mais de 3 meses na aplicação Cajamar no seu dispositivo principal e aprove aí a assinatura."
+      "e0000000-0000-0000-0000-000000000001": "A MyInvestor entrega-as por partes: terá de aprovar um pedido na aplicação por cada 200 transações, aproximadamente. Pode cancelar e retomar noutro dia.",
+      "e0000000-0000-0000-0000-000000000011": "Antes de obter os dados, solicite os movimentos com mais de 3 meses na aplicação Cajamar no seu dispositivo principal e aprove aí a assinatura."
     },
     "twoFactorOldTxsSkipped": "As transações de conta mais antigas de {entity} foram ignoradas",
     "advancedOptions": "Opções avançadas",
@@ -4568,7 +4566,8 @@
     "title": "Cálculos",
     "tabs": {
       "savings": "Poupança",
-      "rental": "Arrendamento"
+      "rental": "Arrendamento",
+      "loan": "Empréstimo"
     },
     "saved": {
       "title": "Cálculos guardados",
@@ -4597,6 +4596,176 @@
         "load": "Não foi possível carregar os cálculos guardados.",
         "save": "Não foi possível guardar o cálculo.",
         "delete": "Não foi possível eliminar o cálculo."
+      }
+    },
+    "loan": {
+      "title": "Empréstimo",
+      "load": "Carregar um empréstimo",
+      "simulate": "Simular amortização",
+      "simulateShort": "Simular",
+      "empty": {
+        "title": "Escreve quanto pedes",
+        "description": "As prestações são calculadas enquanto escreves.",
+        "incomplete": "Completa os dados do empréstimo"
+      },
+      "error": "Não foi possível calcular o empréstimo.",
+      "sections": {
+        "repayments": "Amortizações antecipadas"
+      },
+      "fields": {
+        "amount": "Montante",
+        "price": "Preço",
+        "downPayment": "Entrada",
+        "interestRate": "Taxa de juro (TAN)",
+        "term": "Prazo",
+        "installment": "Prestação",
+        "frequency": "Frequência",
+        "amortization": "Como se devolve",
+        "interestOnly": "Só juros no início",
+        "firstInstallment": "Primeira prestação",
+        "since": "A partir de",
+        "newRate": "Novo juro",
+        "fee": "Comissão de reembolso antecipado"
+      },
+      "units": {
+        "years": "anos",
+        "installments": "prestações"
+      },
+      "amortizations": {
+        "CONSTANT_INSTALLMENT": "Prestação constante",
+        "CONSTANT_PRINCIPAL": "Capital constante, prestação decrescente",
+        "INTEREST_ONLY": "Só juros, capital no fim"
+      },
+      "askDownPayment": "Dás uma entrada?",
+      "withoutDownPayment": "Sem entrada",
+      "borrowed": "Pedes {amount}",
+      "askInstallment": "Já sabes a prestação?",
+      "backToTerm": "Voltar ao prazo",
+      "installmentTooLow": "Com essa prestação não se acaba de pagar em 50 anos.",
+      "askRateChange": "O juro muda mais tarde?",
+      "addRateChange": "Outra mudança de juro",
+      "removeRateChange": "Remover mudança de juro",
+      "askInterestOnly": "Começas por pagar só juros?",
+      "withoutInterestOnly": "Sem carência de capital",
+      "interestOnlyHint": "Está incluído no prazo.",
+      "feeHint": "O que o banco cobra sobre o que amortizas.",
+      "withoutRepayments": "Sem amortizar",
+      "interestsOf": "{amount} de juros",
+      "savesOf": "Poupas {amount}",
+      "losesOf": "Perdes {amount}",
+      "sooner": "{time} antes",
+      "table": "Plano de amortização",
+      "figures": {
+        "interests": "Juros",
+        "shareOfLoan": "{share} do que pedes",
+        "atTheEnd": "No fim, {amount}",
+        "since": "A partir de {date}, {amount}",
+        "principalAtTheEnd": "Com a última devolves {amount}",
+        "total": "Pagas no total",
+        "end": "Última prestação",
+        "installments": "{count} prestações"
+      },
+      "views": {
+        "installments": "Prestações",
+        "debt": "Dívida",
+        "worth": "Compensa?",
+        "options": "Quanto e quando"
+      },
+      "hints": {
+        "installments": "Que parte de cada prestação são juros e que parte devolve o que pediste.",
+        "noLongerPaid": "O tracejado é o que já não pagas.",
+        "debt": "O que deves em cada momento, até acabares de pagar.",
+        "worth": "O que ganhas ou perdes face a não amortizar e investir esse mesmo dinheiro, contado quando o empréstimo acabaria. As prestações que poupas também são investidas.",
+        "options": "O que poupas com uma só amortização consoante o montante e a data, já sem a comissão. Toca numa casa para a comparar."
+      },
+      "grouping": {
+        "installment": "Por prestação",
+        "year": "Por ano"
+      },
+      "chart": {
+        "title": "O que pagas em cada prestação",
+        "number": "Prestação {number}",
+        "date": "Data",
+        "year": "Ano",
+        "installment": "Prestação",
+        "installments": "Prestações",
+        "interests": "Juros",
+        "principal": "Capital",
+        "repaid": "Amortizas",
+        "fee": "Comissão",
+        "before": "Prestação sem amortizar",
+        "outstanding": "Falta pagar",
+        "noLongerPaid": "Já não pagas"
+      },
+      "worth": {
+        "title": "Vantagem de amortizar consoante o que o teu dinheiro render",
+        "expectedReturn": "O teu dinheiro rende por ano, após impostos",
+        "betterToRepay": "Melhor amortizar",
+        "betterToInvest": "Melhor investi-lo",
+        "repay": "Melhor amortizar",
+        "invest": "Melhor investir",
+        "ifYields": "Se render {rate}",
+        "withoutDeductions": "Não tem em conta deduções fiscais pelo empréstimo."
+      },
+      "options": {
+        "tooShort": "O empréstimo dura muito pouco para comparar datas.",
+        "lessInstallment": "−{amount} por prestação"
+      },
+      "comparison": {
+        "scenario": "Cenário",
+        "repaid": "Amortizas {amount}",
+        "savings": "Poupas",
+        "afterFees": "Após {amount} de comissão",
+        "inInterests": "Em juros",
+        "end": "Última prestação",
+        "same": "Igual",
+        "installment": "Prestação depois",
+        "less": "{amount} menos",
+        "worthIt": "Compensa se o teu dinheiro render menos de",
+        "perYear": "Por ano, após impostos",
+        "never": "Nunca"
+      },
+      "repayments": {
+        "hint": "Experimenta o que muda se devolveres dinheiro antes do tempo.",
+        "add": "Adicionar amortização",
+        "another": "Outra amortização",
+        "remove": "Remover amortização",
+        "compareWith": {
+          "TERM": "Comparar com reduzir o prazo",
+          "INSTALLMENT": "Comparar com reduzir a prestação"
+        },
+        "amount": "Montante",
+        "frequency": "Com que frequência",
+        "date": "Quando",
+        "since": "Desde",
+        "until": "Até",
+        "untilTheEnd": "Até ao fim",
+        "effect": "O que baixa",
+        "effects": {
+          "TERM": "Baixa o prazo",
+          "INSTALLMENT": "Baixa a prestação"
+        },
+        "frequencies": {
+          "ONCE": "Uma vez",
+          "MONTHLY": "Todos os meses",
+          "QUARTERLY": "Todos os trimestres",
+          "YEARLY": "Todos os anos"
+        },
+        "errors": {
+          "beforeLoan": "Antes de o empréstimo começar",
+          "untilBeforeDate": "Antes da primeira"
+        },
+        "names": {
+          "empty": "Sem amortizações",
+          "ONCE": "{amount} em {date}",
+          "MONTHLY": "{amount} por mês",
+          "QUARTERLY": "{amount} por trimestre",
+          "YEARLY": "{amount} por ano",
+          "effects": {
+            "TERM": "prazo",
+            "INSTALLMENT": "prestação"
+          }
+        }
       }
     },
     "rental": {

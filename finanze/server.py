@@ -123,6 +123,7 @@ from application.use_cases.settle_pending_flow import SettlePendingFlowImpl
 from application.use_cases.query_pending_flows import QueryPendingFlowsImpl
 from application.use_cases.save_periodic_flow import SavePeriodicFlowImpl
 from application.use_cases.search_crypto_assets import SearchCryptoAssetsImpl
+from application.use_cases.simulate_loan import SimulateLoanImpl
 from application.use_cases.suggest_template_fields import SuggestTemplateFieldsImpl
 from application.use_cases.update_contributions import UpdateContributionsImpl
 from application.use_cases.update_crypto_wallet import UpdateCryptoWalletConnectionImpl
@@ -447,6 +448,7 @@ from infrastructure.repository.entity.external_entity_repository import (
     ExternalEntityRepository,
 )
 from infrastructure.calculations.loan_calculator import LoanCalculator
+from infrastructure.calculations.loan_simulator import LoanSimulator
 from infrastructure.calculations.rental_calculator import RentalCalculator
 from infrastructure.repository.external_integration.external_integration_repository import (
     ExternalIntegrationRepository,
@@ -1273,6 +1275,7 @@ class FinanzeServer:
             exchange_rate_storage,
         )
         calculate_loan = CalculateLoanImpl(loan_calculator)
+        simulate_loan = SimulateLoanImpl(LoanSimulator(loan_calculator))
         calculate_rental = CalculateRentalImpl(rental_calculator, exchange_rate_storage)
         calculate_savings = CalculateSavingsImpl()
         get_euribor_rates = GetEuriborRatesImpl(ecb_client)
@@ -1755,6 +1758,7 @@ class FinanzeServer:
             delete_real_estate,
             list_real_estate,
             calculate_loan,
+            simulate_loan,
             calculate_rental,
             calculate_savings,
             forecast,
@@ -1920,6 +1924,7 @@ class FinanzeServer:
             delete_real_estate=delete_real_estate,
             calculate_savings=calculate_savings,
             calculate_loan=calculate_loan,
+            simulate_loan=simulate_loan,
             calculate_rental=calculate_rental,
             forecast=forecast,
             fetch_financial_data=fetch_financial_data,
