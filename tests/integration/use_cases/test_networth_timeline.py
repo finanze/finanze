@@ -32,6 +32,7 @@ _SCHEMA = """
     CREATE TABLE deposit_positions (id CHAR(36) PRIMARY KEY, global_position_id CHAR(36), currency CHAR(3), amount TEXT);
     CREATE TABLE factoring_positions (id CHAR(36) PRIMARY KEY, global_position_id CHAR(36), currency CHAR(3), amount TEXT);
     CREATE TABLE real_estate_cf_positions (id CHAR(36) PRIMARY KEY, global_position_id CHAR(36), currency CHAR(3), amount TEXT, pending_amount TEXT);
+    CREATE TABLE alternative_positions (id CHAR(36) PRIMARY KEY, global_position_id CHAR(36), currency CHAR(3), market_value TEXT);
     CREATE TABLE crowdlending_positions (id CHAR(36) PRIMARY KEY, global_position_id CHAR(36), currency CHAR(3), total TEXT);
     CREATE TABLE crypto_currency_positions (id CHAR(36) PRIMARY KEY, global_position_id CHAR(36), currency CHAR(3), market_value TEXT);
     CREATE TABLE commodity_positions (

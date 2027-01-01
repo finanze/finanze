@@ -40,6 +40,7 @@ ManualProductType = Literal[
     "DEPOSIT",
     "FACTORING",
     "REAL_ESTATE_CF",
+    "ALTERNATIVE",
 ]
 
 
@@ -59,11 +60,11 @@ class ManualTransactionInput(BaseModel):
     )
     fees: Optional[Decimal] = Field(
         default=None,
-        description="Required for STOCK_ETF, FUND, FUND_PORTFOLIO, DEPOSIT, FACTORING and REAL_ESTATE_CF.",
+        description="Required for STOCK_ETF, FUND, FUND_PORTFOLIO, DEPOSIT, FACTORING, REAL_ESTATE_CF and ALTERNATIVE.",
     )
     retentions: Optional[Decimal] = Field(
         default=None,
-        description="Tax withholdings. Required for DEPOSIT, FACTORING and REAL_ESTATE_CF.",
+        description="Tax withholdings. Required for DEPOSIT, FACTORING, REAL_ESTATE_CF and ALTERNATIVE.",
     )
     interest_rate: Optional[Decimal] = Field(default=None, description="ACCOUNT only.")
     avg_balance: Optional[Decimal] = Field(default=None, description="ACCOUNT only.")

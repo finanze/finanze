@@ -6,7 +6,11 @@ from uuid import UUID
 from domain.dezimal import Dezimal
 from domain.entity import Entity
 from domain.fetch_record import DataSource
-from domain.global_position import ProductType
+from domain.global_position import (
+    AlternativeInfo,
+    AlternativeStructure,
+    ProductType,
+)
 from domain.transactions import BaseInvestmentTx
 from pydantic.dataclasses import dataclass
 
@@ -71,6 +75,15 @@ class RealEstateCFEntry(BaseHistoricEntry):
     business_type: str
 
 
+@dataclass(kw_only=True)
+class AlternativeEntry(BaseHistoricEntry):
+    structure: AlternativeStructure
+    category: str
+    interest_rate: Optional[Dezimal] = None
+    maturity: Optional[date] = None
+    info: Optional[AlternativeInfo] = None
+
+
 @dataclass
 class Historic:
     entries: list[BaseHistoricEntry]
@@ -97,6 +110,8 @@ class SettleManualInvestmentRequest:
     fees: Dezimal = Dezimal(0)
     retentions: Dezimal = Dezimal(0)
     pending_capital: Dezimal = Dezimal(0)
+    # what a stake was sold for; nothing when it was lost
+    proceeds: Optional[Dezimal] = None
     create_investment_tx: bool = False
 
 
@@ -110,6 +125,8 @@ class PartialAmortizeManualInvestmentRequest:
     interests: Dezimal = Dezimal(0)
     fees: Dezimal = Dezimal(0)
     retentions: Dezimal = Dezimal(0)
+    # what the part of a stake that was not sold is worth
+    remaining_value: Optional[Dezimal] = None
     create_investment_tx: bool = False
 
 

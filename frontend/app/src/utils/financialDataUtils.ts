@@ -17,6 +17,8 @@ import {
   Loan,
   Card,
   CardType,
+  AlternativeDetail,
+  AlternativeInvestments,
 } from "@/types/position"
 import { TransactionsResult, TxType } from "@/types/transactions"
 import {
@@ -194,6 +196,36 @@ export const convertCurrency = (
     `No exchange rate found for ${fromCurrency} -> ${targetCurrency}`,
   )
   return 0
+}
+
+const getAlternatives = (entityPosition: any): AlternativeDetail[] =>
+  (
+    entityPosition.products?.[ProductType.ALTERNATIVE] as
+      AlternativeInvestments | undefined
+  )?.entries ?? []
+
+const sumAlternatives = (
+  entityPosition: any,
+  field: "market_value" | "pending_amount",
+  targetCurrency: string | undefined,
+  exchangeRates: ExchangeRates | null | undefined,
+): number | null => {
+  const entries = getAlternatives(entityPosition)
+  if (entries.length === 0) return null
+  return entries.reduce((sum, alternative) => {
+    const amount = alternative[field] || 0
+    return (
+      sum +
+      (targetCurrency && exchangeRates
+        ? convertCurrency(
+            amount,
+            alternative.currency,
+            targetCurrency,
+            exchangeRates,
+          )
+        : amount)
+    )
+  }, 0)
 }
 
 export const getCryptoRateKey = (
@@ -968,6 +1000,23 @@ export const getAssetDistribution = (
         totalValue += realEstateCfTotal
       }
 
+      const alternativesTotal = sumAlternatives(
+        entityPosition,
+        "market_value",
+        targetCurrency,
+        exchangeRates,
+      )
+      if (alternativesTotal !== null) {
+        assetTypes["ALTERNATIVE"] ??= {
+          type: "ALTERNATIVE",
+          value: 0,
+          percentage: 0,
+          change: 0,
+        }
+        assetTypes["ALTERNATIVE"].value += alternativesTotal
+        totalValue += alternativesTotal
+      }
+
       const factoringProduct = entityPosition.products[ProductType.FACTORING]
       if (
         factoringProduct &&
@@ -1363,6 +1412,14 @@ export const getEntityDistribution = (
         entityTotal += realEstateCfTotal
       }
 
+      entityTotal +=
+        sumAlternatives(
+          entityPosition,
+          "market_value",
+          targetCurrency,
+          exchangeRates,
+        ) ?? 0
+
       const factoringProduct = entityPosition.products[ProductType.FACTORING]
       if (
         factoringProduct &&
@@ -1677,6 +1734,14 @@ export const getTotalAssets = (
         total += realEstateCfTotal
       }
 
+      total +=
+        sumAlternatives(
+          entityPosition,
+          "market_value",
+          targetCurrency,
+          exchangeRates,
+        ) ?? 0
+
       const factoringProduct = entityPosition.products[ProductType.FACTORING]
       if (
         factoringProduct &&
@@ -1908,6 +1973,14 @@ export const getTotalInvestedAmount = (
           totalInvested += convertedAmount
         })
       }
+
+      totalInvested +=
+        sumAlternatives(
+          entityPosition,
+          "pending_amount",
+          targetCurrency,
+          exchangeRates,
+        ) ?? 0
 
       const factoringProduct = entityPosition.products[ProductType.FACTORING]
       if (
@@ -2165,6 +2238,27 @@ export const getOngoingProjects = (
           }
         })
       }
+
+      getAlternatives(entityPosition).forEach(alternative => {
+        if (alternative.maturity) {
+          projects.push({
+            name: alternative.name,
+            type: "ALTERNATIVE",
+            value: alternative.pending_amount,
+            currency: alternative.currency,
+            formattedValue: formatCurrency(
+              alternative.pending_amount,
+              locale,
+              defaultCurrency,
+              alternative.currency,
+            ),
+            roi: (alternative.interest_rate ?? 0) * 100,
+            maturity: alternative.maturity,
+            entity: entityPosition.entity?.name || labels?.unknown || "",
+            extendedMaturity: null,
+          })
+        }
+      })
 
       const factoringProduct = entityPosition.products[ProductType.FACTORING]
       if (
@@ -3366,6 +3460,7 @@ export const getAvailableInvestmentTypes = (
           ProductType.DEPOSIT,
           ProductType.FACTORING,
           ProductType.REAL_ESTATE_CF,
+          ProductType.ALTERNATIVE,
           ProductType.CRYPTO,
         ]
 

@@ -275,6 +275,7 @@ export function ManualPositionsManager({
       case "stocks":
       case "factoring":
       case "realEstateCf":
+      case "alternatives":
       case "deposits":
       default:
         return new Set<EntityType>([EntityType.FINANCIAL_INSTITUTION])
@@ -1015,6 +1016,7 @@ export function ManualPositionsManager({
       !draft.originalId &&
       (asset === "factoring" ||
         asset === "realEstateCf" ||
+        asset === "alternatives" ||
         asset === "deposits")
     ) {
       ;(draft as any)._createInvestmentTxs = createInvestmentTxs
@@ -1529,6 +1531,7 @@ export function ManualPositionsManager({
             const recordsInvestment =
               productType === ProductType.FACTORING ||
               productType === ProductType.REAL_ESTATE_CF ||
+              productType === ProductType.ALTERNATIVE ||
               productType === ProductType.DEPOSIT
             const payloadEntries = entries.map(({ payload, draft }) => {
               const entry = { ...payload }
@@ -2223,6 +2226,7 @@ export function ManualPositionsManager({
                     (formMode === "create" || !activeDraft?.originalId) &&
                     (asset === "factoring" ||
                       asset === "realEstateCf" ||
+                      asset === "alternatives" ||
                       asset === "deposits")
                   const createInvestmentTxsInfo = translate(
                     asset === "deposits"

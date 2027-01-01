@@ -12,6 +12,7 @@ from domain.global_position import (
     EquityType,
     FundType,
     ProductType,
+    UnreadProduct,
 )
 from pydantic.dataclasses import dataclass
 
@@ -217,6 +218,14 @@ class RealEstateCFTx(BaseInvestmentTx):
 
 
 @dataclass(kw_only=True)
+class AlternativeTx(BaseInvestmentTx):
+    fees: Dezimal
+    retentions: Dezimal
+    retentions_estimated: bool = False
+    net_amount: Optional[Dezimal] = None
+
+
+@dataclass(kw_only=True)
 class DepositTx(BaseInvestmentTx):
     fees: Dezimal
     retentions: Dezimal
@@ -232,6 +241,7 @@ class Transactions:
     # some of what was asked for could not be read, so what is stored and does
     # not come here may still exist
     incomplete: bool = False
+    unread: list[UnreadProduct] = field(default_factory=list)
 
     def __add__(self, other):
         investment = (self.investment or []) + (other.investment or [])
@@ -241,6 +251,7 @@ class Transactions:
             account=account,
             renamed_investments=self.renamed_investments | other.renamed_investments,
             incomplete=self.incomplete or other.incomplete,
+            unread=self.unread + other.unread,
         )
 
 
@@ -324,6 +335,16 @@ class AccountTxSelection:
     include_linked: bool = True
     exclude_external_unmatched: bool = False
     search: Optional[str] = None
+
+
+def without_disconnected[T: BaseTx](txs: list[T], disconnected: set[UUID]) -> list[T]:
+    """Leaves out what the disconnected entities reported, never what was entered
+    by hand in them."""
+    return [
+        tx
+        for tx in txs
+        if tx.entity.id not in disconnected or tx.source != DataSource.REAL
+    ]
 
 
 @dataclass

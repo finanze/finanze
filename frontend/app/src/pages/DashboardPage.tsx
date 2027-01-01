@@ -942,6 +942,7 @@ export default function DashboardPage() {
           ProductType.DEPOSIT,
           ProductType.FACTORING,
           ProductType.REAL_ESTATE_CF,
+          ProductType.ALTERNATIVE,
         ].includes(type),
       ),
     [positionsData],
@@ -1633,6 +1634,7 @@ export default function DashboardPage() {
       FACTORING: "/investments/factoring",
       DEPOSIT: "/investments/deposits",
       REAL_ESTATE_CF: "/investments/real-estate-cf",
+      ALTERNATIVE: "/investments/alternatives",
       CROWDLENDING: "/investments/crowdlending",
     }
     return routeMap[assetType] || null

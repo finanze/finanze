@@ -10,6 +10,9 @@ from domain.dezimal import Dezimal
 from domain.entity import Feature
 from domain.global_position import (
     AccountType,
+    AlternativeCategory,
+    AlternativeState,
+    AlternativeStructure,
     AssetType,
     CardType,
     EquityType,
@@ -452,6 +455,46 @@ REAL_ESTATE_CF_FIELDS = FieldGroup(
     ],
 )
 
+ALTERNATIVE_STRUCTURE = TemplateField(
+    key="structure.alternative",
+    field="structure",
+    type=TemplateFieldType.ENUM,
+    enum=AlternativeStructure,
+)
+ALTERNATIVE_CATEGORY = TemplateField(
+    key="category.alternative",
+    field="category",
+    type=TemplateFieldType.TEXT,
+)
+ALTERNATIVE_STATE = TemplateField(
+    key="state",
+    field="state",
+    type=TemplateFieldType.ENUM,
+    enum=AlternativeState,
+)
+
+ALTERNATIVE_FIELDS = FieldGroup(
+    feature=Feature.POSITION,
+    product=ProductType.ALTERNATIVE,
+    fields=[
+        NAME.require(),
+        ALTERNATIVE_STRUCTURE.require(),
+        ALTERNATIVE_CATEGORY.require().default(AlternativeCategory.OTHER),
+        AMOUNT.require(),
+        PENDING_AMOUNT,
+        MARKET_VALUE,
+        CURRENCY.require(),
+        START.require(),
+        LAST_INVEST_DATE,
+        INTEREST_RATE,
+        PROFITABILITY.with_template(TemplateType.EXPORT),
+        MATURITY,
+        ALTERNATIVE_STATE.default(AlternativeState.ACTIVE),
+        PRODUCT_TYPE.with_template(TemplateType.EXPORT),
+        ENTITY,
+    ],
+)
+
 EXPECTED_INTERESTS = TemplateField(
     key="expected_interests",
     field="expected_interests",
@@ -701,6 +744,17 @@ REAL_ESTATE_CF_TX_FIELDS = FieldGroup(
     ],
 )
 
+ALTERNATIVE_TX_FIELDS = FieldGroup(
+    feature=Feature.TRANSACTIONS,
+    product=ProductType.ALTERNATIVE,
+    fields=_base_tx_fields(NAME.require())
+    + [
+        FEES.default(Dezimal(0)),
+        RETENTIONS.default(Dezimal(0)),
+        NET_AMOUNT,
+    ],
+)
+
 DEPOSIT_TX_FIELDS = FieldGroup(
     feature=Feature.TRANSACTIONS,
     product=ProductType.DEPOSIT,
@@ -828,6 +882,18 @@ HISTORIC_REAL_ESTATE_CF_FIELDS = FieldGroup(
     ],
 )
 
+HISTORIC_ALTERNATIVE_FIELDS = FieldGroup(
+    feature=Feature.HISTORIC,
+    product=ProductType.ALTERNATIVE,
+    fields=HISTORIC_BASE_FIELDS
+    + [
+        ALTERNATIVE_STRUCTURE.require(),
+        ALTERNATIVE_CATEGORY.require(),
+        INTEREST_RATE,
+        MATURITY,
+    ],
+)
+
 ALL_TEMPLATE_FIELDS: dict[Feature, list[FieldGroup]] = {
     Feature.POSITION: [
         ACCOUNT_FIELDS,
@@ -837,6 +903,7 @@ ALL_TEMPLATE_FIELDS: dict[Feature, list[FieldGroup]] = {
         FUND_FIELDS,
         FACTORING_FIELDS,
         REAL_ESTATE_CF_FIELDS,
+        ALTERNATIVE_FIELDS,
         DEPOSIT_FIELDS,
         CRYPTO_FIELDS,
     ],
@@ -848,12 +915,14 @@ ALL_TEMPLATE_FIELDS: dict[Feature, list[FieldGroup]] = {
         FUND_PORTFOLIO_TX_FIELDS,
         FACTORING_TX_FIELDS,
         REAL_ESTATE_CF_TX_FIELDS,
+        ALTERNATIVE_TX_FIELDS,
         DEPOSIT_TX_FIELDS,
     ],
     Feature.AUTO_CONTRIBUTIONS: [PERIODIC_CONTRIBUTION_FIELDS],
     Feature.HISTORIC: [
         HISTORIC_FACTORING_FIELDS,
         HISTORIC_REAL_ESTATE_CF_FIELDS,
+        HISTORIC_ALTERNATIVE_FIELDS,
     ],
 }
 

@@ -113,6 +113,8 @@ import {
   type CommodityPriceQuery,
   type CommodityPriceAnswer,
   HoldingProductType,
+  AlternativeValuation,
+  SaveAlternativeValuationRequest,
   UpdatePositionRequest,
   UpdatePositionResponse,
 } from "../types/position"
@@ -754,6 +756,16 @@ export async function partialAmortizeManualInvestment(
     "/data/manual/investments/amortize",
     request,
   )
+}
+
+export async function saveAlternativeValuation(
+  request: SaveAlternativeValuationRequest,
+): Promise<AlternativeValuation> {
+  return (await getApiClient()).post("/data/alternatives/valuations", request)
+}
+
+export async function deleteAlternativeValuation(id: string): Promise<void> {
+  return (await getApiClient()).delete(`/data/alternatives/valuations/${id}`)
 }
 
 export async function unsettleManualInvestment(entryId: string): Promise<void> {

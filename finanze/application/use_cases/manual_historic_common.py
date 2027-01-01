@@ -1,4 +1,6 @@
-from datetime import datetime
+from collections.abc import Mapping
+from datetime import datetime, time
+from types import MappingProxyType
 from typing import Any, Callable, Optional, Union
 from uuid import uuid4
 
@@ -7,25 +9,37 @@ from dateutil.tz import tzlocal
 from application.ports.historic_port import HistoricPort
 from application.ports.transaction_port import TransactionPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
+)
+from domain.alternative_capital import (
+    AlternativeEdit,
+    CapitalHistory,
+    followed_movements,
 )
 from domain.dezimal import Dezimal
 from domain.entity import Entity, Feature
 from domain.fetch_record import DataSource
 from domain.global_position import (
+    AlternativeDetail,
+    AlternativeStructure,
     GlobalPosition,
     ProductType,
     compute_investment_hash,
 )
 from domain.historic import (
     FINAL_HISTORIC_STATES,
+    AlternativeEntry,
     BaseHistoricEntry,
     FactoringEntry,
     RealEstateCFEntry,
 )
 from domain.investment_returns import compute_return_values
 from domain.transactions import (
+    AlternativeTx,
     BaseInvestmentTx,
     FactoringTx,
     RealEstateCFTx,
@@ -34,7 +48,13 @@ from domain.transactions import (
 )
 from domain.virtual_data import VirtualDataSource
 
-MANUAL_HISTORIC_PRODUCT_TYPES = {ProductType.FACTORING, ProductType.REAL_ESTATE_CF}
+MANUAL_HISTORIC_PRODUCT_TYPES = {
+    ProductType.FACTORING,
+    ProductType.REAL_ESTATE_CF,
+    ProductType.ALTERNATIVE,
+}
+
+ALTERNATIVE_KEY_PREFIX = "alternative:"
 
 SETTLEMENT_TX_REF_PREFIX = "manual-settlement-"
 
@@ -48,9 +68,22 @@ def is_settlement_tx(tx) -> bool:
     return bool(ref) and ref.startswith(SETTLEMENT_TX_REF_PREFIX)
 
 
+def entry_state(entry) -> str:
+    if isinstance(entry, AlternativeDetail):
+        return entry.state.value
+    return entry.state
+
+
+def is_stake(entry) -> bool:
+    return (
+        isinstance(entry, AlternativeDetail)
+        and entry.structure == AlternativeStructure.EQUITY
+    )
+
+
 class ManualHistoricWriter:
-    """Keeps a single persistent historic row in sync for each manual factoring
-    and real-estate-CF investment entry.
+    """Keeps a single persistent historic row in sync for each manual factoring,
+    real-estate-CF and alternative investment entry.
 
     While the investment is ongoing the row is upserted (keyed by a deterministic
     manual key) on every manual snapshot save. Rows already in a final state
@@ -62,9 +95,11 @@ class ManualHistoricWriter:
         historic_port: HistoricPort,
         transaction_port: Optional[TransactionPort] = None,
         virtual_import_registry: Optional[VirtualImportRegistry] = None,
+        valuation_ledger: Optional[AlternativeValuationLedger] = None,
     ):
         self._historic_port = historic_port
         self._transaction_port = transaction_port
+        self._valuation_ledger = valuation_ledger
         self._tx_helper = (
             ManualTransactionVirtualImportHelper(virtual_import_registry)
             if virtual_import_registry is not None
@@ -73,6 +108,8 @@ class ManualHistoricWriter:
 
     @staticmethod
     def manual_key_for(entity_id, entry) -> str:
+        if isinstance(entry, AlternativeDetail):
+            return f"{ALTERNATIVE_KEY_PREFIX}{entry.key}"
         start = entry.start
         start_iso = (
             start.date().isoformat() if hasattr(start, "date") else start.isoformat()
@@ -86,7 +123,9 @@ class ManualHistoricWriter:
         entity: Entity,
         position: GlobalPosition,
         create_investment_txs: Union[bool, Callable[[Any], bool]] = True,
+        edits: Mapping[str, AlternativeEdit] = MappingProxyType({}),
     ) -> list[BaseInvestmentTx]:
+        """``edits`` has, by their key, the alternatives that were saved before."""
         current_keys: set[str] = set()
         created_txs: list = []
         for product_type in MANUAL_HISTORIC_PRODUCT_TYPES:
@@ -103,6 +142,7 @@ class ManualHistoricWriter:
                     create_investment_txs=create_investment_txs(entry)
                     if callable(create_investment_txs)
                     else create_investment_txs,
+                    edit=edits.get(getattr(entry, "key", None)),
                 )
 
         await self._reconcile_orphans(entity, current_keys)
@@ -132,6 +172,7 @@ class ManualHistoricWriter:
         product_type: ProductType,
         created_txs: Optional[list] = None,
         create_investment_txs: bool = True,
+        edit: Optional[AlternativeEdit] = None,
     ) -> BaseHistoricEntry | None:
         manual_key = self.manual_key_for(entity.id, entry)
         existing = await self._historic_port.get_by_manual_key(
@@ -144,34 +185,109 @@ class ManualHistoricWriter:
         entry_id = existing.id if existing else uuid4()
         related_txs = existing.related_txs if existing else []
 
-        initial_txs = self._build_initial_txs(
+        new_txs = self._build_initial_txs(
             entity,
             entry,
             product_type,
             is_new=existing is None,
             create_investment_txs=create_investment_txs,
         )
-        if initial_txs:
-            related_txs = list(related_txs) + initial_txs
+        related_txs = [*related_txs, *new_txs]
+        if existing and edit is not None:
+            related_txs, new_txs = await self._follow(
+                entity, entry, edit, related_txs, create_investment_txs
+            )
 
         historic_entry = self.build_entry(
             entity,
             entry,
             product_type,
             entry_id=entry_id,
-            state=entry.state,
+            state=entry_state(entry),
             effective_maturity=None,
             related_txs=related_txs,
             manual_key=manual_key,
         )
 
-        if initial_txs:
-            await self._transaction_port.save(Transactions(investment=initial_txs))
+        if new_txs:
+            await self._transaction_port.save(Transactions(investment=new_txs))
             if created_txs is not None:
-                created_txs.extend(initial_txs)
+                created_txs.extend(new_txs)
 
         await self._historic_port.upsert(historic_entry)
         return historic_entry
+
+    def _build_contribution(
+        self, entity: Entity, entry: AlternativeDetail, edit: AlternativeEdit
+    ) -> list[BaseInvestmentTx]:
+        if edit.contributed_on is None:
+            return []
+        purchase = make_investment_tx(
+            entity,
+            entry,
+            ProductType.ALTERNATIVE,
+            TxType.INVESTMENT,
+            entry.amount - edit.before.amount,
+            Dezimal(0),
+            Dezimal(0),
+            datetime.combine(edit.contributed_on, time.min),
+        )
+        if self._tx_helper is not None:
+            self._tx_helper.update_derived_fields(purchase)
+        return [purchase]
+
+    async def _follow(
+        self,
+        entity: Entity,
+        entry: AlternativeDetail,
+        edit: AlternativeEdit,
+        movements: list[BaseInvestmentTx],
+        create_investment_txs: bool,
+    ) -> tuple[list[BaseInvestmentTx], list[BaseInvestmentTx]]:
+        """Brings what was already written of an investment in step with its edit:
+        its purchases and the positions saved before this one. Returns all its
+        movements and the ones to be written."""
+        followed = followed_movements(movements, edit, entry)
+        contribution = self._build_contribution(entity, entry, edit)
+        if self._tx_helper is not None:
+            for tx in movements:
+                if tx not in followed:
+                    await self._transaction_port.delete_by_id(tx.id)
+            changed = [tx for tx in followed if tx not in movements]
+            for tx in changed:
+                self._tx_helper.update_derived_fields(tx)
+            if changed:
+                await self._transaction_port.save(Transactions(investment=changed))
+
+        before = edit.before
+        start = entry.start.date()
+        if self._valuation_ledger is not None and start > before.start.date():
+            await self._valuation_ledger.open_on(entity.id, entry.key, start)
+        if self._valuation_ledger is not None and (
+            (entry.amount, entry.currency) != (before.amount, before.currency)
+        ):
+            was = CapitalHistory(before.amount, before.currency, movements)
+            now = CapitalHistory(
+                entry.amount, entry.currency, [*followed, *contribution]
+            )
+            pending = entry.pending_amount
+            moved = before.pending_amount + entry.amount - before.amount
+            if pending == max(moved, Dezimal(0)):
+                # unless another one is told, it depends on what came back
+                change = now.pending_on() - was.pending_on()
+                pending = max(before.pending_amount + change, Dezimal(0))
+            await self._valuation_ledger.restate(
+                entity.id,
+                entry.key,
+                entry.currency,
+                pending,
+                was,
+                now,
+                is_correction=edit.contributed_on is None,
+                valued_on=edit.valued_on,
+            )
+        written = contribution if create_investment_txs else []
+        return [*followed, *written], written
 
     def _build_initial_txs(
         self,
@@ -213,7 +329,7 @@ class ManualHistoricWriter:
                     entity,
                     entry,
                     product_type,
-                    TxType.REPAYMENT,
+                    TxType.SELL if is_stake(entry) else TxType.REPAYMENT,
                     repaid_amount,
                     Dezimal(0),
                     Dezimal(0),
@@ -279,6 +395,15 @@ class ManualHistoricWriter:
                 maturity=entry.maturity,
                 type=entry.type,
             )
+        if product_type == ProductType.ALTERNATIVE:
+            return AlternativeEntry(
+                **common,
+                structure=entry.structure,
+                category=entry.category,
+                interest_rate=entry.interest_rate,
+                maturity=entry.maturity,
+                info=entry.info,
+            )
         return RealEstateCFEntry(
             **common,
             interest_rate=entry.interest_rate,
@@ -308,7 +433,7 @@ def make_investment_tx(
         amount=amount,
         currency=entry.currency,
         type=tx_type,
-        date=tx_date,
+        date=tx_date if tx_date.tzinfo else tx_date.replace(tzinfo=tzlocal()),
         entity=entity,
         source=DataSource.MANUAL,
         product_type=product_type,
@@ -317,6 +442,8 @@ def make_investment_tx(
     )
     if product_type == ProductType.FACTORING:
         return FactoringTx(**common)
+    if product_type == ProductType.ALTERNATIVE:
+        return AlternativeTx(**common)
     return RealEstateCFTx(**common)
 
 

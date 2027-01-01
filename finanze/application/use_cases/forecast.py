@@ -35,6 +35,8 @@ from domain.global_position import (
     INSTALLMENT_TO_FLOW_FREQ,
     Accounts,
     AccountType,
+    AlternativeInvestments,
+    AlternativeStructure,
     CryptoCurrencies,
     Deposits,
     EntitiesPosition,
@@ -444,6 +446,7 @@ class ForecastImpl(Forecast):
             self._liquidate_deposits(gp, target, withholding_rate, cash_delta)
             self._liquidate_factoring(gp, target, withholding_rate, cash_delta)
             self._liquidate_recf(gp, target, withholding_rate, cash_delta)
+            self._liquidate_alternatives(gp, target, withholding_rate, cash_delta)
 
     def _net_profit(
         self, profit: Optional[Dezimal], withholding_rate: Dezimal
@@ -529,6 +532,30 @@ class ForecastImpl(Forecast):
             else:
                 remaining.append(r)
         recf.entries = remaining
+
+    def _liquidate_alternatives(
+        self,
+        gp: GlobalPosition,
+        target: date,
+        withholding_rate: Dezimal,
+        cash_delta: Dict[str, Dezimal],
+    ) -> None:
+        if ProductType.ALTERNATIVE not in gp.products:
+            return
+        alternatives: AlternativeInvestments = gp.products[ProductType.ALTERNATIVE]
+        remaining: list = []
+        for a in alternatives.entries:
+            if (
+                a.structure == AlternativeStructure.LENDING
+                and a.maturity
+                and a.maturity <= target
+            ):
+                profit = a.interest_since(date.today())
+                payout = a.pending_amount + self._net_profit(profit, withholding_rate)
+                self._add_cash_to_account_or_delta(gp, a.currency, payout, cash_delta)
+            else:
+                remaining.append(a)
+        alternatives.entries = remaining
 
     # ---------- Loans ----------
     def _amortize_standalone_loans(

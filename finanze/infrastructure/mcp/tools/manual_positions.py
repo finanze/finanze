@@ -11,6 +11,8 @@ from domain.dezimal import Dezimal
 from domain.external_integration import ExternalIntegrationId
 from domain.fetch_record import DataSource
 from domain.manual_entry_options import (
+    AmountChangeKind,
+    ManualAmountChange,
     ManualEntryOptions,
     ManualShareChange,
     ShareChangeKind,
@@ -18,6 +20,10 @@ from domain.manual_entry_options import (
 from domain.manual_holdings import HOLDING_PRODUCT_TYPES, InvalidManualTrade
 from domain.global_position import (
     AccountType,
+    AlternativeDetail,
+    AlternativeInterestPayment,
+    AlternativeState,
+    AlternativeStructure,
     AssetType,
     CardType,
     EquityType,
@@ -240,6 +246,60 @@ class RealEstateCFInput(BaseModel):
     extended_interest_rate: Rate
 
 
+class AlternativeInfoInput(BaseModel):
+    """Details that are only shown."""
+
+    shares: Amount
+    entry_company_value: Optional[Decimal] = Field(
+        default=None,
+        ge=0,
+        description="Worth of the whole company when it was bought, not of the stake.",
+    )
+    company_value: Optional[Decimal] = Field(
+        default=None, ge=0, description="Worth of the whole company today."
+    )
+    tax_relief: Optional[bool] = None
+    variable_interest: Optional[bool] = None
+    interest_payment: Optional[AlternativeInterestPayment] = None
+
+
+class AlternativeInput(BaseModel):
+    """Alternative investment: a stake whose worth moves (EQUITY: startups, films, collectibles...) or a loan to a project (LENDING). Required on create: name, structure, category, amount, currency and start."""
+
+    required_on_create: ClassVar[tuple[str, ...]] = (
+        "name",
+        "structure",
+        "category",
+        "amount",
+        "currency",
+        "start",
+    )
+    product_type: Literal["ALTERNATIVE"]
+    name: Optional[str] = None
+    structure: Optional[AlternativeStructure] = None
+    category: Optional[str] = Field(
+        default=None,
+        description="STARTUP, AUDIOVISUAL, ENERGY, COLLECTIBLE, OTHER, or any other name.",
+    )
+    amount: Amount
+    pending_amount: Optional[Decimal] = Field(
+        default=None,
+        ge=0,
+        description="Capital not recovered yet. Defaults to the amount.",
+    )
+    market_value: Optional[Decimal] = Field(
+        default=None,
+        ge=0,
+        description="EQUITY only: what the stake is worth today, kept as a valuation. Without it, it is worth what it cost.",
+    )
+    currency: Currency
+    start: Optional[date] = None
+    state: Optional[AlternativeState] = None
+    interest_rate: Rate
+    maturity: Optional[date] = None
+    info: Optional[AlternativeInfoInput] = None
+
+
 class LoanInput(BaseModel):
     """Loan or mortgage. Required on create: type, currency, loan_amount, principal_outstanding, current_installment, interest_rate, creation and maturity."""
 
@@ -333,6 +393,7 @@ PositionInput = Annotated[
         DepositInput,
         FactoringInput,
         RealEstateCFInput,
+        AlternativeInput,
         LoanInput,
         CreditInput,
         CryptoInput,
@@ -351,6 +412,7 @@ ManualProductType = Literal[
     "DEPOSIT",
     "FACTORING",
     "REAL_ESTATE_CF",
+    "ALTERNATIVE",
     "LOAN",
     "CREDIT",
     "CRYPTO",
@@ -363,12 +425,14 @@ _DATETIME_FIELDS = {
     ProductType.DEPOSIT: "creation",
     ProductType.FACTORING: "start",
     ProductType.REAL_ESTATE_CF: "start",
+    ProductType.ALTERNATIVE: "start",
 }
 _UPPERCASE_FIELDS = ("currency", "investment_currency", "symbol", "ticker", "isin")
 _INVESTMENT_TYPES = {
     ProductType.DEPOSIT,
     ProductType.FACTORING,
     ProductType.REAL_ESTATE_CF,
+    ProductType.ALTERNATIVE,
 }
 _QUANTITY_FIELDS = {
     ProductType.FUND: "shares",
@@ -401,6 +465,9 @@ def _payload(entry) -> dict:
     data = _plain(entry)
     if "manual_data" in data and data["manual_data"] is None:
         data["manual_data"] = {}
+    if isinstance(entry, AlternativeDetail):
+        # a value that is sent is a new valuation
+        data.pop("market_value")
     return data
 
 
@@ -456,6 +523,14 @@ def _apply(product_type: ProductType, base: dict, position: BaseModel) -> dict:
             if key in changes:
                 manual_data[key] = changes.pop(key)
         entry["manual_data"] = manual_data
+    if product_type == ProductType.ALTERNATIVE and base:
+        # its valuations tell what it is worth, unless a new value is given
+        entry["market_value"] = None
+        if "amount" in changes and "pending_amount" not in changes:
+            # what came back already does not change with it
+            moved = Decimal(changes["amount"]) - Decimal(base["amount"])
+            pending = Decimal(base["pending_amount"]) + moved
+            changes["pending_amount"] = str(max(pending, Decimal(0)))
     if "portfolio_id" in changes:
         entry["portfolio"] = {"id": changes.pop("portfolio_id")}
     provider = changes.pop("provider", None)
@@ -510,6 +585,7 @@ def _entry_options(
     create_investment_tx: bool,
     purchases,
     share_change,
+    amount_change,
     trade_date,
     trade_price,
     trade_fees,
@@ -543,6 +619,12 @@ def _entry_options(
                 kind=ShareChangeKind.REWARD,
                 date=trade_date,
                 price=Dezimal(trade_price) if trade_price is not None else None,
+            )
+        )
+    if product_type == ProductType.ALTERNATIVE and amount_change:
+        return ManualEntryOptions(
+            amount_change=ManualAmountChange(
+                kind=AmountChangeKind(amount_change), date=trade_date
             )
         )
     return ManualEntryOptions(create_transactions=False)
@@ -598,7 +680,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         create_investment_tx: Annotated[
             bool,
             Field(
-                description="When creating a DEPOSIT, FACTORING or REAL_ESTATE_CF entry, also register its investment transaction on its start date."
+                description="When creating a DEPOSIT, FACTORING, REAL_ESTATE_CF or ALTERNATIVE entry, also register its investment transaction on its start date."
             ),
         ] = True,
         purchases: Annotated[
@@ -613,9 +695,17 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 description="When changing the shares of a STOCK_ETF, FUND or CRYPTO entry: TRADE records the difference as a BUY or SELL at trade_price on trade_date; REWARD (CRYPTO only) as units received on trade_date without paying for them; CORRECTION (the default) records nothing. Prefer trade_manual_position, which also works out the invested amount."
             ),
         ] = None,
+        amount_change: Annotated[
+            Optional[Literal["CONTRIBUTION", "CORRECTION"]],
+            Field(
+                description="Required when raising the amount of an ALTERNATIVE entry: CONTRIBUTION records the difference as more capital put in on trade_date (today without one); CORRECTION says that the previous amount was wrong, and fixes its recorded purchase too."
+            ),
+        ] = None,
         trade_date: Annotated[
             Optional[date],
-            Field(description="Day of the TRADE or REWARD share change."),
+            Field(
+                description="Day of the TRADE or REWARD share change, or of the CONTRIBUTION."
+            ),
         ] = None,
         trade_price: Annotated[
             Optional[Decimal],
@@ -643,7 +733,16 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
 
         if entry_id:
             index = find_index(entries, entry_id)
-            entries[index] = _apply(product_type, entries[index], position)
+            before = entries[index]
+            entries[index] = _apply(product_type, before, position)
+            if (
+                product_type == ProductType.ALTERNATIVE
+                and amount_change is None
+                and Decimal(entries[index]["amount"]) > Decimal(before["amount"])
+            ):
+                raise ToolError(
+                    "Tell with amount_change whether the larger amount is a CONTRIBUTION or a CORRECTION."
+                )
         else:
             missing = [
                 f for f in position.required_on_create if getattr(position, f) is None
@@ -668,6 +767,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                         create_investment_tx=create_investment_tx,
                         purchases=purchases,
                         share_change=share_change,
+                        amount_change=amount_change,
                         trade_date=trade_date,
                         trade_price=trade_price,
                         trade_fees=trade_fees,

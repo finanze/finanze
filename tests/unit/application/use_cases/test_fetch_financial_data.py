@@ -51,13 +51,16 @@ from domain.global_position import (
     Loan,
     LoanType,
     Loans,
+    PartialPosition,
     ProductType,
+    UnreadProduct,
 )
 from domain.loan_calculator import LoanCalculationParams, LoanCalculationResult
 from domain.native_entities import (
     CAJAMAR,
     ING,
     MY_INVESTOR,
+    SEGO,
     TRADE_REPUBLIC,
     UNICAJA,
     URBANITAE,
@@ -869,6 +872,91 @@ class TestPartialFailureReporting:
         )
 
         assert result.code == FetchResultCode.PARTIALLY_COMPLETED
+
+
+class TestUnreadProducts:
+    @staticmethod
+    def _unread(product_type, *read):
+        return UnreadProduct(product_type, RuntimeError("boom"), set(read))
+
+    async def _run(
+        self,
+        features=(Feature.POSITION,),
+        position_unread=(),
+        txs_unread=(),
+        txs_error=None,
+    ):
+        reporter = MagicMock()
+        uc, position_port, *_ = _build_use_case(error_reporter=reporter)
+        position_port.get_latest_real_position_id.return_value = None
+        uc._transaction_port.get_refs_by_entity_account.return_value = set()
+        position = PartialPosition(
+            id=uuid4(),
+            entity=SEGO,
+            products={ProductType.ACCOUNT: Accounts([_make_account()])},
+            unread=list(position_unread),
+        )
+        fetcher = MagicMock(uses_stored_investment_txs=False, close=AsyncMock())
+        fetcher.global_position = AsyncMock(return_value=position)
+        fetcher.transactions = AsyncMock(
+            side_effect=txs_error, return_value=Transactions(unread=list(txs_unread))
+        )
+        result = await uc.get_data(
+            SEGO, list(features), fetcher, FetchOptions(), uuid4()
+        )
+        return result, reporter, uc
+
+    @pytest.mark.asyncio
+    async def test_the_rest_is_saved_and_the_product_is_told(self):
+        result, reporter, uc = await self._run(
+            position_unread=[self._unread(ProductType.ALTERNATIVE)]
+        )
+
+        assert result.code == FetchResultCode.PARTIALLY_COMPLETED
+        assert result.details == {
+            "completedFeatures": ["POSITION"],
+            "failedProducts": ["ALTERNATIVE"],
+        }
+        uc._position_port.save.assert_awaited_once()
+        assert _saved_features(uc) == [Feature.POSITION]
+        tags = reporter.capture_exception.call_args.kwargs["tags"]
+        assert tags["feature"] == "POSITION"
+        assert tags["product"] == "ALTERNATIVE"
+
+    @pytest.mark.asyncio
+    async def test_each_product_is_told_once(self):
+        result, reporter, _ = await self._run(
+            features=(Feature.POSITION, Feature.TRANSACTIONS),
+            position_unread=[self._unread(ProductType.ALTERNATIVE)],
+            txs_unread=[
+                self._unread(ProductType.ALTERNATIVE),
+                self._unread(ProductType.REAL_ESTATE_CF),
+            ],
+        )
+
+        assert result.details["failedProducts"] == ["ALTERNATIVE", "REAL_ESTATE_CF"]
+        assert reporter.capture_exception.call_count == 3
+
+    @pytest.mark.asyncio
+    async def test_a_failed_feature_is_told_next_to_the_products(self):
+        result, reporter, _ = await self._run(
+            features=(Feature.POSITION, Feature.TRANSACTIONS),
+            txs_error=RuntimeError("txs boom"),
+            position_unread=[self._unread(ProductType.REAL_ESTATE_CF)],
+        )
+
+        assert result.code == FetchResultCode.PARTIALLY_COMPLETED
+        assert result.details["failedFeatures"] == ["TRANSACTIONS"]
+        assert result.details["failedProducts"] == ["REAL_ESTATE_CF"]
+        assert reporter.capture_exception.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_nothing_unread_is_complete(self):
+        result, reporter, _ = await self._run()
+
+        assert result.code == FetchResultCode.COMPLETED
+        assert "failedProducts" not in result.details
+        reporter.capture_exception.assert_not_called()
 
 
 class TestAccessBlocked:

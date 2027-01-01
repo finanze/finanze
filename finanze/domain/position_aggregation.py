@@ -1,5 +1,6 @@
 from domain.dezimal import Dezimal
 from domain.global_position import (
+    AlternativeInvestments,
     Accounts,
     Cards,
     Credits,
@@ -55,6 +56,14 @@ def _add_real_estate_cf(
     self: RealEstateCFInvestments, other: RealEstateCFInvestments
 ) -> RealEstateCFInvestments:
     return RealEstateCFInvestments(
+        entries=self.entries + other.entries,
+    )
+
+
+def _add_alternatives(
+    self: AlternativeInvestments, other: AlternativeInvestments
+) -> AlternativeInvestments:
+    return AlternativeInvestments(
         entries=self.entries + other.entries,
     )
 
@@ -169,6 +178,7 @@ def add_extensions():
     FundPortfolios.__add__ = _add_fund_portfolios
     FactoringInvestments.__add__ = _add_factoring
     RealEstateCFInvestments.__add__ = _add_real_estate_cf
+    AlternativeInvestments.__add__ = _add_alternatives
     Deposits.__add__ = _add_deposits
     Crowdlending.__add__ = _add_crowdlending
     CryptoCurrencies.__add__ = _add_crypto_currencies

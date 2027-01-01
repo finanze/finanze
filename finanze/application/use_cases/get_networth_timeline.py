@@ -40,7 +40,7 @@ from domain.use_cases.get_networth_timeline import GetNetworthTimeline
 
 _DEBT_TYPES = {ProductType.CARD, ProductType.LOAN, ProductType.CREDIT}
 
-_CALC_VERSION = "4"
+_CALC_VERSION = "5"
 # the metal prices pre-cutoff commodity snapshots are revalued with
 # names the dataset and how it is applied, so memoized days are recomputed once
 # when either changes

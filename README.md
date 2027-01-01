@@ -71,6 +71,7 @@ It connects to real financial entities via public ways and open banking (PSD2), 
       imported
     - 🏠 Real estate investments with a variety of metrics and KPIs
     - 🪙 Commodities with market value tracking
+    - 🚀 Alternative investments such as startups, project loans or collectibles, with the value you give them over time
 - 💵 Earnings and expenses tracking with periodic asset contributions to forecast future positions
 - 📊 Cashflow budgets for needs, wants, and investments, with remaining income and per-label spending breakdowns
 - 🤖 AI-assisted transaction labeling with custom rules and model suggestions from cloud, self-hosted, or on-device AI providers
@@ -112,7 +113,7 @@ Finanze includes a Model Context Protocol (MCP) server that lets compatible AI c
 | ------------------- | --------------- | ----- | ----- | -------------------- | -------- | ---------- | ------------------- | ------ | ----- | ------------------------- |
 | Urbanitae           | ✅              | -     | -     | -                    | -        | -          | -                   | -      | -     | Lending Investments       |
 | MyInvestor          | ✅              | ✅    | ✅    | ✅                   | ✅       | ✅         | Credits             | -      | -     |                           |
-| SEGO                | ✅              | -     | -     | -                    | -        | -          | -                   | -      | -     | Factoring                 |
+| SEGO                | ✅              | -     | -     | -                    | -        | -          | -                   | -      | -     | Factoring, Venture, Creative, Real Estate |
 | Trade Republic      | ✅              | -     | ✅    | ✅                   | -        | -          | -                   | ✅     | ❌    | Private Markets           |
 | Unicaja             | ✅              | ✅    | ❌    | ❌                   | ❌       | -          | ✅                  | -      | -     |                           |
 | Wecity              | ✅              | -     | -     | -                    | -        | -          | -                   | -      | -     | Investments               |

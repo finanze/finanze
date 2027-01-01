@@ -21,6 +21,7 @@ GAINS_PRODUCT_TYPES = frozenset(
         ProductType.DEPOSIT,
         ProductType.FACTORING,
         ProductType.REAL_ESTATE_CF,
+        ProductType.ALTERNATIVE,
     }
 )
 
@@ -180,6 +181,8 @@ class AssetSnapshot:
     holder_deleted_at: Optional[date] = None
     entity_id: Optional[str] = None
     source: Optional[DataSource] = None
+    # when what it holds was saved, if it only repeats an older position
+    saved_on: Optional[date] = None
 
 
 @plain_dataclass
@@ -204,6 +207,13 @@ class GainsFlow:
     related_portfolios: list[str] = field(default_factory=list)
     entity_id: Optional[str] = None
     source: Optional[DataSource] = None
+    # the day the alternative investment it belongs to ended, if kept by hand
+    closed_on: Optional[date] = None
+    # its place among the movements told through that investment, whose saved
+    # positions are in step with them
+    told_order: Optional[int] = None
+    # the day it is seen in those positions, when known
+    shown_on: Optional[date] = None
 
 
 @plain_dataclass

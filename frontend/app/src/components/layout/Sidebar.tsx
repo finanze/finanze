@@ -138,6 +138,13 @@ export function Sidebar() {
         hasData: hasProductEntries(ProductType.REAL_ESTATE_CF),
       },
       {
+        path: "/investments/alternatives",
+        label: t.common.alternativesInvestments,
+        productType: ProductType.ALTERNATIVE,
+        key: "alternatives",
+        hasData: hasProductEntries(ProductType.ALTERNATIVE),
+      },
+      {
         path: "/investments/crypto",
         label: t.common.cryptoInvestments,
         productType: ProductType.CRYPTO,

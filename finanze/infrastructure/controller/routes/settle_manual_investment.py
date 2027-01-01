@@ -6,7 +6,11 @@ from domain.dezimal import Dezimal
 from domain.exception.exceptions import EntityNotFound, ManualInvestmentNotFound
 from domain.global_position import ProductType
 from domain.historic import SettleManualInvestmentRequest
+from domain.manual_holdings import InvalidManualTrade
 from domain.use_cases.settle_manual_investment import SettleManualInvestment
+from infrastructure.controller.routes.manual_holding_errors import (
+    invalid_manual_trade_response,
+)
 from quart import jsonify, request
 
 
@@ -38,6 +42,7 @@ async def settle_manual_investment(settle_uc: SettleManualInvestment):
             fees=_dez(body.get("fees")) or Dezimal(0),
             retentions=_dez(body.get("retentions")) or Dezimal(0),
             pending_capital=_dez(body.get("pending_capital")) or Dezimal(0),
+            proceeds=_dez(body.get("proceeds")),
             create_investment_tx=bool(body.get("create_investment_tx", False)),
         )
     except (KeyError, ValueError, TypeError) as e:
@@ -47,5 +52,7 @@ async def settle_manual_investment(settle_uc: SettleManualInvestment):
         await settle_uc.execute(req)
     except (EntityNotFound, ManualInvestmentNotFound) as e:
         return jsonify({"code": "NOT_FOUND", "message": str(e)}), 404
+    except InvalidManualTrade as e:
+        return invalid_manual_trade_response(e)
 
     return "", 204

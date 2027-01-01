@@ -22,6 +22,8 @@ from domain.earnings_expenses import (
     PeriodicFlow,
 )
 from domain.global_position import (
+    AlternativeInvestments,
+    AlternativeStructure,
     Deposits,
     FactoringInvestments,
     PositionQueryRequest,
@@ -179,6 +181,7 @@ class GetMoneyEventsImpl(GetMoneyEvents):
                 ProductType.REAL_ESTATE_CF,
                 ProductType.FACTORING,
                 ProductType.DEPOSIT,
+                ProductType.ALTERNATIVE,
             ],
         )
         positions = await self._position_port.get_last_grouped_by_entity(position_query)
@@ -196,6 +199,11 @@ class GetMoneyEventsImpl(GetMoneyEvents):
             deposits = position.products.get(ProductType.DEPOSIT)
             if isinstance(deposits, Deposits):
                 events.extend(self._build_deposit_events(deposits, query, today))
+            alternatives = position.products.get(ProductType.ALTERNATIVE)
+            if isinstance(alternatives, AlternativeInvestments):
+                events.extend(
+                    self._build_alternative_events(alternatives, query, today)
+                )
         return events
 
     def _build_real_estate_cf_events(
@@ -280,6 +288,33 @@ class GetMoneyEventsImpl(GetMoneyEvents):
                     date=maturity,
                     type=MoneyEventType.MATURITY,
                     product_type=ProductType.DEPOSIT,
+                )
+            )
+        return events
+
+    def _build_alternative_events(
+        self, investments: AlternativeInvestments, query: MoneyEventQuery, today: date
+    ) -> list[MoneyEvent]:
+        events: list[MoneyEvent] = []
+        for detail in investments.entries:
+            maturity = detail.maturity
+            if (
+                detail.structure != AlternativeStructure.LENDING
+                or not maturity
+                or maturity < today
+                or not (query.from_date <= maturity <= query.to_date)
+                or detail.profitability is None
+            ):
+                continue
+            events.append(
+                MoneyEvent(
+                    id=detail.id,
+                    name=detail.name,
+                    amount=round(detail.interest_at_maturity, 2),
+                    currency=detail.currency,
+                    date=maturity,
+                    type=MoneyEventType.MATURITY,
+                    product_type=ProductType.ALTERNATIVE,
                 )
             )
         return events

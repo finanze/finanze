@@ -71,6 +71,7 @@ Elle se connecte aux établissements financiers réels par des moyens publics et
     - 📈 Actions, fonds, portefeuilles, comptes, financement participatif immobilier, cryptomonnaies, etc., depuis des sources réelles ou par importation
     - 🏠 Investissements immobiliers avec différents indicateurs et KPI
     - 🪙 Matières premières avec suivi de leur valeur de marché
+    - 🚀 Investissements alternatifs comme les startups, les prêts à des projets ou les objets de collection, avec la valeur que vous leur donnez au fil du temps
 - 💵 Suivi des revenus, dépenses et versements périodiques sur les actifs pour prévoir leur évolution
 - 📊 Budgets mensuels pour les besoins, les envies et les investissements, avec solde restant et répartition des dépenses par étiquette
 - 🤖 Étiquetage des transactions assisté par l’IA, avec règles personnalisées et suggestions de modèles cloud, auto-hébergés ou exécutés sur l’appareil
@@ -112,7 +113,7 @@ Finanze comprend un serveur Model Context Protocol (MCP) qui permet aux clients 
 | ----------------------- | ------- | ------ | ----- | -------------- | ------ | ------------- | -------------------- | ----- | ----------- | ------------ |
 | Urbanitae | ✅ | - | - | - | - | - | - | - | - | Investissements de crédit |
 | MyInvestor | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Crédits | - | - | |
-| SEGO | ✅ | - | - | - | - | - | - | - | - | Affacturage |
+| SEGO | ✅ | - | - | - | - | - | - | - | - | Affacturage, Venture, Creative, Real Estate |
 | Trade Republic | ✅ | - | ✅ | ✅ | - | - | - | ✅ | ❌ | Marchés privés |
 | Unicaja | ✅ | ✅ | ❌ | ❌ | ❌ | - | ✅ | - | - | |
 | Wecity | ✅ | - | - | - | - | - | - | - | - | Investissements |

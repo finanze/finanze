@@ -8,6 +8,9 @@ from dateutil.tz import tzlocal
 from application.use_cases.manual_historic_common import (
     make_investment_tx,
 )
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from application.use_cases.settle_manual_investment import SettleManualInvestmentImpl
 from domain.dezimal import Dezimal
 from domain.entity import Entity, EntityOrigin, EntityType, Feature
@@ -138,6 +141,7 @@ def _build_uc(entity, position, historic_port=None):
         virtual_import_registry=registry,
         snapshot_writer=snapshot_writer,
         transaction_handler_port=_make_transaction_handler(),
+        valuation_ledger=AsyncMock(spec=AlternativeValuationLedger),
     )
     return uc, {
         "entity_port": entity_port,

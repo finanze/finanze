@@ -7,6 +7,7 @@ from uuid import uuid4
 from dateutil.tz import tzlocal
 
 from application.mixins.atomic_use_case import AtomicUCMixin
+from application.ports.alternative_valuation_port import AlternativeValuationPort
 from application.ports.crypto_asset_port import CryptoAssetRegistryPort
 from application.ports.crypto_price_provider import CryptoAssetInfoProvider
 from application.ports.entity_port import EntityPort
@@ -19,6 +20,8 @@ from application.use_cases.manual_holdings_common import ManualHoldingLedger
 from application.use_cases.manual_position_snapshot import (
     ManualPositionSnapshotWriter,
 )
+from domain.alternative_capital import AlternativeEdit, check_movement_day
+from domain.alternative_valuation import apply_valuations
 from domain.constants import SUPPORTED_CURRENCIES
 from domain.crypto import CryptoAsset
 from domain.entity import Entity, EntityOrigin, EntityType, Feature
@@ -31,9 +34,13 @@ from domain.exception.exceptions import (
 )
 from domain.external_integration import ExternalIntegrationId
 from domain.fetch_record import DataSource
+from domain.manual_entry_options import AmountChangeKind
 from domain.manual_holding_entries import container_entries
 from domain.global_position import (
     AccountType,
+    AlternativeStructure,
+    AlternativeValuation,
+    AlternativeValueSource,
     CryptoCurrencyPosition,
     GlobalPosition,
     ManualTransactionChanges,
@@ -59,6 +66,7 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         historic_writer: ManualHistoricWriter,
         deposit_ledger: ManualDepositLedger,
         holding_ledger: Optional[ManualHoldingLedger] = None,
+        valuation_port: Optional[AlternativeValuationPort] = None,
     ):
         AtomicUCMixin.__init__(self, transaction_handler_port)
         self._entity_port = entity_port
@@ -70,6 +78,7 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         self._historic_writer = historic_writer
         self._deposit_ledger = deposit_ledger
         self._holding_ledger = holding_ledger
+        self._valuation_port = valuation_port
 
         self._log = logging.getLogger(__name__)
 
@@ -478,6 +487,106 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         await self._crypto_asset_registry_port.save(registered)
         return registered
 
+    async def _value_alternatives(
+        self,
+        entity: Entity,
+        prior_position: Optional[GlobalPosition],
+        request: UpdatePositionRequest,
+        now: datetime,
+    ) -> set[str]:
+        """Follows each investment through the edits and values the stakes: a
+        value that came with the entry is what it is worth today, and without
+        one it keeps what is already known. Returns the keys of the ones that
+        came with a new value."""
+        entries = container_entries(request.products.get(ProductType.ALTERNATIVE))
+        valued = set()
+        if not entries:
+            return valued
+        prior = prior_position.products if prior_position else {}
+        known_keys = {
+            entry.key for entry in container_entries(prior.get(ProductType.ALTERNATIVE))
+        }
+        stored = await self._valuation_port.get_by_entity(entity.id)
+        for entry in entries:
+            if entry.key in known_keys and entry.key:
+                known_keys.discard(entry.key)
+            else:
+                entry.key = str(uuid4())
+            told = (
+                entry.market_value
+                if entry.value_source == AlternativeValueSource.VALUATION
+                else None
+            )
+            valuations = stored.get(entry.key, [])
+            apply_valuations(entry, valuations)
+            if (
+                told is None
+                or told == entry.market_value
+                or entry.structure != AlternativeStructure.EQUITY
+            ):
+                continue
+            valuation = AlternativeValuation(
+                id=uuid4(),
+                entity_id=entity.id,
+                asset_key=entry.key,
+                date=now.date(),
+                value=told,
+                pending_amount=entry.pending_amount,
+            )
+            await self._valuation_port.save(valuation)
+            apply_valuations(
+                entry,
+                [known for known in valuations if known.date != valuation.date]
+                + [valuation],
+            )
+            valued.add(entry.key)
+        return valued
+
+    async def _alternative_edits(
+        self,
+        entity: Entity,
+        prior_position: Optional[GlobalPosition],
+        request: UpdatePositionRequest,
+        valued: set[str],
+        now: datetime,
+    ) -> dict[str, AlternativeEdit]:
+        """The alternatives that were already saved, by their key."""
+        prior = prior_position.products if prior_position else {}
+        known = {
+            entry.key: entry
+            for entry in container_entries(prior.get(ProductType.ALTERNATIVE))
+        }
+        edits = {}
+        entries = container_entries(request.products.get(ProductType.ALTERNATIVE))
+        for index, entry in enumerate(entries):
+            before = known.get(entry.key)
+            if before is None:
+                continue
+            edit = edits[entry.key] = AlternativeEdit(
+                before, valued_on=now.date() if entry.key in valued else None
+            )
+            # only a larger amount can be more capital
+            if entry.currency != before.currency or entry.amount <= before.amount:
+                continue
+            options = request.options_for(ProductType.ALTERNATIVE, index)
+            change = options.amount_change if options else None
+            if change is None:
+                if await self._is_written_today(entity, entry.key, now):
+                    continue
+            elif change.kind == AmountChangeKind.CORRECTION:
+                continue
+            day = (change.date if change else None) or now.date()
+            check_movement_day(entry, day, now.date())
+            edit.contributed_on = day
+        return edits
+
+    async def _is_written_today(
+        self, entity: Entity, asset_key: str, now: datetime
+    ) -> bool:
+        """No other day tells what it cost, so a new amount was a mistake."""
+        snapshots = await self._valuation_port.get_snapshots(entity.id, None, asset_key)
+        return all(snapshot.date >= now.date() for snapshot in snapshots)
+
     async def execute(self, request: UpdatePositionRequest) -> UpdatePositionResult:
         if request.entity_id:
             entity = await self._entity_port.get_by_id(request.entity_id)
@@ -540,6 +649,10 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         self._unlink_removed_accounts(prior_position, base_position, request)
         await self._prepare_relationship_mappings(entity, base_position, request)
         await self._process_crypto_assets_in_position(base_position)
+        valued = await self._value_alternatives(entity, prior_position, request, now)
+        alternative_edits = await self._alternative_edits(
+            entity, prior_position, request, valued, now
+        )
 
         deposit_edits, removed_deposits = (
             ManualDepositLedger.pair_edits(prior_position, base_position)
@@ -557,7 +670,10 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         await self._snapshot_writer.write(entity, base_position)
         changes = ManualTransactionChanges.empty()
         created = await self._historic_writer.sync_position(
-            entity, base_position, create_investment_txs=creates_transactions
+            entity,
+            base_position,
+            create_investment_txs=creates_transactions,
+            edits=alternative_edits,
         )
         changes.created.extend(tx.id for tx in created)
         changes.extend(

@@ -21,6 +21,15 @@ from infrastructure.client.http.http_response import HttpResponse
 EXPIRATION_DATETIME_REGEX = r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.?\d{0,6})\d*(.*)$"
 
 
+PROJECTS_LIMIT = 1000
+
+
+def _rows(response: dict | list | None) -> list[dict]:
+    if response and isinstance(response, dict):
+        response = response["list"]
+    return response or []
+
+
 def _parse_expiration_datetime(expiration: str) -> Optional[datetime]:
     match = re.match(EXPIRATION_DATETIME_REGEX, expiration)
     if match:
@@ -204,3 +213,77 @@ class SegoAPIClient:
 
         params = f"?page={page}&limit=100"
         return await self._get_request(f"/core/v1/Wallet/Transactions{params}")
+
+    @cached(cache=Cache.MEMORY, ttl=120)
+    async def get_venture_investments(self) -> list[dict]:
+        request = {
+            "page": 0,
+            "limit": PROJECTS_LIMIT,
+            "order": "DESC",
+            "nombreProyecto": None,
+            "tiposProyecto": [],
+            "tiposEstadoProyecto": [],
+            "borrarFiltros": False,
+        }
+        return _rows(
+            await self._post_request("/venture/v1/Inversiones/Filter", body=request)
+        )
+
+    @cached(cache=Cache.MEMORY, ttl=120)
+    async def get_venture_investment(self, slug: str) -> dict:
+        return await self._get_request(f"/venture/v1/Inversiones/Proyectos/{slug}")
+
+    @cached(cache=Cache.MEMORY, ttl=120)
+    async def get_venture_repayments(self, project_id: int) -> list[dict]:
+        return await self._get_venture_returns("Principales", project_id)
+
+    @cached(cache=Cache.MEMORY, ttl=120)
+    async def get_venture_interests(self, project_id: int) -> list[dict]:
+        return await self._get_venture_returns("Beneficios", project_id)
+
+    async def _get_venture_returns(self, kind: str, project_id: int) -> list[dict]:
+        response = await self._post_request(
+            f"/venture/v1/Devoluciones/{kind}", body={"proyectoId": project_id}
+        )
+        return (response["inversionesGanancias"] or []) if response else []
+
+    @cached(cache=Cache.MEMORY, ttl=120)
+    async def get_creative_investments(self) -> list[dict]:
+        request = {
+            "page": 0,
+            "limit": PROJECTS_LIMIT,
+            "tipoEstadoRondaId": "",
+            "columnName": "vencimiento",
+            "order": "asc",
+        }
+        return _rows(
+            await self._post_request(
+                "/audiovisual/Inversiones/MisInversiones", body=request
+            )
+        )
+
+    @cached(cache=Cache.MEMORY, ttl=120)
+    async def get_creative_returns(self, project_id: int) -> list[dict]:
+        return _rows(await self._get_request(f"/audiovisual/Devoluciones/{project_id}"))
+
+    @cached(cache=Cache.MEMORY, ttl=120)
+    async def get_real_estate_investments(self) -> list[dict]:
+        request = {
+            "page": 0,
+            "limit": PROJECTS_LIMIT,
+            "order": "DESC",
+            "tipoEstadoRondaId": None,
+            "busqueda": None,
+        }
+        return _rows(
+            await self._post_request("/realestate/v2/Inversiones/Filter", body=request)
+        )
+
+    @cached(cache=Cache.MEMORY, ttl=120)
+    async def get_real_estate_returns(self) -> list[dict]:
+        """The previous version of the list, the only one that tells when a
+        project was returned and what it earned."""
+        request = {"order": "DESC", "limit": PROJECTS_LIMIT}
+        return _rows(
+            await self._post_request("/realestate/v1/Inversiones/Filter", body=request)
+        )

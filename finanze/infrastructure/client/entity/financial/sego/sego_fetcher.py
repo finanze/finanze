@@ -17,20 +17,25 @@ from domain.global_position import (
     FactoringInvestments,
     GlobalPosition,
     HistoricalPosition,
+    PartialPosition,
     ProductType,
 )
 from domain.native_entities import SEGO
 from domain.transactions import FactoringTx, Transactions, TxType
 from infrastructure.client.entity.financial.sego.sego_client import SegoAPIClient
+from infrastructure.client.entity.financial.sego.sego_projects import SegoProjects
 
 ACTIVE_SEGO_STATES = ["disputa", "gestionando-cobro", "no-llego-fecha-cobro"]
 
 
 class SegoFetcher(FinancialEntityFetcher):
+    uses_stored_investment_txs = True
+
     SEGO_FEE = Dezimal(0.2)
 
     def __init__(self):
         self._client = SegoAPIClient()
+        self._projects = SegoProjects(self._client)
         self._log = logging.getLogger(__name__)
 
     async def login(self, login_params: EntityLoginParams) -> EntityLoginResult:
@@ -77,14 +82,18 @@ class SegoFetcher(FinancialEntityFetcher):
             if mapped_inv:
                 factoring_investments.append(mapped_inv)
 
+        projects = await self._projects.held()
         products = {
             ProductType.ACCOUNT: Accounts([account]),
             ProductType.FACTORING: FactoringInvestments(
                 factoring_investments,
             ),
+            **projects.positions,
         }
 
-        return GlobalPosition(id=uuid4(), entity=SEGO, products=products)
+        return PartialPosition(
+            id=uuid4(), entity=SEGO, products=products, unread=projects.unread
+        )
 
     def _map_investment(self, investment) -> FactoringDetail | None:
         raw_proj_type = investment["tipoOperacionCodigo"]
@@ -147,7 +156,9 @@ class SegoFetcher(FinancialEntityFetcher):
             type=proj_type,
             state=state,
             gross_interest_rate=round(gross_interest_rate / 100, 4),
-            gross_late_interest_rate=round(gross_late_interest_rate / 100, 4),
+            gross_late_interest_rate=round(gross_late_interest_rate / 100, 4)
+            if gross_late_interest_rate is not None
+            else None,
         )
 
     async def transactions(
@@ -155,7 +166,9 @@ class SegoFetcher(FinancialEntityFetcher):
     ) -> Transactions:
         factoring_txs = await self.fetch_factoring_txs(registered_txs)
 
-        return Transactions(investment=factoring_txs)
+        project_txs = await self._projects.transactions(registered_txs, options)
+
+        return Transactions(investment=factoring_txs) + project_txs
 
     async def fetch_factoring_txs(self, registered_txs: set[str]) -> list[FactoringTx]:
         raw_sego_investments = (
@@ -302,6 +315,11 @@ class SegoFetcher(FinancialEntityFetcher):
             if mapped_inv:
                 factoring_investments.append(mapped_inv)
 
+        projects = await self._projects.history()
         return HistoricalPosition(
-            {ProductType.FACTORING: FactoringInvestments(factoring_investments)}
+            {
+                ProductType.FACTORING: FactoringInvestments(factoring_investments),
+                **projects.positions,
+            },
+            unread=projects.unread,
         )

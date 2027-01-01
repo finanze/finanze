@@ -57,6 +57,12 @@ import {
   Deposit,
   FactoringDetail,
   RealEstateCFDetail,
+  AlternativeCategory,
+  AlternativeDetail,
+  AlternativeInterestPayment,
+  AlternativeState,
+  AlternativeStructure,
+  AlternativeValueSource,
   ProductType,
   EquityType,
   CryptoCurrencyPosition,
@@ -116,10 +122,13 @@ import {
 } from "@/services/api"
 import { convertCurrency, tryConvertCurrency } from "@/utils/financialDataUtils"
 import type { ApiErrorException } from "@/utils/apiErrors"
+import { isKnownCategory } from "@/utils/alternatives"
 import { cryptoAssetIdentity, cryptoUnitPrice } from "@/utils/cryptoAssets"
+import { BadgeOption } from "@/components/ui/BadgeOption"
 import { Switch } from "@/components/ui/Switch"
 import { cn, getCurrencySymbol } from "@/lib/utils"
-import { formatDate, formatNumber } from "@/lib/formatters"
+import { formatCurrency, formatDate, formatNumber } from "@/lib/formatters"
+import { localDay } from "./depositDates"
 import { getIssuerIconPath } from "@/utils/issuerIcons"
 
 const renderBadgeSelector = <FormState extends ManualPositionFormBase>(
@@ -136,29 +145,19 @@ const renderBadgeSelector = <FormState extends ManualPositionFormBase>(
       role="group"
       aria-label={label}
     >
-      {options.map(option => {
-        const isActive = (props.form[field] as string) === option.value
-        return (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={isActive}
-            onClick={() => {
-              props.updateField(field, option.value)
-              props.clearError(field)
-            }}
-            className={cn(
-              "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all select-none inline-flex items-center gap-1.5",
-              isActive
-                ? "bg-foreground text-background border-foreground"
-                : "bg-transparent text-muted-foreground border-border hover:border-foreground/40 hover:text-foreground",
-            )}
-          >
-            {option.icon}
-            {option.label}
-          </button>
-        )
-      })}
+      {options.map(option => (
+        <BadgeOption
+          key={option.value}
+          active={props.form[field] === option.value}
+          icon={option.icon}
+          onSelect={() => {
+            props.updateField(field, option.value)
+            props.clearError(field)
+          }}
+        >
+          {option.label}
+        </BadgeOption>
+      ))}
       {clearable && Boolean(props.form[field]) && (
         <button
           type="button"
@@ -647,6 +646,34 @@ const buildPortfolioLabel = (
   if (name) return name
   if (currency) return currency
   return ""
+}
+
+/** What is kept of an alternative investment while its edits are not saved. */
+interface AlternativeDraftNotes {
+  // as it is saved
+  _saved?: Pick<
+    AlternativeDetail,
+    "amount" | "pending_amount" | "market_value" | "value_source" | "currency"
+  >
+  _tx_options?: ManualEntryTxOptions
+}
+type AlternativeDraft = ManualPositionDraft<AlternativeDetail> &
+  AlternativeDraftNotes
+
+/** How much larger its amount is than the one already saved, if it is. */
+const amountGrowth = (form: {
+  amount: string
+  currency: string
+  saved_amount: string
+  saved_currency: string
+}) => {
+  const saved = parseNumberInput(form.saved_amount)
+  const amount = parseNumberInput(form.amount)
+  return saved === null ||
+    amount === null ||
+    form.currency !== form.saved_currency
+    ? 0
+    : Math.max(roundMoney(amount - saved), 0)
 }
 
 const requiredField = <FormState extends ManualPositionFormBase>(
@@ -7053,6 +7080,496 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       business_type: draft.business_type,
       state: draft.state,
       extended_maturity: draft.extended_maturity ?? null,
+    }),
+  },
+  alternatives: {
+    assetKey: "alternatives",
+    productType: ProductType.ALTERNATIVE,
+    buildDraftsFromPositions: ({ positionsData, manualEntities }) => {
+      if (!positionsData?.positions) return []
+      const result: ManualPositionDraft<AlternativeDetail>[] = []
+      manualEntities.forEach(entity => {
+        const entityPositions = positionsData.positions[entity.id] ?? []
+        entityPositions.forEach(entityPosition => {
+          const product = entityPosition.products[ProductType.ALTERNATIVE] as
+            { entries?: AlternativeDetail[] } | undefined
+          const entries = product?.entries ?? []
+          entries.forEach(alternative => {
+            if (!isManualSource(alternative)) return
+            result.push({
+              ...alternative,
+              localId:
+                alternative.id ||
+                `${entity.id}-alternative-${alternative.name}`,
+              originalId: alternative.id,
+              entityId: entity.id,
+              entityName: entity.name,
+            })
+          })
+        })
+      })
+      return result
+    },
+    createEmptyForm: ({ defaultCurrency }) => ({
+      entity_id: "",
+      entity_mode: "select" as const,
+      new_entity_name: "",
+      structure: AlternativeStructure.EQUITY,
+      name: "",
+      category: AlternativeCategory.STARTUP,
+      category_name: "",
+      amount: "",
+      recovered: "",
+      market_value: "",
+      currency: defaultCurrency,
+      start: "",
+      interest_rate: "",
+      maturity: "",
+      interest_payment: "",
+      variable_interest: "",
+      shares: "",
+      entry_company_value: "",
+      company_value: "",
+      tax_relief: "",
+      saved: "",
+      saved_amount: "",
+      saved_currency: "",
+      amount_change: "",
+      contributed_on: localDay(),
+    }),
+    draftToForm: (draft: AlternativeDraft) => {
+      const saved = draft.originalId ? (draft._saved ?? draft) : null
+      const change = draft._tx_options?.amount_change
+      const pending = draft.pending_amount ?? draft.amount
+      const optionalNumber = (value?: number | null) =>
+        value != null ? formatNumberInput(value) : ""
+      return {
+        entity_id: draft.isNewEntity ? "" : draft.entityId,
+        entity_mode: draft.isNewEntity ? "new" : "select",
+        new_entity_name: draft.isNewEntity
+          ? (draft.newEntityName ?? draft.entityName ?? "")
+          : "",
+        structure: draft.structure,
+        name: draft.name ?? "",
+        category: isKnownCategory(draft.category)
+          ? draft.category
+          : AlternativeCategory.OTHER,
+        category_name: isKnownCategory(draft.category) ? "" : draft.category,
+        amount: formatNumberInput(draft.amount ?? 0),
+        recovered:
+          draft.amount - pending > 0
+            ? formatNumberInput(roundMoney(draft.amount - pending))
+            : "",
+        market_value:
+          draft.market_value !== pending
+            ? optionalNumber(draft.market_value)
+            : "",
+        currency: draft.currency,
+        start: normalizeDateInput(draft.start ?? ""),
+        interest_rate:
+          draft.interest_rate != null
+            ? formatNumberInput(
+                Math.round(draft.interest_rate * 100 * 10000) / 10000,
+              )
+            : "",
+        maturity: normalizeDateInput(draft.maturity ?? ""),
+        interest_payment: draft.info?.interest_payment ?? "",
+        variable_interest: draft.info?.variable_interest ? "true" : "",
+        shares: optionalNumber(draft.info?.shares),
+        entry_company_value: optionalNumber(draft.info?.entry_company_value),
+        company_value: optionalNumber(draft.info?.company_value),
+        tax_relief: draft.info?.tax_relief ? "true" : "",
+        saved: saved ? "true" : "",
+        saved_amount: saved ? String(saved.amount) : "",
+        saved_currency: saved?.currency ?? "",
+        amount_change: change?.kind ?? "",
+        contributed_on: change?.date ?? localDay(),
+      }
+    },
+    buildEntryFromForm: (form, { previous }) => {
+      const amount = parseNumberInput(form.amount)
+      if (amount === null) return null
+      const stake = form.structure === AlternativeStructure.EQUITY
+      const before: AlternativeDraft | undefined = previous
+      // as it is saved, whatever was changed since and not saved yet
+      const saved = before?.originalId ? (before._saved ?? before) : null
+      const growth = amountGrowth(form)
+      const contributes = growth > 0 && form.amount_change === "CONTRIBUTION"
+      // only told of a loan: a new stake has nothing sold yet
+      const recovered =
+        stake && !saved ? 0 : (parseNumberInput(form.recovered) ?? 0)
+      const pending = roundMoney(Math.max(amount - recovered, 0))
+      const interestPercent = stake
+        ? null
+        : parseNumberInput(form.interest_rate)
+      const typedValue =
+        stake && !saved ? parseNumberInput(form.market_value) : null
+      const valued = saved?.value_source === AlternativeValueSource.VALUATION
+      // what the user said that it is worth only moves with more capital
+      const marketValue =
+        saved && stake
+          ? valued && !contributes
+            ? saved.market_value
+            : Math.max(saved.market_value + pending - saved.pending_amount, 0)
+          : (typedValue ?? pending)
+      const entry: AlternativeDetail & AlternativeDraftNotes = {
+        id: previous?.id || previous?.originalId || "",
+        key: previous?.key ?? null,
+        name: form.name.trim(),
+        structure: form.structure as AlternativeStructure,
+        category:
+          (form.category === AlternativeCategory.OTHER &&
+            form.category_name.trim()) ||
+          form.category,
+        state: previous?.state ?? AlternativeState.ACTIVE,
+        amount,
+        pending_amount: pending,
+        market_value: marketValue,
+        value_source: saved
+          ? saved.value_source
+          : marketValue !== pending
+            ? AlternativeValueSource.VALUATION
+            : AlternativeValueSource.COST,
+        value_date: previous?.value_date ?? null,
+        currency: form.currency,
+        start: form.start,
+        interest_rate: interestPercent !== null ? interestPercent / 100 : null,
+        maturity: stake ? null : form.maturity || null,
+        profitability: previous?.profitability ?? null,
+        info: stake
+          ? {
+              shares: parseNumberInput(form.shares),
+              entry_company_value: parseNumberInput(form.entry_company_value),
+              company_value: parseNumberInput(form.company_value),
+              tax_relief: form.tax_relief === "true",
+            }
+          : {
+              interest_payment: (form.interest_payment ||
+                null) as AlternativeInterestPayment | null,
+              variable_interest: form.variable_interest === "true",
+            },
+        valuations: previous?.valuations ?? [],
+        source: DataSource.MANUAL,
+      }
+      if (saved) {
+        entry._saved = {
+          amount: saved.amount,
+          pending_amount: saved.pending_amount,
+          market_value: saved.market_value,
+          value_source: saved.value_source,
+          currency: saved.currency,
+        }
+      }
+      if (growth > 0) {
+        entry._tx_options = {
+          amount_change: contributes
+            ? { kind: "CONTRIBUTION", date: form.contributed_on }
+            : { kind: "CORRECTION" },
+        }
+      }
+      if (!entry.id) {
+        delete (entry as any).id
+      }
+      return entry
+    },
+    validateForm: (form, { t }) => {
+      const errors: ManualFormErrors<typeof form> = {}
+      if (!form.name.trim()) errors.name = requiredField(t)
+      if (!form.currency) errors.currency = requiredField(t)
+      if (!form.start) errors.start = requiredField(t)
+      const amount = parseNumberInput(form.amount)
+      if (amount === null || amount <= 0) errors.amount = numberFieldError(t)
+      if (amountGrowth(form) > 0) {
+        if (!form.amount_change) {
+          errors.amount_change = t(
+            "management.manualPositions.alternatives.amountChange.choose",
+          )
+        } else if (form.amount_change === "CONTRIBUTION") {
+          if (!form.contributed_on) errors.contributed_on = requiredField(t)
+          else if (form.contributed_on > localDay())
+            errors.contributed_on = t(
+              "management.manualPositions.holdings.errors.IN_FUTURE",
+            )
+          else if (form.start && form.contributed_on < form.start)
+            errors.contributed_on = t("alternatives.valuation.beforePurchase")
+        }
+      }
+      const optionalFields =
+        form.structure === AlternativeStructure.EQUITY
+          ? ([
+              "market_value",
+              "shares",
+              "entry_company_value",
+              "company_value",
+            ] as const)
+          : (["interest_rate", "recovered"] as const)
+      optionalFields.forEach(field => {
+        if (form[field].trim() && parseNumberInput(form[field]) === null) {
+          errors[field] = numberFieldError(t)
+        }
+      })
+      if (
+        form.structure === AlternativeStructure.LENDING &&
+        amount !== null &&
+        (parseNumberInput(form.recovered) ?? 0) > amount
+      ) {
+        errors.recovered = numberFieldError(t)
+      }
+      if (
+        form.structure === AlternativeStructure.LENDING &&
+        form.maturity &&
+        form.start &&
+        form.maturity < form.start
+      ) {
+        errors.maturity = invalidDateError(t)
+      }
+      return errors
+    },
+    renderFormFields: props => {
+      const { form, t } = props
+      const field = (name: string) =>
+        t(`management.manualPositions.alternatives.fields.${name}`)
+      const stake = form.structure === AlternativeStructure.EQUITY
+      const symbol = form.currency
+        ? getCurrencySymbol(form.currency)
+        : undefined
+      const growth = amountGrowth(form)
+      const change = (name: string) =>
+        t(`management.manualPositions.alternatives.amountChange.${name}`)
+      const money = {
+        type: "number",
+        step: "0.01",
+        inputMode: "decimal" as const,
+        suffix: symbol,
+      }
+      const renderSwitch = (
+        name: "tax_relief" | "variable_interest",
+        label: string,
+      ) => (
+        <div className="flex items-center gap-2 md:self-end md:pb-2.5">
+          <Switch
+            id={`alternative-${name}`}
+            checked={form[name] === "true"}
+            onCheckedChange={checked =>
+              props.updateField(name, checked ? "true" : "")
+            }
+          />
+          <Label
+            htmlFor={`alternative-${name}`}
+            className="cursor-pointer text-sm"
+          >
+            {label}
+          </Label>
+        </div>
+      )
+      return (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:col-span-2">
+              {renderBadgeSelector("structure", field("structure"), props, [
+                {
+                  value: AlternativeStructure.EQUITY,
+                  label: t("enums.alternativeStructure.EQUITY"),
+                },
+                {
+                  value: AlternativeStructure.LENDING,
+                  label: t("enums.alternativeStructure.LENDING"),
+                },
+              ])}
+              <p className="text-xs text-muted-foreground">
+                {field(stake ? "stakeHint" : "loanHint")}
+              </p>
+            </div>
+            {renderTextInput(
+              "name",
+              t("management.manualPositions.shared.name"),
+              props,
+            )}
+            {renderEntityField(props)}
+            <div className="md:col-span-2 space-y-3">
+              {renderBadgeSelector(
+                "category",
+                field("category"),
+                props,
+                Object.values(AlternativeCategory).map(value => ({
+                  value,
+                  label: t(`enums.alternativeCategory.${value}`),
+                })),
+              )}
+              {form.category === AlternativeCategory.OTHER &&
+                renderTextInput("category_name", field("categoryName"), props, {
+                  placeholder: field("categoryNamePlaceholder"),
+                })}
+            </div>
+            {renderTextInput("amount", field("amount"), props, money)}
+            {renderSelectInput(
+              "currency",
+              t("management.manualPositions.shared.currency"),
+              props,
+              props.currencyOptions.map(value => ({ value, label: value })),
+            )}
+            {growth > 0 && (
+              <div
+                className="space-y-3 md:col-span-2"
+                data-testid="alternative-amount-change"
+              >
+                <div>
+                  {renderBadgeSelector(
+                    "amount_change",
+                    change("label").replace(
+                      "{amount}",
+                      formatCurrency(growth, props.locale, form.currency),
+                    ),
+                    props,
+                    [
+                      { value: "CONTRIBUTION", label: change("contribution") },
+                      { value: "CORRECTION", label: change("correction") },
+                    ],
+                  )}
+                  {form.amount_change && (
+                    <p className="text-xs text-muted-foreground">
+                      {change(
+                        form.amount_change === "CONTRIBUTION"
+                          ? "contributionHint"
+                          : "correctionHint",
+                      )}
+                    </p>
+                  )}
+                </div>
+                {form.amount_change === "CONTRIBUTION" && (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {renderDateInput("contributed_on", change("date"), props)}
+                  </div>
+                )}
+              </div>
+            )}
+            {renderDateInput("start", field("start"), props)}
+            {stake
+              ? !form.saved &&
+                renderTextInput("market_value", field("marketValue"), props, {
+                  ...money,
+                  helperText: field("marketValueHint"),
+                })
+              : renderTextInput("interest_rate", field("interestRate"), props, {
+                  type: "number",
+                  step: "0.01",
+                  inputMode: "decimal",
+                  suffix: "%",
+                  slider: { min: 0, max: 25, step: 0.1 },
+                })}
+          </div>
+          <div className="space-y-4 border-t border-border/60 pt-4">
+            <h3 className="text-sm font-semibold">{t("common.optional")}</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {stake ? (
+                <>
+                  {renderTextInput("shares", field("shares"), props, {
+                    type: "number",
+                    inputMode: "decimal",
+                  })}
+                  {renderSwitch("tax_relief", field("taxRelief"))}
+                  {renderTextInput(
+                    "entry_company_value",
+                    field("entryCompanyValue"),
+                    props,
+                    money,
+                  )}
+                  {renderTextInput(
+                    "company_value",
+                    field("companyValue"),
+                    props,
+                    money,
+                  )}
+                </>
+              ) : (
+                <>
+                  {renderDateInput("maturity", field("maturity"), props, {
+                    durationShortcutsFrom: "start",
+                    durationShortcuts: [
+                      { amount: 6, unit: "months" },
+                      { amount: 1, unit: "years" },
+                      { amount: 2, unit: "years" },
+                      { amount: 3, unit: "years" },
+                      { amount: 5, unit: "years" },
+                    ],
+                  })}
+                  {renderTextInput("recovered", field("recovered"), props, {
+                    ...money,
+                    placeholder: "0",
+                  })}
+                  <div className="md:col-span-2">
+                    {renderBadgeSelector(
+                      "interest_payment",
+                      field("interestPayment"),
+                      props,
+                      Object.values(AlternativeInterestPayment).map(value => ({
+                        value,
+                        label: t(`enums.alternativeInterestPayment.${value}`),
+                      })),
+                      true,
+                    )}
+                  </div>
+                  {renderSwitch("variable_interest", field("variableInterest"))}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )
+    },
+    getDisplayName: draft => draft.name,
+    renderDraftSummary: (draft, helpers) => (
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <span className="font-medium text-base">{draft.name}</span>
+          <Badge variant="secondary">
+            {helpers.t(`enums.alternativeStructure.${draft.structure}`)}
+          </Badge>
+        </div>
+        <div className="text-sm text-muted-foreground">
+          {helpers.formatCurrency(draft.amount, draft.currency)}
+        </div>
+      </div>
+    ),
+    normalizeDraftForCompare: draft => ({
+      entityId: draft.entityId,
+      name: draft.name,
+      structure: draft.structure,
+      category: draft.category,
+      amount: draft.amount,
+      pending_amount: draft.pending_amount ?? draft.amount,
+      market_value: draft.originalId ? null : draft.market_value,
+      currency: draft.currency,
+      start: normalizeDateInput(draft.start ?? ""),
+      interest_rate: draft.interest_rate ?? null,
+      maturity: draft.maturity ?? null,
+      shares: draft.info?.shares ?? null,
+      entry_company_value: draft.info?.entry_company_value ?? null,
+      company_value: draft.info?.company_value ?? null,
+      tax_relief: Boolean(draft.info?.tax_relief),
+      variable_interest: Boolean(draft.info?.variable_interest),
+      interest_payment: draft.info?.interest_payment ?? null,
+    }),
+    toPayloadEntry: (draft: AlternativeDraft) => ({
+      id: draft.id || draft.originalId,
+      key: draft.key ?? null,
+      name: draft.name,
+      structure: draft.structure,
+      category: draft.category,
+      state: draft.state,
+      amount: draft.amount,
+      pending_amount: draft.pending_amount,
+      // the valuations tell what a saved one is worth
+      ...(!draft.originalId &&
+      draft.value_source === AlternativeValueSource.VALUATION
+        ? { market_value: draft.market_value }
+        : {}),
+      currency: draft.currency,
+      start: draft.start,
+      interest_rate: draft.interest_rate ?? null,
+      maturity: draft.maturity ?? null,
+      info: draft.info ?? null,
+      ...(draft._tx_options ? { tx_options: draft._tx_options } : {}),
     }),
   },
   crypto: {

@@ -40,6 +40,8 @@ class NetworthTimelinePort(metaclass=abc.ABCMeta):
     async def get_position_snapshots(
         self, excluded_entity_ids: list[str]
     ) -> list[PositionSnapshot]:
+        """What the excluded entities reported is left out, never what was
+        entered by hand in them."""
         raise NotImplementedError
 
     @abc.abstractmethod

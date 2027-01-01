@@ -9,13 +9,13 @@ class HistoricQueries(str, Enum):
                                          retentions, interests, state, entity_id, product_type,
                                          interest_rate, gross_interest_rate, maturity,
                                          extended_maturity, type, business_type, created_at,
-                                         entity_account_id, source, manual_key)
+                                         entity_account_id, source, manual_key, info)
         VALUES (:id, :name, :invested, :repaid, :returned, :currency, :last_invest_date,
                 :last_tx_date, :effective_maturity, :net_return, :fees,
                 :retentions, :interests, :state, :entity_id, :product_type,
                 :interest_rate, :gross_interest_rate, :maturity,
                 :extended_maturity, :type, :business_type, :created_at,
-                :entity_account_id, :source, :manual_key)
+                :entity_account_id, :source, :manual_key, :info)
     """
 
     INSERT_HISTORIC_TX = """
@@ -61,6 +61,8 @@ class HistoricQueries(str, Enum):
             JOIN investment_transactions t ON h_txs.tx_id = t.id
             JOIN entities e ON t.entity_id = e.id
         WHERE h_txs.historic_entry_id IN ({placeholders})
+        -- as they were told, whatever their day
+        ORDER BY h_txs.rowid
     """
 
     DELETE_BY_ENTITY_ACCOUNT = (

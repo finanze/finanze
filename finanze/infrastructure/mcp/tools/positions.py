@@ -155,7 +155,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         sort_by: HistoricSortBy = HistoricSortBy.MATURITY,
         sort_order: SortOrder = SortOrder.DESC,
     ):
-        """Get past completed Real Estate Crowdfunding and Factoring investments with invested amounts, returns, and related transactions."""
+        """Get past completed Real Estate Crowdfunding, Factoring and Alternative investments with invested amounts, returns, and related transactions."""
         return await ucs.get_historic.execute(
             HistoricQueryRequest(
                 entities=entities,

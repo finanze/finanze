@@ -71,6 +71,7 @@ Sie verbindet sich über öffentliche Schnittstellen und Open Banking (PSD2) mit
     - 📈 Aktien, Fonds, Portfolios, Konten, Immobilien-Crowdfunding, Kryptowährungen usw. aus echten Quellen oder importiert
     - 🏠 Immobilieninvestitionen mit verschiedenen Kennzahlen und KPIs
     - 🪙 Rohstoffe mit Marktwertverfolgung
+    - 🚀 Alternative Anlagen wie Start-ups, Projektkredite oder Sammlerstücke, mit dem Wert, den du ihnen im Laufe der Zeit gibst
 - 💵 Einnahmen und Ausgaben sowie regelmäßige Anlagebeiträge erfassen, um künftige Vermögensstände zu prognostizieren
 - 📊 Monatsbudgets für Bedürfnisse, Wünsche und Investitionen mit verfügbarem Restbetrag und Ausgabenübersicht nach Label
 - 🤖 KI-gestützte Transaktionszuordnung mit eigenen Regeln und Modellvorschlägen von Cloud-, selbstgehosteten oder lokalen KI-Anbietern
@@ -112,7 +113,7 @@ Finanze enthält einen Model Context Protocol (MCP)-Server, über den kompatible
 | --------------- | ------ | ----- | ----- | -------------- | ------- | ---------- | --------------------- | ------ | -------- | -------------- |
 | Urbanitae | ✅ | - | - | - | - | - | - | - | - | Kreditinvestitionen |
 | MyInvestor | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kredite | - | - | |
-| SEGO | ✅ | - | - | - | - | - | - | - | - | Factoring |
+| SEGO | ✅ | - | - | - | - | - | - | - | - | Factoring, Venture, Creative, Real Estate |
 | Trade Republic | ✅ | - | ✅ | ✅ | - | - | - | ✅ | ❌ | Private Markets |
 | Unicaja | ✅ | ✅ | ❌ | ❌ | ❌ | - | ✅ | - | - | |
 | Wecity | ✅ | - | - | - | - | - | - | - | - | Investitionen |

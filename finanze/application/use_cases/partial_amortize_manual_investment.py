@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Optional
 from uuid import uuid4
 
 from dateutil.tz import tzlocal
@@ -9,9 +10,14 @@ from application.ports.position_port import PositionPort
 from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.ports.transaction_port import TransactionPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from application.use_cases.manual_historic_common import (
     ManualHistoricWriter,
+    entry_state,
     find_investment_entry,
+    is_stake,
     load_manual_position,
     make_investment_tx,
 )
@@ -19,9 +25,17 @@ from application.use_cases.manual_position_snapshot import ManualPositionSnapsho
 from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
 )
+from domain.alternative_capital import CapitalHistory, check_movement_day
+from domain.alternative_valuation import apply_valuations
 from domain.dezimal import Dezimal
+from domain.entity import Entity
 from domain.exception.exceptions import EntityNotFound, ManualInvestmentNotFound
 from domain.fetch_record import DataSource
+from domain.global_position import (
+    AlternativeDetail,
+    AlternativeState,
+    AlternativeValuation,
+)
 from domain.historic import PartialAmortizeManualInvestmentRequest
 from domain.transactions import Transactions, TxType
 from domain.use_cases.partial_amortize_manual_investment import (
@@ -39,6 +53,7 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
         virtual_import_registry: VirtualImportRegistry,
         snapshot_writer: ManualPositionSnapshotWriter,
         transaction_handler_port: TransactionHandlerPort,
+        valuation_ledger: AlternativeValuationLedger,
     ):
         self._entity_port = entity_port
         self._position_port = position_port
@@ -47,6 +62,7 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
         self._virtual_import_registry = virtual_import_registry
         self._snapshot_writer = snapshot_writer
         self._transaction_handler_port = transaction_handler_port
+        self._valuation_ledger = valuation_ledger
         self._tx_helper = ManualTransactionVirtualImportHelper(virtual_import_registry)
 
     async def execute(self, request: PartialAmortizeManualInvestmentRequest):
@@ -73,6 +89,9 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
         )
         existing_id = existing.id if existing else uuid4()
         prior_txs = existing.related_txs if existing else []
+        if isinstance(entry, AlternativeDetail):
+            today = datetime.now(tzlocal()).date()
+            check_movement_day(entry, tx_date.date(), today)
 
         new_txs = []
         has_investment_tx = any(tx.type == TxType.INVESTMENT for tx in prior_txs)
@@ -95,14 +114,14 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
                     entity,
                     entry,
                     request.product_type,
-                    TxType.REPAYMENT,
+                    TxType.SELL if is_stake(entry) else TxType.REPAYMENT,
                     amount,
-                    Dezimal(0),
-                    Dezimal(0),
+                    request.fees if is_stake(entry) else Dezimal(0),
+                    request.retentions if is_stake(entry) else Dezimal(0),
                     tx_date,
                 )
             )
-        if request.interests and request.interests > Dezimal(0):
+        if not is_stake(entry) and request.interests and request.interests > Dezimal(0):
             new_txs.append(
                 make_investment_tx(
                     entity,
@@ -120,12 +139,21 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
             self._tx_helper.update_derived_fields(tx)
 
         rewrite_snapshot = hasattr(entry, "pending_amount") and amount > Dezimal(0)
+        was = CapitalHistory(entry.amount, entry.currency, prior_txs)
+        now = CapitalHistory(entry.amount, entry.currency, prior_txs + new_txs)
         if rewrite_snapshot:
             reduced = entry.pending_amount - amount
+            if isinstance(entry, AlternativeDetail):
+                # more capital may have been put in after that day
+                reduced = entry.pending_amount + now.pending_on() - was.pending_on()
             entry.pending_amount = reduced if reduced > Dezimal(0) else Dezimal(0)
             position.id = uuid4()
             position.date = datetime.now(tzlocal())
             position.source = DataSource.MANUAL
+
+        valuation = None
+        if rewrite_snapshot and isinstance(entry, AlternativeDetail):
+            valuation = self._revalue(entity, entry, request, tx_date)
 
         related_txs = prior_txs + new_txs
 
@@ -134,7 +162,7 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
             entry,
             request.product_type,
             entry_id=existing_id,
-            state=entry.state,
+            state=entry_state(entry),
             effective_maturity=None,
             related_txs=related_txs,
             manual_key=manual_key,
@@ -154,5 +182,51 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
                 await self._snapshot_writer.write(
                     entity, position, compute_loan_refs=False
                 )
+                if isinstance(entry, AlternativeDetail):
+                    await self._valuation_ledger.restate(
+                        entity.id,
+                        entry.key,
+                        entry.currency,
+                        entry.pending_amount,
+                        was,
+                        now,
+                    )
+            if valuation is not None:
+                await self._valuation_ledger.record(valuation)
             await self._historic_port.upsert(ongoing)
             await self._tx_helper.refresh(entity.id, has_transactions=has_transactions)
+
+    @staticmethod
+    def _revalue(
+        entity: Entity,
+        entry: AlternativeDetail,
+        request: PartialAmortizeManualInvestmentRequest,
+        sold_at: datetime,
+    ) -> Optional[AlternativeValuation]:
+        """What is left is worth what it was minus what it was sold for, unless
+        the user says otherwise."""
+        remaining_value = request.remaining_value
+        if remaining_value is None:
+            remaining_value = max(entry.market_value - request.amount, Dezimal(0))
+        apply_valuations(entry, entry.valuations)
+        if not is_stake(entry):
+            return None
+        entry.state = AlternativeState.PARTIALLY_SOLD
+        if remaining_value == entry.market_value:
+            return None
+        valued_since = any(known.date > sold_at.date() for known in entry.valuations)
+        valuation = AlternativeValuation(
+            id=uuid4(),
+            entity_id=entity.id,
+            asset_key=entry.key,
+            # an older one would not change what it is worth now
+            date=datetime.now(tzlocal()).date() if valued_since else sold_at.date(),
+            value=remaining_value,
+            pending_amount=entry.pending_amount,
+        )
+        apply_valuations(
+            entry,
+            [known for known in entry.valuations if known.date != valuation.date]
+            + [valuation],
+        )
+        return valuation

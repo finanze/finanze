@@ -6,6 +6,7 @@ from typing import List, Optional, Union
 from uuid import UUID
 
 from dateutil.tz import tzlocal
+from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass
 
 from domain.base import BaseData
@@ -53,6 +54,7 @@ class ProductType(str, Enum):
     CREDIT = "CREDIT"
     DERIVATIVE = "DERIVATIVE"
     MARKET_FORECAST = "MARKET_FORECAST"
+    ALTERNATIVE = "ALTERNATIVE"
 
 
 class AccountType(str, Enum):
@@ -362,6 +364,179 @@ class RealEstateCFDetail(BaseData):
             )
 
 
+class AlternativeStructure(str, Enum):
+    # a stake whose worth moves
+    EQUITY = "EQUITY"
+    # capital owed back, with interests
+    LENDING = "LENDING"
+
+
+class AlternativeCategory(str, Enum):
+    STARTUP = "STARTUP"
+    AUDIOVISUAL = "AUDIOVISUAL"
+    ENERGY = "ENERGY"
+    COLLECTIBLE = "COLLECTIBLE"
+    OTHER = "OTHER"
+
+
+def alternative_category(text: str) -> str:
+    """One of the known categories, or the name the user gave to another one."""
+    name = text.strip()
+    if name.upper() in AlternativeCategory.__members__:
+        return name.upper()
+    return name or AlternativeCategory.OTHER.value
+
+
+class AlternativeState(str, Enum):
+    FUNDING = "FUNDING"
+    ACTIVE = "ACTIVE"
+    PARTIALLY_SOLD = "PARTIALLY_SOLD"
+    LISTED = "LISTED"
+    DISPUTE = "DISPUTE"
+    SOLD = "SOLD"
+    REPAID = "REPAID"
+    FAILED = "FAILED"
+
+
+class AlternativeInterestPayment(str, Enum):
+    AT_MATURITY = "AT_MATURITY"
+    MONTHLY = "MONTHLY"
+    QUARTERLY = "QUARTERLY"
+    SEMIANNUALLY = "SEMIANNUALLY"
+    YEARLY = "YEARLY"
+
+
+MONTHS_BETWEEN_PAYMENTS = {
+    AlternativeInterestPayment.MONTHLY: 1,
+    AlternativeInterestPayment.QUARTERLY: 3,
+    AlternativeInterestPayment.SEMIANNUALLY: 6,
+    AlternativeInterestPayment.YEARLY: 12,
+}
+
+
+class AlternativeValueSource(str, Enum):
+    COST = "COST"
+    VALUATION = "VALUATION"
+
+
+@dataclass
+class AlternativeInfo:
+    """What a platform or the user tells about an alternative investment that is
+    only shown, never used to work out what it is worth."""
+
+    shares: Optional[Dezimal] = None
+    # worth of the whole company, not of the stake
+    entry_company_value: Optional[Dezimal] = None
+    company_value: Optional[Dezimal] = None
+    tax_relief: bool = False
+    variable_interest: bool = False
+    interest_payment: Optional[AlternativeInterestPayment] = None
+
+
+@dataclass
+class AlternativeValuation:
+    """What a stake was worth on a day, as told by the user."""
+
+    id: UUID
+    entity_id: UUID
+    asset_key: str
+    date: date
+    value: Dezimal
+    # capital not recovered yet when it was valued, so what is put in or taken
+    # out later moves the value
+    pending_amount: Dezimal
+    entity_account_id: Optional[UUID] = None
+    note: Optional[str] = None
+
+
+@dataclass
+class AlternativeSnapshot:
+    """An alternative investment as one saved position holds it."""
+
+    entry_id: UUID
+    date: date
+    structure: AlternativeStructure
+    currency: str
+    amount: Dezimal
+    pending_amount: Dezimal
+    market_value: Dezimal
+    value_source: AlternativeValueSource
+    value_date: Optional[date] = None
+
+
+@dataclass
+class AlternativeDetail(BaseData):
+    id: Optional[UUID]
+    name: str
+    structure: AlternativeStructure
+    # an AlternativeCategory or any other name
+    category: str
+    amount: Dezimal
+    currency: str
+    start: datetime
+    state: AlternativeState = AlternativeState.ACTIVE
+    # capital not recovered yet
+    pending_amount: Optional[Dezimal] = None
+    market_value: Optional[Dezimal] = None
+    value_source: AlternativeValueSource = AlternativeValueSource.COST
+    value_date: Optional[date] = None
+    last_invest_date: Optional[datetime] = None
+    interest_rate: Optional[Dezimal] = None
+    maturity: Optional[date] = None
+    profitability: Optional[Dezimal] = None
+    info: Optional[AlternativeInfo] = None
+    # follows the investment through snapshots, whose entry ids change
+    key: Optional[str] = None
+    # when it ended; what is still held never ended
+    ended: Optional[datetime] = None
+    valuations: list[AlternativeValuation] = field(default_factory=list)
+    manual_data: Optional[ManualEntryData] = None
+    source: DataSource = DataSource.REAL
+
+    def __post_init__(self):
+        self.category = alternative_category(self.category)
+        if self.pending_amount is None:
+            self.pending_amount = self.amount
+        if self.last_invest_date is None:
+            self.last_invest_date = self.start
+        if self.market_value is None or self.structure == AlternativeStructure.LENDING:
+            self.market_value = self.pending_amount
+        if self.market_value != self.pending_amount:
+            self.value_source = AlternativeValueSource.VALUATION
+        if self.profitability is None and self.interest_rate is not None:
+            self.profitability = annualized_profitability(
+                interest_rate=self.interest_rate,
+                start_dt=self.start,
+                maturity=self.maturity,
+            )
+
+    @property
+    def _months_between_payments(self) -> Optional[int]:
+        if self.info is None or self.interest_rate is None:
+            return None
+        return MONTHS_BETWEEN_PAYMENTS.get(self.info.interest_payment)
+
+    @property
+    def interest_at_maturity(self) -> Dezimal:
+        """All the interest of a loan, or only its last payment when it is paid
+        along the way."""
+        total = self.pending_amount * (self.profitability or Dezimal(0))
+        months = self._months_between_payments
+        if months is None:
+            return total
+        payment = self.pending_amount * self.interest_rate * Dezimal(months)
+        return min(payment / Dezimal(12), total)
+
+    def interest_since(self, day: date) -> Dezimal:
+        """The interest of a loan still to be collected on a day."""
+        total = self.pending_amount * (self.profitability or Dezimal(0))
+        if self._months_between_payments is None or not self.maturity:
+            return total
+        days = max((self.maturity - day).days, 0)
+        to_come = self.pending_amount * self.interest_rate * Dezimal(days)
+        return min(to_come / Dezimal(365), total)
+
+
 @dataclass
 class Deposit(BaseData):
     id: Optional[UUID]
@@ -604,6 +779,11 @@ class RealEstateCFInvestments:
 
 
 @dataclass
+class AlternativeInvestments:
+    entries: List[AlternativeDetail]
+
+
+@dataclass
 class Deposits:
     entries: List[Deposit]
 
@@ -649,6 +829,7 @@ ProductPosition = Union[
     Credits,
     DerivativePositions,
     MarketForecastPositions,
+    AlternativeInvestments,
 ]
 
 ProductPositions = dict[ProductType, ProductPosition]
@@ -668,9 +849,25 @@ class GlobalPosition:
             self.date = datetime.now(tzlocal())
 
 
+@dataclass(config=ConfigDict(arbitrary_types_allowed=True))
+class UnreadProduct:
+    """A product with investments that could not be read. What is stored of it is
+    kept, but for the ones in ``read``: those were, and may have ended."""
+
+    product_type: ProductType
+    error: Exception
+    read: set[str] = field(default_factory=set)
+
+
+@dataclass
+class PartialPosition(GlobalPosition):
+    unread: list[UnreadProduct] = field(default_factory=list)
+
+
 @dataclass
 class HistoricalPosition:
     positions: ProductPositions
+    unread: list[UnreadProduct] = field(default_factory=list)
 
 
 @dataclass
@@ -714,6 +911,16 @@ class UpdatePositionRequest:
     ) -> Optional[ManualEntryOptions]:
         options = self.entry_options.get(product_type) or []
         return options[index] if index < len(options) else None
+
+
+@dataclass
+class SaveAlternativeValuationRequest:
+    entity_id: UUID
+    key: str
+    date: date
+    value: Dezimal
+    entity_account_id: Optional[UUID] = None
+    note: Optional[str] = None
 
 
 @dataclass

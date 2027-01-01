@@ -70,6 +70,7 @@
     "depositsInvestments": "Deposits",
     "factoringInvestments": "Factoring",
     "realEstateCfInvestments": "Real Estate CF",
+    "alternativesInvestments": "Alternatives",
     "cryptoInvestments": "Crypto",
     "marketForecast": "Market Forecast",
     "distributionByEntity": "Distribution by Entity",
@@ -84,6 +85,7 @@
     "deposits": "Deposits",
     "factoring": "Factoring",
     "realEstateCf": "Real Estate CF",
+    "alternatives": "Alternatives",
     "search": "Search...",
     "copy": "Copy",
     "copied": "Copied",
@@ -355,6 +357,102 @@
       "sortInvested": "Amount"
     }
   },
+  "alternatives": {
+    "form": "Form of the investment",
+    "stakes": "Stakes",
+    "loans": "Loans",
+    "stakesPartlyAtCost": "{total}, of which {cost} at cost",
+    "toPayBack": "{total} to be paid back",
+    "byCategory": "By category",
+    "atCost": "at cost",
+    "valuedOn": "Valued on {date}",
+    "neverValued": "Not valued since the purchase",
+    "dueOn": "due on {date}",
+    "closedOn": "Ended on {date}",
+    "variable": "variable",
+    "collected": "Collected",
+    "collectedAmount": "{amount} collected",
+    "nothingCollected": "nothing collected yet",
+    "gain": "Gain",
+    "multiple": "Multiple",
+    "investedOn": "Investment date",
+    "annualInterest": "Annual interest",
+    "interestPayment": "Interest payments",
+    "shares": "Shares",
+    "entryCompanyValue": "Company at entry",
+    "companyValue": "Company now",
+    "taxRelief": "Tax relief",
+    "taxReliefUntil": "Keep until {date} (3 years in Spain)",
+    "valuations": "Valuations",
+    "noteless": "Recorded value",
+    "purchasePrice": "Purchase price",
+    "contributions": "Contributions",
+    "payments": "Payments received",
+    "soldUntold": "{entity} reports it as sold but does not know the amount. Enter it on their website and it will close on the next sync.",
+    "states": {
+      "FUNDING": "Raising funds",
+      "ACTIVE": "In progress",
+      "PARTIALLY_SOLD": "Partly sold",
+      "LISTED": "Publicly listed",
+      "DISPUTE": "In dispute",
+      "SOLD": "Sold",
+      "REPAID": "Paid back",
+      "FAILED": "Failed",
+      "DEFAULTED": "Defaulted"
+    },
+    "actions": {
+      "updateValue": "Update value",
+      "sell": "Record sale",
+      "lose": "Mark as lost",
+      "recordPayment": "Record payment"
+    },
+    "valuation": {
+      "title": "Update value",
+      "value": "Value of your stake",
+      "date": "Date",
+      "note": "Note",
+      "notePlaceholder": "Latest round",
+      "equivalent": "That is {multiple} the {invested} invested.",
+      "equivalentCollected": "That is {multiple} the {invested} invested, counting the {collected} already collected.",
+      "companyHint": "The company went from being worth {before} to {now}.",
+      "useMultiple": "Use {multiple}",
+      "dilution": "If there were new rounds, your stake was diluted and is worth less.",
+      "success": "Value updated",
+      "error": "The value could not be updated",
+      "invalid": "Enter a valid value and date",
+      "beforePurchase": "The date is before the investment"
+    },
+    "deleteValuation": {
+      "action": "Delete valuation",
+      "title": "Delete valuation",
+      "message": "The value will go back to the previous valuation or, without another one, to the purchase price.",
+      "success": "Valuation deleted",
+      "error": "The valuation could not be deleted"
+    },
+    "sale": {
+      "title": "Record sale",
+      "portion": "What you sold",
+      "whole": "All of it",
+      "part": "Part of it",
+      "amount": "Sale amount",
+      "remaining": "Value of what you keep",
+      "remainingHint": "It is the current value minus what you were paid. Change it if the sale price suggests another one.",
+      "date": "Sale date",
+      "confirm": "Record",
+      "success": "Sale recorded",
+      "error": "The sale could not be recorded",
+      "invalidAmount": "Enter a valid amount",
+      "invalidRemaining": "Enter what you keep is worth"
+    },
+    "loss": {
+      "title": "Mark as lost",
+      "message": "It is not deleted: it moves to your completed investments, with a loss of {amount}. You can undo it from there.",
+      "date": "Date",
+      "confirm": "Mark as lost",
+      "success": "Investment marked as lost",
+      "error": "The investment could not be closed"
+    }
+  },
   "marketForecast": {
     "untitledMarket": "Untitled market",
     "chartPreviewUnavailable": "Chart preview is not available for this market forecast.",
@@ -564,6 +662,7 @@
     "INCOMPLETE_DATA_NEVER": "never",
     "PARTIALLY_COMPLETED": "Not all sources were successfully loaded for {entity}.",
     "PARTIALLY_COMPLETED_FEATURES": "Some features could not be loaded for {entity}: {features}.",
+    "PARTIALLY_COMPLETED_PRODUCTS": "Some data of these {entity} products could not be loaded: {products}. What you already had has been kept.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} did not allow fetching movements older than 3 months. Request them first in the {entity} app on your main device, approve the signature there and fetch again.",
     "COOLDOWN_WITH_WAIT": "Please wait {time} before trying again with {entity}.",
     "DISABLED": "Data import disabled in settings.",
@@ -2533,6 +2632,7 @@
         "average_balance": "Average balance",
         "average_buy_price": "Average buy price",
         "business_type": "Business type",
+        "category": "Category",
         "creation": "Creation date",
         "current_installment": "Current installment",
         "currency": "Currency",
@@ -2586,6 +2686,7 @@
         "since": "Since",
         "start": "Start date",
         "state": "State",
+        "structure": "Form",
         "subtype": "Subtype",
         "target": "Target",
         "target_name": "Target name",
@@ -3253,6 +3354,7 @@
       "STOCK_ETF": "Stock/ETF",
       "FACTORING": "Factoring",
       "REAL_ESTATE_CF": "Real Estate Cf",
+      "ALTERNATIVE": "Alternatives",
       "REAL_ESTATE": "Real Estate",
       "REAL_ESTATE_RESIDENCE": "Residence",
       "DEPOSIT": "Deposit",
@@ -3265,6 +3367,24 @@
       "DERIVATIVE": "Derivative",
       "CREDIT": "Credit",
       "MARKET_FORECAST": "Market Forecast"
+    },
+    "alternativeStructure": {
+      "EQUITY": "Stake",
+      "LENDING": "Loan"
+    },
+    "alternativeCategory": {
+      "STARTUP": "Startups",
+      "AUDIOVISUAL": "Film & media",
+      "ENERGY": "Energy",
+      "COLLECTIBLE": "Collectibles",
+      "OTHER": "Other"
+    },
+    "alternativeInterestPayment": {
+      "AT_MATURITY": "At maturity",
+      "MONTHLY": "Monthly",
+      "QUARTERLY": "Quarterly",
+      "SEMIANNUALLY": "Every six months",
+      "YEARLY": "Yearly"
     },
     "assetType": {
       "EQUITY": "Equity",
@@ -4355,6 +4475,51 @@
           "state": "State"
         }
       },
+      "alternatives": {
+        "title": "Manual alternatives",
+        "description": "Follow startups, project loans and other investments outside the markets.",
+        "add": "Add",
+        "empty": {
+          "title": "No manual alternative investments",
+          "description": "Add one to follow its value and its payments."
+        },
+        "form": {
+          "createTitle": "Add alternative",
+          "createDescription": "Tell what you invested in and how much.",
+          "editTitle": "Edit alternative",
+          "editDescription": "Update the investment. Its value is changed from its card."
+        },
+        "fields": {
+          "structure": "Form",
+          "stakeHint": "A part of a company or project, whose value changes.",
+          "loanHint": "Money that is paid back to you with interest.",
+          "category": "Category",
+          "categoryName": "Name of the category (optional)",
+          "categoryNamePlaceholder": "For example, farming",
+          "amount": "Amount invested",
+          "start": "Investment date",
+          "marketValue": "Current value (optional)",
+          "marketValueHint": "If left empty, it is worth what you invested.",
+          "interestRate": "Annual interest",
+          "shares": "Number of shares",
+          "taxRelief": "With tax relief",
+          "entryCompanyValue": "Company value at entry",
+          "companyValue": "Company value now",
+          "maturity": "Maturity",
+          "recovered": "Capital already paid back",
+          "interestPayment": "Interest payments",
+          "variableInterest": "With variable interest"
+        },
+        "amountChange": {
+          "label": "The extra {amount} is",
+          "contribution": "A new contribution",
+          "correction": "A correction",
+          "contributionHint": "Recorded as another investment on that day.",
+          "correctionHint": "Fixes the investment already recorded, in the charts too.",
+          "date": "Contribution date",
+          "choose": "Choose one of the two"
+        }
+      },
       "toasts": {
         "saveSuccess": "Manual positions saved successfully.",
         "saveError": "We couldn't save manual positions. Try again.",
@@ -4425,6 +4590,8 @@
           "generic": "This trade cannot be recorded.",
           "NOT_POSITIVE": "The quantity has to be more than zero, and price and fees cannot be negative.",
           "IN_FUTURE": "The date cannot be after today.",
+          "BEFORE_PURCHASE": "The date is before {date}, when the investment was made.",
+          "BEFORE_LAST_MOVEMENT": "It cannot end before its last movement, on {date}.",
           "BEFORE_FIRST_RECORD": "Trades that change this position have to be dated after {date}, when it was first saved. Add older purchases with Complete history.",
           "SALE_BEFORE_FIRST_RECORD": "A sale cannot be dated before {date}, when this position was first saved.",
           "UNCONFIRMED": "No saved position shows the trade of {date}, so its gains could never be counted. Let it change the position too (Buy more, Sell or “Also update”), or date it when the quantity changed.",

@@ -108,6 +108,11 @@ async def test_sums_assets_and_converts_currencies():
                 ProductType.REAL_ESTATE_CF: _entries(
                     SimpleNamespace(pending_amount=_d(15), currency="EUR")
                 ),
+                ProductType.ALTERNATIVE: _entries(
+                    SimpleNamespace(
+                        pending_amount=_d(5), market_value=_d(8), currency="EUR"
+                    )
+                ),
                 ProductType.CROWDLENDING: SimpleNamespace(total=_d(25), currency="EUR"),
             }
         )
@@ -124,9 +129,10 @@ async def test_sums_assets_and_converts_currencies():
         "DEPOSIT": _d(300),
         "FACTORING": _d(10),
         "REAL_ESTATE_CF": _d(15),
+        "ALTERNATIVE": _d(8),
         "CROWDLENDING": _d(25),
     }
-    assert result.total == _d(695)
+    assert result.total == _d(703)
     assert isinstance(result.date, date)
 
 

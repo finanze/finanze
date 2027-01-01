@@ -171,6 +171,14 @@ export interface RealEstateCFTx extends BaseInvestmentTx {
   retentions_estimated?: boolean
 }
 
+// Alternative investment transaction interface
+export interface AlternativeTx extends BaseInvestmentTx {
+  net_amount: number
+  fees: number
+  retentions: number
+  retentions_estimated?: boolean
+}
+
 // Deposit transaction interface
 export interface DepositTx extends BaseInvestmentTx {
   net_amount: number
@@ -252,6 +260,12 @@ export interface ManualRealEstateTransactionPayload extends ManualTransactionBas
   retentions?: number
 }
 
+export interface ManualAlternativeTransactionPayload extends ManualTransactionBasePayload {
+  product_type: ProductType.ALTERNATIVE
+  fees?: number
+  retentions?: number
+}
+
 export interface ManualDepositTransactionPayload extends ManualTransactionBasePayload {
   product_type: ProductType.DEPOSIT
   fees?: number
@@ -276,6 +290,7 @@ export type ManualTransactionPayload =
   | ManualFundPortfolioTransactionPayload
   | ManualFactoringTransactionPayload
   | ManualRealEstateTransactionPayload
+  | ManualAlternativeTransactionPayload
   | ManualDepositTransactionPayload
   | ManualCryptoCurrencyTransactionPayload
 
@@ -292,6 +307,7 @@ type Tx = AccountTx &
   FundTx &
   FactoringTx &
   RealEstateCFTx &
+  AlternativeTx &
   DepositTx
 
 // Transaction query result

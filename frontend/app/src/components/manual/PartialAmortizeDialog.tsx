@@ -21,6 +21,9 @@ import { getCurrencySymbol } from "@/lib/utils"
 import { ProductType } from "@/types/position"
 import { partialAmortizeManualInvestment } from "@/services/api"
 
+import { localDay } from "./depositDates"
+import { refusalMessage } from "./holdings/holdingUtils"
+
 type TaxMode = "percent" | "amount"
 
 const TAX_PRESETS = [19, 26, 33]
@@ -32,6 +35,9 @@ export interface PartialAmortizeDialogProps {
   entryId: string
   productType: ProductType
   currency: string
+  title?: string
+  /** The payment may bring interests and no capital. */
+  interestsAlone?: boolean
   onSubmitted: () => void
 }
 
@@ -42,14 +48,16 @@ export function PartialAmortizeDialog({
   entryId,
   productType,
   currency,
+  title,
+  interestsAlone = false,
   onSubmitted,
 }: PartialAmortizeDialogProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { showToast } = useAppContext()
   const at = t.management.manualPositions.amortize
   const st = t.management.manualPositions.settle
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDay()
   const [amount, setAmount] = useState<number | null>(null)
   const [date, setDate] = useState<string>(today)
   const [interests, setInterests] = useState<number | null>(0)
@@ -71,7 +79,7 @@ export function PartialAmortizeDialog({
   }, [taxMode, taxAmount, taxPercent, interests])
 
   const handleSubmit = async () => {
-    if (!amount || amount <= 0) {
+    if (!amount && !(interestsAlone && interests)) {
       showToast(at.invalidAmount, "error", { reportable: false })
       return
     }
@@ -81,7 +89,7 @@ export function PartialAmortizeDialog({
         entity_id: entityId,
         entry_id: entryId,
         product_type: productType,
-        amount,
+        amount: amount ?? 0,
         date,
         interests: interests ?? 0,
         fees: fees ?? 0,
@@ -93,7 +101,12 @@ export function PartialAmortizeDialog({
       onClose()
     } catch (e) {
       console.error("Partial amortize failed", e)
-      showToast(at.error, "error")
+      const refusal = refusalMessage(
+        e,
+        t.management.manualPositions.holdings.errors,
+        locale,
+      )
+      showToast(refusal ?? at.error, "error", { reportable: !refusal })
     } finally {
       setIsSubmitting(false)
     }
@@ -116,7 +129,7 @@ export function PartialAmortizeDialog({
           >
             <Card className="max-h-[calc(100vh-5rem)] flex flex-col">
               <CardHeader className="flex flex-row items-start justify-between gap-4">
-                <CardTitle className="text-xl">{at.title}</CardTitle>
+                <CardTitle className="text-xl">{title ?? at.title}</CardTitle>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -129,7 +142,10 @@ export function PartialAmortizeDialog({
               <CardContent className="space-y-5 flex-1 overflow-y-auto">
                 <div className="space-y-2">
                   <Label>
-                    {at.amount} <span className="text-red-500">*</span>
+                    {at.amount}
+                    {!interestsAlone && (
+                      <span className="text-red-500"> *</span>
+                    )}
                   </Label>
                   <DecimalInput
                     value={amount}
@@ -249,7 +265,7 @@ export function PartialAmortizeDialog({
                   {t.common.cancel}
                 </Button>
                 <Button onClick={handleSubmit} disabled={isSubmitting}>
-                  {at.confirm}
+                  {title ?? at.confirm}
                 </Button>
               </CardFooter>
             </Card>

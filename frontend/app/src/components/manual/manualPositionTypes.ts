@@ -13,6 +13,7 @@ export type ManualPositionAsset =
   | "deposits"
   | "factoring"
   | "realEstateCf"
+  | "alternatives"
   | "crypto"
 
 export type ManualPositionDraft<Entry extends Record<string, any>> = Entry & {

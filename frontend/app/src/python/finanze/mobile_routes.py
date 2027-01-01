@@ -647,6 +647,20 @@ def setup_lazy_routes(router: "Router", lazy: "LazyComponents") -> None:
         ),
         (
             "POST",
+            "/api/v1/data/alternatives/valuations",
+            "save_alternative_valuation",
+            "save_alternative_valuation",
+            lz.save_alternative_valuation,
+        ),
+        (
+            "DELETE",
+            "/api/v1/data/alternatives/valuations/<valuation_id>",
+            "delete_alternative_valuation",
+            "delete_alternative_valuation",
+            lz.delete_alternative_valuation,
+        ),
+        (
+            "POST",
             "/api/v1/historic/<entry_id>/unsettle",
             "unsettle_manual_investment",
             "unsettle_manual_investment",

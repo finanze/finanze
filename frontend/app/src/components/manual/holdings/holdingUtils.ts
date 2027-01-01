@@ -124,6 +124,16 @@ export function invalidTradeMessage(
   return words ? withUnits(text, words) : text
 }
 
+/** Why the backend refused something told of an investment, if it says so. */
+export function refusalMessage(
+  error: unknown,
+  messages: Record<string, string>,
+  locale: string,
+): string | null {
+  const invalid = invalidTradeOf(error)
+  return invalid ? invalidTradeMessage(invalid, messages, locale, String) : null
+}
+
 export const roundTo = (value: number, digits: number) => {
   const factor = 10 ** digits
   return Math.round(value * factor) / factor

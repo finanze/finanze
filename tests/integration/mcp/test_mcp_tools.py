@@ -29,6 +29,8 @@ from domain.exception.exceptions import (
 )
 from domain.fetch_record import DataSource
 from domain.manual_entry_options import (
+    AmountChangeKind,
+    ManualAmountChange,
     ManualPurchase,
     ManualShareChange,
     ShareChangeKind,
@@ -44,6 +46,12 @@ from domain.fetch_result import FetchResult, FetchResultCode
 from domain.gains_timeline import GainsMetrics, GainsTimeline, GainsTimelinePoint
 from domain.entity_login import LoginConfirmationType
 from domain.global_position import (
+    AlternativeCategory,
+    AlternativeDetail,
+    AlternativeInfo,
+    AlternativeInvestments,
+    AlternativeStructure,
+    AlternativeValueSource,
     Account,
     Accounts,
     AccountType,
@@ -279,6 +287,23 @@ def _manual_products():
                     type="LENDING",
                     state="FUNDED",
                     business_type="RESIDENTIAL",
+                    source=MANUAL,
+                )
+            ]
+        ),
+        ProductType.ALTERNATIVE: AlternativeInvestments(
+            [
+                AlternativeDetail(
+                    id=uuid4(),
+                    key="stake-key",
+                    name="Startup",
+                    structure=AlternativeStructure.EQUITY,
+                    category=AlternativeCategory.STARTUP,
+                    amount=Dezimal("1000"),
+                    market_value=Dezimal("1500"),
+                    currency="EUR",
+                    start=NOW,
+                    info=AlternativeInfo(tax_relief=True),
                     source=MANUAL,
                 )
             ]
@@ -923,6 +948,26 @@ class TestManualPositionTools:
                 },
             ),
             (
+                "ALTERNATIVE",
+                {"name": "Renamed"},
+                {
+                    "name": "Renamed",
+                    "key": "stake-key",
+                    "value_source": AlternativeValueSource.COST,
+                    "info": AlternativeInfo(tax_relief=True),
+                    "start": NOW,
+                },
+            ),
+            ("ALTERNATIVE", {"category": "Farm land"}, {"category": "Farm land"}),
+            (
+                "ALTERNATIVE",
+                {"market_value": "1800"},
+                {
+                    "market_value": Dezimal("1800"),
+                    "value_source": AlternativeValueSource.VALUATION,
+                },
+            ),
+            (
                 "LOAN",
                 {"principal_outstanding": "149000"},
                 {
@@ -1004,6 +1049,38 @@ class TestManualPositionTools:
         assert saved.shares == Dezimal(shares)
         assert saved.initial_investment == Dezimal(initial_investment)
         assert saved.average_buy_price == Dezimal(average_buy_price)
+
+    @pytest.mark.asyncio
+    async def test_more_capital_in_an_alternative_has_to_be_explained(
+        self, tools, manual
+    ):
+        stake = _entries(manual.products, ProductType.ALTERNATIVE)[0]
+        stake.pending_amount = Dezimal("700")
+        sent = {
+            "entity_id": str(manual.entity_id),
+            "entry_id": str(stake.id),
+            "position": {"product_type": "ALTERNATIVE", "amount": "1200"},
+        }
+
+        error = await tools.error("save_manual_position", **sent)
+        assert "amount_change" in error
+
+        await tools.ok(
+            "save_manual_position",
+            **sent,
+            amount_change="CONTRIBUTION",
+            trade_date="2025-03-01",
+        )
+
+        request = manual.request()
+        [saved] = request.products[ProductType.ALTERNATIVE].entries
+        assert (saved.amount, saved.pending_amount) == (1200, 900)
+        # what it was worth before is not what it is worth now
+        assert saved.value_source == AlternativeValueSource.COST
+        options = request.options_for(ProductType.ALTERNATIVE, 0)
+        assert options.amount_change == ManualAmountChange(
+            AmountChangeKind.CONTRIBUTION, date(2025, 3, 1)
+        )
 
     @pytest.mark.asyncio
     async def test_update_keeps_links_and_tracking(self, tools, manual):
@@ -1781,6 +1858,25 @@ class TestExposureTool:
 
 
 class TestHistoricTools:
+    @pytest.mark.asyncio
+    async def test_stake_sale_maps_request(self, tools, mcp_env):
+        entity_id, entry_id = uuid4(), uuid4()
+        stake = dict(
+            entity_id=str(entity_id), entry_id=str(entry_id), product_type="ALTERNATIVE"
+        )
+
+        await tools.ok("settle_manual_investment", **stake, proceeds="2500")
+        await tools.ok(
+            "amortize_manual_investment", **stake, amount="400", remaining_value="900"
+        )
+
+        sold = mcp_env.ucs.settle_manual_investment.execute.await_args.args[0]
+        assert sold.product_type == ProductType.ALTERNATIVE
+        assert sold.proceeds == Dezimal("2500")
+        part = mcp_env.ucs.partial_amortize_manual_investment.execute.await_args.args[0]
+        assert part.amount == Dezimal("400")
+        assert part.remaining_value == Dezimal("900")
+
     @pytest.mark.asyncio
     async def test_settle_maps_request(self, tools, mcp_env):
         entity_id, entry_id = uuid4(), uuid4()

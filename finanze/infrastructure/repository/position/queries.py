@@ -184,6 +184,13 @@ class PositionWriteQueries(str, Enum):
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
 
+    INSERT_ALTERNATIVE_POSITION = """
+        INSERT INTO alternative_positions (id, global_position_id, asset_key, name, structure, category, state,
+                                           currency, amount, pending_amount, market_value, value_source, value_date,
+                                           start, last_invest_date, interest_rate, maturity, info)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+
     INSERT_FACTORING_POSITION = """
         INSERT INTO factoring_positions (id, global_position_id, name, amount, currency,
                                          interest_rate, profitability, gross_interest_rate, late_interest_rate,
@@ -369,6 +376,15 @@ class PositionQueries(str, Enum):
     )
 
     GET_REAL_ESTATE_CF_BY_GLOBAL_POSITION_IDS = "SELECT * FROM real_estate_cf_positions WHERE global_position_id IN ({placeholders})"
+
+    GET_ALTERNATIVES_BY_GLOBAL_POSITION_IDS = "SELECT * FROM alternative_positions WHERE global_position_id IN ({placeholders})"
+
+    GET_ALTERNATIVE_VALUATIONS_BY_KEYS = """
+        SELECT *
+        FROM alternative_valuations
+        WHERE asset_key IN ({placeholders})
+        ORDER BY date
+    """
 
     GET_DEPOSITS_BY_GLOBAL_POSITION_IDS = (
         "SELECT * FROM deposit_positions WHERE global_position_id IN ({placeholders})"

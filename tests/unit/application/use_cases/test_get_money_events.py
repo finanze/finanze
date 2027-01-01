@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -13,6 +14,15 @@ from domain.earnings_expenses import (
     PendingFlow,
     PendingFlowPage,
     PeriodicFlow,
+)
+from domain.global_position import (
+    AlternativeCategory,
+    AlternativeDetail,
+    AlternativeInfo,
+    AlternativeInterestPayment,
+    AlternativeInvestments,
+    AlternativeStructure,
+    ProductType,
 )
 from domain.money_event import MoneyEventQuery, MoneyEventType
 
@@ -248,6 +258,68 @@ class TestPendingFlowEvents:
 # ---------------------------------------------------------------------------
 # TestEventSorting
 # ---------------------------------------------------------------------------
+
+
+class TestAlternativeEvents:
+    @pytest.mark.asyncio
+    async def test_only_loans_with_an_end_have_one(self):
+        ending = date.today() + timedelta(days=30)
+
+        def entry(name, **changes):
+            return AlternativeDetail(
+                **{
+                    "id": uuid4(),
+                    "name": name,
+                    "structure": AlternativeStructure.LENDING,
+                    "category": AlternativeCategory.OTHER,
+                    "amount": Dezimal(1000),
+                    "pending_amount": Dezimal(600),
+                    "currency": "EUR",
+                    "start": datetime(2025, 1, 1),
+                    "interest_rate": Dezimal("0.1"),
+                    "profitability": Dezimal("0.1"),
+                    "maturity": ending,
+                    **changes,
+                }
+            )
+
+        uc = _build_use_case()
+        uc._position_port.get_last_grouped_by_entity.return_value = {
+            uuid4(): SimpleNamespace(
+                products={
+                    ProductType.ALTERNATIVE: AlternativeInvestments(
+                        [
+                            entry("Loan"),
+                            entry(
+                                "Paid every quarter",
+                                info=AlternativeInfo(
+                                    interest_payment=AlternativeInterestPayment.QUARTERLY
+                                ),
+                            ),
+                            entry("Endless loan", maturity=None),
+                            entry(
+                                "Without interest",
+                                interest_rate=None,
+                                profitability=None,
+                            ),
+                            entry("Stake", structure=AlternativeStructure.EQUITY),
+                        ]
+                    )
+                }
+            )
+        }
+
+        result = await uc.execute(
+            MoneyEventQuery(from_date=date.today(), to_date=ending)
+        )
+
+        [event, quarterly] = result.events
+        assert event.name == "Loan"
+        assert event.amount == Dezimal(60)
+        assert quarterly.name == "Paid every quarter"
+        assert quarterly.amount == Dezimal(15)
+        assert event.type == MoneyEventType.MATURITY
+        assert event.product_type == ProductType.ALTERNATIVE
 
 
 class TestEventSorting:

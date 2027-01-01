@@ -1,5 +1,6 @@
 import json
 import unicodedata
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import List, Optional, Set
 from uuid import UUID
@@ -14,10 +15,12 @@ from domain.global_position import (
     EquityType,
     FundType,
     ProductType,
+    UnreadProduct,
 )
 from domain.transactions import (
     AccountTx,
     AccountTxSelection,
+    AlternativeTx,
     BaseInvestmentTx,
     BaseTx,
     CryptoCurrencyTx,
@@ -36,6 +39,7 @@ from domain.transactions import (
     TxType,
 )
 from infrastructure.repository.common.asset_keys import crypto_key
+from infrastructure.repository.common.unread_products import except_unread
 from infrastructure.repository.db.client import DBClient, DBCursor
 from infrastructure.repository.labeling.common import (
     load_transfer_pairs,
@@ -258,6 +262,14 @@ def _map_investment_row(
             retentions=Dezimal(row["retentions"]),
             retentions_estimated=bool(row["retentions_estimated"]),
         )
+    elif row["product_type"] == ProductType.ALTERNATIVE.value:
+        return AlternativeTx(
+            **common,
+            net_amount=Dezimal(row["net_amount"]),
+            fees=Dezimal(row["fees"]),
+            retentions=Dezimal(row["retentions"]),
+            retentions_estimated=bool(row["retentions_estimated"]),
+        )
     elif row["product_type"] == ProductType.DEPOSIT.value:
         return DepositTx(
             **common,
@@ -311,7 +323,9 @@ class TransactionSQLRepository(TransactionPort):
                     "net_amount": None,
                     "fees": None,
                     "retentions": None,
-                    "retentions_estimated": isinstance(tx, RealEstateCFTx)
+                    "retentions_estimated": isinstance(
+                        tx, (RealEstateCFTx, AlternativeTx)
+                    )
                     and tx.retentions_estimated,
                     "order_date": None,
                     "linked_tx": None,
@@ -419,7 +433,9 @@ class TransactionSQLRepository(TransactionPort):
                             "iban": str(tx.iban) if tx.iban else None,
                         }
                     )
-                elif isinstance(tx, (FactoringTx, RealEstateCFTx, DepositTx)):
+                elif isinstance(
+                    tx, (FactoringTx, RealEstateCFTx, AlternativeTx, DepositTx)
+                ):
                     entry.update(
                         {
                             "net_amount": str(tx.net_amount)
@@ -527,7 +543,9 @@ class TransactionSQLRepository(TransactionPort):
 
             if excluded_entities:
                 placeholders = ", ".join("?" for _ in excluded_entities)
-                conditions.append(f"it.entity_id NOT IN ({placeholders})")
+                conditions.append(
+                    f"(it.entity_id NOT IN ({placeholders}) OR it.source <> 'REAL')"
+                )
                 params.extend([str(e) for e in excluded_entities])
 
             if product_types:
@@ -571,7 +589,9 @@ class TransactionSQLRepository(TransactionPort):
 
             if excluded_entities:
                 placeholders = ", ".join("?" for _ in excluded_entities)
-                conditions.append(f"at.entity_id NOT IN ({placeholders})")
+                conditions.append(
+                    f"(at.entity_id NOT IN ({placeholders}) OR at.source <> 'REAL')"
+                )
                 params.extend([str(e) for e in excluded_entities])
 
             if from_date:
@@ -810,20 +830,24 @@ class TransactionSQLRepository(TransactionPort):
             )
 
     async def delete_by_entity_account_id(
-        self, entity_account_id: UUID, only_refs: Optional[set[str]] = None
+        self,
+        entity_account_id: UUID,
+        only_refs: Optional[set[str]] = None,
+        unread: Sequence[UnreadProduct] = (),
     ):
+        condition, params = except_unread(unread)
         async with self._db_client.tx() as cursor:
-            for query in (
-                TransactionQueries.DELETE_INVESTMENT_BY_ENTITY_ACCOUNT,
-                TransactionQueries.DELETE_ACCOUNT_BY_ENTITY_ACCOUNT,
+            for query, query_params in (
+                (
+                    TransactionQueries.DELETE_INVESTMENT_BY_ENTITY_ACCOUNT + condition,
+                    params,
+                ),
+                (TransactionQueries.DELETE_ACCOUNT_BY_ENTITY_ACCOUNT, []),
             ):
-                if only_refs is None:
-                    await cursor.execute(query, (str(entity_account_id),))
-                else:
-                    await cursor.execute(
-                        query + TransactionQueries.WITH_REF_IN,
-                        (str(entity_account_id), json.dumps(sorted(only_refs))),
-                    )
+                if only_refs is not None:
+                    query += TransactionQueries.WITH_REF_IN
+                    query_params = [*query_params, json.dumps(sorted(only_refs))]
+                await cursor.execute(query, (str(entity_account_id), *query_params))
 
     async def delete_by_entity_and_source(self, entity_id: UUID, source: DataSource):
         async with self._db_client.tx() as cursor:

@@ -6,6 +6,8 @@ from domain.dezimal import Dezimal
 from domain.exception.exceptions import MissingFieldsError
 from domain.global_position import ProductType
 from domain.manual_entry_options import (
+    AmountChangeKind,
+    ManualAmountChange,
     ManualEntryOptions,
     ManualPurchase,
     ManualShareChange,
@@ -32,6 +34,31 @@ def test_options_stay_aligned_with_their_entries():
     assert options == {
         ProductType.DEPOSIT: [None, ManualEntryOptions(create_transactions=False)]
     }
+
+
+def test_amount_changes_are_parsed():
+    options = map_manual_entry_options(
+        {
+            "ALTERNATIVE": {
+                "entries": [
+                    {
+                        "tx_options": {
+                            "amount_change": {
+                                "kind": "CONTRIBUTION",
+                                "date": "2025-03-01",
+                            }
+                        }
+                    },
+                    {"tx_options": {"amount_change": {"kind": "CORRECTION"}}},
+                ]
+            }
+        }
+    )
+
+    assert [o.amount_change for o in options[ProductType.ALTERNATIVE]] == [
+        ManualAmountChange(AmountChangeKind.CONTRIBUTION, date(2025, 3, 1)),
+        ManualAmountChange(AmountChangeKind.CORRECTION),
+    ]
 
 
 def test_purchases_and_share_changes_are_parsed():

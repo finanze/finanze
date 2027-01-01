@@ -170,3 +170,58 @@ async def test_budget_series_follows_requested_granularity():
         (date(2025, 3, 2), Dezimal(0), Dezimal(80), Dezimal(0), Dezimal(-80)),
     ]
     assert result.series[1].expenses_by_label[0].label_id == wants_label.id
+
+
+@pytest.mark.asyncio
+async def test_a_disconnected_entity_keeps_what_was_entered_by_hand():
+    bank = Entity(
+        id=uuid4(),
+        name="Bank",
+        natural_id=None,
+        type=EntityType.FINANCIAL_INSTITUTION,
+        origin=EntityOrigin.NATIVE,
+        icon_url=None,
+    )
+
+    def expense(amount, source):
+        return AccountTx(
+            id=uuid4(),
+            ref=str(uuid4()),
+            name="Movement",
+            amount=Dezimal(amount),
+            currency="EUR",
+            type=TxType.OUTFLOW,
+            date=datetime(2025, 3, 2, 12, tzinfo=tzlocal()),
+            entity=bank,
+            source=source,
+            product_type=ProductType.ACCOUNT,
+            fees=Dezimal(0),
+            retentions=Dezimal(0),
+        )
+
+    txs = AsyncMock(spec=TransactionPort)
+    txs.get_account_txs.side_effect = [
+        [expense(80, DataSource.REAL), expense(15, DataSource.MANUAL)],
+        [],
+    ]
+    txs.get_investment_txs_in_range.return_value = []
+    entities = AsyncMock(spec=EntityPort)
+    entities.get_disabled_entities.return_value = [bank]
+
+    result = await GetCashflowSummaryImpl(
+        txs,
+        AsyncMock(spec=LabelPort, get_all=AsyncMock(return_value=[])),
+        entities,
+        AsyncMock(spec=ExchangeRateStorage, get=AsyncMock(return_value={})),
+        AsyncMock(spec=PeriodicFlowPort, get_all=AsyncMock(return_value=[])),
+        AsyncMock(
+            spec=AutoContributionsPort,
+            get_all_grouped_by_entity=AsyncMock(return_value={}),
+        ),
+    ).execute(
+        CashflowQuery(
+            currency="EUR", from_date=date(2025, 3, 1), to_date=date(2025, 3, 11)
+        )
+    )
+
+    assert result.totals.net == Dezimal(-15)

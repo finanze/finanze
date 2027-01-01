@@ -18,7 +18,11 @@ from domain.cashflow import (
     rate_converter,
 )
 from domain.labeling import LabelCategory
-from domain.transactions import ACCOUNT_MOVEMENT_TYPES, AccountTxSelection
+from domain.transactions import (
+    ACCOUNT_MOVEMENT_TYPES,
+    AccountTxSelection,
+    without_disconnected,
+)
 from domain.use_cases.get_recurring_movements import GetRecurringMovements
 
 MIN_RECURRING_LOOKBACK_MONTHS = 3
@@ -64,7 +68,7 @@ class GetRecurringMovementsImpl(GetRecurringMovements):
                 include_linked=False,
             )
         )
-        txs = [tx for tx in txs if tx.entity.id not in disabled]
+        txs = without_disconnected(txs, disabled)
         flows = await self._periodic_flow_port.get_all()
         convert = rate_converter(
             await self._exchange_rate_storage.get(), query.currency

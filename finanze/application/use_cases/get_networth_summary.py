@@ -164,6 +164,7 @@ _VALUED_PRODUCTS = (
     (ProductType.DEPOSIT, "amount"),
     (ProductType.REAL_ESTATE_CF, "pending_amount"),
     (ProductType.FACTORING, "amount"),
+    (ProductType.ALTERNATIVE, "market_value"),
 )
 
 

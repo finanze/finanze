@@ -20,7 +20,7 @@ from domain.cashflow import (
     rate_converter,
 )
 from domain.labeling import LabelCategory, LabelSubcategory
-from domain.transactions import AccountTx, AccountTxSelection
+from domain.transactions import AccountTx, AccountTxSelection, without_disconnected
 from domain.use_cases.get_cashflow_summary import GetCashflowSummary
 
 
@@ -80,13 +80,10 @@ class GetCashflowSummaryImpl(GetCashflowSummary):
                 actual_saved=summary.totals.net,
                 contributions=[
                     contribution
-                    for entity, group in contributions.items()
-                    if entity.id not in disabled
+                    for group in contributions.values()
                     for contribution in group.periodic
                 ],
-                investment_txs=[
-                    tx for tx in investment_txs if tx.entity.id not in disabled
-                ],
+                investment_txs=without_disconnected(investment_txs, disabled),
                 account_txs=txs,
                 savings_label_ids={
                     label.id
@@ -122,4 +119,4 @@ class GetCashflowSummaryImpl(GetCashflowSummary):
                 types=CASHFLOW_TX_TYPES,
             )
         )
-        return [tx for tx in txs if tx.entity.id not in disabled]
+        return without_disconnected(txs, disabled)

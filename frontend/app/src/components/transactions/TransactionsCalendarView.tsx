@@ -12,6 +12,7 @@ import {
   type FundPortfolioTx,
   type FactoringTx,
   type RealEstateCFTx,
+  type AlternativeTx,
   type DepositTx,
   type CryptoCurrencyTx,
   type MarketForecastTx,
@@ -603,8 +604,10 @@ function DayDetailModal({
       }
       case ProductType.FACTORING:
       case ProductType.REAL_ESTATE_CF:
+      case ProductType.ALTERNATIVE:
       case ProductType.DEPOSIT: {
-        const simpleTx = tx as FactoringTx | RealEstateCFTx | DepositTx
+        const simpleTx = tx as
+          FactoringTx | RealEstateCFTx | AlternativeTx | DepositTx
         return !!(simpleTx.fees || simpleTx.retentions)
       }
       case ProductType.CRYPTO: {
@@ -971,8 +974,10 @@ function DayDetailModal({
 
       case ProductType.FACTORING:
       case ProductType.REAL_ESTATE_CF:
+      case ProductType.ALTERNATIVE:
       case ProductType.DEPOSIT: {
-        const simpleTx = tx as FactoringTx | RealEstateCFTx | DepositTx
+        const simpleTx = tx as
+          FactoringTx | RealEstateCFTx | AlternativeTx | DepositTx
         return (
           <div className="space-y-1 pt-2">
             {grossAmountField}

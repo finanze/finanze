@@ -1,4 +1,5 @@
 import abc
+from collections.abc import Sequence
 from datetime import date
 from typing import Optional
 
@@ -12,18 +13,25 @@ from domain.gains_timeline import (
 
 
 class GainsTimelinePort(metaclass=abc.ABCMeta):
+    """Of the ``disconnected_ids`` only what was entered by hand is read, not what
+    they reported while they were connected."""
+
     @abc.abstractmethod
     async def get_asset_snapshots(
         self,
         assets: list[GainsAssetFilter],
         entity_ids: list[str],
         from_date: Optional[date] = None,
+        disconnected_ids: Sequence[str] = (),
     ) -> list[AssetSnapshot]:
         raise NotImplementedError
 
     @abc.abstractmethod
     async def get_flows(
-        self, assets: list[GainsAssetFilter], entity_ids: list[str]
+        self,
+        assets: list[GainsAssetFilter],
+        entity_ids: list[str],
+        disconnected_ids: Sequence[str] = (),
     ) -> list[GainsFlow]:
         raise NotImplementedError
 
@@ -35,7 +43,10 @@ class GainsTimelinePort(metaclass=abc.ABCMeta):
 
     @abc.abstractmethod
     async def get_settlements(
-        self, assets: list[GainsAssetFilter], entity_ids: list[str]
+        self,
+        assets: list[GainsAssetFilter],
+        entity_ids: list[str],
+        disconnected_ids: Sequence[str] = (),
     ) -> list[GainsSettlement]:
         raise NotImplementedError
 

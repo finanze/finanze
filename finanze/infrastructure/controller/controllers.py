@@ -88,7 +88,9 @@ from domain.use_cases.settle_manual_investment import SettleManualInvestment
 from domain.use_cases.unsettle_manual_investment import (
     UnsettleManualInvestment,
 )
+from domain.use_cases.delete_alternative_valuation import DeleteAlternativeValuation
 from domain.use_cases.delete_manual_historic_entry import DeleteManualHistoricEntry
+from domain.use_cases.save_alternative_valuation import SaveAlternativeValuation
 from domain.use_cases.query_pending_flows import QueryPendingFlows
 from domain.use_cases.get_market_forecast_closed_positions import (
     GetMarketForecastClosedPositions,
@@ -280,6 +282,12 @@ from infrastructure.controller.routes.manual_holdings import (
     get_manual_holding_lots,
     get_manual_holding_transactions,
     trade_manual_position,
+)
+from infrastructure.controller.routes.delete_alternative_valuation import (
+    delete_alternative_valuation,
+)
+from infrastructure.controller.routes.save_alternative_valuation import (
+    save_alternative_valuation,
 )
 from infrastructure.controller.routes.settle_manual_investment import (
     settle_manual_investment,
@@ -556,6 +564,8 @@ async def register_routes(
     get_portfolio_exposure_uc: GetPortfolioExposure,
     set_instrument_exposure_uc: SetInstrumentExposure,
     update_instrument_profiles_uc: UpdateInstrumentProfiles,
+    save_alternative_valuation_uc: SaveAlternativeValuation,
+    delete_alternative_valuation_uc: DeleteAlternativeValuation,
 ):
     @app.route("/api/v1/login", methods=["POST"])
     async def user_login_route():
@@ -969,6 +979,18 @@ async def register_routes(
     async def partial_amortize_manual_investment_route():
         return await partial_amortize_manual_investment(
             partial_amortize_manual_investment_uc
+        )
+
+    @app.route("/api/v1/data/alternatives/valuations", methods=["POST"])
+    async def save_alternative_valuation_route():
+        return await save_alternative_valuation(save_alternative_valuation_uc)
+
+    @app.route(
+        "/api/v1/data/alternatives/valuations/<valuation_id>", methods=["DELETE"]
+    )
+    async def delete_alternative_valuation_route(valuation_id: str):
+        return await delete_alternative_valuation(
+            delete_alternative_valuation_uc, valuation_id
         )
 
     @app.route("/api/v1/historic/<entry_id>/unsettle", methods=["POST"])

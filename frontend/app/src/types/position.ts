@@ -15,6 +15,7 @@ export enum ProductType {
   DEPOSIT = "DEPOSIT",
   FACTORING = "FACTORING",
   REAL_ESTATE_CF = "REAL_ESTATE_CF",
+  ALTERNATIVE = "ALTERNATIVE",
   REAL_ESTATE = "REAL_ESTATE",
   CROWDLENDING = "CROWDLENDING",
   CRYPTO = "CRYPTO",
@@ -216,6 +217,99 @@ export interface RealEstateCFDetail {
   source: DataSource
 }
 
+export enum AlternativeStructure {
+  EQUITY = "EQUITY",
+  LENDING = "LENDING",
+}
+
+export enum AlternativeCategory {
+  STARTUP = "STARTUP",
+  AUDIOVISUAL = "AUDIOVISUAL",
+  ENERGY = "ENERGY",
+  COLLECTIBLE = "COLLECTIBLE",
+  OTHER = "OTHER",
+}
+
+export enum AlternativeState {
+  FUNDING = "FUNDING",
+  ACTIVE = "ACTIVE",
+  PARTIALLY_SOLD = "PARTIALLY_SOLD",
+  LISTED = "LISTED",
+  DISPUTE = "DISPUTE",
+  SOLD = "SOLD",
+  REPAID = "REPAID",
+  FAILED = "FAILED",
+}
+
+export enum AlternativeInterestPayment {
+  AT_MATURITY = "AT_MATURITY",
+  MONTHLY = "MONTHLY",
+  QUARTERLY = "QUARTERLY",
+  SEMIANNUALLY = "SEMIANNUALLY",
+  YEARLY = "YEARLY",
+}
+
+export enum AlternativeValueSource {
+  COST = "COST",
+  VALUATION = "VALUATION",
+}
+
+export interface AlternativeInfo {
+  shares?: number | null
+  // worth of the whole company, not of the stake
+  entry_company_value?: number | null
+  company_value?: number | null
+  tax_relief?: boolean
+  variable_interest?: boolean
+  interest_payment?: AlternativeInterestPayment | null
+}
+
+export interface AlternativeValuation {
+  id: string
+  entity_id: string
+  entity_account_id?: string | null
+  asset_key: string
+  date: string
+  value: number
+  pending_amount: number
+  note?: string | null
+}
+
+export interface AlternativeDetail {
+  id: string
+  name: string
+  structure: AlternativeStructure
+  // an AlternativeCategory or any other name
+  category: string
+  amount: number
+  // capital not recovered yet
+  pending_amount: number
+  market_value: number
+  value_source: AlternativeValueSource
+  value_date?: string | null
+  currency: string
+  start: string
+  last_invest_date?: string | null
+  state: AlternativeState
+  interest_rate?: number | null
+  maturity?: string | null
+  profitability?: number | null
+  info?: AlternativeInfo | null
+  // the same in every update, unlike the id
+  key?: string | null
+  valuations?: AlternativeValuation[]
+  source: DataSource
+}
+
+export interface SaveAlternativeValuationRequest {
+  entity_id: string
+  entity_account_id?: string | null
+  key: string
+  date: string
+  value: number
+  note?: string | null
+}
+
 export interface Accounts {
   entries: Account[]
 }
@@ -246,6 +340,10 @@ export interface FactoringInvestments {
 
 export interface RealEstateCFInvestments {
   entries: RealEstateCFDetail[]
+}
+
+export interface AlternativeInvestments {
+  entries: AlternativeDetail[]
 }
 
 export interface Deposit {
@@ -484,6 +582,7 @@ export type ProductPosition =
   | FundPortfolios
   | FactoringInvestments
   | RealEstateCFInvestments
+  | AlternativeInvestments
   | Deposits
   | Crowdlending
   | CryptoCurrencies
@@ -580,11 +679,20 @@ export interface ShareChangePayload {
   fees?: number
 }
 
+export type AmountChangeKind = "CONTRIBUTION" | "CORRECTION"
+
+/** What a larger amount of an alternative investment already saved means. */
+export interface AmountChangePayload {
+  kind: AmountChangeKind
+  date?: string
+}
+
 /** Per entry choices sent with a manual position save. */
 export interface ManualEntryTxOptions {
   create_transactions?: boolean
   purchases?: ManualPurchasePayload[]
   share_change?: ShareChangePayload
+  amount_change?: AmountChangePayload
 }
 
 export type HoldingProductType =
@@ -885,6 +993,8 @@ export interface DiscardManualSplitRequest extends ManualHoldingRequest {
 export type InvalidTradeReason =
   | "NOT_POSITIVE"
   | "IN_FUTURE"
+  | "BEFORE_PURCHASE"
+  | "BEFORE_LAST_MOVEMENT"
   | "BEFORE_FIRST_RECORD"
   | "SALE_BEFORE_FIRST_RECORD"
   | "UNCONFIRMED"

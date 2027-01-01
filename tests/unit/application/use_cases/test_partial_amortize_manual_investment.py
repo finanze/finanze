@@ -5,6 +5,9 @@ from uuid import uuid4
 import pytest
 from dateutil.tz import tzlocal
 
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from application.use_cases.partial_amortize_manual_investment import (
     PartialAmortizeManualInvestmentImpl,
 )
@@ -132,6 +135,7 @@ def _build_uc(entity, position):
         virtual_import_registry=registry,
         snapshot_writer=snapshot_writer,
         transaction_handler_port=_make_transaction_handler(),
+        valuation_ledger=AsyncMock(spec=AlternativeValuationLedger),
     )
     return uc, {
         "transaction_port": transaction_port,

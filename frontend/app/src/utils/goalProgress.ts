@@ -20,6 +20,7 @@ export const GOAL_PRODUCT_TYPES: ReadonlySet<ProductType> = new Set([
   ProductType.DEPOSIT,
   ProductType.FACTORING,
   ProductType.REAL_ESTATE_CF,
+  ProductType.ALTERNATIVE,
 ])
 
 export const CONTRIBUTED_GOAL_PRODUCT_TYPES: ReadonlySet<ProductType> = new Set(

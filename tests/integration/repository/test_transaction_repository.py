@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from domain.dezimal import Dezimal
 from domain.entity import Entity, EntityOrigin, EntityType
 from domain.fetch_record import DataSource
-from domain.global_position import ProductType
+from domain.global_position import ProductType, UnreadProduct
 from domain.transactions import (
     AccountTx,
     AccountTxSelection,
@@ -752,12 +752,33 @@ async def test_rename_investments_only_touches_the_given_account(setup):
     }
 
 
+def _unread(product_type, *read):
+    return UnreadProduct(product_type, RuntimeError(), set(read))
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("only_refs", "left"),
-    [(None, []), (set(), ["a", "b", "c"]), ({"a", "c", "unknown"}, ["b"])],
+    ("conditions", "left"),
+    [
+        ({}, []),
+        ({"only_refs": set()}, ["a", "b", "c"]),
+        ({"only_refs": {"a", "c", "unknown"}}, ["b"]),
+        ({"unread": [_unread(ProductType.REAL_ESTATE_CF)]}, ["a", "b"]),
+        ({"unread": [_unread(ProductType.REAL_ESTATE_CF, "a")]}, ["b"]),
+        ({"unread": [_unread(ProductType.ALTERNATIVE)]}, []),
+        (
+            {
+                "unread": [
+                    _unread(ProductType.ALTERNATIVE),
+                    _unread(ProductType.REAL_ESTATE_CF, "b"),
+                ],
+                "only_refs": {"b", "c"},
+            },
+            ["a"],
+        ),
+    ],
 )
-async def test_deletes_the_transactions_of_an_account(setup, only_refs, left):
+async def test_deletes_the_transactions_of_an_account(setup, conditions, left):
     repository, connection = setup
     entity = Entity(
         id=uuid4(),
@@ -817,7 +838,7 @@ async def test_deletes_the_transactions_of_an_account(setup, only_refs, left):
         )
     )
 
-    await repository.delete_by_entity_account_id(account_id, only_refs=only_refs)
+    await repository.delete_by_entity_account_id(account_id, **conditions)
 
     assert await repository.get_refs_by_entity_account(account_id) == set(left)
     assert await repository.get_refs_by_entity_account(other_account_id) == {"a"}

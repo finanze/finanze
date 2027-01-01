@@ -70,6 +70,7 @@
     "depositsInvestments": "Depositi",
     "factoringInvestments": "Factoring",
     "realEstateCfInvestments": "Crowdfunding Immobiliare",
+    "alternativesInvestments": "Alternativi",
     "cryptoInvestments": "Crypto",
     "marketForecast": "Previsione di Mercato",
     "distributionByEntity": "Distribuzione per Entità",
@@ -84,6 +85,7 @@
     "deposits": "Depositi",
     "factoring": "Factoring",
     "realEstateCf": "Crowdfunding Immobiliare",
+    "alternatives": "Alternativi",
     "search": "Cerca...",
     "copy": "Copia",
     "copied": "Copiato",
@@ -355,6 +357,102 @@
       "sortInvested": "Importo"
     }
   },
+  "alternatives": {
+    "form": "Forma dell'investimento",
+    "stakes": "Partecipazioni",
+    "loans": "Prestiti",
+    "stakesPartlyAtCost": "{total}, di cui {cost} al costo",
+    "toPayBack": "{total} da rimborsare",
+    "byCategory": "Per categoria",
+    "atCost": "al costo",
+    "valuedOn": "Valutata il {date}",
+    "neverValued": "Mai valutata dopo l'acquisto",
+    "dueOn": "scade il {date}",
+    "closedOn": "Conclusa il {date}",
+    "variable": "variabile",
+    "collected": "Incassato",
+    "collectedAmount": "{amount} incassati",
+    "nothingCollected": "ancora nessun incasso",
+    "gain": "Guadagno",
+    "multiple": "Multiplo",
+    "investedOn": "Data dell'investimento",
+    "annualInterest": "Interesse annuo",
+    "interestPayment": "Pagamento degli interessi",
+    "shares": "Quote",
+    "entryCompanyValue": "Azienda all'ingresso",
+    "companyValue": "Azienda oggi",
+    "taxRelief": "Detrazione fiscale",
+    "taxReliefUntil": "Da mantenere fino al {date} (3 anni in Spagna)",
+    "valuations": "Valutazioni",
+    "noteless": "Valore annotato",
+    "purchasePrice": "Prezzo di acquisto",
+    "contributions": "Versamenti",
+    "payments": "Incassi",
+    "soldUntold": "{entity} la dà per venduta, ma non conosce l'importo. Indicalo sul suo sito e si chiuderà alla prossima sincronizzazione.",
+    "states": {
+      "FUNDING": "In raccolta",
+      "ACTIVE": "In corso",
+      "PARTIALLY_SOLD": "Venduta in parte",
+      "LISTED": "Quotata in borsa",
+      "DISPUTE": "In contenzioso",
+      "SOLD": "Venduta",
+      "REPAID": "Rimborsato",
+      "FAILED": "Fallita",
+      "DEFAULTED": "Insoluto"
+    },
+    "actions": {
+      "updateValue": "Aggiorna valore",
+      "sell": "Registra vendita",
+      "lose": "Segna come persa",
+      "recordPayment": "Registra incasso"
+    },
+    "valuation": {
+      "title": "Aggiorna valore",
+      "value": "Valore della tua quota",
+      "date": "Data",
+      "note": "Nota",
+      "notePlaceholder": "Ultimo round",
+      "equivalent": "Equivale a {multiple} rispetto ai {invested} investiti.",
+      "equivalentCollected": "Equivale a {multiple} rispetto ai {invested} investiti, contando i {collected} già incassati.",
+      "companyHint": "Il valore dell'azienda è passato da {before} a {now}.",
+      "useMultiple": "Usa {multiple}",
+      "dilution": "Se ci sono stati nuovi round, la tua quota si è diluita e vale meno.",
+      "success": "Valore aggiornato",
+      "error": "Impossibile aggiornare il valore",
+      "invalid": "Inserisci un valore e una data validi",
+      "beforePurchase": "La data è precedente all'investimento"
+    },
+    "deleteValuation": {
+      "action": "Elimina valutazione",
+      "title": "Elimina valutazione",
+      "message": "Il valore tornerà a essere quello della valutazione precedente o, in mancanza, il prezzo di acquisto.",
+      "success": "Valutazione eliminata",
+      "error": "Impossibile eliminare la valutazione"
+    },
+    "sale": {
+      "title": "Registra vendita",
+      "portion": "Che cosa hai venduto",
+      "whole": "Tutto",
+      "part": "Una parte",
+      "amount": "Importo della vendita",
+      "remaining": "Valore di ciò che conservi",
+      "remainingHint": "È il valore attuale meno quanto hai incassato. Cambialo se il prezzo di vendita ne indica un altro.",
+      "date": "Data di vendita",
+      "confirm": "Registra",
+      "success": "Vendita registrata",
+      "error": "Impossibile registrare la vendita",
+      "invalidAmount": "Inserisci un importo valido",
+      "invalidRemaining": "Indica quanto vale ciò che conservi"
+    },
+    "loss": {
+      "title": "Segna come persa",
+      "message": "Non viene eliminata: passa tra gli investimenti completati, con una perdita di {amount}. Potrai annullare da lì.",
+      "date": "Data",
+      "confirm": "Segna come persa",
+      "success": "Investimento segnato come perso",
+      "error": "Impossibile chiudere l'investimento"
+    }
+  },
   "marketForecast": {
     "untitledMarket": "Mercato senza titolo",
     "chartPreviewUnavailable": "L'anteprima del grafico non è disponibile per questa previsione di mercato.",
@@ -563,6 +661,7 @@
     "INCOMPLETE_DATA_NEVER": "mai",
     "PARTIALLY_COMPLETED": "Non tutte le fonti sono state caricate correttamente per {entity}.",
     "PARTIALLY_COMPLETED_FEATURES": "Alcune funzionalità non sono state caricate per {entity}: {features}.",
+    "PARTIALLY_COMPLETED_PRODUCTS": "Alcuni dati di questi prodotti di {entity} non sono stati caricati: {products}. I dati che avevi già sono stati mantenuti.",
     "OLD_TXS_MAIN_DEVICE_SIGNATURE_REQUIRED": "{entity} non ha consentito di recuperare i movimenti più vecchi di 3 mesi. Richiedili prima nell'app di {entity} sul tuo dispositivo principale, approva la firma lì e aggiorna di nuovo.",
     "COOLDOWN_WITH_WAIT": "Attendi {time} prima di riprovare con {entity}.",
     "DISABLED": "Importazione dati disabilitata nelle impostazioni.",
@@ -2532,6 +2631,7 @@
         "average_balance": "Saldo medio",
         "average_buy_price": "Prezzo medio di acquisto",
         "business_type": "Tipo di attività",
+        "category": "Categoria",
         "creation": "Data di creazione",
         "current_installment": "Rata attuale",
         "currency": "Valuta",
@@ -2585,6 +2685,7 @@
         "since": "Da",
         "start": "Data di inizio",
         "state": "Stato",
+        "structure": "Forma",
         "subtype": "Sottotipo",
         "target": "Destinazione",
         "target_name": "Nome destinazione",
@@ -3248,6 +3349,7 @@
       "STOCK_ETF": "Azione/ETF",
       "FACTORING": "Factoring",
       "REAL_ESTATE_CF": "Crowdfunding Immobiliare",
+      "ALTERNATIVE": "Alternativi",
       "REAL_ESTATE": "Immobiliare",
       "REAL_ESTATE_RESIDENCE": "Residenza",
       "DEPOSIT": "Deposito",
@@ -3260,6 +3362,24 @@
       "DERIVATIVE": "Derivato",
       "CREDIT": "Credito",
       "MARKET_FORECAST": "Market Forecast"
+    },
+    "alternativeStructure": {
+      "EQUITY": "Partecipazione",
+      "LENDING": "Prestito"
+    },
+    "alternativeCategory": {
+      "STARTUP": "Startup",
+      "AUDIOVISUAL": "Audiovisivo",
+      "ENERGY": "Energia",
+      "COLLECTIBLE": "Oggetti da collezione",
+      "OTHER": "Altro"
+    },
+    "alternativeInterestPayment": {
+      "AT_MATURITY": "Alla scadenza",
+      "MONTHLY": "Mensile",
+      "QUARTERLY": "Trimestrale",
+      "SEMIANNUALLY": "Semestrale",
+      "YEARLY": "Annuale"
     },
     "assetType": {
       "EQUITY": "Azionario",
@@ -4348,6 +4468,51 @@
           "state": "Stato"
         }
       },
+      "alternatives": {
+        "title": "Alternativi manuali",
+        "description": "Segui startup, prestiti a progetti e altri investimenti fuori dai mercati.",
+        "add": "Aggiungi",
+        "empty": {
+          "title": "Nessun investimento alternativo manuale",
+          "description": "Aggiungine uno per seguirne il valore e gli incassi."
+        },
+        "form": {
+          "createTitle": "Aggiungi alternativo",
+          "createDescription": "Indica in che cosa hai investito e quanto.",
+          "editTitle": "Modifica alternativo",
+          "editDescription": "Aggiorna i dati dell'investimento. Il valore si cambia dalla sua scheda."
+        },
+        "fields": {
+          "structure": "Forma",
+          "stakeHint": "Una parte di un'azienda o di un progetto, il cui valore cambia.",
+          "loanHint": "Denaro che ti viene rimborsato con gli interessi.",
+          "category": "Categoria",
+          "categoryName": "Nome della categoria (facoltativo)",
+          "categoryNamePlaceholder": "Per esempio, agricoltura",
+          "amount": "Importo investito",
+          "start": "Data dell'investimento",
+          "marketValue": "Valore attuale (facoltativo)",
+          "marketValueHint": "Se lo lasci vuoto, vale quanto hai investito.",
+          "interestRate": "Interesse annuo",
+          "shares": "Numero di quote",
+          "taxRelief": "Con detrazione fiscale",
+          "entryCompanyValue": "Valore dell'azienda all'ingresso",
+          "companyValue": "Valore attuale dell'azienda",
+          "maturity": "Scadenza",
+          "recovered": "Capitale già rimborsato",
+          "interestPayment": "Pagamento degli interessi",
+          "variableInterest": "Con interesse variabile"
+        },
+        "amountChange": {
+          "label": "I {amount} in più sono",
+          "contribution": "Un nuovo versamento",
+          "correction": "Una correzione",
+          "contributionHint": "Viene registrato come un altro investimento di quel giorno.",
+          "correctionHint": "Corregge l'investimento già registrato, anche nei grafici.",
+          "date": "Data del versamento",
+          "choose": "Scegli una delle due"
+        }
+      },
       "toasts": {
         "saveSuccess": "Posizioni manuali salvate con successo.",
         "saveError": "Non siamo riusciti a salvare le posizioni manuali. Riprova.",
@@ -4418,6 +4583,8 @@
           "generic": "Questa operazione non può essere registrata.",
           "NOT_POSITIVE": "La quantità deve essere maggiore di zero e prezzo e commissioni non possono essere negativi.",
           "IN_FUTURE": "La data non può essere successiva a oggi.",
+          "BEFORE_PURCHASE": "La data è precedente al {date}, quando è stato fatto l'investimento.",
+          "BEFORE_LAST_MOVEMENT": "Non può finire prima del suo ultimo movimento, del {date}.",
           "BEFORE_FIRST_RECORD": "Le operazioni che modificano questa posizione devono avere una data successiva al {date}, quando è stata salvata per la prima volta. Aggiungi gli acquisti precedenti con Completa lo storico.",
           "SALE_BEFORE_FIRST_RECORD": "Una vendita non può essere precedente al {date}, quando questa posizione è stata salvata per la prima volta.",
           "UNCONFIRMED": "Nessuna posizione salvata mostra l'operazione del {date}, quindi i suoi guadagni non potrebbero mai essere contati. Fai in modo che modifichi anche la posizione (Compra ancora, Vendi o «Aggiorna anche») oppure datala al giorno in cui è cambiata la quantità.",

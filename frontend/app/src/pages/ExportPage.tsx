@@ -191,6 +191,7 @@ const AVAILABLE_POSITION_OPTIONS = [
   ProductType.CRYPTO,
   ProductType.DEPOSIT,
   ProductType.REAL_ESTATE_CF,
+  ProductType.ALTERNATIVE,
 ] as const
 
 const AVAILABLE_TRANSACTION_PRODUCTS = [
@@ -200,12 +201,14 @@ const AVAILABLE_TRANSACTION_PRODUCTS = [
   ProductType.FUND_PORTFOLIO,
   ProductType.FACTORING,
   ProductType.REAL_ESTATE_CF,
+  ProductType.ALTERNATIVE,
   ProductType.DEPOSIT,
   ProductType.CRYPTO,
 ] as const
 
 const AVAILABLE_HISTORIC_PRODUCTS = [
   ProductType.REAL_ESTATE_CF,
+  ProductType.ALTERNATIVE,
   ProductType.FACTORING,
 ] as const
 
@@ -218,6 +221,7 @@ const AVAILABLE_IMPORT_POSITION_OPTIONS = [
   ProductType.FACTORING,
   ProductType.DEPOSIT,
   ProductType.REAL_ESTATE_CF,
+  ProductType.ALTERNATIVE,
 ] as const
 
 const AVAILABLE_IMPORT_TRANSACTION_PRODUCTS = [
@@ -227,6 +231,7 @@ const AVAILABLE_IMPORT_TRANSACTION_PRODUCTS = [
   ProductType.FUND_PORTFOLIO,
   ProductType.FACTORING,
   ProductType.REAL_ESTATE_CF,
+  ProductType.ALTERNATIVE,
   ProductType.DEPOSIT,
   ProductType.CRYPTO,
 ] as const
@@ -290,6 +295,7 @@ const POSITION_DATE_FIELDS_BY_PRODUCT: Partial<
   [ProductType.DEPOSIT]: ["maturity"],
   [ProductType.FACTORING]: ["maturity"],
   [ProductType.REAL_ESTATE_CF]: ["maturity", "extended_maturity"],
+  [ProductType.ALTERNATIVE]: ["maturity"],
 }
 
 const POSITION_DATETIME_FIELDS_BY_PRODUCT: Partial<
@@ -298,6 +304,7 @@ const POSITION_DATETIME_FIELDS_BY_PRODUCT: Partial<
   [ProductType.DEPOSIT]: ["creation"],
   [ProductType.FACTORING]: ["start", "last_invest_date"],
   [ProductType.REAL_ESTATE_CF]: ["start", "last_invest_date"],
+  [ProductType.ALTERNATIVE]: ["start", "last_invest_date"],
 }
 
 const HISTORIC_DATE_FIELDS_BY_PRODUCT: Partial<
@@ -305,6 +312,7 @@ const HISTORIC_DATE_FIELDS_BY_PRODUCT: Partial<
 > = {
   [ProductType.FACTORING]: ["maturity"],
   [ProductType.REAL_ESTATE_CF]: ["maturity", "extended_maturity"],
+  [ProductType.ALTERNATIVE]: ["maturity"],
 }
 
 const HISTORIC_DATETIME_FIELDS = [
@@ -323,6 +331,7 @@ const TRANSACTION_DATETIME_FIELDS_BY_PRODUCT: Partial<
   [ProductType.FUND_PORTFOLIO]: ["date"],
   [ProductType.FACTORING]: ["date"],
   [ProductType.REAL_ESTATE_CF]: ["date"],
+  [ProductType.ALTERNATIVE]: ["date"],
   [ProductType.DEPOSIT]: ["date"],
 }
 
@@ -387,6 +396,7 @@ const QUICK_EXPORT_POSITION_PRIORITY: readonly ProductType[] = [
   ProductType.CRYPTO,
   ProductType.DEPOSIT,
   ProductType.REAL_ESTATE_CF,
+  ProductType.ALTERNATIVE,
   ProductType.FACTORING,
   ProductType.LOAN,
   ProductType.CARD,

@@ -1,5 +1,6 @@
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date, datetime
 from typing import Optional
@@ -79,6 +80,8 @@ _FLOW_COLUMNS = (
     "asset_key",
     "portfolio_name",
     "equity_type",
+    "closed_on",
+    "told_order",
 )
 
 
@@ -136,10 +139,18 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         assets: list[GainsAssetFilter],
         entity_ids: list[str],
         from_date: Optional[date] = None,
+        disconnected_ids: Sequence[str] = (),
     ) -> list[AssetSnapshot]:
         if not entity_ids:
             return []
-        real_snapshots = await self._load_real_snapshots(entity_ids, from_date)
+        real_snapshots = await self._load_real_snapshots(
+            [
+                entity_id
+                for entity_id in entity_ids
+                if entity_id not in disconnected_ids
+            ],
+            from_date,
+        )
         import_rows = await self._load_batched_import_rows(entity_ids)
         position_ids = set(real_snapshots)
         position_ids.update(
@@ -161,7 +172,10 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         return snapshots
 
     async def get_flows(
-        self, assets: list[GainsAssetFilter], entity_ids: list[str]
+        self,
+        assets: list[GainsAssetFilter],
+        entity_ids: list[str],
+        disconnected_ids: Sequence[str] = (),
     ) -> list[GainsFlow]:
         product_types = self._product_types(assets)
         selected_crypto_wallet_ids = self._selected_crypto_wallet_ids(assets)
@@ -170,8 +184,9 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         sql = GainsTimelineQueries.GET_FLOWS.value.format(
             product_types=", ".join("?" for _ in product_types),
             entity_ids=", ".join("?" for _ in entity_ids),
+            disconnected_ids=", ".join("?" for _ in disconnected_ids),
         )
-        params = [*product_types, *entity_ids]
+        params = [*product_types, *entity_ids, *disconnected_ids]
         async with self._db_client.read() as cursor:
             await cursor.execute(
                 f"SELECT {_packed(_FLOW_COLUMNS)} FROM ({sql}) ORDER BY date ASC",
@@ -207,6 +222,8 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 name=row["asset_name"] or None,
                 entity_id=row["entity_id"],
                 source=DataSource(row["source"]),
+                closed_on=_parse_date(row["closed_on"]),
+                told_order=row["told_order"],
             )
             for row in rows
             if (asset_key := self._flow_asset_key(row, deposit_terms))
@@ -315,27 +332,37 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
         ]
 
     async def get_settlements(
-        self, assets: list[GainsAssetFilter], entity_ids: list[str]
+        self,
+        assets: list[GainsAssetFilter],
+        entity_ids: list[str],
+        disconnected_ids: Sequence[str] = (),
     ) -> list[GainsSettlement]:
         product_types = sorted(
             {
                 asset.product_type.value
                 for asset in assets
                 if asset.product_type
-                in {ProductType.FACTORING, ProductType.REAL_ESTATE_CF}
+                in {
+                    ProductType.FACTORING,
+                    ProductType.REAL_ESTATE_CF,
+                    ProductType.ALTERNATIVE,
+                }
             }
         )
         if not product_types or not entity_ids:
             return []
         product_placeholders = ", ".join("?" for _ in product_types)
         entity_placeholders = ", ".join("?" for _ in entity_ids)
+        disconnected_placeholders = ", ".join("?" for _ in disconnected_ids)
         sql = (
             GainsTimelineQueries.GET_SETTLEMENTS_BASE.value
             + f" AND h.product_type IN ({product_placeholders})"
             + f" AND h.entity_id IN ({entity_placeholders})"
+            + f" AND (h.entity_id NOT IN ({disconnected_placeholders})"
+            + " OR h.source <> 'REAL')"
             + " ORDER BY date ASC"
         )
-        params = [*product_types, *entity_ids]
+        params = [*product_types, *entity_ids, *disconnected_ids]
         async with self._db_client.read() as cursor:
             await cursor.execute(sql, tuple(params))
             rows = await cursor.fetchall()
@@ -363,6 +390,8 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
     async def _load_real_snapshots(
         self, entity_ids: list[str], from_date: Optional[date] = None
     ) -> dict[str, AssetSnapshot]:
+        if not entity_ids:
+            return {}
         placeholders = ", ".join("?" for _ in entity_ids)
         sql = (
             GainsTimelineQueries.GET_REAL_SNAPSHOTS_BASE.value
@@ -657,14 +686,19 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 entry["positions"][row["entity_id"]].append(row["gp_id"])
 
         known_entities: dict[str, set[str]] = defaultdict(set)
+        # saving another entity repeats the last positions of the rest
+        saved_on: dict[str, date] = {}
         snapshots: list[AssetSnapshot] = []
         for entry in sorted(imports.values(), key=lambda item: item["moment"]):
             source = entry["source"]
             positions: dict[str, list[str]] = entry["positions"]
+            today = entry["moment"].date()
             for entity_id in sorted(known_entities[source] | set(positions)):
                 values: list[AssetValuation] = []
-                for position_id in positions.get(entity_id, []):
+                position_ids = positions.get(entity_id, [])
+                for position_id in position_ids:
                     values.extend(valuations.get(position_id, []))
+                    saved_on.setdefault(position_id, today)
                 snapshots.append(
                     AssetSnapshot(
                         holder=_virtual_holder(source, entity_id),
@@ -672,6 +706,10 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                         valuations=values,
                         entity_id=entity_id,
                         source=DataSource(source),
+                        saved_on=max(
+                            (saved_on[position_id] for position_id in position_ids),
+                            default=today,
+                        ),
                     )
                 )
             known_entities[source].update(positions)

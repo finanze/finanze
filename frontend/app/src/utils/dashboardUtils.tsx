@@ -29,6 +29,7 @@ import {
   ChartCandlestick,
   TrendingUpDown,
   Gift,
+  Rocket,
 } from "lucide-react"
 import { TxType } from "@/types/transactions"
 import { AccountType, ProductType } from "@/types/position"
@@ -40,6 +41,7 @@ export const ASSET_TYPE_TO_COLOR_MAP: Record<string, string> = {
   REAL_ESTATE_CF: "#10b981", // Equivalent to text-green-500
   REAL_ESTATE: "#059669", // Tailwind emerald-600
   REAL_ESTATE_RESIDENCE: "#047857", // Tailwind emerald-700
+  ALTERNATIVE: "#b45309", // Equivalent to text-amber-700
   FACTORING: "#f59e0b", // Equivalent to text-amber-500
   DEPOSIT: "#8b5cf6", // Equivalent to text-purple-500
   CASH: "#6b7280", // Equivalent to text-gray-500
@@ -101,6 +103,10 @@ export function getIconForAssetType(
           className={getIconClass("text-green-500")}
           style={iconStyle}
         />
+      )
+    case "ALTERNATIVE":
+      return (
+        <Rocket className={getIconClass("text-amber-700")} style={iconStyle} />
       )
     case "REAL_ESTATE":
       return (
@@ -268,6 +274,8 @@ export const getProductTypeColor = (type: ProductType): string => {
       return "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-100"
     case ProductType.REAL_ESTATE_CF:
       return "bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-100"
+    case ProductType.ALTERNATIVE:
+      return "bg-yellow-100 text-yellow-900 dark:bg-yellow-950 dark:text-yellow-100"
     case ProductType.FUND_PORTFOLIO:
       return "bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-900 dark:text-fuchsia-100"
     case ProductType.BOND:

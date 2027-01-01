@@ -29,6 +29,9 @@ from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.ports.transaction_label_port import TransactionLabelPort
 from application.ports.transaction_labeler import TransactionLabeler
 from application.ports.transaction_port import TransactionPort
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from dateutil.tz import tzlocal
 from domain import native_entities
 from domain.dezimal import Dezimal
@@ -53,18 +56,24 @@ from domain.fetch_result import (
     FetchStage,
 )
 from domain.global_position import (
+    AlternativeDetail,
+    AlternativeState,
     FactoringDetail,
     GlobalPosition,
     HistoricalPosition,
+    PartialPosition,
     ProductType,
     RealEstateCFDetail,
+    UnreadProduct,
 )
 from domain.investment_returns import compute_return_values as _compute_return_values
 from domain.loan_calculator import LoanCalculationParams
 from domain.historic import (
+    AlternativeEntry,
     BaseHistoricEntry,
     FactoringEntry,
     Historic,
+    HistoricState,
     RealEstateCFEntry,
 )
 from domain.stock_identity import stock_corrections
@@ -197,6 +206,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
         transaction_labeler: TransactionLabeler,
         stock_identity_port: StockIdentityPort,
         error_reporter: Optional[ErrorReporterPort] = None,
+        valuation_ledger: Optional[AlternativeValuationLedger] = None,
     ):
         self._position_port = position_port
         self._auto_contr_repository = auto_contr_port
@@ -220,6 +230,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
         self._transaction_label_port = transaction_label_port
         self._transaction_labeler = transaction_labeler
         self._stock_identity_port = stock_identity_port
+        self._valuation_ledger = valuation_ledger
 
         self._locks: dict[UUID, Lock] = {}
 
@@ -431,6 +442,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
         transactions = None
         historic = None
         transactions_ok = False
+        unread: List[tuple[Feature, UnreadProduct]] = []
 
         try:
             exclusions = await self._load_exclusions()
@@ -440,6 +452,8 @@ class FetchFinancialDataImpl(FetchFinancialData):
                         entity, specific_fetcher, entity_account_id, exclusions
                     )
                     completed.append(Feature.POSITION)
+                    if isinstance(position, PartialPosition):
+                        unread += [(Feature.POSITION, p) for p in position.unread]
                 except Exception as e:
                     self._log.exception(e)
                     failed.append(Feature.POSITION)
@@ -465,6 +479,10 @@ class FetchFinancialDataImpl(FetchFinancialData):
                     )
                     completed.append(Feature.TRANSACTIONS)
                     transactions_ok = True
+                    if transactions:
+                        unread += [
+                            (Feature.TRANSACTIONS, p) for p in transactions.unread
+                        ]
                 except Exception as e:
                     self._log.exception(e)
                     failed.append(Feature.TRANSACTIONS)
@@ -473,10 +491,11 @@ class FetchFinancialDataImpl(FetchFinancialData):
 
             if Feature.HISTORIC in features and transactions_ok and transactions:
                 try:
-                    historic = await self._fetch_and_store_historic(
+                    historic, unread_historic = await self._fetch_and_store_historic(
                         entity, specific_fetcher, entity_account_id
                     )
                     completed.append(Feature.HISTORIC)
+                    unread += [(Feature.HISTORIC, p) for p in unread_historic]
                 except Exception as e:
                     self._log.exception(e)
                     failed.append(Feature.HISTORIC)
@@ -514,6 +533,19 @@ class FetchFinancialDataImpl(FetchFinancialData):
                     if not _is_blocked(error):
                         self._report(error, entity, tags={"feature": feature.value})
                 details["failedFeatures"] = [feature.value for feature in failed]
+            if unread:
+                for feature, product in unread:
+                    self._report(
+                        product.error,
+                        entity,
+                        tags={
+                            "feature": feature.value,
+                            "product": product.product_type.value,
+                        },
+                    )
+                details["failedProducts"] = list(
+                    dict.fromkeys(product.product_type.value for _, product in unread)
+                )
             if blocked:
                 details["blocked"] = True
 
@@ -524,7 +556,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
                 if old_txs_result:
                     return old_txs_result
 
-            if failed:
+            if failed or unread:
                 return FetchResult(
                     FetchResultCode.PARTIALLY_COMPLETED, data=data, details=details
                 )
@@ -670,6 +702,15 @@ class FetchFinancialDataImpl(FetchFinancialData):
             old_position_id = await self._position_port.get_latest_real_position_id(
                 position.entity_account_id
             )
+        if old_position_id and isinstance(position, PartialPosition):
+            await self._keep_unread_holdings(position, old_position_id)
+
+        if self._valuation_ledger is not None:
+            await self._valuation_ledger.apply(
+                entity.id,
+                entity_account_id,
+                position.products.get(ProductType.ALTERNATIVE),
+            )
 
         async with self._transaction_handler_port.start():
             await self._position_port.save(position)
@@ -679,6 +720,29 @@ class FetchFinancialDataImpl(FetchFinancialData):
                 entity.id, [Feature.POSITION], entity_account_id
             )
         return position
+
+    async def _keep_unread_holdings(
+        self, position: PartialPosition, old_position_id: UUID
+    ):
+        if not position.unread:
+            return
+        old_position = await self._position_port.get_by_id(old_position_id)
+        if not old_position:
+            return
+        for unread in position.unread:
+            held = old_position.products.get(unread.product_type)
+            kept = [
+                replace(entry, id=uuid4())
+                for entry in (held.entries if held else [])
+                if entry.name not in unread.read
+            ]
+            if not kept:
+                continue
+            products = position.products.get(unread.product_type)
+            if products:
+                products.entries = [*products.entries, *kept]
+            else:
+                position.products[unread.product_type] = type(held)(kept)
 
     async def _correct_stock_identities(self, entity: Entity):
         """Not every fetch gets the ISIN of a stock or whether it is an ETF, and
@@ -771,6 +835,10 @@ class FetchFinancialDataImpl(FetchFinancialData):
                         entity_account_id,
                         only_refs={tx.ref for tx in [*investment_txs, *account_txs]},
                     )
+                elif transactions and transactions.unread:
+                    await self._transaction_port.delete_by_entity_account_id(
+                        entity_account_id, unread=transactions.unread
+                    )
                 else:
                     await self._transaction_port.delete_by_entity_account_id(
                         entity_account_id
@@ -823,7 +891,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
         entity: Entity,
         specific_fetcher: FinancialEntityFetcher,
         entity_account_id: UUID,
-    ) -> Historic:
+    ) -> tuple[Historic, list[UnreadProduct]]:
         historical_position = await specific_fetcher.historical_position()
         historic_entries = await self.build_historic(
             entity,
@@ -834,12 +902,14 @@ class FetchFinancialDataImpl(FetchFinancialData):
         historic = Historic(historic_entries)
 
         async with self._transaction_handler_port.start():
-            await self._historic_port.delete_by_entity_account_id(entity_account_id)
+            await self._historic_port.delete_by_entity_account_id(
+                entity_account_id, unread=historical_position.unread
+            )
             await self._historic_port.save(historic.entries)
             await self._update_last_fetch(
                 entity.id, [Feature.HISTORIC], entity_account_id
             )
-        return historic
+        return historic, historical_position.unread
 
     def _compute_historic_entry(
         self, entity, inv, txs_by_name, entity_account_id: UUID = None
@@ -854,6 +924,8 @@ class FetchFinancialDataImpl(FetchFinancialData):
             inv = RealEstateCFDetail(**inv)
         elif product_type == ProductType.FACTORING:
             inv = FactoringDetail(**inv)
+        elif product_type == ProductType.ALTERNATIVE:
+            inv = AlternativeDetail(**inv)
         else:
             self._log.warning(
                 f"Skipping investment with unsupported product type {product_type}"
@@ -870,6 +942,13 @@ class FetchFinancialDataImpl(FetchFinancialData):
             if (not hasattr(inv, "pending_amount") or inv.pending_amount == 0)
             else None
         )
+        state = inv.state
+        if isinstance(inv, AlternativeDetail):
+            if inv.ended and inv.state != AlternativeState.FAILED:
+                effective_maturity = last_return_tx or inv.ended
+            else:
+                effective_maturity = inv.ended
+            state = self._alternative_historic_state(inv)
 
         historic_entry_base = {
             "id": uuid4(),
@@ -885,7 +964,7 @@ class FetchFinancialDataImpl(FetchFinancialData):
             "fees": fees,
             "retentions": retentions,
             "interests": interests,
-            "state": inv.state,
+            "state": state,
             "entity": entity,
             "product_type": product_type,
             "related_txs": related_inv_txs,
@@ -911,7 +990,25 @@ class FetchFinancialDataImpl(FetchFinancialData):
                 type=inv.type,
             )
 
+        elif product_type == ProductType.ALTERNATIVE:
+            return AlternativeEntry(
+                **historic_entry_base,
+                structure=inv.structure,
+                category=inv.category,
+                interest_rate=inv.interest_rate,
+                maturity=inv.maturity,
+                info=inv.info,
+            )
+
         return None
+
+    @staticmethod
+    def _alternative_historic_state(inv: AlternativeDetail) -> str:
+        if inv.ended is None:
+            return inv.state.value
+        if inv.state == AlternativeState.FAILED:
+            return HistoricState.DEFAULTED.value
+        return HistoricState.COMPLETED.value
 
     async def build_historic(
         self,
