@@ -485,6 +485,7 @@
     "inAppConfirmationTitle": "Confirma el inicio de sesión en",
     "inAppConfirmationMessage": "Abre la app de la institución en tu teléfono y confirma la solicitud de inicio de sesión.",
     "inAppOldTxsConfirmationMessage": "Abre la app de la institución en tu teléfono y confirma la solicitud para acceder a los movimientos antiguos.",
+    "inAppOldTxsNextConfirmationMessage": "Los movimientos hasta el {date} ya están guardados. Confirma la siguiente solicitud en la app de la institución para continuar, o cancela y sigue otro día desde esa fecha.",
     "challengeTitle": "Verificación de seguridad de",
     "challengeMessage": "Por favor, completa la verificación de seguridad para continuar.",
     "cloudRestore": {
@@ -726,6 +727,7 @@
     "twoFactorOldTxs": "Incluir movimientos antiguos de cuentas",
     "twoFactorOldTxsDescription": "Obtiene movimientos de cuentas más allá del límite habitual de 3 meses. Se pedirá un código de verificación adicional al final.",
     "twoFactorOldTxsEntityDescription": {
+      "e0000000-0000-0000-0000-000000000001": "Obtiene movimientos de cuentas más allá del límite habitual de 3 meses. MyInvestor los entrega por partes: tendrás que aprobar una solicitud en su app por cada 200 movimientos, aproximadamente. Puedes cancelar y seguir otro día.",
       "e0000000-0000-0000-0000-000000000011": "Obtiene movimientos de cuentas más allá del límite habitual de 3 meses. Antes de actualizar, solicita los movimientos de más de 3 meses en la app de Cajamar de tu dispositivo principal y aprueba la firma allí."
     },
     "twoFactorOldTxsSkipped": "Se han omitido los movimientos antiguos de cuentas de {entity}",
