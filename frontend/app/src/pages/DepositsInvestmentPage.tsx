@@ -6,6 +6,7 @@ import { useFinancialData } from "@/context/FinancialDataContext"
 import { useAppContext } from "@/context/AppContext"
 import { Card, CardContent } from "@/components/ui/Card"
 import { EmptyState } from "@/components/ui/EmptyState"
+import { BADGE_BUTTON_CLASS } from "@/components/ui/badgeButton"
 import { Button } from "@/components/ui/Button"
 import { SortControl } from "@/components/ui/SortControl"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
@@ -869,9 +870,12 @@ function DepositsViewContent({
                         </div>
                         {matured && settleEntryId && (
                           <div data-no-expand className="pt-1">
-                            <Button
-                              size="sm"
-                              className="h-8 gap-1.5"
+                            <button
+                              type="button"
+                              className={cn(
+                                BADGE_BUTTON_CLASS,
+                                "border-primary bg-primary text-primary-foreground hover:bg-primary/90 disabled:hover:bg-primary",
+                              )}
                               disabled={settleBlocked}
                               title={
                                 settleBlocked
@@ -889,7 +893,7 @@ function DepositsViewContent({
                             >
                               <CircleCheckBig className="h-3.5 w-3.5" />
                               {t.management.manualPositions.actions.settle}
-                            </Button>
+                            </button>
                           </div>
                         )}
                       </div>
@@ -1003,10 +1007,9 @@ function DepositsViewContent({
                               <div className="flex items-center justify-between gap-2 pt-1">
                                 <div>
                                   {settleEntryId && !matured && (
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className="gap-1.5"
+                                    <button
+                                      type="button"
+                                      className={BADGE_BUTTON_CLASS}
                                       disabled={settleBlocked}
                                       title={
                                         settleBlocked
@@ -1029,7 +1032,7 @@ function DepositsViewContent({
                                         t.management.manualPositions.actions
                                           .settle
                                       }
-                                    </Button>
+                                    </button>
                                   )}
                                 </div>
                                 <div className="flex items-center gap-0.5">

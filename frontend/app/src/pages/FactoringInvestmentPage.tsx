@@ -6,6 +6,7 @@ import { useFinancialData } from "@/context/FinancialDataContext"
 import { useAppContext } from "@/context/AppContext"
 import { Card, CardContent } from "@/components/ui/Card"
 import { EmptyState } from "@/components/ui/EmptyState"
+import { BADGE_BUTTON_CLASS } from "@/components/ui/badgeButton"
 import { Button } from "@/components/ui/Button"
 import { CompletedToggle } from "@/components/ui/CompletedToggle"
 import { SortControl } from "@/components/ui/SortControl"
@@ -1472,83 +1473,92 @@ function FactoringViewContent({
                                   </div>
                                 </div>
                               </div>
-                              {isManual && originalId && position.entityId && (
+                              {(showActions ||
+                                (isManual &&
+                                  originalId &&
+                                  position.entityId)) && (
                                 <div
-                                  className="flex items-center gap-2 pt-2 border-t border-border/30"
+                                  className="flex flex-wrap items-center gap-1.5 border-t border-border/30 pt-2"
                                   data-no-expand
                                 >
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="flex items-center gap-2"
-                                    onClick={() =>
-                                      setSettleTarget({
-                                        entityId: position.entityId!,
-                                        entryId: originalId,
-                                        invested: position.convertedAmount,
-                                        currency: defaultCurrency,
-                                        startDate:
-                                          position.last_invest_date ?? null,
-                                        defaultInterests:
-                                          position.convertedAmount *
-                                          ((position.profitabilityPct ?? 0) /
-                                            100),
-                                      })
-                                    }
-                                  >
-                                    <CircleCheckBig className="h-3.5 w-3.5" />
-                                    {
-                                      t.management.manualPositions.actions
-                                        .settle
-                                    }
-                                  </Button>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="flex items-center gap-2"
-                                    onClick={() =>
-                                      setAmortizeTarget({
-                                        entityId: position.entityId!,
-                                        entryId: originalId,
-                                        currency: defaultCurrency,
-                                      })
-                                    }
-                                  >
-                                    <Coins className="h-3.5 w-3.5" />
-                                    {
-                                      t.management.manualPositions.actions
-                                        .amortize
-                                    }
-                                  </Button>
-                                </div>
-                              )}
-                              {showActions && (
-                                <div
-                                  className="flex items-center justify-end gap-0.5 pt-2 border-t border-border/30"
-                                  data-no-expand
-                                >
-                                  <ManualPositionActions
-                                    onEdit={() => {
-                                      if (manualDraft?.originalId) {
-                                        editByOriginalId(manualDraft.originalId)
-                                      } else if (manualDraft) {
-                                        editByLocalId(manualDraft.localId)
-                                      } else if (originalId) {
-                                        editByOriginalId(originalId)
-                                      }
-                                    }}
-                                    onDelete={() => {
-                                      if (manualDraft?.originalId) {
-                                        deleteByOriginalId(
-                                          manualDraft.originalId,
-                                        )
-                                      } else if (manualDraft) {
-                                        deleteByLocalId(manualDraft.localId)
-                                      } else if (originalId) {
-                                        deleteByOriginalId(originalId)
-                                      }
-                                    }}
-                                  />
+                                  {isManual &&
+                                    originalId &&
+                                    position.entityId && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          className={BADGE_BUTTON_CLASS}
+                                          onClick={() =>
+                                            setSettleTarget({
+                                              entityId: position.entityId!,
+                                              entryId: originalId,
+                                              invested:
+                                                position.convertedAmount,
+                                              currency: defaultCurrency,
+                                              startDate:
+                                                position.last_invest_date ??
+                                                null,
+                                              defaultInterests:
+                                                position.convertedAmount *
+                                                ((position.profitabilityPct ??
+                                                  0) /
+                                                  100),
+                                            })
+                                          }
+                                        >
+                                          <CircleCheckBig className="h-3.5 w-3.5" />
+                                          {
+                                            t.management.manualPositions.actions
+                                              .settle
+                                          }
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className={BADGE_BUTTON_CLASS}
+                                          onClick={() =>
+                                            setAmortizeTarget({
+                                              entityId: position.entityId!,
+                                              entryId: originalId,
+                                              currency: defaultCurrency,
+                                            })
+                                          }
+                                        >
+                                          <Coins className="h-3.5 w-3.5" />
+                                          {
+                                            t.management.manualPositions.actions
+                                              .amortize
+                                          }
+                                        </button>
+                                      </>
+                                    )}
+                                  {showActions && (
+                                    <div className="ml-auto flex items-center gap-0.5">
+                                      <ManualPositionActions
+                                        onEdit={() => {
+                                          if (manualDraft?.originalId) {
+                                            editByOriginalId(
+                                              manualDraft.originalId,
+                                            )
+                                          } else if (manualDraft) {
+                                            editByLocalId(manualDraft.localId)
+                                          } else if (originalId) {
+                                            editByOriginalId(originalId)
+                                          }
+                                        }}
+                                        onDelete={() => {
+                                          if (manualDraft?.originalId) {
+                                            deleteByOriginalId(
+                                              manualDraft.originalId,
+                                            )
+                                          } else if (manualDraft) {
+                                            deleteByLocalId(manualDraft.localId)
+                                          } else if (originalId) {
+                                            deleteByOriginalId(originalId)
+                                          }
+                                        }}
+                                      />
+                                    </div>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -1921,11 +1931,9 @@ function FactoringViewContent({
                                   {transactions.length > 0 && (
                                     <Popover>
                                       <PopoverTrigger asChild>
-                                        <Button
+                                        <button
                                           type="button"
-                                          variant="outline"
-                                          size="sm"
-                                          className="h-8 gap-1 px-2 text-xs"
+                                          className={BADGE_BUTTON_CLASS}
                                           aria-label={
                                             t.investments.historicSection
                                               .transactionsSummary
@@ -1937,7 +1945,7 @@ function FactoringViewContent({
                                             t.investments.historicSection
                                               .transactionsSummaryShort
                                           }
-                                        </Button>
+                                        </button>
                                       </PopoverTrigger>
                                       <PopoverContent
                                         align="start"
@@ -2145,13 +2153,12 @@ function FactoringViewContent({
                             )}
                             {item.entry.source === DataSource.MANUAL && (
                               <div
-                                className="flex items-center gap-2 pt-3 mt-1 border-t border-border/30"
+                                className="flex flex-wrap items-center gap-1.5 pt-3 mt-1 border-t border-border/30"
                                 data-historic-stop
                               >
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className="flex items-center gap-2"
+                                <button
+                                  type="button"
+                                  className={BADGE_BUTTON_CLASS}
                                   onClick={() =>
                                     setUnsettleTarget({
                                       entryId: item.entry.id,
@@ -2164,11 +2171,13 @@ function FactoringViewContent({
                                     t.management.manualPositions.actions
                                       .unsettle
                                   }
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="flex items-center gap-2 text-red-500 hover:text-red-600"
+                                </button>
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    BADGE_BUTTON_CLASS,
+                                    "text-red-600 dark:text-red-400",
+                                  )}
                                   onClick={() =>
                                     setDeleteTarget({
                                       entryId: item.entry.id,
@@ -2183,7 +2192,7 @@ function FactoringViewContent({
                                     t.management.manualPositions.actions
                                       .deleteRecord
                                   }
-                                </Button>
+                                </button>
                               </div>
                             )}
                           </div>
