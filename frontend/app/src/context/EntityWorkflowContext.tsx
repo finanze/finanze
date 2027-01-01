@@ -46,6 +46,7 @@ import { AutoRefreshMode, BackupMode } from "@/types"
 import { useCloud } from "@/context/CloudContext"
 import { getExternalLoginAPI } from "@/lib/externalLogin"
 import { getChallengeWindowAPI } from "@/lib/challengeWindow"
+import { formatDate } from "@/lib/formatters"
 import { getConnectedAccountIds } from "@/utils/entityUtils"
 import { formatIncompleteFetchMessage } from "@/utils/incompleteFetch"
 import {
@@ -101,7 +102,7 @@ interface EntityWorkflowContextValue {
   pinError: boolean
   clearPinError: () => void
   inAppConfirmation: boolean
-  inAppOldTxsConfirmation: boolean
+  inAppConfirmationMessage: string
   cancelInAppConfirmation: () => void
   challengeRequired: boolean
   challengeProcessId: string | null
@@ -264,6 +265,17 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
   const [pinError, setPinError] = useState(false)
   const [inAppConfirmation, setInAppConfirmation] = useState(false)
   const [inAppOldTxsConfirmation, setInAppOldTxsConfirmation] = useState(false)
+  const [oldTxsFetchedUntil, setOldTxsFetchedUntil] = useState<string | null>(
+    null,
+  )
+  const inAppConfirmationMessage = !inAppOldTxsConfirmation
+    ? t.login.inAppConfirmationMessage
+    : oldTxsFetchedUntil
+      ? t.login.inAppOldTxsNextConfirmationMessage.replace(
+          "{date}",
+          formatDate(oldTxsFetchedUntil, locale),
+        )
+      : t.login.inAppOldTxsConfirmationMessage
   const [challengeRequired, setChallengeRequired] = useState(false)
   const [challengeProcessId, setChallengeProcessId] = useState<string | null>(
     null,
@@ -1083,6 +1095,9 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
                 )
                 await refreshAfterScrape()
                 setInAppOldTxsConfirmation(true)
+                setOldTxsFetchedUntil(
+                  stageResponse.details.oldTxsFetchedUntil ?? null,
+                )
                 setInAppConfirmation(true)
                 stageResponse = await fetchFinancialEntity({
                   entity: entity.id,
@@ -2335,7 +2350,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
         pinError,
         clearPinError,
         inAppConfirmation,
-        inAppOldTxsConfirmation,
+        inAppConfirmationMessage,
         cancelInAppConfirmation,
         challengeRequired,
         challengeProcessId,

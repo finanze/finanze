@@ -1,6 +1,6 @@
 import { Plus, X } from "lucide-react"
 
-import { NumberField } from "@/components/calculations/rental/NumberField"
+import { NumberField } from "@/components/calculations/NumberField"
 import { useI18n } from "@/i18n"
 import {
   EXTRA_LOAN_RANGES,

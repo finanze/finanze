@@ -143,13 +143,12 @@ export function useSessionState<T>(
 ): [T, Dispatch<SetStateAction<T>>] {
   const session = useContext(CalculationsContext)?.session
   const kept = key !== null && session ? { key, session } : null
-  const [own, setOwn] = useState<T>(() => {
-    const first = initial instanceof Function ? initial() : initial
-    if (kept && !kept.session.values.has(kept.key)) {
-      kept.session.values.set(kept.key, first)
-    }
-    return first
-  })
+  const first = () => (initial instanceof Function ? initial() : initial)
+  // also when the key is another one than before
+  if (kept && !kept.session.values.has(kept.key)) {
+    kept.session.values.set(kept.key, first())
+  }
+  const [own, setOwn] = useState<T>(first)
   const value = useSyncExternalStore(
     kept?.session.subscribe ?? noSubscription,
     () => (kept ? (kept.session.values.get(kept.key) as T) : own),

@@ -13,9 +13,9 @@ import { useDataDisplayMode } from "@/context/DataDisplayModeContext"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { DataDisplayMode } from "@/types"
+import { AXIS_GAP, AXIS_TEXT, axisWidth } from "@/utils/chartAxis"
 import { axisTicks } from "@/utils/rentalFinancings"
 
-const TICK_CHARACTER_WIDTH = 7
 const BASELINE = "baseline"
 
 export interface YearLine {
@@ -57,16 +57,12 @@ export function YearChart({
     ),
   }))
   const tickText = (value: number) =>
-    mode === DataDisplayMode.PRIVATE ? "••••" : formatTick(value)
+    mode === DataDisplayMode.PRIVATE ? "" : formatTick(value)
   const values = lines.flatMap(line =>
     line.values.filter(value => value !== null),
   )
   const lowest = Math.min(...values, 0)
   const ticks = axisTicks(Math.max(lowest, floor), Math.max(...values, 0), true)
-  // some languages do not shorten the thousands, and a cut label would be read
-  // as another amount
-  const longestTick = Math.max(...ticks.map(value => tickText(value).length))
-  const tick = { fontSize: 12, fill: "hsl(var(--muted-foreground))" }
 
   return (
     <div className={cn("h-64", className)} role="img" aria-label={title}>
@@ -78,16 +74,18 @@ export function YearChart({
           <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
           <XAxis
             dataKey="year"
-            tick={tick}
+            tick={AXIS_TEXT}
             tickLine={false}
             axisLine={false}
             minTickGap={16}
           />
           <YAxis
-            tick={tick}
+            tick={AXIS_TEXT}
             tickLine={false}
+            tickSize={0}
+            tickMargin={AXIS_GAP}
             axisLine={false}
-            width={longestTick * TICK_CHARACTER_WIDTH + 12}
+            width={axisWidth(ticks.map(tickText))}
             tickFormatter={tickText}
             domain={[ticks[0], ticks.at(-1)!]}
             ticks={ticks}

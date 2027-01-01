@@ -9,9 +9,9 @@ import { fade } from "@/components/calculations/rental/ScenarioComparison"
 import { YearChart } from "@/components/calculations/rental/YearChart"
 import type { RentalFigures } from "@/hooks/useRentalAnalysis"
 import { useI18n } from "@/i18n"
-import { formatCompactCurrency } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import type { RentalProjection } from "@/types/rental"
+import { formatShortAmount } from "@/utils/chartAxis"
 
 const MONTHS_PER_YEAR = 12
 /** Selling at once loses so much that nothing else could be seen. */
@@ -94,7 +94,7 @@ export function FinancingEvolution({
         formatTick={value =>
           figure.format === "percent"
             ? tick(figure, value)
-            : formatCompactCurrency(value, locale, currency)
+            : formatShortAmount(value, locale)
         }
         floor={figure.format === "percent" ? LOWEST_RATE : undefined}
         className={className}

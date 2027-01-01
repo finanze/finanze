@@ -584,6 +584,7 @@
     "inAppConfirmationTitle": "Anmeldung bestätigen in",
     "inAppConfirmationMessage": "Öffne die App des Finanzinstituts auf deinem Smartphone und bestätige die Anmeldeanfrage.",
     "inAppOldTxsConfirmationMessage": "Öffne die App des Finanzinstituts auf deinem Smartphone und bestätige die Anfrage für den Zugriff auf ältere Transaktionen.",
+    "inAppOldTxsNextConfirmationMessage": "Die Transaktionen bis zum {date} sind bereits gespeichert. Bestätige die nächste Anfrage in der App des Finanzinstituts, um fortzufahren, oder brich ab und mach an einem anderen Tag ab diesem Datum weiter.",
     "challengeTitle": "Sicherheitsüberprüfung für",
     "challengeMessage": "Bitte schließe die Sicherheitsüberprüfung ab, um fortzufahren.",
     "cloudRestore": {
@@ -818,15 +819,14 @@
     "investmentTransactions": "Investment-TXs",
     "HISTORIC": "Historische Daten",
     "selectFeatures": "Funktionen auswählen, die abgerufen werden sollen von",
-    "selectAll": "Alle auswählen",
-    "unselectAll": "Alle abwählen",
     "fetchSelected": "Abrufen",
     "deepScrape": "Vollständigen Abruf erzwingen",
     "deepScrapeDescription": "Ersetzt den abgerufenen Transaktionsverlauf durch den verfügbaren Verlauf unter Anwendung der Ausschlüsse. Ältere Daten außerhalb des vom Anbieter bereitgestellten Zeitraums können verloren gehen. Dies kann lange dauern, und die Limits des Anbieters gelten weiterhin.",
     "twoFactorOldTxs": "Ältere Kontotransaktionen einbeziehen",
-    "twoFactorOldTxsDescription": "Ruft Kontotransaktionen über die übliche 3-Monats-Grenze hinaus ab. Am Ende wird ein zusätzlicher Bestätigungscode angefordert.",
+    "twoFactorOldTxsDescription": "Am Ende wird ein zusätzlicher Bestätigungscode angefordert.",
     "twoFactorOldTxsEntityDescription": {
-      "e0000000-0000-0000-0000-000000000011": "Ruft Kontotransaktionen über die übliche 3-Monats-Grenze hinaus ab. Fordere vor dem Abruf Umsätze, die älter als 3 Monate sind, in der Cajamar-App auf deinem Hauptgerät an und bestätige dort die Signatur."
+      "e0000000-0000-0000-0000-000000000001": "MyInvestor liefert sie in Teilen: Du musst in der App etwa alle 200 Transaktionen eine Anfrage bestätigen. Du kannst abbrechen und an einem anderen Tag weitermachen.",
+      "e0000000-0000-0000-0000-000000000011": "Fordere vor dem Abruf Umsätze, die älter als 3 Monate sind, in der Cajamar-App auf deinem Hauptgerät an und bestätige dort die Signatur."
     },
     "twoFactorOldTxsSkipped": "Ältere Kontotransaktionen von {entity} wurden übersprungen",
     "advancedOptions": "Erweiterte Optionen",
@@ -4794,7 +4794,8 @@
     "title": "Berechnungen",
     "tabs": {
       "savings": "Sparen",
-      "rental": "Vermietung"
+      "rental": "Vermietung",
+      "loan": "Darlehen"
     },
     "saved": {
       "title": "Gespeicherte Berechnungen",
@@ -4823,6 +4824,176 @@
         "load": "Die gespeicherten Berechnungen konnten nicht geladen werden.",
         "save": "Die Berechnung konnte nicht gespeichert werden.",
         "delete": "Die Berechnung konnte nicht gelöscht werden."
+      }
+    },
+    "loan": {
+      "title": "Darlehen",
+      "load": "Darlehen laden",
+      "simulate": "Sondertilgung simulieren",
+      "simulateShort": "Simulieren",
+      "empty": {
+        "title": "Gib ein, wie viel du leihst",
+        "description": "Die Raten werden beim Tippen berechnet.",
+        "incomplete": "Vervollständige die Darlehensdaten"
+      },
+      "error": "Das Darlehen konnte nicht berechnet werden.",
+      "sections": {
+        "repayments": "Sondertilgungen"
+      },
+      "fields": {
+        "amount": "Betrag",
+        "price": "Preis",
+        "downPayment": "Eigenkapital",
+        "interestRate": "Sollzins",
+        "term": "Laufzeit",
+        "installment": "Rate",
+        "frequency": "Häufigkeit",
+        "amortization": "Rückzahlung",
+        "interestOnly": "Anfangs nur Zinsen",
+        "firstInstallment": "Erste Rate",
+        "since": "Ab",
+        "newRate": "Neuer Zins",
+        "fee": "Vorfälligkeitsentschädigung"
+      },
+      "units": {
+        "years": "Jahre",
+        "installments": "Raten"
+      },
+      "amortizations": {
+        "CONSTANT_INSTALLMENT": "Gleiche Rate (Annuität)",
+        "CONSTANT_PRINCIPAL": "Gleiche Tilgung, sinkende Rate",
+        "INTEREST_ONLY": "Nur Zinsen, Tilgung am Ende"
+      },
+      "askDownPayment": "Bringst du Eigenkapital ein?",
+      "withoutDownPayment": "Ohne Eigenkapital",
+      "borrowed": "Du leihst {amount}",
+      "askInstallment": "Kennst du die Rate schon?",
+      "backToTerm": "Zurück zur Laufzeit",
+      "installmentTooLow": "Mit dieser Rate ist das Darlehen in 50 Jahren nicht abbezahlt.",
+      "askRateChange": "Ändert sich der Zins später?",
+      "addRateChange": "Weitere Zinsänderung",
+      "removeRateChange": "Zinsänderung entfernen",
+      "askInterestOnly": "Zahlst du anfangs nur Zinsen?",
+      "withoutInterestOnly": "Ohne tilgungsfreie Zeit",
+      "interestOnlyHint": "Zählt zur Laufzeit.",
+      "feeHint": "Was die Bank auf den vorzeitig getilgten Betrag verlangt.",
+      "withoutRepayments": "Ohne Sondertilgung",
+      "interestsOf": "{amount} Zinsen",
+      "savesOf": "Du sparst {amount}",
+      "losesOf": "Du verlierst {amount}",
+      "sooner": "{time} früher",
+      "table": "Tilgungsplan",
+      "figures": {
+        "interests": "Zinsen",
+        "shareOfLoan": "{share} des Darlehens",
+        "atTheEnd": "Am Ende {amount}",
+        "since": "Ab {date}: {amount}",
+        "principalAtTheEnd": "Mit der letzten zahlst du {amount} zurück",
+        "total": "Du zahlst insgesamt",
+        "end": "Letzte Rate",
+        "installments": "{count} Raten"
+      },
+      "views": {
+        "installments": "Raten",
+        "debt": "Schulden",
+        "worth": "Lohnt es sich?",
+        "options": "Wie viel und wann"
+      },
+      "hints": {
+        "installments": "Wie viel jeder Rate Zinsen sind und wie viel das Darlehen zurückzahlt.",
+        "noLongerPaid": "Schraffiert ist, was du nicht mehr zahlst.",
+        "debt": "Was du zu jedem Zeitpunkt schuldest, bis alles bezahlt ist.",
+        "worth": "Was du gewinnst oder verlierst, statt nicht zu tilgen und dasselbe Geld anzulegen, gerechnet zum ursprünglichen Ende des Darlehens. Gesparte Raten werden ebenfalls angelegt.",
+        "options": "Was eine einzelne Sondertilgung je nach Betrag und Datum spart, nach Abzug der Entschädigung. Tippe auf ein Feld, um es zu vergleichen."
+      },
+      "grouping": {
+        "installment": "Pro Rate",
+        "year": "Pro Jahr"
+      },
+      "chart": {
+        "title": "Was du mit jeder Rate zahlst",
+        "number": "Rate {number}",
+        "date": "Datum",
+        "year": "Jahr",
+        "installment": "Rate",
+        "installments": "Raten",
+        "interests": "Zinsen",
+        "principal": "Tilgung",
+        "repaid": "Du tilgst",
+        "fee": "Entschädigung",
+        "before": "Rate ohne Sondertilgung",
+        "outstanding": "Noch zu zahlen",
+        "noLongerPaid": "Zahlst du nicht mehr"
+      },
+      "worth": {
+        "title": "Vorteil der Tilgung je nach Rendite deines Geldes",
+        "expectedReturn": "Rendite deines Geldes pro Jahr, nach Steuern",
+        "betterToRepay": "Besser tilgen",
+        "betterToInvest": "Besser anlegen",
+        "repay": "Besser tilgen",
+        "invest": "Besser anlegen",
+        "ifYields": "Bei {rate} Rendite",
+        "withoutDeductions": "Steuerabzüge für das Darlehen sind nicht berücksichtigt."
+      },
+      "options": {
+        "tooShort": "Das Darlehen ist zu kurz, um Daten zu vergleichen.",
+        "lessInstallment": "−{amount} pro Rate"
+      },
+      "comparison": {
+        "scenario": "Szenario",
+        "repaid": "Du tilgst {amount}",
+        "savings": "Du sparst",
+        "afterFees": "Nach {amount} Entschädigung",
+        "inInterests": "An Zinsen",
+        "end": "Letzte Rate",
+        "same": "Gleich",
+        "installment": "Rate danach",
+        "less": "{amount} weniger",
+        "worthIt": "Lohnt sich, wenn dein Geld weniger bringt als",
+        "perYear": "Pro Jahr, nach Steuern",
+        "never": "Nie"
+      },
+      "repayments": {
+        "hint": "Probiere aus, was sich ändert, wenn du früher zurückzahlst.",
+        "add": "Sondertilgung hinzufügen",
+        "another": "Weitere Sondertilgung",
+        "remove": "Sondertilgung entfernen",
+        "compareWith": {
+          "TERM": "Mit kürzerer Laufzeit vergleichen",
+          "INSTALLMENT": "Mit niedrigerer Rate vergleichen"
+        },
+        "amount": "Betrag",
+        "frequency": "Wie oft",
+        "date": "Wann",
+        "since": "Ab",
+        "until": "Bis",
+        "untilTheEnd": "Bis zum Ende",
+        "effect": "Was sinkt",
+        "effects": {
+          "TERM": "Kürzere Laufzeit",
+          "INSTALLMENT": "Niedrigere Rate"
+        },
+        "frequencies": {
+          "ONCE": "Einmal",
+          "MONTHLY": "Jeden Monat",
+          "QUARTERLY": "Jedes Quartal",
+          "YEARLY": "Jedes Jahr"
+        },
+        "errors": {
+          "beforeLoan": "Vor Beginn des Darlehens",
+          "untilBeforeDate": "Vor der ersten"
+        },
+        "names": {
+          "empty": "Keine Sondertilgungen",
+          "ONCE": "{amount} im {date}",
+          "MONTHLY": "{amount} im Monat",
+          "QUARTERLY": "{amount} im Quartal",
+          "YEARLY": "{amount} im Jahr",
+          "effects": {
+            "TERM": "Laufzeit",
+            "INSTALLMENT": "Rate"
+          }
+        }
       }
     },
     "rental": {

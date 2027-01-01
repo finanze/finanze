@@ -12,9 +12,10 @@ import {
 import { Collapse } from "@/components/ui/Collapse"
 import { Sensitive } from "@/components/ui/Sensitive"
 import { useI18n } from "@/i18n"
-import { formatCompactCurrency, formatCurrency } from "@/lib/formatters"
+import { formatCurrency } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import type { RentalPeriod } from "@/types/rental"
+import { formatShortAmount } from "@/utils/chartAxis"
 import { scenarioColor } from "@/utils/rentalScenario"
 
 interface SaleProjectionProps {
@@ -60,7 +61,7 @@ export function SaleProjection({
           values: periods.map(period => period.profit),
         }))}
         formatValue={value => formatCurrency(value, locale, currency)}
-        formatTick={value => formatCompactCurrency(value, locale, currency)}
+        formatTick={value => formatShortAmount(value, locale)}
       />
 
       {lines.length > 1 && (

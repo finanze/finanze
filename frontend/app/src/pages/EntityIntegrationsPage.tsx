@@ -124,7 +124,7 @@ export default function EntityIntegrationsPage() {
     pinRequired,
     challengeRequired,
     inAppConfirmation,
-    inAppOldTxsConfirmation,
+    inAppConfirmationMessage,
     cancelInAppConfirmation,
     cancelChallenge,
     selectEntity,
@@ -1010,13 +1010,13 @@ export default function EntityIntegrationsPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-4 py-8"
+            className="fixed inset-0 z-[70] flex overflow-y-auto overscroll-contain bg-black/60 px-4 py-8"
           >
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="relative w-full max-w-md mx-auto"
+              className="relative m-auto w-full max-w-md"
             >
               <FeatureSelector />
             </motion.div>
@@ -1050,9 +1050,7 @@ export default function EntityIntegrationsPage() {
                 <CardContent className="flex flex-col items-center py-8">
                   <LoadingSpinner size="lg" />
                   <p className="mt-4 text-center text-muted-foreground">
-                    {inAppOldTxsConfirmation
-                      ? t.login.inAppOldTxsConfirmationMessage
-                      : t.login.inAppConfirmationMessage}
+                    {inAppConfirmationMessage}
                   </p>
                   <Button
                     variant="outline"

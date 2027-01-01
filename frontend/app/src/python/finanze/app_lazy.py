@@ -319,6 +319,8 @@ class LazyComponents:
         from application.use_cases.calculate_loan import CalculateLoanImpl
         from application.use_cases.calculate_rental import CalculateRentalImpl
         from application.use_cases.calculate_savings import CalculateSavingsImpl
+        from application.use_cases.simulate_loan import SimulateLoanImpl
+        from infrastructure.calculations.loan_simulator import LoanSimulator
         from application.use_cases.get_goals import GetGoalsImpl
         from application.use_cases.create_goal import CreateGoalImpl
         from application.use_cases.update_goal import UpdateGoalImpl
@@ -833,6 +835,7 @@ class LazyComponents:
         )
 
         self.calc_loan = CalculateLoanImpl(d.loan_calculator)
+        self.simulate_loan = SimulateLoanImpl(LoanSimulator(d.loan_calculator))
         self.calc_rental = CalculateRentalImpl(d.rental_calculator, d.ex_storage)
         self.calc_savings = CalculateSavingsImpl()
         self.get_euribor = GetEuriborRatesImpl(ECBClient())

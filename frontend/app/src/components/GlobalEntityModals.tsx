@@ -16,7 +16,7 @@ export function GlobalEntityModals() {
     pinRequired,
     challengeRequired,
     inAppConfirmation,
-    inAppOldTxsConfirmation,
+    inAppConfirmationMessage,
     cancelInAppConfirmation,
     cancelChallenge,
     view,
@@ -105,9 +105,7 @@ export function GlobalEntityModals() {
                 <CardContent className="flex flex-col items-center py-8">
                   <LoadingSpinner size="lg" />
                   <p className="mt-4 text-center text-muted-foreground">
-                    {inAppOldTxsConfirmation
-                      ? t.login.inAppOldTxsConfirmationMessage
-                      : t.login.inAppConfirmationMessage}
+                    {inAppConfirmationMessage}
                   </p>
                   <Button
                     variant="outline"

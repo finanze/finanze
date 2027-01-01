@@ -118,6 +118,8 @@ async function triggerMyInvestorFetch(): Promise<void> {
     const modalFetch = $(
         `${FEATURES_MODAL}//button[normalize-space(.)="Fetch"]`,
     )
+    await modalFetch.waitForDisplayed({ timeout: 15_000 })
+    await modalFetch.scrollIntoView({ block: 'center' })
     await modalFetch.waitForClickable({ timeout: 15_000 })
     await modalFetch.click()
 }
