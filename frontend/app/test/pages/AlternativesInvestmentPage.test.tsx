@@ -448,6 +448,5 @@ describe("AlternativesInvestmentPage", () => {
     expect(
       screen.getByText(en.investments.noInvestmentsRegistered),
     ).toBeInTheDocument()
-    expect(api.getHistoric).not.toHaveBeenCalled()
   })
 })

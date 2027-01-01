@@ -78,6 +78,7 @@ import type { Entity } from "@/types"
 import { EntityBadge } from "@/components/ui/EntityBadge"
 import type { FactoringEntry, HistoricSortBy } from "@/types/historic"
 import { useHistoricPagination } from "@/hooks/useHistoricPagination"
+import { useCompletedToggle } from "@/hooks/useCompletedToggle"
 
 interface FactoringPosition extends Record<string, unknown> {
   id: string
@@ -953,6 +954,12 @@ function FactoringViewContent({
       }),
     [displayItems, sortBy, sortOrder],
   )
+  const showCompletedToggle = useCompletedToggle({
+    productType: ProductType.FACTORING,
+    selectedEntities,
+    hasActive: sortedDisplayItems.length > 0,
+    isVisible: isHistoricVisible,
+  })
 
   const emptyPositionsTitle =
     selectedEntities.length > 0
@@ -1044,6 +1051,14 @@ function FactoringViewContent({
               title={emptyPositionsTitle}
               className="py-16 md:hidden"
             />
+            {showCompletedToggle && (
+              <div className="flex pt-6">
+                <CompletedToggle
+                  visible={isHistoricVisible}
+                  onToggle={onToggleHistoric}
+                />
+              </div>
+            )}
           </>
         ) : (
           <div className="space-y-6">

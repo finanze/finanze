@@ -7,6 +7,7 @@ import { useAppContext } from "@/context/AppContext"
 import { useFinancialData } from "@/context/FinancialDataContext"
 import { useEntityImages } from "@/hooks/useEntityImages"
 import { useHistoricPagination } from "@/hooks/useHistoricPagination"
+import { useCompletedToggle } from "@/hooks/useCompletedToggle"
 import { useOngoingAlternatives } from "@/hooks/useOngoingAlternatives"
 import { fadeListContainer, fadeListItem } from "@/lib/animations"
 import { addToFilter } from "@/lib/addToFilter"
@@ -209,6 +210,12 @@ function AlternativesContent() {
       }),
     [holdings, drafts, ongoing, isDraftDirty, isEntryDeleted, selectedEntities],
   )
+  const showCompletedToggle = useCompletedToggle({
+    productType: ProductType.ALTERNATIVE,
+    selectedEntities,
+    hasActive: items.length > 0,
+    isVisible: isHistoricVisible,
+  })
 
   const convert = useCallback(
     (amount: number, currency: string) =>
@@ -698,10 +705,12 @@ function AlternativesContent() {
                 ))}
               </div>
             )}
-            <CompletedToggle
-              visible={isHistoricVisible}
-              onToggle={() => setIsHistoricVisible(visible => !visible)}
-            />
+            {showCompletedToggle && (
+              <CompletedToggle
+                visible={isHistoricVisible}
+                onToggle={() => setIsHistoricVisible(visible => !visible)}
+              />
+            )}
           </div>
 
           {renderGroup(

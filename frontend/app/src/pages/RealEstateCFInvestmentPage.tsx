@@ -59,6 +59,7 @@ import { useNavigate } from "react-router-dom"
 import { EntitySelector } from "@/components/EntitySelector"
 import type { RealEstateCFEntry, HistoricSortBy } from "@/types/historic"
 import { useHistoricPagination } from "@/hooks/useHistoricPagination"
+import { useCompletedToggle } from "@/hooks/useCompletedToggle"
 import {
   ManualPositionsManager,
   ManualPositionsControls,
@@ -1094,6 +1095,12 @@ function RealEstateViewContent({
       }),
     [displayItems, sortBy, sortOrder],
   )
+  const showCompletedToggle = useCompletedToggle({
+    productType: ProductType.REAL_ESTATE_CF,
+    selectedEntities,
+    hasActive: sortedDisplayItems.length > 0,
+    isVisible: isHistoricVisible,
+  })
 
   const emptyPositionsTitle =
     selectedEntities.length > 0
@@ -1191,6 +1198,14 @@ function RealEstateViewContent({
               title={emptyPositionsTitle}
               className="py-16 md:hidden"
             />
+            {showCompletedToggle && (
+              <div className="flex pt-6">
+                <CompletedToggle
+                  visible={isHistoricVisible}
+                  onToggle={onToggleHistoric}
+                />
+              </div>
+            )}
           </>
         ) : (
           <div className="space-y-6">
