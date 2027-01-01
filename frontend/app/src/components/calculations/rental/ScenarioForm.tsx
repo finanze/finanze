@@ -170,8 +170,7 @@ export function ScenarioForm({
   return (
     <Card className="-mx-6 rounded-none border-x-0 md:mx-0 md:rounded-lg md:border-x">
       <CardContent className="space-y-5 p-4 sm:p-5">
-        {/* the space above keeps both lines clear of the blur under the status bar */}
-        <div className="sticky top-[min(1rem,var(--safe-area-inset-top,0px))] z-20 -mx-4 -mt-4 flex items-center gap-2 bg-card px-4 pb-1 pt-[min(1.75rem,calc(1rem+var(--safe-area-inset-top,0px)))] sm:-mx-5 sm:px-5 lg:static lg:mt-0 lg:py-0">
+        <div className="flex items-center gap-2">
           <ScenarioDot scenario={scenario} />
           <Input
             value={scenario.name}
