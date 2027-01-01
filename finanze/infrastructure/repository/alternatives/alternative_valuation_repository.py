@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from typing import Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from application.ports.alternative_valuation_port import AlternativeValuationPort
 from dateutil.tz import tzlocal
@@ -115,12 +115,13 @@ class AlternativeValuationRepository(AlternativeValuationPort):
                 for row in await cursor.fetchall()
             ]
 
-    async def update_snapshot_values(self, snapshots: list[AlternativeSnapshot]):
+    async def update_snapshots(self, snapshots: list[AlternativeSnapshot]):
         async with self._db_client.tx() as cursor:
             for snapshot in snapshots:
                 await cursor.execute(
-                    AlternativeValuationQueries.UPDATE_SNAPSHOT_VALUE,
+                    AlternativeValuationQueries.UPDATE_SNAPSHOT,
                     (
+                        str(snapshot.pending_amount),
                         str(snapshot.market_value),
                         snapshot.value_source.value,
                         snapshot.value_date.isoformat()
@@ -128,4 +129,30 @@ class AlternativeValuationRepository(AlternativeValuationPort):
                         else None,
                         str(snapshot.entry_id),
                     ),
+                )
+
+    async def remove_manual_snapshots(
+        self, entity_id: UUID, asset_key: str, from_date: date
+    ):
+        async with self._db_client.tx() as cursor:
+            await cursor.execute(
+                AlternativeValuationQueries.REMOVE_MANUAL_SNAPSHOTS,
+                (asset_key, str(entity_id), from_date.isoformat()),
+            )
+
+    async def restore_manual_snapshots(
+        self, entity_id: UUID, asset_key: str, from_date: date
+    ):
+        snapshots = await self.get_snapshots(entity_id, None, asset_key)
+        if not snapshots:
+            return
+        async with self._db_client.tx() as cursor:
+            await cursor.execute(
+                AlternativeValuationQueries.GET_MANUAL_POSITIONS_WITHOUT,
+                (str(entity_id), from_date.isoformat(), asset_key),
+            )
+            for row in await cursor.fetchall():
+                await cursor.execute(
+                    AlternativeValuationQueries.COPY_SNAPSHOT,
+                    (str(uuid4()), row["id"], str(snapshots[-1].entry_id)),
                 )

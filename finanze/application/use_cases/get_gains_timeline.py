@@ -6,8 +6,10 @@ import math
 import time
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
+from datetime import time as dt_time
 from typing import Optional
 from uuid import UUID
 
@@ -630,7 +632,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         self._log = logging.getLogger(__name__)
 
     async def execute(self, query: GainsTimelineQuery) -> GainsTimeline:
-        entity_ids = await self._resolve_entity_ids(query)
+        entity_ids, disconnected_ids = await self._resolve_entity_ids(query)
         if not entity_ids:
             return self._empty(query)
 
@@ -638,7 +640,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         data_version = await self._port.get_data_version()
         now = time.monotonic()
         yesterday = datetime.now(tzlocal()).date() - timedelta(days=1)
-        cache_key = self._cache_key(query, entity_ids, rates, yesterday)
+        cache_key = self._cache_key(
+            query, entity_ids, disconnected_ids, rates, yesterday
+        )
 
         async with self._lock:
             cached = self._cache.get(cache_key)
@@ -654,7 +658,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
 
             if query.calculation_mode == GainsCalculationMode.SNAPSHOTS:
                 snapshots = await self._port.get_asset_snapshots(
-                    query.assets, entity_ids
+                    query.assets, entity_ids, disconnected_ids=disconnected_ids
                 )
                 self._group_commodities(snapshots, query)
                 historic = await self._resolve_historic_rates(
@@ -674,10 +678,17 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     )
                 snapshots, flows, settlements, split_ratios = await asyncio.gather(
                     self._port.get_asset_snapshots(
-                        query.assets, entity_ids, from_date=snapshot_from
+                        query.assets,
+                        entity_ids,
+                        from_date=snapshot_from,
+                        disconnected_ids=disconnected_ids,
                     ),
-                    self._port.get_flows(query.assets, entity_ids),
-                    self._port.get_settlements(query.assets, entity_ids),
+                    self._port.get_flows(
+                        query.assets, entity_ids, disconnected_ids=disconnected_ids
+                    ),
+                    self._port.get_settlements(
+                        query.assets, entity_ids, disconnected_ids=disconnected_ids
+                    ),
                     self._port.get_split_ratios(query.assets),
                 )
                 if not isinstance(split_ratios, list):
@@ -687,10 +698,15 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     # which purchase fills which save depends on every save,
                     # also on those a bounded range leaves out
                     self._group_commodities(
-                        await self._port.get_asset_snapshots(query.assets, entity_ids),
+                        await self._port.get_asset_snapshots(
+                            query.assets, entity_ids, disconnected_ids=disconnected_ids
+                        ),
                         query,
                     )
                 valued_in = self._route_to_holdings(snapshots, flows, settlements)
+                snapshots.extend(
+                    self._alternatives_never_saved(snapshots, flows, settlements)
+                )
                 historic = await self._resolve_historic_rates(
                     snapshots, query, yesterday
                 )
@@ -841,7 +857,9 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 return day
         return None
 
-    async def _resolve_entity_ids(self, query: GainsTimelineQuery) -> list[str]:
+    async def _resolve_entity_ids(
+        self, query: GainsTimelineQuery
+    ) -> tuple[list[str], list[str]]:
         disabled = {
             str(entity.id)
             for entity in await self._entity_port.get_disabled_entities()
@@ -855,7 +873,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 for entity in await self._entity_port.get_all()
                 if entity.id is not None
             ]
-        return sorted(set(entity_ids) - disabled)
+        return sorted(set(entity_ids)), sorted(disabled.intersection(entity_ids))
 
     async def _currency_converter(
         self,
@@ -1833,6 +1851,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 rates,
                 query.accrue_fixed_income,
                 provenance,
+                settled=settlement_identities,
             )
             for flow in recorded_fixed_income_flows:
                 if flow.transaction_type == TxType.INTEREST:
@@ -4973,6 +4992,82 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     self._bring_to(leg, [currency], valued_in)
         return valued_in
 
+    @staticmethod
+    def _alternatives_never_saved(
+        snapshots: list[AssetSnapshot],
+        flows: list[GainsFlow],
+        settlements: list[GainsSettlement],
+    ) -> list[AssetSnapshot]:
+        """Saves for the alternatives written down by hand when they were already
+        over, which no position ever held: each one in a holder of its own, worth
+        what it cost from its purchase to its end. Without them, what was won or
+        lost would not count."""
+        saved = {
+            (snapshot.entity_id, valuation.asset_key)
+            for snapshot in snapshots
+            for valuation in snapshot.valuations
+            if valuation.product_type == ProductType.ALTERNATIVE
+        }
+        legs: dict[tuple[Optional[str], str], list[GainsFlow]] = defaultdict(list)
+        for flow in flows:
+            asset = (flow.entity_id, flow.asset_key)
+            if flow.closed_on is not None and asset not in saved:
+                legs[asset].append(flow)
+        rebuilt = []
+        for asset, own in legs.items():
+            entity_id, asset_key = asset
+            own.sort(
+                key=lambda leg: (
+                    leg.moment.date(),
+                    leg.transaction_type != TxType.INVESTMENT,
+                )
+            )
+            if own[0].transaction_type != TxType.INVESTMENT:
+                continue
+            closed_on = own[0].closed_on
+            if own[0].moment.date() >= closed_on:
+                # a day has a single point: what it cost would never be seen
+                own[0].moment = datetime.combine(
+                    closed_on - timedelta(days=1), dt_time.min, tzlocal()
+                )
+            holder = f"{own[0].holder}|{asset_key}"
+            pending = Dezimal(0)
+            held: dict[date, AssetSnapshot] = {}
+            for leg in own:
+                leg.holder = holder
+                if leg.transaction_type == TxType.INVESTMENT:
+                    pending += leg.amount
+                elif leg.transaction_type in (TxType.REPAYMENT, TxType.SELL):
+                    pending = max(pending - leg.amount, Dezimal(0))
+                held[leg.moment.date()] = AssetSnapshot(
+                    holder=holder,
+                    moment=leg.moment,
+                    valuations=[
+                        AssetValuation(
+                            product_type=ProductType.ALTERNATIVE,
+                            asset_key=asset_key,
+                            currency=leg.currency,
+                            market_value=pending,
+                            cost_basis=pending,
+                        )
+                    ],
+                    entity_id=entity_id,
+                    source=DataSource.MANUAL,
+                )
+            rebuilt.extend(save for day, save in held.items() if day < closed_on)
+            rebuilt.append(
+                AssetSnapshot(
+                    holder=holder,
+                    moment=datetime.combine(closed_on, dt_time.max, tzlocal()),
+                    entity_id=entity_id,
+                    source=DataSource.MANUAL,
+                )
+            )
+            for settlement in settlements:
+                if (settlement.entity_id, settlement.asset_key) == asset:
+                    settlement.holder = holder
+        return rebuilt
+
     def _ends_empty(self, legs: list[GainsFlow]) -> bool:
         """Whether the last leg left nothing. A sale of units nobody recorded
         coming in does not make up for a later purchase."""
@@ -6367,6 +6462,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         rates,
         accrual_mode: FixedIncomeAccrual,
         provenance: set[GainsFlowProvenance],
+        settled: Collection[_AssetIdentity] = (),
     ) -> list[GainsFlow]:
         recorded_flows: list[GainsFlow] = []
         for identity, flows in list(pending_flows.items()):
@@ -6376,7 +6472,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
             )
             if asset_exists and not has_repayment:
                 ready_flows = flows
-            elif not asset_exists and has_repayment:
+            elif not asset_exists and (has_repayment or identity in settled):
                 ready_flows = (
                     [
                         flow
@@ -6396,9 +6492,17 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                     ),
                     Dezimal(0),
                 )
-                principal = self._principal(previous)
+                # what was lent that same day may have come back before any save
+                principal = self._principal(previous) + sum(
+                    (
+                        flow.amount
+                        for flow in flows
+                        if flow.transaction_type == TxType.INVESTMENT
+                    ),
+                    Dezimal(0),
+                )
                 principal_reduction = principal - self._principal(
-                    current_assets[identity] if previous is not None else None
+                    current_assets[identity] if principal > 0 else None
                 )
                 if any(flow.transaction_type == TxType.SELL for flow in flows):
                     # sold for more than it cost
@@ -6514,6 +6618,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
         self,
         query: GainsTimelineQuery,
         entity_ids: list[str],
+        disconnected_ids: list[str],
         rates,
         as_of: date,
     ) -> str:
@@ -6544,6 +6649,7 @@ class GetGainsTimelineImpl(GetGainsTimeline):
                 query.base_currency,
                 ",".join(assets),
                 ",".join(entity_ids),
+                ",".join(disconnected_ids),
                 query.accrue_fixed_income.value,
                 query.calculation_mode.value,
                 as_of.isoformat(),

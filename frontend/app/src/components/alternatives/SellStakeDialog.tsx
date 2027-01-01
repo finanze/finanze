@@ -6,7 +6,7 @@ import { DatePicker } from "@/components/ui/DatePicker"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
 import { Switch } from "@/components/ui/Switch"
-import { localDay } from "@/components/manual/depositDates"
+import { localDay, toLocalDay } from "@/components/manual/depositDates"
 import { formatCurrency } from "@/lib/formatters"
 import { getCurrencySymbol } from "@/lib/utils"
 import {
@@ -90,6 +90,12 @@ export function SellStakeDialog({
     }
     if (!lost && portion === "PART" && remaining === null) {
       showToast(copy.invalidRemaining, "error", { reportable: false })
+      return
+    }
+    if (date < toLocalDay(holding.start)) {
+      showToast(t.alternatives.valuation.beforePurchase, "error", {
+        reportable: false,
+      })
       return
     }
     setIsSubmitting(true)

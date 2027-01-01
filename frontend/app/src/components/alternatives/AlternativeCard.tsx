@@ -10,13 +10,10 @@ import {
   Trash2,
 } from "lucide-react"
 import { useI18n } from "@/i18n"
-import { Badge } from "@/components/ui/Badge"
 import { BADGE_BUTTON_CLASS } from "@/components/ui/badgeButton"
 import { Card } from "@/components/ui/Card"
-import { EntityBadge } from "@/components/ui/EntityBadge"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { Sensitive } from "@/components/ui/Sensitive"
-import { SourceBadge } from "@/components/ui/SourceBadge"
 import { ManualPositionActions } from "@/components/manual/ManualPositionActions"
 import {
   formatCompactCurrency,
@@ -28,7 +25,6 @@ import {
   lowercaseLabel,
 } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
-import { DataSource } from "@/types"
 import { AlternativeState, type AlternativeValuation } from "@/types/position"
 import {
   gainOf,
@@ -36,8 +32,9 @@ import {
   multipleOf,
   type AlternativeHolding,
 } from "@/utils/alternatives"
+import { AlternativeBadges } from "./AlternativeBadges"
 import { AlternativeFigure } from "./AlternativeFigure"
-import { categoryLabel, formatMultiple, stateLabel } from "./alternativeLabels"
+import { formatMultiple, stateLabel } from "./alternativeLabels"
 
 const TAX_RELIEF_YEARS = 3
 
@@ -200,33 +197,25 @@ export function AlternativeCard({
           {holding.name}
         </h3>
         <div className="order-last col-span-2 space-y-1.5 sm:col-span-1">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {/* what is held is in progress unless told otherwise */}
-            {holding.state !== AlternativeState.ACTIVE && (
-              <Badge className="text-xs">{stateLabel(holding.state, t)}</Badge>
-            )}
-            <span data-no-expand>
-              <EntityBadge name={holding.entity} onClick={onEntityClick} />
-            </span>
-            <Badge variant="outline">
-              {categoryLabel(holding.category, t)}
-            </Badge>
-            {holding.source !== DataSource.REAL && (
-              <span data-no-expand>
-                <SourceBadge
-                  source={holding.source}
-                  title={t.management?.source}
-                  className="text-[0.65rem]"
-                  onClick={onSourceClick}
-                />
-              </span>
-            )}
+          <AlternativeBadges
+            // what is held is in progress unless told otherwise
+            state={
+              holding.state === AlternativeState.ACTIVE
+                ? null
+                : stateLabel(holding.state, t)
+            }
+            entity={holding.entity}
+            category={holding.category}
+            source={holding.source}
+            onEntityClick={onEntityClick}
+            onSourceClick={onSourceClick}
+          >
             {unsaved && (
               <span className="text-[0.65rem] font-semibold text-blue-600 dark:text-blue-400">
                 {t.management.unsavedChanges}
               </span>
             )}
-          </div>
+          </AlternativeBadges>
           {subtitle && (
             <p className="text-xs text-muted-foreground">{subtitle}</p>
           )}

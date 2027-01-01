@@ -792,8 +792,9 @@ class FinanzeServer:
         alternative_valuation_repository = AlternativeValuationRepository(
             client=db_client
         )
+        networth_timeline_repository = NetworthTimelineSQLRepository(client=db_client)
         alternative_valuation_ledger = AlternativeValuationLedger(
-            alternative_valuation_repository
+            alternative_valuation_repository, networth_timeline_repository
         )
         entity_repository = EntityRepository(client=db_client)
         sessions_repository = SessionsRepository(client=db_client)
@@ -806,7 +807,6 @@ class FinanzeServer:
         periodic_flow_repository = PeriodicFlowRepository(client=db_client)
         pending_flow_repository = PendingFlowRepository(client=db_client)
         real_estate_repository = RealEstateRepository(client=db_client)
-        networth_timeline_repository = NetworthTimelineSQLRepository(client=db_client)
         gains_timeline_repository = GainsTimelineSQLRepository(client=db_client)
         instrument_price_history_repository = InstrumentPriceHistorySQLRepository(
             client=db_client
@@ -1508,6 +1508,7 @@ class FinanzeServer:
             virtual_import_registry=virtual_import_registry,
             snapshot_writer=manual_position_snapshot_writer,
             transaction_handler_port=transaction_handler,
+            valuation_ledger=alternative_valuation_ledger,
         )
         partial_amortize_manual_investment = PartialAmortizeManualInvestmentImpl(
             entity_port=entity_repository,

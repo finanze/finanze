@@ -337,6 +337,16 @@ class AccountTxSelection:
     search: Optional[str] = None
 
 
+def without_disconnected[T: BaseTx](txs: list[T], disconnected: set[UUID]) -> list[T]:
+    """Leaves out what the disconnected entities reported, never what was entered
+    by hand in them."""
+    return [
+        tx
+        for tx in txs
+        if tx.entity.id not in disconnected or tx.source != DataSource.REAL
+    ]
+
+
 @dataclass
 class TxClassification:
     labels: list[TxLabel]

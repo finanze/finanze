@@ -44,6 +44,9 @@ from infrastructure.repository.entity_account.entity_account_repository import (
 from infrastructure.repository.historic.historic_repository import (
     HistoricSQLRepository,
 )
+from infrastructure.repository.networth_timeline.networth_timeline_repository import (
+    NetworthTimelineSQLRepository,
+)
 from infrastructure.repository.position.position_repository import (
     PositionSQLRepository,
 )
@@ -119,7 +122,9 @@ class Env:
             transaction_label_port=AsyncMock(),
             transaction_labeler=AsyncMock(),
             stock_identity_port=AsyncMock(),
-            valuation_ledger=AlternativeValuationLedger(self.valuations),
+            valuation_ledger=AlternativeValuationLedger(
+                self.valuations, NetworthTimelineSQLRepository(db)
+            ),
         )
 
     async def save(self, days_ago, *entries):

@@ -543,7 +543,9 @@ class TransactionSQLRepository(TransactionPort):
 
             if excluded_entities:
                 placeholders = ", ".join("?" for _ in excluded_entities)
-                conditions.append(f"it.entity_id NOT IN ({placeholders})")
+                conditions.append(
+                    f"(it.entity_id NOT IN ({placeholders}) OR it.source <> 'REAL')"
+                )
                 params.extend([str(e) for e in excluded_entities])
 
             if product_types:
@@ -587,7 +589,9 @@ class TransactionSQLRepository(TransactionPort):
 
             if excluded_entities:
                 placeholders = ", ".join("?" for _ in excluded_entities)
-                conditions.append(f"at.entity_id NOT IN ({placeholders})")
+                conditions.append(
+                    f"(at.entity_id NOT IN ({placeholders}) OR at.source <> 'REAL')"
+                )
                 params.extend([str(e) for e in excluded_entities])
 
             if from_date:

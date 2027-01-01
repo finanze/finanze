@@ -205,6 +205,8 @@ class GainsFlow:
     related_portfolios: list[str] = field(default_factory=list)
     entity_id: Optional[str] = None
     source: Optional[DataSource] = None
+    # the day the alternative investment it belongs to ended, if kept by hand
+    closed_on: Optional[date] = None
 
 
 @plain_dataclass

@@ -101,7 +101,7 @@ _SCHEMA = """
     CREATE TABLE alternative_positions (
         id CHAR(36) PRIMARY KEY, global_position_id CHAR(36), name TEXT,
         currency CHAR(3), pending_amount TEXT, market_value TEXT,
-        interest_rate TEXT, start DATETIME, maturity DATE
+        interest_rate TEXT, start DATETIME, maturity DATE, asset_key TEXT
     );
     CREATE TABLE investment_transactions (
         id CHAR(36) PRIMARY KEY, ref TEXT, entity_id CHAR(36),
@@ -116,7 +116,7 @@ _SCHEMA = """
         id CHAR(36) PRIMARY KEY, entity_id CHAR(36), entity_account_id CHAR(36),
         source TEXT, product_type TEXT, name TEXT, effective_maturity DATETIME,
         last_tx_date DATETIME, currency CHAR(3), returned TEXT, repaid TEXT,
-        interests TEXT, fees TEXT, retentions TEXT, state TEXT
+        interests TEXT, fees TEXT, retentions TEXT, state TEXT, manual_key TEXT
     );
     CREATE TABLE investment_historic_txs (
         tx_id CHAR(36), historic_entry_id CHAR(36)

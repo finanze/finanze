@@ -24,6 +24,50 @@ def _fund_key(alias: str) -> str:
     return f"COALESCE(NULLIF({alias}.isin, ''), {alias}.name)"
 
 
+def _record_key(alias: str) -> str:
+    # two rounds of the same startup share its name, so the alternatives kept by
+    # hand are followed by the key of their record
+    return (
+        f"CASE WHEN {alias}.manual_key LIKE 'alternative:%'"
+        f" THEN substr({alias}.manual_key, length('alternative:') + 1)"
+        f" ELSE {alias}.name END"
+    )
+
+
+def _alternative_flow_key(alias: str) -> str:
+    # a movement out of any record is of the last investment with its name, and a
+    # purchase only if that one does not have its own
+    return f"""
+        CASE WHEN {alias}.source <> 'MANUAL' THEN {alias}.name ELSE COALESCE(
+            (
+                SELECT {_record_key("r")}
+                FROM investment_historic_txs rt
+                    JOIN investment_historic r ON r.id = rt.historic_entry_id
+                WHERE rt.tx_id = {alias}.id
+            ),
+            (
+                SELECT a.asset_key
+                FROM alternative_positions a
+                    JOIN global_positions ag ON ag.id = a.global_position_id
+                WHERE a.name = {alias}.name
+                  AND ag.entity_id = {alias}.entity_id
+                  AND ag.source = 'MANUAL'
+                  AND ({alias}.type <> 'INVESTMENT' OR NOT EXISTS (
+                      SELECT 1
+                      FROM investment_historic r
+                          JOIN investment_historic_txs rt ON rt.historic_entry_id = r.id
+                          JOIN investment_transactions own ON own.id = rt.tx_id
+                      WHERE r.manual_key = 'alternative:' || a.asset_key
+                        AND own.type = 'INVESTMENT'
+                  ))
+                ORDER BY ag.date DESC
+                LIMIT 1
+            ),
+            {alias}.name
+        ) END
+    """
+
+
 class GainsTimelineQueries(str, Enum):
     GET_REAL_SNAPSHOTS_BASE = f"""
         SELECT gp.id, gp.entity_id, {_account_key("gp")} AS ea_key,
@@ -233,7 +277,10 @@ class GainsTimelineQueries(str, Enum):
         UNION ALL
         SELECT global_position_id,
                'ALTERNATIVE' AS product_type,
-               name AS asset_key,
+               CASE WHEN EXISTS (
+                   SELECT 1 FROM global_positions gp
+                   WHERE gp.id = global_position_id AND gp.source = 'MANUAL'
+               ) THEN COALESCE(asset_key, name) ELSE name END AS asset_key,
                NULL AS portfolio_name,
                NULL AS equity_type,
                currency,
@@ -277,6 +324,7 @@ class GainsTimelineQueries(str, Enum):
                        WHEN 'FUND' THEN {_fund_key("it")}
                        WHEN 'CRYPTO' THEN
                            {crypto_key("it.asset_contract_address", "it.ticker", "it.name")}
+                       WHEN 'ALTERNATIVE' THEN {_alternative_flow_key("it")}
                        ELSE it.name
                    END AS own_key,
                    CASE
@@ -292,6 +340,7 @@ class GainsTimelineQueries(str, Enum):
                 LEFT JOIN single_accounts sa ON sa.entity_id = it.entity_id
             WHERE it.product_type IN ({{product_types}})
               AND it.entity_id IN ({{entity_ids}})
+              AND (it.entity_id NOT IN ({{disconnected_ids}}) OR it.source <> 'REAL')
         ),
         snapshots AS MATERIALIZED (
             SELECT gp.id, gp.entity_id, gp.source, gp.date,
@@ -465,7 +514,16 @@ class GainsTimelineQueries(str, Enum):
                            LIMIT 1
                        )
                    )
-               END AS equity_type
+               END AS equity_type,
+               CASE
+                   WHEN fl.product_type = 'ALTERNATIVE' AND fl.source = 'MANUAL' THEN (
+                       SELECT r.effective_maturity
+                       FROM investment_historic r
+                       WHERE r.entity_id = fl.entity_id
+                         AND r.manual_key = 'alternative:' || fl.own_key
+                       LIMIT 1
+                   )
+               END AS closed_on
         FROM flows fl
     """
 
@@ -503,7 +561,7 @@ class GainsTimelineQueries(str, Enum):
                {_account_key("h")} AS ea_key,
                h.source,
                h.product_type,
-               h.name AS asset_key,
+               {_record_key("h")} AS asset_key,
                COALESCE(h.effective_maturity, h.last_tx_date) AS date,
                h.currency,
                CASE WHEN r.last_date IS NULL THEN
@@ -527,7 +585,10 @@ class GainsTimelineQueries(str, Enum):
               r.last_date IS NULL
               OR (
                   h.state = 'DEFAULTED'
-                  AND r.last_date < substr(h.effective_maturity, 1, 10)
+                  AND (
+                      r.last_date <= substr(h.effective_maturity, 1, 10)
+                      OR h.manual_key LIKE 'alternative:%'
+                  )
               )
           )
     """

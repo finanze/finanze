@@ -19,6 +19,7 @@ from application.use_cases.delete_alternative_valuation import (
     DeleteAlternativeValuationImpl,
 )
 from application.use_cases.get_gains_timeline import GetGainsTimelineImpl
+from application.use_cases.get_historic import GetHistoricImpl
 from application.use_cases.manual_deposit_common import ManualDepositLedger
 from application.use_cases.manual_historic_common import (
     ManualHistoricWriter,
@@ -139,7 +140,7 @@ class Env:
         self.historic = HistoricSQLRepository(db)
         self.valuations = AlternativeValuationRepository(db)
         self.networth = NetworthTimelineSQLRepository(db)
-        ledger = AlternativeValuationLedger(self.valuations)
+        ledger = AlternativeValuationLedger(self.valuations, self.networth)
         handler = TransactionHandler(client=db)
         writer = ManualPositionSnapshotWriter(
             position_port=self.positions,
@@ -170,15 +171,12 @@ class Env:
             virtual_import_registry=self.imports,
             snapshot_writer=writer,
             transaction_handler_port=handler,
+            valuation_ledger=ledger,
         )
         self.settle = SettleManualInvestmentImpl(**settlement)
-        self.amortize = PartialAmortizeManualInvestmentImpl(
-            **settlement, valuation_ledger=ledger
-        )
+        self.amortize = PartialAmortizeManualInvestmentImpl(**settlement)
         settlement.pop("entity_port")
-        self.unsettle = UnsettleManualInvestmentImpl(
-            **settlement, valuation_ledger=ledger
-        )
+        self.unsettle = UnsettleManualInvestmentImpl(**settlement)
         self.save_valuation = SaveAlternativeValuationImpl(
             self.valuations, ledger, self.positions, self.imports, writer, handler
         )
@@ -187,13 +185,12 @@ class Env:
         )
         exchange_rates = AsyncMock()
         exchange_rates.get.return_value = {}
-        entity_port = AsyncMock()
-        entity_port.get_disabled_entities.return_value = []
         metal = AsyncMock()
         metal.get_price_history.return_value = None
         self.timeline = GetGainsTimelineImpl(
-            GainsTimelineSQLRepository(db), exchange_rates, entity_port, metal
+            GainsTimelineSQLRepository(db), exchange_rates, self.entities, metal
         )
+        self.get_historic = GetHistoricImpl(self.historic, self.entities)
         self.entity_id = None
 
     def at(self, moment: datetime):
@@ -271,7 +268,7 @@ class Env:
         )
 
     async def historic_entry(self):
-        [entry] = (await self.historic.get_by_filters(HistoricQueryRequest())).entries
+        [entry] = (await self.get_historic.execute(HistoricQueryRequest())).entries
         return entry
 
     async def txs(self):

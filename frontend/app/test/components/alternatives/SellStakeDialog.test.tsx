@@ -191,6 +191,23 @@ describe("SellStakeDialog", () => {
     expect(api.settleManualInvestment).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [false, copy.confirm],
+    [true, lossCopy.confirm],
+  ])("rejects a day before the purchase (lost: %s)", (lost, confirm) => {
+    renderDialog({ lost, start: "2999-01-10" })
+
+    if (!lost) type(/Sale amount/, "1800")
+    press(confirm)
+
+    expect(showToast).toHaveBeenCalledWith(
+      en.alternatives.valuation.beforePurchase,
+      "error",
+      { reportable: false },
+    )
+    expect(api.settleManualInvestment).not.toHaveBeenCalled()
+  })
+
   it("asks for the value of what is kept when it was emptied", () => {
     renderDialog()
 

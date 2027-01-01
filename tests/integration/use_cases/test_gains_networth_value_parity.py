@@ -159,7 +159,8 @@ _SCHEMA = """
         market_value TEXT,
         interest_rate TEXT,
         start DATETIME,
-        maturity DATE
+        maturity DATE,
+        asset_key TEXT
     );
     CREATE TABLE crowdlending_positions (
         id CHAR(36) PRIMARY KEY,
@@ -239,7 +240,8 @@ _SCHEMA = """
         interests TEXT,
         fees TEXT,
         retentions TEXT,
-        state TEXT
+        state TEXT,
+        manual_key TEXT
     );
     CREATE TABLE investment_historic_txs (
         tx_id CHAR(36),

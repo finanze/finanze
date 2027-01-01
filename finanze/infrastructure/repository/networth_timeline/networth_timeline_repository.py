@@ -113,7 +113,7 @@ class NetworthTimelineSQLRepository(NetworthTimelinePort):
         self, excluded_entity_ids: list[str]
     ) -> list[PositionSnapshot]:
         real_snapshots = await self._load_real_snapshots(excluded_entity_ids)
-        import_rows = await self._load_batched_import_rows(excluded_entity_ids)
+        import_rows = await self._load_batched_import_rows()
 
         gp_ids = set(real_snapshots.keys())
         gp_ids.update(row["gp_id"] for row in import_rows)
@@ -152,18 +152,9 @@ class NetworthTimelineSQLRepository(NetworthTimelinePort):
                 )
         return snapshots
 
-    async def _load_batched_import_rows(self, excluded_entity_ids: list[str]) -> list:
-        sql = NetworthTimelineQueries.GET_BATCHED_IMPORTS.value
-        params = []
-        if excluded_entity_ids:
-            placeholders = ", ".join("?" for _ in excluded_entity_ids)
-            sql += (
-                f" AND (vdi.entity_id IS NULL OR vdi.entity_id NOT IN ({placeholders}))"
-            )
-            params.extend(excluded_entity_ids)
-
+    async def _load_batched_import_rows(self) -> list:
         async with self._db_client.read() as cursor:
-            await cursor.execute(sql, tuple(params))
+            await cursor.execute(NetworthTimelineQueries.GET_BATCHED_IMPORTS.value)
             return await cursor.fetchall()
 
     def _build_batched_snapshots(

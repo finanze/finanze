@@ -1,4 +1,5 @@
 import abc
+from datetime import date
 from typing import Optional
 from uuid import UUID
 
@@ -34,5 +35,21 @@ class AlternativeValuationPort(metaclass=abc.ABCMeta):
         raise NotImplementedError
 
     @abc.abstractmethod
-    async def update_snapshot_values(self, snapshots: list[AlternativeSnapshot]):
+    async def update_snapshots(self, snapshots: list[AlternativeSnapshot]):
+        """Changes what they say is pending and what they are worth."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    async def remove_manual_snapshots(
+        self, entity_id: UUID, asset_key: str, from_date: date
+    ):
+        """Takes the investment out of the positions saved by hand since a day."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    async def restore_manual_snapshots(
+        self, entity_id: UUID, asset_key: str, from_date: date
+    ):
+        """Puts the investment, as it was last saved, in the positions saved by
+        hand since a day that miss it."""
         raise NotImplementedError

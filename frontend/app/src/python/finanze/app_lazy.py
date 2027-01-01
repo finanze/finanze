@@ -587,8 +587,9 @@ class LazyComponents:
 
         historic_repo = HistoricRepository(client=db_client)
         alternative_valuation_repo = AlternativeValuationRepository(client=db_client)
+        networth_timeline_repo = NetworthTimelineSQLRepository(client=db_client)
         alternative_valuation_ledger = AlternativeValuationLedger(
-            alternative_valuation_repo
+            alternative_valuation_repo, networth_timeline_repo
         )
         crypto_asset_repo = CryptoAssetRegistryRepository(client=db_client)
         temp_repo = TemplateRepository(client=db_client)
@@ -904,7 +905,6 @@ class LazyComponents:
             transaction_port=d.tx_repo,
             virtual_import_registry=d.virtual_repo,
         )
-        networth_timeline_repo = NetworthTimelineSQLRepository(client=db_client)
         manual_deposit_ledger = ManualDepositLedger(
             d.tx_repo,
             d.virtual_repo,
@@ -1059,6 +1059,7 @@ class LazyComponents:
             d.virtual_repo,
             manual_position_snapshot_writer,
             d.tx_handler,
+            alternative_valuation_ledger,
         )
         self.partial_amortize_manual_inv = PartialAmortizeManualInvestmentImpl(
             d.entity_repo,

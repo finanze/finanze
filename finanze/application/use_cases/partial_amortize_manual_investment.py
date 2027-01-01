@@ -173,6 +173,10 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
                 await self._snapshot_writer.write(
                     entity, position, compute_loan_refs=False
                 )
+                if isinstance(entry, AlternativeDetail):
+                    await self._valuation_ledger.recover(
+                        entity.id, entry.key, tx_date.date(), amount
+                    )
             if valuation is not None:
                 await self._valuation_ledger.record(valuation)
             await self._historic_port.upsert(ongoing)
@@ -196,13 +200,19 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
         entry.state = AlternativeState.PARTIALLY_SOLD
         if remaining_value == entry.market_value:
             return None
+        valued_since = any(known.date > sold_at.date() for known in entry.valuations)
         valuation = AlternativeValuation(
             id=uuid4(),
             entity_id=entity.id,
             asset_key=entry.key,
-            date=sold_at.date(),
+            # an older one would not change what it is worth now
+            date=datetime.now(tzlocal()).date() if valued_since else sold_at.date(),
             value=remaining_value,
             pending_amount=entry.pending_amount,
         )
-        apply_valuations(entry, [*entry.valuations, valuation])
+        apply_valuations(
+            entry,
+            [known for known in entry.valuations if known.date != valuation.date]
+            + [valuation],
+        )
         return valuation

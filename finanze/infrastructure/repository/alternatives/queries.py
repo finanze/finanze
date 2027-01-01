@@ -39,8 +39,45 @@ class AlternativeValuationQueries(str, Enum):
         ORDER BY gp.date
     """
 
-    UPDATE_SNAPSHOT_VALUE = """
+    UPDATE_SNAPSHOT = """
         UPDATE alternative_positions
-        SET market_value = ?, value_source = ?, value_date = ?
+        SET pending_amount = ?, market_value = ?, value_source = ?, value_date = ?
+        WHERE id = ?
+    """
+
+    REMOVE_MANUAL_SNAPSHOTS = """
+        DELETE FROM alternative_positions
+        WHERE asset_key = ?
+          AND global_position_id IN (
+              SELECT id
+              FROM global_positions
+              WHERE entity_id = ?
+                AND source = 'MANUAL'
+                AND substr(date, 1, 10) >= ?
+          )
+    """
+
+    GET_MANUAL_POSITIONS_WITHOUT = """
+        SELECT gp.id
+        FROM global_positions gp
+        WHERE gp.entity_id = ?
+          AND gp.source = 'MANUAL'
+          AND substr(gp.date, 1, 10) >= ?
+          AND NOT EXISTS (
+              SELECT 1
+              FROM alternative_positions ap
+              WHERE ap.global_position_id = gp.id
+                AND ap.asset_key = ?
+          )
+    """
+
+    COPY_SNAPSHOT = """
+        INSERT INTO alternative_positions (id, global_position_id, asset_key, name, structure, category, state,
+                                           currency, amount, pending_amount, market_value, value_source, value_date,
+                                           start, last_invest_date, interest_rate, maturity, info)
+        SELECT ?, ?, asset_key, name, structure, category, state,
+               currency, amount, pending_amount, market_value, value_source, value_date,
+               start, last_invest_date, interest_rate, maturity, info
+        FROM alternative_positions
         WHERE id = ?
     """

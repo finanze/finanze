@@ -138,6 +138,22 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
             for tx in settlement_txs:
                 await self._transaction_port.delete_by_id(tx.id)
             await self._snapshot_writer.write(entity, position, compute_loan_refs=False)
+            if isinstance(detail, AlternativeDetail):
+                await self._valuation_ledger.reopen(
+                    entity.id,
+                    detail.key,
+                    (entry.effective_maturity or position.date).date(),
+                    sum(
+                        (tx.amount for tx in kept if tx.type == TxType.INVESTMENT),
+                        Dezimal(0),
+                    )
+                    or detail.amount,
+                    [
+                        (tx.date.date(), tx.amount)
+                        for tx in kept
+                        if tx.type in (TxType.REPAYMENT, TxType.SELL)
+                    ],
+                )
             await self._historic_port.upsert(ongoing)
 
             manual_remaining = await self._transaction_port.get_by_entity_and_source(

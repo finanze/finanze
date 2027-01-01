@@ -536,6 +536,35 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
                 + [valuation],
             )
 
+    async def _corrected_alternatives(
+        self,
+        entity: Entity,
+        prior_position: Optional[GlobalPosition],
+        request: UpdatePositionRequest,
+        now: datetime,
+    ) -> set[str]:
+        """The ones whose amount changes the day they were written down. No save
+        says otherwise, so it was mistaken, while later it is more capital."""
+        prior = prior_position.products if prior_position else {}
+        known = {
+            entry.key: entry
+            for entry in container_entries(prior.get(ProductType.ALTERNATIVE))
+        }
+        corrected = set()
+        for entry in container_entries(request.products.get(ProductType.ALTERNATIVE)):
+            before = known.get(entry.key)
+            if before is None or (before.amount, before.currency) == (
+                entry.amount,
+                entry.currency,
+            ):
+                continue
+            snapshots = await self._valuation_port.get_snapshots(
+                entity.id, None, entry.key
+            )
+            if all(snapshot.date >= now.date() for snapshot in snapshots):
+                corrected.add(entry.key)
+        return corrected
+
     async def execute(self, request: UpdatePositionRequest) -> UpdatePositionResult:
         if request.entity_id:
             entity = await self._entity_port.get_by_id(request.entity_id)
@@ -616,7 +645,12 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         await self._snapshot_writer.write(entity, base_position)
         changes = ManualTransactionChanges.empty()
         created = await self._historic_writer.sync_position(
-            entity, base_position, create_investment_txs=creates_transactions
+            entity,
+            base_position,
+            create_investment_txs=creates_transactions,
+            corrected=await self._corrected_alternatives(
+                entity, prior_position, request, now
+            ),
         )
         changes.created.extend(tx.id for tx in created)
         changes.extend(

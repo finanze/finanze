@@ -8,6 +8,9 @@ from application.ports.position_port import PositionPort
 from application.ports.transaction_handler_port import TransactionHandlerPort
 from application.ports.transaction_port import TransactionPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from application.use_cases.manual_historic_common import (
     ManualHistoricWriter,
     find_investment_entry,
@@ -24,7 +27,7 @@ from domain.dezimal import Dezimal
 from domain.entity import Entity
 from domain.exception.exceptions import EntityNotFound, ManualInvestmentNotFound
 from domain.fetch_record import DataSource
-from domain.global_position import ProductType
+from domain.global_position import AlternativeDetail, ProductType
 from domain.historic import HistoricState, SettleManualInvestmentRequest
 from domain.transactions import BaseInvestmentTx, Transactions, TxType
 from domain.use_cases.settle_manual_investment import SettleManualInvestment
@@ -41,6 +44,7 @@ class SettleManualInvestmentImpl(SettleManualInvestment):
         virtual_import_registry: VirtualImportRegistry,
         snapshot_writer: ManualPositionSnapshotWriter,
         transaction_handler_port: TransactionHandlerPort,
+        valuation_ledger: AlternativeValuationLedger,
     ):
         self._entity_port = entity_port
         self._position_port = position_port
@@ -49,6 +53,7 @@ class SettleManualInvestmentImpl(SettleManualInvestment):
         self._virtual_import_registry = virtual_import_registry
         self._snapshot_writer = snapshot_writer
         self._transaction_handler_port = transaction_handler_port
+        self._valuation_ledger = valuation_ledger
         self._tx_helper = ManualTransactionVirtualImportHelper(virtual_import_registry)
 
     async def execute(self, request: SettleManualInvestmentRequest):
@@ -130,6 +135,10 @@ class SettleManualInvestmentImpl(SettleManualInvestment):
             if new_txs:
                 await self._transaction_port.save(Transactions(investment=new_txs))
             await self._snapshot_writer.write(entity, position, compute_loan_refs=False)
+            if isinstance(entry, AlternativeDetail):
+                await self._valuation_ledger.close(
+                    entity.id, entry.key, maturity.date()
+                )
             await self._historic_port.upsert(finalized)
             await self._tx_helper.refresh(entity.id, has_transactions=has_transactions)
 

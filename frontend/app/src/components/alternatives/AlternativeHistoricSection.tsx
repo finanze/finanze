@@ -6,17 +6,14 @@ import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
 import type { useHistoricPagination } from "@/hooks/useHistoricPagination"
 import { fadeListItem } from "@/lib/animations"
-import { Badge } from "@/components/ui/Badge"
 import { BADGE_BUTTON_CLASS } from "@/components/ui/badgeButton"
 import { Button } from "@/components/ui/Button"
 import { Card } from "@/components/ui/Card"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
-import { EntityBadge } from "@/components/ui/EntityBadge"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner"
 import { Sensitive } from "@/components/ui/Sensitive"
 import { SortControl } from "@/components/ui/SortControl"
-import { SourceBadge } from "@/components/ui/SourceBadge"
 import { DeleteHistoricEntryDialog } from "@/components/manual/DeleteHistoricEntryDialog"
 import {
   formatCurrency,
@@ -30,8 +27,9 @@ import { DataSource } from "@/types"
 import type { AlternativeEntry } from "@/types/historic"
 import type { AlternativeStructure } from "@/types/position"
 import { closedStateOf, multipleOf } from "@/utils/alternatives"
+import { AlternativeBadges } from "./AlternativeBadges"
 import { AlternativeFigure } from "./AlternativeFigure"
-import { categoryLabel, formatMultiple, stateLabel } from "./alternativeLabels"
+import { formatMultiple, stateLabel } from "./alternativeLabels"
 
 interface AlternativeHistoricSectionProps {
   historic: ReturnType<typeof useHistoricPagination>
@@ -132,27 +130,14 @@ export function AlternativeHistoricSection({
             {entry.name}
           </h3>
           <div className="order-last col-span-2 space-y-1.5 sm:col-span-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {state && (
-                <Badge variant="secondary">{stateLabel(state, t)}</Badge>
-              )}
-              <span data-no-expand>
-                <EntityBadge
-                  name={entry.entity.name}
-                  onClick={() => onEntityClick(entry.entity.id)}
-                />
-              </span>
-              <Badge variant="outline">
-                {categoryLabel(entry.category, t)}
-              </Badge>
-              {entry.source === DataSource.MANUAL && (
-                <SourceBadge
-                  source={DataSource.MANUAL}
-                  title={t.management?.source}
-                  className="text-[0.65rem]"
-                />
-              )}
-            </div>
+            <AlternativeBadges
+              state={state ? stateLabel(state, t) : null}
+              closed
+              entity={entry.entity.name}
+              category={entry.category}
+              source={entry.source ?? DataSource.REAL}
+              onEntityClick={() => onEntityClick(entry.entity.id)}
+            />
             <p className="text-xs text-muted-foreground">
               {t.alternatives.closedOn.replace(
                 "{date}",

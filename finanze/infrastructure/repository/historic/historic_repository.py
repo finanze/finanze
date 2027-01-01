@@ -326,7 +326,9 @@ class HistoricSQLRepository(HistoricPort):
                 params.extend([str(e) for e in query.entities])
             if query.excluded_entities:
                 placeholders = ",".join(["?"] * len(query.excluded_entities))
-                conditions.append(f"h.entity_id NOT IN ({placeholders})")
+                conditions.append(
+                    f"(h.entity_id NOT IN ({placeholders}) OR h.source <> 'REAL')"
+                )
                 params.extend([str(e) for e in query.excluded_entities])
             if query.product_types:
                 placeholders = ",".join(["?"] * len(query.product_types))

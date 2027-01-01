@@ -1,6 +1,7 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from '../../fixtures/auth'
 import { ensureEditMode } from '../../helpers/edit-mode'
+import { selectEntity } from '../../helpers/entity-selector'
 
 async function openAlternatives(page: Page) {
     const sidebarBtn = page.getByRole('button', {
@@ -49,12 +50,15 @@ async function addAlternative(
     page: Page,
     {
         entityName,
+        integration,
         name,
         amount,
         loanRate,
         category,
     }: {
-        entityName: string
+        entityName?: string
+        /** One that can be connected, instead of a new entity. */
+        integration?: string
         name: string
         amount: string
         loanRate?: string
@@ -67,10 +71,14 @@ async function addAlternative(
     if (loanRate) {
         await dialog.getByRole('button', { name: 'Loan', exact: true }).click()
     }
-    if (!(await dialog.locator('#new_entity_name').isVisible())) {
-        await dialog.getByRole('button', { name: 'Create entity' }).click()
+    if (integration) {
+        await selectEntity(page, integration, { inDialog: true })
+    } else {
+        if (!(await dialog.locator('#new_entity_name').isVisible())) {
+            await dialog.getByRole('button', { name: 'Create entity' }).click()
+        }
+        await dialog.locator('#new_entity_name').fill(entityName ?? '')
     }
-    await dialog.locator('#new_entity_name').fill(entityName)
     await dialog.locator('#name').fill(name)
 
     // it asks for what is missing before adding anything
@@ -102,6 +110,35 @@ async function expandCard(page: Page, name: string) {
         await card.getByRole('heading', { name }).click()
     }
     return card
+}
+
+async function updateValue(page: Page, card: Locator, value: string) {
+    await card.getByRole('button', { name: 'Update value' }).click()
+    const valuation = page.getByRole('dialog', { name: 'Update value' })
+    await valuation.getByLabel('Value of your stake').fill(value)
+    await valuation.getByRole('button', { name: 'Save' }).click()
+    await expect(valuation).toHaveCount(0)
+}
+
+async function sellPart(page: Page, card: Locator, amount: string) {
+    await card.getByRole('button', { name: 'Record sale' }).click()
+    const sale = page.getByRole('dialog', { name: 'Record sale' })
+    await sale.getByRole('button', { name: 'Part of it' }).click()
+    await sale.getByLabel(/Sale amount/).fill(amount)
+    await sale.getByRole('button', { name: 'Record', exact: true }).click()
+    await expect(sale).toHaveCount(0)
+}
+
+async function expectBadgesInLine(card: Locator, count: number) {
+    const badges = card.getByTestId('alternative-badges').locator('> *')
+    await expect(badges).toHaveCount(count)
+    const boxes = await badges.evaluateAll(elements =>
+        elements.map(element => {
+            const { top, height } = element.getBoundingClientRect()
+            return `${Math.round(top)} ${Math.round(height)}`
+        }),
+    )
+    expect(new Set(boxes).size, boxes.join(' | ')).toBe(1)
 }
 
 async function showCompleted(page: Page) {
@@ -219,6 +256,45 @@ test.describe('Manual alternatives', () => {
         await expect(closed).toContainText('Failed')
         await expect(closed).toContainText('Farm land')
         await expect(closed).toContainText('-€700.00')
+    })
+
+    test('keeps what was written down in an entity never connected', async ({
+        authenticatedPage: page,
+    }) => {
+        await ensureEditMode(page, 'QUICK')
+        await openAlternatives(page)
+
+        const name = `E2E Unlinked Startup ${Date.now()}`
+        await addAlternative(page, {
+            integration: 'SEGO',
+            name,
+            amount: '1000',
+        })
+        const card = await expandCard(page, name)
+        await updateValue(page, card, '1500')
+        await sellPart(page, card, '600')
+        await expect(card).toContainText('Partly sold')
+        await expectBadgesInLine(card, 4)
+
+        await card.getByRole('button', { name: 'Mark as lost' }).click()
+        const loss = page.getByRole('dialog', { name: 'Mark as lost' })
+        await loss.getByRole('button', { name: 'Mark as lost' }).click()
+        await expect(card).toHaveCount(0)
+
+        await showCompleted(page)
+        const closed = page
+            .getByTestId('closed-alternative-card')
+            .filter({ hasText: name })
+        await expect(closed).toContainText('Failed')
+        await expect(closed).toContainText('-€400.00')
+        await expectBadgesInLine(closed, 4)
+
+        await closed.getByRole('heading', { name }).click()
+        await closed.getByRole('button', { name: 'Unsettle' }).click()
+        await lastDialog(page).getByRole('button', { name: 'Unsettle' }).click()
+        await expect(closed).toHaveCount(0)
+        await expect(card).toContainText('Partly sold')
+        await expect(card).toContainText(/€900\.?00/)
     })
 
     test('records the interests of a loan and closes it', async ({

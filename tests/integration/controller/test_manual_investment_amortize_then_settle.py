@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -143,6 +144,9 @@ async def test_factoring_settle_repays_pending_after_amortize(client, app):
     assert container and container.entries
     persisted_entry_id = container.entries[0].id
 
+    valuation_ledger = AlternativeValuationLedger(
+        AlternativeValuationRepository(client=db_client), AsyncMock()
+    )
     amortize_uc = PartialAmortizeManualInvestmentImpl(
         entity_port=entity_port,
         position_port=position_port,
@@ -151,9 +155,7 @@ async def test_factoring_settle_repays_pending_after_amortize(client, app):
         virtual_import_registry=virtual_import_registry,
         snapshot_writer=snapshot_writer,
         transaction_handler_port=transaction_handler,
-        valuation_ledger=AlternativeValuationLedger(
-            AlternativeValuationRepository(client=db_client)
-        ),
+        valuation_ledger=valuation_ledger,
     )
     settle_uc = SettleManualInvestmentImpl(
         entity_port=entity_port,
@@ -163,6 +165,7 @@ async def test_factoring_settle_repays_pending_after_amortize(client, app):
         virtual_import_registry=virtual_import_registry,
         snapshot_writer=snapshot_writer,
         transaction_handler_port=transaction_handler,
+        valuation_ledger=valuation_ledger,
     )
 
     await amortize_uc.execute(
