@@ -445,7 +445,7 @@
     },
     "loss": {
       "title": "Segna come persa",
-      "message": "Si chiuderà senza altri incassi, con una perdita di {amount}. Potrai annullarlo dagli investimenti completati.",
+      "message": "Non viene eliminata: passa tra gli investimenti completati, con una perdita di {amount}. Potrai annullare da lì.",
       "date": "Data",
       "confirm": "Segna come persa",
       "success": "Investimento segnato come perso",
@@ -4486,6 +4486,8 @@
           "stakeHint": "Una parte di un'azienda o di un progetto, il cui valore cambia.",
           "loanHint": "Denaro che ti viene rimborsato con gli interessi.",
           "category": "Categoria",
+          "categoryName": "Nome della categoria (facoltativo)",
+          "categoryNamePlaceholder": "Per esempio, agricoltura",
           "amount": "Importo investito",
           "start": "Data dell'investimento",
           "marketValue": "Valore attuale (facoltativo)",

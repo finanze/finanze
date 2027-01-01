@@ -445,7 +445,7 @@
     },
     "loss": {
       "title": "Déclarer perdue",
-      "message": "Elle sera clôturée sans autre encaissement, avec une perte de {amount}. Vous pourrez l'annuler depuis les investissements terminés.",
+      "message": "Elle n'est pas supprimée : elle passe dans les investissements terminés, avec une perte de {amount}. Vous pourrez l'annuler à partir de là.",
       "date": "Date",
       "confirm": "Déclarer perdue",
       "success": "Investissement déclaré perdu",
@@ -4417,6 +4417,8 @@
           "stakeHint": "Une part d'une entreprise ou d'un projet, dont la valeur évolue.",
           "loanHint": "De l'argent qui vous est remboursé avec des intérêts.",
           "category": "Catégorie",
+          "categoryName": "Nom de la catégorie (facultatif)",
+          "categoryNamePlaceholder": "Par exemple, agriculture",
           "amount": "Montant investi",
           "start": "Date d'investissement",
           "marketValue": "Valeur actuelle (facultatif)",

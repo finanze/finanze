@@ -11,7 +11,7 @@ import {
 } from "lucide-react"
 import { useI18n } from "@/i18n"
 import { Badge } from "@/components/ui/Badge"
-import { Button } from "@/components/ui/Button"
+import { BADGE_BUTTON_CLASS } from "@/components/ui/badgeButton"
 import { Card } from "@/components/ui/Card"
 import { EntityBadge } from "@/components/ui/EntityBadge"
 import { FormattedMarketValue } from "@/components/ui/FormattedMarketValue"
@@ -37,7 +37,7 @@ import {
   type AlternativeHolding,
 } from "@/utils/alternatives"
 import { AlternativeFigure } from "./AlternativeFigure"
-import { formatMultiple, stateLabel } from "./alternativeLabels"
+import { categoryLabel, formatMultiple, stateLabel } from "./alternativeLabels"
 
 const TAX_RELIEF_YEARS = 3
 
@@ -140,6 +140,32 @@ export function AlternativeCard({
   const soldUntold = !manual && stake && holding.state === AlternativeState.SOLD
   const canRegister = !unsaved && Boolean(holding.entityId)
   const canValue = stake && canRegister && Boolean(holding.key)
+  const actions = [
+    canValue && {
+      label: copy.actions.updateValue,
+      icon: RefreshCw,
+      onSelect: onUpdateValue,
+    },
+    ...(manual && canRegister
+      ? stake
+        ? [
+            { label: copy.actions.sell, icon: Tag, onSelect: onSell },
+            { label: copy.actions.lose, icon: CircleX, onSelect: onLose },
+          ]
+        : [
+            {
+              label: copy.actions.recordPayment,
+              icon: Coins,
+              onSelect: onRecordPayment,
+            },
+            {
+              label: t.management.manualPositions.actions.settle,
+              icon: CircleCheckBig,
+              onSelect: onSettle,
+            },
+          ]
+      : []),
+  ].filter(action => action !== false)
 
   return (
     <Card
@@ -175,12 +201,15 @@ export function AlternativeCard({
         </h3>
         <div className="order-last col-span-2 space-y-1.5 sm:col-span-1">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <Badge className="text-xs">{stateLabel(holding.state, t)}</Badge>
+            {/* what is held is in progress unless told otherwise */}
+            {holding.state !== AlternativeState.ACTIVE && (
+              <Badge className="text-xs">{stateLabel(holding.state, t)}</Badge>
+            )}
             <span data-no-expand>
               <EntityBadge name={holding.entity} onClick={onEntityClick} />
             </span>
             <Badge variant="outline">
-              {t.enums.alternativeCategory[holding.category]}
+              {categoryLabel(holding.category, t)}
             </Badge>
             {holding.source !== DataSource.REAL && (
               <span data-no-expand>
@@ -440,70 +469,27 @@ export function AlternativeCard({
                   </section>
                 )}
 
-                {((manual && canRegister) || canValue) && (
-                  <div className="flex flex-wrap items-center gap-2 border-t border-border/30 pt-3">
-                    {canValue && (
-                      <Button
-                        size="sm"
-                        className="gap-2"
-                        onClick={onUpdateValue}
+                {(manual || canValue) && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-border/30 pt-2">
+                    {actions.map(({ label, icon: Icon, onSelect }) => (
+                      <button
+                        key={label}
+                        type="button"
+                        className={BADGE_BUTTON_CLASS}
+                        onClick={onSelect}
                       >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        {copy.actions.updateValue}
-                      </Button>
+                        <Icon className="h-3.5 w-3.5" />
+                        {label}
+                      </button>
+                    ))}
+                    {manual && (
+                      <div className="ml-auto flex items-center gap-0.5">
+                        <ManualPositionActions
+                          onEdit={onEdit}
+                          onDelete={onDelete}
+                        />
+                      </div>
                     )}
-                    {manual && stake && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-2"
-                          onClick={onSell}
-                        >
-                          <Tag className="h-3.5 w-3.5" />
-                          {copy.actions.sell}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-2"
-                          onClick={onLose}
-                        >
-                          <CircleX className="h-3.5 w-3.5" />
-                          {copy.actions.lose}
-                        </Button>
-                      </>
-                    )}
-                    {manual && !stake && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-2"
-                          onClick={onRecordPayment}
-                        >
-                          <Coins className="h-3.5 w-3.5" />
-                          {copy.actions.recordPayment}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-2"
-                          onClick={onSettle}
-                        >
-                          <CircleCheckBig className="h-3.5 w-3.5" />
-                          {t.management.manualPositions.actions.settle}
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                )}
-                {manual && (
-                  <div className="flex items-center justify-end gap-0.5 border-t border-border/30 pt-2">
-                    <ManualPositionActions
-                      onEdit={onEdit}
-                      onDelete={onDelete}
-                    />
                   </div>
                 )}
               </div>

@@ -379,6 +379,14 @@ class AlternativeCategory(str, Enum):
     OTHER = "OTHER"
 
 
+def alternative_category(text: str) -> str:
+    """One of the known categories, or the name the user gave to another one."""
+    name = text.strip()
+    if name.upper() in AlternativeCategory.__members__:
+        return name.upper()
+    return name or AlternativeCategory.OTHER.value
+
+
 class AlternativeState(str, Enum):
     FUNDING = "FUNDING"
     ACTIVE = "ACTIVE"
@@ -459,7 +467,8 @@ class AlternativeDetail(BaseData):
     id: Optional[UUID]
     name: str
     structure: AlternativeStructure
-    category: AlternativeCategory
+    # an AlternativeCategory or any other name
+    category: str
     amount: Dezimal
     currency: str
     start: datetime
@@ -483,6 +492,7 @@ class AlternativeDetail(BaseData):
     source: DataSource = DataSource.REAL
 
     def __post_init__(self):
+        self.category = alternative_category(self.category)
         if self.pending_amount is None:
             self.pending_amount = self.amount
         if self.last_invest_date is None:

@@ -445,7 +445,7 @@
     },
     "loss": {
       "title": "Als verloren markieren",
-      "message": "Sie wird ohne weitere Zahlungen geschlossen, mit einem Verlust von {amount}. Du kannst das bei den abgeschlossenen Anlagen rückgängig machen.",
+      "message": "Sie wird nicht gelöscht, sondern kommt zu den abgeschlossenen Anlagen, mit einem Verlust von {amount}. Dort kannst du es rückgängig machen.",
       "date": "Datum",
       "confirm": "Als verloren markieren",
       "success": "Anlage als verloren markiert",
@@ -4493,6 +4493,8 @@
           "stakeHint": "Ein Teil eines Unternehmens oder Projekts, dessen Wert sich ändert.",
           "loanHint": "Geld, das dir mit Zinsen zurückgezahlt wird.",
           "category": "Kategorie",
+          "categoryName": "Name der Kategorie (optional)",
+          "categoryNamePlaceholder": "Zum Beispiel Landwirtschaft",
           "amount": "Investierter Betrag",
           "start": "Anlagedatum",
           "marketValue": "Aktueller Wert (optional)",

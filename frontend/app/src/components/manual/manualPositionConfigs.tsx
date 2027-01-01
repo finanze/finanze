@@ -122,7 +122,9 @@ import {
 } from "@/services/api"
 import { convertCurrency, tryConvertCurrency } from "@/utils/financialDataUtils"
 import type { ApiErrorException } from "@/utils/apiErrors"
+import { isKnownCategory } from "@/utils/alternatives"
 import { cryptoAssetIdentity, cryptoUnitPrice } from "@/utils/cryptoAssets"
+import { BadgeOption } from "@/components/ui/BadgeOption"
 import { Switch } from "@/components/ui/Switch"
 import { cn, getCurrencySymbol } from "@/lib/utils"
 import { formatDate, formatNumber } from "@/lib/formatters"
@@ -142,29 +144,19 @@ const renderBadgeSelector = <FormState extends ManualPositionFormBase>(
       role="group"
       aria-label={label}
     >
-      {options.map(option => {
-        const isActive = (props.form[field] as string) === option.value
-        return (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={isActive}
-            onClick={() => {
-              props.updateField(field, option.value)
-              props.clearError(field)
-            }}
-            className={cn(
-              "px-2.5 py-1 text-xs font-semibold rounded-full border transition-all select-none inline-flex items-center gap-1.5",
-              isActive
-                ? "bg-foreground text-background border-foreground"
-                : "bg-transparent text-muted-foreground border-border hover:border-foreground/40 hover:text-foreground",
-            )}
-          >
-            {option.icon}
-            {option.label}
-          </button>
-        )
-      })}
+      {options.map(option => (
+        <BadgeOption
+          key={option.value}
+          active={props.form[field] === option.value}
+          icon={option.icon}
+          onSelect={() => {
+            props.updateField(field, option.value)
+            props.clearError(field)
+          }}
+        >
+          {option.label}
+        </BadgeOption>
+      ))}
       {clearable && Boolean(props.form[field]) && (
         <button
           type="button"
@@ -7096,6 +7088,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       structure: AlternativeStructure.EQUITY,
       name: "",
       category: AlternativeCategory.STARTUP,
+      category_name: "",
       amount: "",
       recovered: "",
       market_value: "",
@@ -7123,7 +7116,10 @@ const manualPositionConfigs: ManualPositionConfigMap = {
           : "",
         structure: draft.structure,
         name: draft.name ?? "",
-        category: draft.category,
+        category: isKnownCategory(draft.category)
+          ? draft.category
+          : AlternativeCategory.OTHER,
+        category_name: isKnownCategory(draft.category) ? "" : draft.category,
         amount: formatNumberInput(draft.amount ?? 0),
         recovered:
           draft.amount - pending > 0
@@ -7178,7 +7174,10 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         key: previous?.key ?? null,
         name: form.name.trim(),
         structure: form.structure as AlternativeStructure,
-        category: form.category as AlternativeCategory,
+        category:
+          (form.category === AlternativeCategory.OTHER &&
+            form.category_name.trim()) ||
+          form.category,
         state: previous?.state ?? AlternativeState.ACTIVE,
         amount,
         pending_amount: pending,
@@ -7310,7 +7309,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
               props,
             )}
             {renderEntityField(props)}
-            <div className="md:col-span-2">
+            <div className="md:col-span-2 space-y-3">
               {renderBadgeSelector(
                 "category",
                 field("category"),
@@ -7320,6 +7319,10 @@ const manualPositionConfigs: ManualPositionConfigMap = {
                   label: t(`enums.alternativeCategory.${value}`),
                 })),
               )}
+              {form.category === AlternativeCategory.OTHER &&
+                renderTextInput("category_name", field("categoryName"), props, {
+                  placeholder: field("categoryNamePlaceholder"),
+                })}
             </div>
             {renderTextInput("amount", field("amount"), props, money)}
             {renderSelectInput(

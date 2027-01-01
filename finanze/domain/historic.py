@@ -7,7 +7,6 @@ from domain.dezimal import Dezimal
 from domain.entity import Entity
 from domain.fetch_record import DataSource
 from domain.global_position import (
-    AlternativeCategory,
     AlternativeInfo,
     AlternativeStructure,
     ProductType,
@@ -79,7 +78,7 @@ class RealEstateCFEntry(BaseHistoricEntry):
 @dataclass(kw_only=True)
 class AlternativeEntry(BaseHistoricEntry):
     structure: AlternativeStructure
-    category: AlternativeCategory
+    category: str
     interest_rate: Optional[Dezimal] = None
     maturity: Optional[date] = None
     info: Optional[AlternativeInfo] = None

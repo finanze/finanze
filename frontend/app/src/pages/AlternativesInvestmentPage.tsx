@@ -24,7 +24,10 @@ import { AlternativeCard } from "@/components/alternatives/AlternativeCard"
 import { AlternativeHistoricSection } from "@/components/alternatives/AlternativeHistoricSection"
 import { AlternativeValuationDialog } from "@/components/alternatives/AlternativeValuationDialog"
 import { SellStakeDialog } from "@/components/alternatives/SellStakeDialog"
-import { formatMultiple } from "@/components/alternatives/alternativeLabels"
+import {
+  categoryLabel,
+  formatMultiple,
+} from "@/components/alternatives/alternativeLabels"
 import { CategoryGoalButton } from "@/components/goals/CategoryGoalButton"
 import {
   ManualPositionsControls,
@@ -47,22 +50,23 @@ import { Sensitive } from "@/components/ui/Sensitive"
 import { deleteAlternativeValuation } from "@/services/api"
 import { DataSource } from "@/types"
 import type { GainsTimelineQuery } from "@/types/gainsTimeline"
+import type { AlternativeEntry } from "@/types/historic"
 import {
   AlternativeStructure,
   ProductType,
-  type AlternativeCategory,
   type AlternativeDetail,
   type AlternativeInvestments,
   type AlternativeValuation,
 } from "@/types/position"
 import { TxType } from "@/types/transactions"
 import {
-  ALTERNATIVE_CATEGORY_COLORS,
+  categoryColors,
   findOngoingEntry,
   gainOf,
   isStake,
   multipleOf,
   toAlternativeHolding,
+  valueByCategory,
   type AlternativeHolding,
 } from "@/utils/alternatives"
 import { getIconForAssetType } from "@/utils/dashboardUtils"
@@ -294,27 +298,33 @@ function AlternativesContent() {
       ),
     [shownItems, convert],
   )
+  // from everything held, so no filter changes the color of a category
+  const colorOf = useMemo(
+    () =>
+      categoryColors(
+        [
+          ...held.map(({ detail }) => detail.category),
+          ...(drafts as AlternativeDraft[]).map(draft => draft.category),
+        ],
+        (historic.entries as AlternativeEntry[]).map(entry => entry.category),
+      ),
+    [held, drafts, historic.entries],
+  )
   const chartData = useMemo(() => {
     if (chartView === "asset") return assetSlices
-    const byCategory = new Map<AlternativeCategory, number>()
-    shownItems.forEach(({ position }) =>
-      byCategory.set(
-        position.category,
-        (byCategory.get(position.category) ?? 0) +
-          convert(position.value, position.currency),
-      ),
-    )
-    return [...byCategory.entries()]
-      .filter(([, value]) => value > 0)
-      .map(([category, value]) => ({
-        id: category,
-        name: t.enums.alternativeCategory[category],
-        value,
-        color: ALTERNATIVE_CATEGORY_COLORS[category],
-        percentage: (value / totals.value) * 100,
-      }))
-      .sort((a, b) => b.value - a.value)
-  }, [chartView, assetSlices, shownItems, convert, totals.value, t])
+    return valueByCategory(
+      shownItems.map(({ position }) => ({
+        category: position.category,
+        value: convert(position.value, position.currency),
+      })),
+    ).map(({ category, value }) => ({
+      id: category,
+      name: categoryLabel(category, t),
+      value,
+      color: colorOf(category),
+      percentage: (value / totals.value) * 100,
+    }))
+  }, [chartView, assetSlices, shownItems, convert, colorOf, totals.value, t])
 
   const entityImages = useEntityImages(entities ?? [])
   const orbitBubbles = useMemo(() => {
@@ -424,7 +434,7 @@ function AlternativesContent() {
         share={totals.value > 0 ? (value / totals.value) * 100 : 0}
         color={
           chartView === "category"
-            ? ALTERNATIVE_CATEGORY_COLORS[position.category]
+            ? colorOf(position.category)
             : (assetSlices.find(slice => slice.name === position.name)?.color ??
               "transparent")
         }
@@ -736,6 +746,7 @@ function AlternativesContent() {
             historic={historic}
             structure={activeStructure}
             filteredByEntity={selectedEntities.length > 0}
+            colorOf={colorOf}
             sectionRef={historicRef}
             onEntityClick={entityId =>
               addToFilter(selectedEntities, setSelectedEntities, entityId)

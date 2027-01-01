@@ -901,6 +901,7 @@ class TestManualPositionTools:
                     "start": NOW,
                 },
             ),
+            ("ALTERNATIVE", {"category": "Farm land"}, {"category": "Farm land"}),
             (
                 "ALTERNATIVE",
                 {"market_value": "1800"},

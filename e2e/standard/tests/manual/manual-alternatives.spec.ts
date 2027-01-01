@@ -52,7 +52,14 @@ async function addAlternative(
         name,
         amount,
         loanRate,
-    }: { entityName: string; name: string; amount: string; loanRate?: string },
+        category,
+    }: {
+        entityName: string
+        name: string
+        amount: string
+        loanRate?: string
+        category?: string
+    },
 ) {
     await page.getByRole('button', { name: 'Add' }).click()
     await expect(page.getByText('Add alternative')).toBeVisible()
@@ -72,6 +79,11 @@ async function addAlternative(
 
     await dialog.locator('#amount').fill(amount)
     if (loanRate) await dialog.locator('#interest_rate').fill(loanRate)
+    if (category) {
+        await expect(dialog.locator('#category_name')).toHaveCount(0)
+        await dialog.getByRole('button', { name: 'Other', exact: true }).click()
+        await dialog.locator('#category_name').fill(category)
+    }
     await pickStart(page, 2)
     await dialog.getByRole('button', { name: 'Save' }).click()
     await expect(
@@ -189,8 +201,10 @@ test.describe('Manual alternatives', () => {
             entityName: `E2E Failed Venture ${Date.now()}`,
             name,
             amount: '700',
+            category: 'Farm land',
         })
         const card = await expandCard(page, name)
+        await expect(card).toContainText('Farm land')
         await card.getByRole('button', { name: 'Mark as lost' }).click()
         const loss = page.getByRole('dialog', { name: 'Mark as lost' })
         await expect(loss).toContainText('with a loss of €700.00')
@@ -203,6 +217,7 @@ test.describe('Manual alternatives', () => {
             .getByTestId('closed-alternative-card')
             .filter({ hasText: name })
         await expect(closed).toContainText('Failed')
+        await expect(closed).toContainText('Farm land')
         await expect(closed).toContainText('-€700.00')
     })
 

@@ -2,7 +2,6 @@ import type { Entity } from "."
 import { DataSource } from "."
 import {
   ProductType,
-  type AlternativeCategory,
   type AlternativeInfo,
   type AlternativeStructure,
 } from "./position"
@@ -48,7 +47,7 @@ export interface RealEstateCFEntry extends BaseHistoricEntry {
 
 export interface AlternativeEntry extends BaseHistoricEntry {
   structure: AlternativeStructure
-  category: AlternativeCategory
+  category: string
   interest_rate?: number | null
   maturity?: string | null
   info?: AlternativeInfo | null

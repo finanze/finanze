@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
-import { Button } from "@/components/ui/Button"
+import { BadgeOption } from "@/components/ui/BadgeOption"
 import { DatePicker } from "@/components/ui/DatePicker"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
@@ -127,23 +127,24 @@ export function SellStakeDialog({
         <>
           <div className="space-y-2">
             <Label>{copy.portion}</Label>
-            <div className="flex flex-wrap gap-2">
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-label={copy.portion}
+            >
               {(
                 [
                   ["ALL", copy.whole],
                   ["PART", copy.part],
                 ] as [Portion, string][]
               ).map(([value, label]) => (
-                <Button
+                <BadgeOption
                   key={value}
-                  type="button"
-                  size="sm"
-                  aria-pressed={portion === value}
-                  variant={portion === value ? "default" : "outline"}
-                  onClick={() => setPortion(value)}
+                  active={portion === value}
+                  onSelect={() => setPortion(value)}
                 >
                   {label}
-                </Button>
+                </BadgeOption>
               ))}
             </div>
           </div>

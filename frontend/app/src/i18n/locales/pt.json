@@ -445,7 +445,7 @@
     },
     "loss": {
       "title": "Dar como perdida",
-      "message": "Será fechada sem receber mais nada, com uma perda de {amount}. Poderá desfazê-lo nos investimentos concluídos.",
+      "message": "Não é eliminada: passa para os investimentos concluídos, com uma perda de {amount}. Poderá desfazê-lo a partir daí.",
       "date": "Data",
       "confirm": "Dar como perdida",
       "success": "Investimento dado como perdido",
@@ -4420,6 +4420,8 @@
           "stakeHint": "Uma parte de uma empresa ou de um projeto, cujo valor muda.",
           "loanHint": "Dinheiro que lhe devolvem com juros.",
           "category": "Categoria",
+          "categoryName": "Nome da categoria (opcional)",
+          "categoryNamePlaceholder": "Por exemplo, agricultura",
           "amount": "Montante investido",
           "start": "Data do investimento",
           "marketValue": "Valor atual (opcional)",

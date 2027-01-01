@@ -1,10 +1,13 @@
+import { render } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 vi.mock("@/services/api", () => ({}))
 vi.mock("@/context/AppContext", () => ({ useAppContext: () => ({}) }))
+vi.mock("@/i18n", () => ({ useI18n: () => ({ t: en, locale: "en-US" }) }))
 
 import { manualPositionConfigs } from "@/components/manual/manualPositionConfigs"
 import type { ManualPositionDraft } from "@/components/manual/manualPositionTypes"
+import en from "@/i18n/locales/en.json"
 import { DataSource } from "@/types"
 import {
   AlternativeCategory,
@@ -186,6 +189,51 @@ describe("editing an alternative", () => {
     expect(entry.pending_amount).toBe(400)
     expect(entry.market_value).toBe(900)
     expect(entry.state).toBe(AlternativeState.PARTIALLY_SOLD)
+  })
+})
+
+describe("the category", () => {
+  const { OTHER, STARTUP } = AlternativeCategory
+
+  it.each([
+    ["the name given to another one", OTHER, " Farm land ", "Farm land"],
+    ["the other ones when it has no name", OTHER, "  ", OTHER],
+    ["the one chosen, whatever was typed before", STARTUP, "Farm", STARTUP],
+  ])("is %s", (_, category, category_name, expected) => {
+    const entry = build(newForm({ category, category_name }))
+
+    expect(payload(entry)).toMatchObject({ category: expected })
+  })
+
+  it("comes back to the form and can be changed", () => {
+    const draft = saved({ category: "Farm land" })
+
+    expect(config.draftToForm(draft)).toMatchObject({
+      category: OTHER,
+      category_name: "Farm land",
+    })
+    expect(edit(draft).category).toBe("Farm land")
+    expect(edit(draft, { category_name: "" }).category).toBe(OTHER)
+    expect(edit(draft, { category: STARTUP }).category).toBe(STARTUP)
+  })
+
+  it("only asks for a name when it is another one", () => {
+    const fields = (category: string) =>
+      render(
+        <>
+          {config.renderFormFields({
+            form: newForm({ category }),
+            errors: {},
+            t,
+            currencyOptions: ["EUR"],
+            entityOptions: [],
+            locale: "en",
+          } as never)}
+        </>,
+      ).container.querySelector("#category_name")
+
+    expect(fields(STARTUP)).toBeNull()
+    expect(fields(OTHER)).not.toBeNull()
   })
 })
 

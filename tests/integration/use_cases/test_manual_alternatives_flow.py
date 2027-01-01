@@ -321,6 +321,29 @@ class TestValuations:
         assert stake.valuations == []
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "told, kept",
+        [
+            (" Farm land ", "Farm land"),
+            ("energy", "ENERGY"),
+            ("   ", "OTHER"),
+        ],
+    )
+    async def test_a_category_can_have_any_name(self, env, told, kept):
+        env.at(_at(2025, 3, 1))
+        await env.write(_stake(category=told))
+        stake = await env.entry()
+        assert stake.category == kept
+
+        env.at(_at(2025, 9, 1))
+        await env.sell(stake, _at(2025, 9, 1), proceeds=Dezimal(1200))
+        closed = await env.historic_entry()
+        assert closed.category == kept
+
+        await env.unsettle.execute(UnsettleManualInvestmentRequest(entry_id=closed.id))
+        assert (await env.entry()).category == kept
+
+    @pytest.mark.asyncio
     async def test_the_value_given_when_adding_it_is_a_valuation(self, env):
         env.at(_at(2025, 3, 1))
         await env.write(_stake(market_value=1500))
@@ -498,14 +521,24 @@ class TestStakes:
         await env.write(_stake())
         env.at(_at(2025, 9, 1))
 
-        await env.sell(await env.entry(), _at(2025, 9, 1), proceeds=Dezimal(0))
+        stake = await env.entry()
+        await env.sell(stake, _at(2025, 9, 1), proceeds=Dezimal(0))
 
+        assert await env.entries() == []
         entry = await env.historic_entry()
         assert entry.state == HistoricState.DEFAULTED.value
         assert entry.net_return == Dezimal(0)
         metrics = await env.gains()
+        assert metrics[date(2025, 8, 31)].value == Dezimal(1000)
         assert metrics[date(2025, 9, 1)].value == Dezimal(0)
         assert metrics[date(2025, 9, 1)].gain == Dezimal(-1000)
+
+        await env.unsettle.execute(UnsettleManualInvestmentRequest(entry_id=entry.id))
+
+        back = await env.entry()
+        assert back.key == stake.key
+        assert back.state == AlternativeState.ACTIVE
+        assert back.market_value == Dezimal(1000)
 
     @pytest.mark.asyncio
     async def test_partial_sale_keeps_the_rest_at_its_value(self, env):

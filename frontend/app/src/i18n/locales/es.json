@@ -443,7 +443,7 @@
     },
     "loss": {
       "title": "Dar por perdida",
-      "message": "Se cerrará sin cobrar nada más, con una pérdida de {amount}. Podrás deshacerlo desde las inversiones completadas.",
+      "message": "No se borra: pasa a tus inversiones completadas, con una pérdida de {amount}. Podrás deshacerlo desde allí.",
       "date": "Fecha",
       "confirm": "Dar por perdida",
       "success": "Inversión dada por perdida",
@@ -4505,6 +4505,8 @@
           "stakeHint": "Una parte de una empresa o de un proyecto, cuyo valor cambia.",
           "loanHint": "Dinero que te devuelven con intereses.",
           "category": "Categoría",
+          "categoryName": "Nombre de la categoría (opcional)",
+          "categoryNamePlaceholder": "Por ejemplo, agricultura",
           "amount": "Importe invertido",
           "start": "Fecha de inversión",
           "marketValue": "Valor actual (opcional)",

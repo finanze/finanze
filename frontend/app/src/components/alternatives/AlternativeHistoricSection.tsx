@@ -1,12 +1,13 @@
 import { useState, type Ref } from "react"
 import { useNavigate } from "react-router-dom"
 import { AnimatePresence, motion } from "framer-motion"
-import { ChevronDown, RotateCcw, Trash2 } from "lucide-react"
+import { ChevronDown, ReceiptText, RotateCcw, Trash2 } from "lucide-react"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
 import type { useHistoricPagination } from "@/hooks/useHistoricPagination"
 import { fadeListItem } from "@/lib/animations"
 import { Badge } from "@/components/ui/Badge"
+import { BADGE_BUTTON_CLASS } from "@/components/ui/badgeButton"
 import { Button } from "@/components/ui/Button"
 import { Card } from "@/components/ui/Card"
 import { ConfirmationDialog } from "@/components/ui/ConfirmationDialog"
@@ -28,18 +29,15 @@ import { unsettleManualInvestment } from "@/services/api"
 import { DataSource } from "@/types"
 import type { AlternativeEntry } from "@/types/historic"
 import type { AlternativeStructure } from "@/types/position"
-import {
-  ALTERNATIVE_CATEGORY_COLORS,
-  closedStateOf,
-  multipleOf,
-} from "@/utils/alternatives"
+import { closedStateOf, multipleOf } from "@/utils/alternatives"
 import { AlternativeFigure } from "./AlternativeFigure"
-import { formatMultiple, stateLabel } from "./alternativeLabels"
+import { categoryLabel, formatMultiple, stateLabel } from "./alternativeLabels"
 
 interface AlternativeHistoricSectionProps {
   historic: ReturnType<typeof useHistoricPagination>
   structure: AlternativeStructure | null
   filteredByEntity: boolean
+  colorOf: (category: string) => string
   sectionRef: Ref<HTMLDivElement>
   onEntityClick: (entityId: string) => void
   onChanged: (entityId: string) => void
@@ -49,6 +47,7 @@ export function AlternativeHistoricSection({
   historic,
   structure,
   filteredByEntity,
+  colorOf,
   sectionRef,
   onEntityClick,
   onChanged,
@@ -107,9 +106,7 @@ export function AlternativeHistoricSection({
       <Card
         key={entry.id}
         className="overflow-hidden border-l-4"
-        style={{
-          borderLeftColor: ALTERNATIVE_CATEGORY_COLORS[entry.category],
-        }}
+        style={{ borderLeftColor: colorOf(entry.category) }}
         data-testid="closed-alternative-card"
       >
         <div
@@ -146,7 +143,7 @@ export function AlternativeHistoricSection({
                 />
               </span>
               <Badge variant="outline">
-                {t.enums.alternativeCategory[entry.category]}
+                {categoryLabel(entry.category, t)}
               </Badge>
               {entry.source === DataSource.MANUAL && (
                 <SourceBadge
@@ -235,40 +232,42 @@ export function AlternativeHistoricSection({
                         ),
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {entry.related_txs.length > 0 && (
-                      <Button
-                        variant="outline"
-                        size="sm"
+                      <button
+                        type="button"
+                        className={BADGE_BUTTON_CLASS}
                         onClick={() =>
                           navigate(
                             `/transactions?historic_entry_id=${entry.id}`,
                           )
                         }
                       >
+                        <ReceiptText className="h-3.5 w-3.5" />
                         {copy.viewTransactions}
-                      </Button>
+                      </button>
                     )}
                     {entry.source === DataSource.MANUAL && (
                       <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-2"
+                        <button
+                          type="button"
+                          className={BADGE_BUTTON_CLASS}
                           onClick={() => setUnsettling(entry)}
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                           {t.management.manualPositions.actions.unsettle}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="gap-2 text-red-500 hover:text-red-600"
+                        </button>
+                        <button
+                          type="button"
+                          className={cn(
+                            BADGE_BUTTON_CLASS,
+                            "text-red-600 dark:text-red-400",
+                          )}
                           onClick={() => setDeleting(entry)}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           {t.management.manualPositions.actions.deleteRecord}
-                        </Button>
+                        </button>
                       </>
                     )}
                   </div>

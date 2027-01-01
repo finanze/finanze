@@ -10,6 +10,7 @@ import {
   type AlternativeDetail,
 } from "@/types/position"
 import {
+  categoryColors,
   closedStateOf,
   collectedOf,
   companyMultiple,
@@ -18,6 +19,7 @@ import {
   indexOngoingEntries,
   multipleOf,
   toAlternativeHolding,
+  valueByCategory,
 } from "@/utils/alternatives"
 
 const owner = { entity: "Hub", entityId: "hub", entityAccountId: null }
@@ -56,6 +58,51 @@ const record = (overrides: Partial<AlternativeEntry> = {}): AlternativeEntry =>
     source: DataSource.MANUAL,
     ...overrides,
   }) as unknown as AlternativeEntry
+
+describe("the categories", () => {
+  const { OTHER, STARTUP } = AlternativeCategory
+
+  it("gives each name its own color, whatever its capitals", () => {
+    const colorOf = categoryColors(["Farm land", STARTUP, "Art"], ["Boats"])
+    const colors = ["Art", "Farm land", "Boats", STARTUP, OTHER].map(colorOf)
+
+    expect(new Set(colors).size).toBe(5)
+    expect(colorOf("farm LAND")).toBe(colorOf("Farm land"))
+  })
+
+  it("keeps the colors of what is held when more are known", () => {
+    const held = ["Farm land", "Wine"]
+    const before = categoryColors(held, [])
+    const after = categoryColors(held, ["Art", "Wine"])
+
+    expect(held.map(after)).toEqual(held.map(before))
+  })
+
+  it("shares the color of the other ones when none is left", () => {
+    const names = ["a", "b", "c", "d", "e", "f"]
+    const colorOf = categoryColors(names)
+
+    expect(names.filter(name => colorOf(name) === colorOf(OTHER))).toEqual([
+      "e",
+      "f",
+    ])
+    expect(colorOf("constructor")).toBe(colorOf(OTHER))
+  })
+
+  it("adds up what is held of each one", () => {
+    expect(
+      valueByCategory([
+        { category: "Farm land", value: 100 },
+        { category: STARTUP, value: 250 },
+        { category: "farm land", value: 200 },
+        { category: OTHER, value: 0 },
+      ]),
+    ).toEqual([
+      { category: "Farm land", value: 300 },
+      { category: STARTUP, value: 250 },
+    ])
+  })
+})
 
 describe("what an alternative paid back", () => {
   it("is the capital recovered when nothing else is known", () => {

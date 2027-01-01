@@ -283,6 +283,45 @@ describe("AlternativesInvestmentPage", () => {
     expect(screen.getByTestId("chart")).toHaveTextContent("500 |")
   })
 
+  it("only tells the state of the ones that are not simply in progress", () => {
+    state.positionsData = {
+      positions: {
+        "manual-hub": [
+          position(manualHub, DataSource.MANUAL, [
+            stake(),
+            loan({ state: AlternativeState.DISPUTE }),
+          ]),
+        ],
+      },
+    }
+    renderPage()
+
+    expect(screen.queryByText(copy.states.ACTIVE)).not.toBeInTheDocument()
+    expect(card("Film Loan")).toHaveTextContent(copy.states.DISPUTE)
+  })
+
+  it("shows the categories named by the user", () => {
+    state.positionsData = {
+      positions: {
+        "manual-hub": [
+          position(manualHub, DataSource.MANUAL, [
+            stake({ category: "Farm land" }),
+            loan(),
+          ]),
+        ],
+      },
+    }
+    renderPage()
+
+    expect(card("Solar Startup")).toHaveTextContent("Farm land")
+    expect(card("Solar Startup").style.borderLeftColor).not.toBe(
+      card("Film Loan").style.borderLeftColor,
+    )
+    expect(screen.getByTestId("chart")).toHaveTextContent(
+      "3000 | Farm land=2500 Film & media=500",
+    )
+  })
+
   it("counts what a loan already paid back", async () => {
     showHistory([
       record({

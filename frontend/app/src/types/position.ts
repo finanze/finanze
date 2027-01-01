@@ -279,7 +279,8 @@ export interface AlternativeDetail {
   id: string
   name: string
   structure: AlternativeStructure
-  category: AlternativeCategory
+  // an AlternativeCategory or any other name
+  category: string
   amount: number
   // capital not recovered yet
   pending_amount: number

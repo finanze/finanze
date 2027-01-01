@@ -18,7 +18,6 @@ from domain.manual_entry_options import (
 from domain.manual_holdings import HOLDING_PRODUCT_TYPES, InvalidManualTrade
 from domain.global_position import (
     AccountType,
-    AlternativeCategory,
     AlternativeDetail,
     AlternativeInterestPayment,
     AlternativeState,
@@ -276,7 +275,10 @@ class AlternativeInput(BaseModel):
     product_type: Literal["ALTERNATIVE"]
     name: Optional[str] = None
     structure: Optional[AlternativeStructure] = None
-    category: Optional[AlternativeCategory] = None
+    category: Optional[str] = Field(
+        default=None,
+        description="STARTUP, AUDIOVISUAL, ENERGY, COLLECTIBLE, OTHER, or any other name.",
+    )
     amount: Amount
     pending_amount: Optional[Decimal] = Field(
         default=None,

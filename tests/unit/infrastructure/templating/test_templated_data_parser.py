@@ -8,7 +8,13 @@ from domain.dezimal import Dezimal
 from domain.entity import Entity, EntityOrigin, EntityType, Feature
 from domain.export import NumberFormat, TemplatedDataProcessorParams
 from domain.fetch_record import DataSource
-from domain.global_position import ProductType
+from domain.global_position import (
+    AlternativeDetail,
+    AlternativeInvestments,
+    AlternativeStructure,
+    GlobalPosition,
+    ProductType,
+)
 from domain.importing import (
     ImportCandidate,
     ImportErrorType,
@@ -728,6 +734,92 @@ class TestMixedTransactionsImport:
 
 def _utc(*args):
     return datetime(*args, tzinfo=timezone.utc)
+
+
+class TestAlternativesRoundTrip:
+    @pytest.mark.asyncio
+    async def test_the_category_can_have_any_name(self):
+        params = dict(
+            number_format=NumberFormat.ENGLISH,
+            feature=Feature.POSITION,
+            datetime_format=None,
+            date_format=None,
+        )
+        rows = await TemplatedDataGenerator().process(
+            [
+                GlobalPosition(
+                    id=uuid4(),
+                    entity=_entity("Broker"),
+                    products={
+                        ProductType.ALTERNATIVE: AlternativeInvestments(
+                            [
+                                AlternativeDetail(
+                                    id=uuid4(),
+                                    name=category,
+                                    structure=AlternativeStructure.EQUITY,
+                                    category=category,
+                                    amount=Dezimal(1000),
+                                    currency="EUR",
+                                    start=_utc(2025, 2, 3),
+                                )
+                                for category in ("Farm land", "STARTUP")
+                            ]
+                        )
+                    },
+                )
+            ],
+            TemplatedDataProcessorParams(
+                template=None, products=[ProductType.ALTERNATIVE], **params
+            ),
+        )
+        headers = [
+            field.field
+            for field in TEMPLATE_FIELD_MATRIX[Feature.POSITION][
+                ProductType.ALTERNATIVE
+            ]
+        ]
+        values = [dict(zip(rows[0], row)) for row in rows[1:]]
+        values[1]["category"] = "startup"
+        values.append({**values[1], "name": "No category", "category": ""})
+        template = Template(
+            id=None,
+            name="",
+            feature=Feature.POSITION,
+            type=TemplateType.IMPORT,
+            fields=[TemplatedField(field=header, name=header) for header in headers],
+            products=[ProductType.ALTERNATIVE],
+        )
+
+        result = await TemplateDataParser().global_positions(
+            [
+                ImportCandidate(
+                    name="positions.csv",
+                    source=DataSource.MANUAL,
+                    params=TemplatedDataParserParams(
+                        template=template,
+                        product=ProductType.ALTERNATIVE,
+                        params={"entity": "Broker"},
+                        **params,
+                    ),
+                    data=[
+                        headers,
+                        *([row.get(h, "") for h in headers] for row in values),
+                    ],
+                )
+            ],
+            {},
+        )
+
+        assert result.errors == []
+        [position] = result.positions
+        assert [
+            (entry.name, entry.category)
+            for entry in position.products[ProductType.ALTERNATIVE].entries
+        ] == [
+            ("Farm land", "Farm land"),
+            ("STARTUP", "STARTUP"),
+            ("No category", "OTHER"),
+        ]
 
 
 class TestTransactionsRoundTrip:

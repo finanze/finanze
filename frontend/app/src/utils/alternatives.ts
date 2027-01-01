@@ -11,14 +11,60 @@ import {
 } from "@/types/position"
 import type { BaseInvestmentTx } from "@/types/transactions"
 
-export const ALTERNATIVE_CATEGORY_COLORS: Record<AlternativeCategory, string> =
-  {
-    [AlternativeCategory.STARTUP]: "#3b82f6",
-    [AlternativeCategory.AUDIOVISUAL]: "#f97316",
-    [AlternativeCategory.ENERGY]: "#10b981",
-    [AlternativeCategory.COLLECTIBLE]: "#8b5cf6",
-    [AlternativeCategory.OTHER]: "#6b7280",
-  }
+const CATEGORY_COLORS = new Map<string, string>([
+  [AlternativeCategory.STARTUP, "#3b82f6"],
+  [AlternativeCategory.AUDIOVISUAL, "#f97316"],
+  [AlternativeCategory.ENERGY, "#10b981"],
+  [AlternativeCategory.COLLECTIBLE, "#8b5cf6"],
+])
+const NAMED_CATEGORY_COLORS = ["#ec4899", "#a16207", "#0891b2", "#be123c"]
+const OTHER_COLOR = "#6b7280"
+
+const KNOWN_CATEGORIES = new Set<string>(Object.values(AlternativeCategory))
+
+/** Whether it is one of the fixed ones and not a name given by the user. */
+export const isKnownCategory = (category: string) =>
+  KNOWN_CATEGORIES.has(category)
+
+// "Farm land" and "farm land" are the same one
+const categoryKey = (category: string) =>
+  isKnownCategory(category) ? category : category.toLowerCase()
+
+/** The color of each category. The ones named by the user take what is left of
+ * the palette, those of the first group before the rest. */
+export function categoryColors(
+  ...groups: string[][]
+): (category: string) => string {
+  const named = groups.flatMap(group =>
+    group
+      .filter(category => !isKnownCategory(category))
+      .map(categoryKey)
+      .sort(),
+  )
+  const colors = new Map(CATEGORY_COLORS)
+  ;[...new Set(named)].forEach((key, index) =>
+    colors.set(key, NAMED_CATEGORY_COLORS[index] ?? OTHER_COLOR),
+  )
+  return category => colors.get(categoryKey(category)) ?? OTHER_COLOR
+}
+
+/** What is held of each category, from the most to the least. */
+export function valueByCategory(
+  holdings: { category: string; value: number }[],
+): { category: string; value: number }[] {
+  const totals = new Map<string, { category: string; value: number }>()
+  holdings.forEach(({ category, value }) => {
+    const key = categoryKey(category)
+    const total = totals.get(key)
+    totals.set(key, {
+      category: total?.category ?? category,
+      value: (total?.value ?? 0) + value,
+    })
+  })
+  return [...totals.values()]
+    .filter(({ value }) => value > 0)
+    .sort((a, b) => b.value - a.value)
+}
 
 /** An alternative investment the user still holds, as the page shows it.
  * Amounts come in its own currency. */
@@ -30,7 +76,7 @@ export interface AlternativeHolding {
   entityId: string | null
   entityAccountId: string | null
   structure: AlternativeStructure
-  category: AlternativeCategory
+  category: string
   state: AlternativeState
   source: DataSource
   currency: string

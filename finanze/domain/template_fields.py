@@ -464,8 +464,7 @@ ALTERNATIVE_STRUCTURE = TemplateField(
 ALTERNATIVE_CATEGORY = TemplateField(
     key="category.alternative",
     field="category",
-    type=TemplateFieldType.ENUM,
-    enum=AlternativeCategory,
+    type=TemplateFieldType.TEXT,
 )
 ALTERNATIVE_STATE = TemplateField(
     key="state",

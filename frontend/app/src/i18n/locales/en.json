@@ -445,7 +445,7 @@
     },
     "loss": {
       "title": "Mark as lost",
-      "message": "It will close without collecting anything else, with a loss of {amount}. You can undo it from the completed investments.",
+      "message": "It is not deleted: it moves to your completed investments, with a loss of {amount}. You can undo it from there.",
       "date": "Date",
       "confirm": "Mark as lost",
       "success": "Investment marked as lost",
@@ -4493,6 +4493,8 @@
           "stakeHint": "A part of a company or project, whose value changes.",
           "loanHint": "Money that is paid back to you with interest.",
           "category": "Category",
+          "categoryName": "Name of the category (optional)",
+          "categoryNamePlaceholder": "For example, farming",
           "amount": "Amount invested",
           "start": "Investment date",
           "marketValue": "Current value (optional)",

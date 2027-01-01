@@ -10,7 +10,6 @@ from domain.dezimal import Dezimal
 from domain.entity import Entity
 from domain.fetch_record import DataSource
 from domain.global_position import (
-    AlternativeCategory,
     AlternativeStructure,
     ProductType,
     UnreadProduct,
@@ -97,7 +96,7 @@ def _map_historic_row(row) -> BaseHistoricEntry:
         return AlternativeEntry(
             **common,
             structure=AlternativeStructure(row["business_type"]),
-            category=AlternativeCategory(row["type"]),
+            category=row["type"],
             interest_rate=Dezimal(row["interest_rate"])
             if row["interest_rate"]
             else None,
@@ -185,7 +184,7 @@ class HistoricSQLRepository(HistoricPort):
                             "maturity": entry.maturity.isoformat()
                             if entry.maturity
                             else None,
-                            "type": entry.category.value,
+                            "type": entry.category,
                             "business_type": entry.structure.value,
                             "info": dump_alternative_info(entry.info),
                         }
