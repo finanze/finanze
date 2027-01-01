@@ -718,17 +718,15 @@
     "accountTransactions": "Movs. de cuenta",
     "investmentTransactions": "Movs. de inversión",
     "HISTORIC": "Datos Históricos",
-    "selectFeatures": "Seleccionar que datos obtener de",
-    "selectAll": "Seleccionar todas",
-    "unselectAll": "Deseleccionar todas",
+    "selectFeatures": "Seleccionar qué datos obtener de",
     "fetchSelected": "Obtener",
     "deepScrape": "Forzar extracción completa",
     "deepScrapeDescription": "Sustituye el historial de transacciones extraídas por el historial disponible, aplicando las exclusiones. Los datos más antiguos que el rango disponible del proveedor pueden perderse. Puede llevar tiempo y siguen aplicándose los límites del proveedor.",
     "twoFactorOldTxs": "Incluir movimientos antiguos de cuentas",
-    "twoFactorOldTxsDescription": "Obtiene movimientos de cuentas más allá del límite habitual de 3 meses. Se pedirá un código de verificación adicional al final.",
+    "twoFactorOldTxsDescription": "Se pedirá un código de verificación adicional al final.",
     "twoFactorOldTxsEntityDescription": {
-      "e0000000-0000-0000-0000-000000000001": "Obtiene movimientos de cuentas más allá del límite habitual de 3 meses. MyInvestor los entrega por partes: tendrás que aprobar una solicitud en su app por cada 200 movimientos, aproximadamente. Puedes cancelar y seguir otro día.",
-      "e0000000-0000-0000-0000-000000000011": "Obtiene movimientos de cuentas más allá del límite habitual de 3 meses. Antes de actualizar, solicita los movimientos de más de 3 meses en la app de Cajamar de tu dispositivo principal y aprueba la firma allí."
+      "e0000000-0000-0000-0000-000000000001": "MyInvestor los entrega por partes: tendrás que aprobar una solicitud en su app por cada 200 movimientos, aproximadamente. Puedes cancelar y seguir otro día.",
+      "e0000000-0000-0000-0000-000000000011": "Antes de actualizar, solicita los movimientos de más de 3 meses en la app de Cajamar de tu dispositivo principal y aprueba la firma allí."
     },
     "twoFactorOldTxsSkipped": "Se han omitido los movimientos antiguos de cuentas de {entity}",
     "advancedOptions": "Opciones avanzadas",

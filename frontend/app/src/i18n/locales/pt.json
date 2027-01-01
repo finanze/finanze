@@ -721,16 +721,14 @@
     "investmentTransactions": "Transações de investimento",
     "HISTORIC": "Dados históricos",
     "selectFeatures": "Selecione as funcionalidades a obter de",
-    "selectAll": "Selecionar tudo",
-    "unselectAll": "Desselecionar tudo",
     "fetchSelected": "Obter dados",
     "deepScrape": "Forçar obtenção completa",
     "deepScrapeDescription": "Substitui o histórico de transações obtido pelo histórico disponível, aplicando as exclusões. Os dados mais antigos fora do período disponível pelo fornecedor podem perder-se. Esta operação pode demorar e os limites do fornecedor continuam a aplicar-se.",
     "twoFactorOldTxs": "Incluir transações de conta mais antigas",
-    "twoFactorOldTxsDescription": "Obtém transações de conta anteriores ao limite habitual de 3 meses. No final será pedido um código de verificação adicional.",
+    "twoFactorOldTxsDescription": "No final será pedido um código de verificação adicional.",
     "twoFactorOldTxsEntityDescription": {
-      "e0000000-0000-0000-0000-000000000001": "Obtém transações de conta anteriores ao limite habitual de 3 meses. A MyInvestor entrega-as por partes: terá de aprovar um pedido na aplicação por cada 200 transações, aproximadamente. Pode cancelar e retomar noutro dia.",
-      "e0000000-0000-0000-0000-000000000011": "Obtém transações de conta anteriores ao limite habitual de 3 meses. Antes de obter os dados, solicite os movimentos com mais de 3 meses na aplicação Cajamar no seu dispositivo principal e aprove aí a assinatura."
+      "e0000000-0000-0000-0000-000000000001": "A MyInvestor entrega-as por partes: terá de aprovar um pedido na aplicação por cada 200 transações, aproximadamente. Pode cancelar e retomar noutro dia.",
+      "e0000000-0000-0000-0000-000000000011": "Antes de obter os dados, solicite os movimentos com mais de 3 meses na aplicação Cajamar no seu dispositivo principal e aprove aí a assinatura."
     },
     "twoFactorOldTxsSkipped": "As transações de conta mais antigas de {entity} foram ignoradas",
     "advancedOptions": "Opções avançadas",

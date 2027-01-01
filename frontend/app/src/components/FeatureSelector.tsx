@@ -17,6 +17,7 @@ import { useEntityWorkflow } from "@/context/EntityWorkflowContext"
 import { useI18n } from "@/i18n"
 import { Button } from "@/components/ui/Button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card"
+import { Collapse } from "@/components/ui/Collapse"
 import { Switch } from "@/components/ui/Switch"
 import {
   Popover,
@@ -61,10 +62,6 @@ export function FeatureSelector() {
     [selectedEntity],
   )
 
-  const allFeaturesSelected =
-    availableFeatures.length > 0 &&
-    availableFeatures.every(feature => selectedFeatures.includes(feature))
-
   const hasTransactionsSelected = selectedFeatures.includes("TRANSACTIONS")
   const showTwoFactorOldTxs =
     hasTransactionsSelected &&
@@ -95,14 +92,6 @@ export function FeatureSelector() {
     }
   }
 
-  const selectAllFeatures = () => {
-    setSelectedFeatures([...availableFeatures])
-  }
-
-  const unselectAllFeatures = () => {
-    setSelectedFeatures([])
-  }
-
   const handleSubmit = () => {
     scrape(selectedEntity, selectedFeatures, {
       deep,
@@ -131,20 +120,6 @@ export function FeatureSelector() {
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
-          {availableFeatures.length > 1 && (
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={
-                allFeaturesSelected ? unselectAllFeatures : selectAllFeatures
-              }
-            >
-              {allFeaturesSelected
-                ? t.features.unselectAll
-                : t.features.selectAll}
-            </Button>
-          )}
-
           <div className="grid grid-cols-2 gap-3">
             {availableFeatures.map(feature => {
               const lastFetchRaw = selectedEntity.last_fetch?.[feature]
@@ -167,14 +142,14 @@ export function FeatureSelector() {
                     variant={
                       selectedFeatures.includes(feature) ? "default" : "outline"
                     }
-                    className="relative flex h-24 w-full flex-col items-center justify-center gap-1"
+                    className="relative flex h-24 w-full flex-col items-center justify-center gap-1 whitespace-normal px-2"
                     onClick={() => toggleFeature(feature)}
                   >
                     {selectedFeatures.includes(feature) && (
                       <CheckCircle className="absolute right-2 top-2 h-4 w-4" />
                     )}
                     {featureIcons[feature]}
-                    <span className="text-sm font-medium">
+                    <span className="text-sm font-medium leading-tight">
                       {t.features[feature]}
                     </span>
                     <span className="text-[10px] leading-tight text-muted-foreground">
@@ -186,28 +161,31 @@ export function FeatureSelector() {
             })}
           </div>
 
-          {showTwoFactorOldTxs && (
-            <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
-              <label htmlFor="two-factor-old-txs" className="flex-1">
-                <div className="text-sm font-medium">
-                  {t.features.twoFactorOldTxs}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {(
-                    t.features.twoFactorOldTxsEntityDescription as Record<
-                      string,
-                      string
-                    >
-                  )[selectedEntity.id] ?? t.features.twoFactorOldTxsDescription}
-                </div>
-              </label>
-              <Switch
-                id="two-factor-old-txs"
-                checked={!!twoFactorOldTxs}
-                onCheckedChange={setTwoFactorOldTxs}
-              />
-            </div>
-          )}
+          <div className="!mt-0 -mx-6 sm:mx-0">
+            <Collapse open={showTwoFactorOldTxs}>
+              <div className="flex items-center justify-between gap-3 border-y px-6 py-3 sm:rounded-lg sm:border-x sm:px-3 sm:py-2">
+                <label htmlFor="two-factor-old-txs" className="flex-1">
+                  <div className="text-sm font-medium">
+                    {t.features.twoFactorOldTxs}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {(
+                      t.features.twoFactorOldTxsEntityDescription as Record<
+                        string,
+                        string
+                      >
+                    )[selectedEntity.id] ??
+                      t.features.twoFactorOldTxsDescription}
+                  </div>
+                </label>
+                <Switch
+                  id="two-factor-old-txs"
+                  checked={!!twoFactorOldTxs}
+                  onCheckedChange={setTwoFactorOldTxs}
+                />
+              </div>
+            </Collapse>
+          </div>
 
           <div className="flex justify-center">
             {availableFeatures.includes("TRANSACTIONS") && (

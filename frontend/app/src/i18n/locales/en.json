@@ -721,16 +721,14 @@
     "investmentTransactions": "Investment TXs",
     "HISTORIC": "Historic Data",
     "selectFeatures": "Select features to fetch from",
-    "selectAll": "Select all",
-    "unselectAll": "Unselect all",
     "fetchSelected": "Fetch",
     "deepScrape": "Force full fetch",
     "deepScrapeDescription": "Replace fetched transaction history with the available history, applying exclusions. Older data outside the provider's available range may be lost. This may take a long time and provider limits still apply.",
     "twoFactorOldTxs": "Include older account transactions",
-    "twoFactorOldTxsDescription": "Fetch account transactions beyond the usual 3-month limit. An extra verification code will be requested at the end.",
+    "twoFactorOldTxsDescription": "An extra verification code will be requested at the end.",
     "twoFactorOldTxsEntityDescription": {
-      "e0000000-0000-0000-0000-000000000001": "Fetch account transactions beyond the usual 3-month limit. MyInvestor delivers them in parts: you will have to approve one request in its app for roughly every 200 transactions. You can cancel and carry on another day.",
-      "e0000000-0000-0000-0000-000000000011": "Fetch account transactions beyond the usual 3-month limit. Before fetching, request movements older than 3 months in the Cajamar app on your main device and approve the signature there."
+      "e0000000-0000-0000-0000-000000000001": "MyInvestor delivers them in parts: you will have to approve one request in its app for roughly every 200 transactions. You can cancel and carry on another day.",
+      "e0000000-0000-0000-0000-000000000011": "Before fetching, request movements older than 3 months in the Cajamar app on your main device and approve the signature there."
     },
     "twoFactorOldTxsSkipped": "Older account transactions from {entity} were skipped",
     "advancedOptions": "Advanced options",
