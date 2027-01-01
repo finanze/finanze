@@ -129,6 +129,41 @@ test.describe('Feature Selection Verification', () => {
         })
     })
 
+    test('FeatureSelector can be used on a small phone', async ({
+        authenticatedPage: page,
+    }) => {
+        await connectEntityIfNeeded(page, 'MyInvestor', {
+            user: 'test@example.com',
+            password: 'MockPassword123',
+        })
+        await page
+            .locator('h3', { hasText: 'MyInvestor' })
+            .first()
+            .locator('../..')
+            .getByRole('button', { name: 'Fetch' })
+            .click()
+        await page.setViewportSize({ width: 320, height: 568 })
+
+        const title = page.getByText('Select features to fetch from MyInvestor')
+        const transactions = page.locator('button.h-24', {
+            hasText: 'Transactions',
+        })
+        const olderTransactions = page.getByText(
+            'Include older account transactions',
+        )
+        await expect(olderTransactions).toBeVisible()
+        await transactions.click()
+        await expect(olderTransactions).toBeHidden()
+        await transactions.click()
+        await expect(olderTransactions).toBeVisible()
+
+        await page
+            .locator('.fixed')
+            .getByRole('button', { name: 'Cancel' })
+            .click({ timeout: 5_000 })
+        await expect(title).toBeHidden()
+    })
+
     test('FeatureSelector fetches only selected features', async ({
         authenticatedPage: page,
     }) => {

@@ -721,16 +721,14 @@
     "investmentTransactions": "Transactions d'investissement",
     "HISTORIC": "Données historiques",
     "selectFeatures": "Sélectionnez les fonctionnalités à récupérer de",
-    "selectAll": "Tout sélectionner",
-    "unselectAll": "Tout désélectionner",
     "fetchSelected": "Récupérer",
     "deepScrape": "Forcer la récupération complète",
     "deepScrapeDescription": "Remplace l'historique des transactions récupéré par l'historique disponible, en appliquant les exclusions. Les données plus anciennes hors de la période disponible auprès du fournisseur peuvent être perdues. Cette opération peut être longue et les limites du fournisseur continuent de s'appliquer.",
     "twoFactorOldTxs": "Inclure les transactions plus anciennes du compte",
-    "twoFactorOldTxsDescription": "Récupère les transactions du compte au-delà de la limite habituelle de 3 mois. Un code de vérification supplémentaire sera demandé à la fin.",
+    "twoFactorOldTxsDescription": "Un code de vérification supplémentaire sera demandé à la fin.",
     "twoFactorOldTxsEntityDescription": {
-      "e0000000-0000-0000-0000-000000000001": "Récupère les transactions du compte au-delà de la limite habituelle de 3 mois. MyInvestor les fournit par parties : vous devrez approuver une demande dans son application toutes les 200 transactions environ. Vous pouvez annuler et reprendre un autre jour.",
-      "e0000000-0000-0000-0000-000000000011": "Récupère les transactions du compte au-delà de la limite habituelle de 3 mois. Avant la récupération, demandez les mouvements de plus de 3 mois dans l'application Cajamar sur votre appareil principal et approuvez-y la signature."
+      "e0000000-0000-0000-0000-000000000001": "MyInvestor les fournit par parties : vous devrez approuver une demande dans son application toutes les 200 transactions environ. Vous pouvez annuler et reprendre un autre jour.",
+      "e0000000-0000-0000-0000-000000000011": "Avant la récupération, demandez les mouvements de plus de 3 mois dans l'application Cajamar sur votre appareil principal et approuvez-y la signature."
     },
     "twoFactorOldTxsSkipped": "Les transactions plus anciennes du compte {entity} ont été ignorées",
     "advancedOptions": "Options avancées",

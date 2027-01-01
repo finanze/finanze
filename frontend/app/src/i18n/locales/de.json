@@ -721,16 +721,14 @@
     "investmentTransactions": "Investment-TXs",
     "HISTORIC": "Historische Daten",
     "selectFeatures": "Funktionen auswählen, die abgerufen werden sollen von",
-    "selectAll": "Alle auswählen",
-    "unselectAll": "Alle abwählen",
     "fetchSelected": "Abrufen",
     "deepScrape": "Vollständigen Abruf erzwingen",
     "deepScrapeDescription": "Ersetzt den abgerufenen Transaktionsverlauf durch den verfügbaren Verlauf unter Anwendung der Ausschlüsse. Ältere Daten außerhalb des vom Anbieter bereitgestellten Zeitraums können verloren gehen. Dies kann lange dauern, und die Limits des Anbieters gelten weiterhin.",
     "twoFactorOldTxs": "Ältere Kontotransaktionen einbeziehen",
-    "twoFactorOldTxsDescription": "Ruft Kontotransaktionen über die übliche 3-Monats-Grenze hinaus ab. Am Ende wird ein zusätzlicher Bestätigungscode angefordert.",
+    "twoFactorOldTxsDescription": "Am Ende wird ein zusätzlicher Bestätigungscode angefordert.",
     "twoFactorOldTxsEntityDescription": {
-      "e0000000-0000-0000-0000-000000000001": "Ruft Kontotransaktionen über die übliche 3-Monats-Grenze hinaus ab. MyInvestor liefert sie in Teilen: Du musst in der App etwa alle 200 Transaktionen eine Anfrage bestätigen. Du kannst abbrechen und an einem anderen Tag weitermachen.",
-      "e0000000-0000-0000-0000-000000000011": "Ruft Kontotransaktionen über die übliche 3-Monats-Grenze hinaus ab. Fordere vor dem Abruf Umsätze, die älter als 3 Monate sind, in der Cajamar-App auf deinem Hauptgerät an und bestätige dort die Signatur."
+      "e0000000-0000-0000-0000-000000000001": "MyInvestor liefert sie in Teilen: Du musst in der App etwa alle 200 Transaktionen eine Anfrage bestätigen. Du kannst abbrechen und an einem anderen Tag weitermachen.",
+      "e0000000-0000-0000-0000-000000000011": "Fordere vor dem Abruf Umsätze, die älter als 3 Monate sind, in der Cajamar-App auf deinem Hauptgerät an und bestätige dort die Signatur."
     },
     "twoFactorOldTxsSkipped": "Ältere Kontotransaktionen von {entity} wurden übersprungen",
     "advancedOptions": "Erweiterte Optionen",

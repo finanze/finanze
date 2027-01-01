@@ -720,16 +720,14 @@
     "investmentTransactions": "Mov. investimenti",
     "HISTORIC": "Dati Storici",
     "selectFeatures": "Seleziona i dati da recuperare da",
-    "selectAll": "Seleziona tutto",
-    "unselectAll": "Deseleziona tutto",
     "fetchSelected": "Recupera",
     "deepScrape": "Forza recupero completo",
     "deepScrapeDescription": "Sostituisce la cronologia delle transazioni recuperate con quella disponibile, applicando le esclusioni. I dati precedenti all'intervallo disponibile del fornitore potrebbero andare persi. Può richiedere tempo e restano validi i limiti del fornitore.",
     "twoFactorOldTxs": "Includi movimenti più vecchi dei conti",
-    "twoFactorOldTxsDescription": "Recupera i movimenti dei conti oltre il limite abituale di 3 mesi. Alla fine verrà richiesto un codice di verifica aggiuntivo.",
+    "twoFactorOldTxsDescription": "Alla fine verrà richiesto un codice di verifica aggiuntivo.",
     "twoFactorOldTxsEntityDescription": {
-      "e0000000-0000-0000-0000-000000000001": "Recupera i movimenti dei conti oltre il limite abituale di 3 mesi. MyInvestor li fornisce a parti: dovrai approvare una richiesta nella sua app ogni 200 movimenti circa. Puoi annullare e riprendere un altro giorno.",
-      "e0000000-0000-0000-0000-000000000011": "Recupera i movimenti dei conti oltre il limite abituale di 3 mesi. Prima di aggiornare, richiedi i movimenti più vecchi di 3 mesi nell'app di Cajamar sul tuo dispositivo principale e approva la firma lì."
+      "e0000000-0000-0000-0000-000000000001": "MyInvestor li fornisce a parti: dovrai approvare una richiesta nella sua app ogni 200 movimenti circa. Puoi annullare e riprendere un altro giorno.",
+      "e0000000-0000-0000-0000-000000000011": "Prima di aggiornare, richiedi i movimenti più vecchi di 3 mesi nell'app di Cajamar sul tuo dispositivo principale e approva la firma lì."
     },
     "twoFactorOldTxsSkipped": "I movimenti più vecchi dei conti di {entity} sono stati saltati",
     "advancedOptions": "Opzioni avanzate",
