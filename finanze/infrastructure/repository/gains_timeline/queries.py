@@ -523,7 +523,16 @@ class GainsTimelineQueries(str, Enum):
                          AND r.manual_key = 'alternative:' || fl.own_key
                        LIMIT 1
                    )
-               END AS closed_on
+               END AS closed_on,
+               CASE
+                   WHEN fl.product_type = 'ALTERNATIVE' AND fl.source = 'MANUAL' THEN (
+                       SELECT rt.rowid
+                       FROM investment_historic_txs rt
+                           JOIN investment_historic r ON r.id = rt.historic_entry_id
+                       WHERE rt.tx_id = fl.id
+                         AND r.manual_key LIKE 'alternative:%'
+                   )
+               END AS told_order
         FROM flows fl
     """
 

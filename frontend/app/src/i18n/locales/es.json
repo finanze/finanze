@@ -384,6 +384,7 @@
     "valuations": "Valoraciones",
     "noteless": "Valor apuntado",
     "purchasePrice": "Precio de compra",
+    "contributions": "Aportaciones",
     "payments": "Cobros",
     "soldUntold": "{entity} la da por vendida, pero no conoce el importe. Indícalo en su web y se cerrará en la próxima sincronización.",
     "states": {
@@ -4520,6 +4521,15 @@
           "recovered": "Capital ya devuelto",
           "interestPayment": "Pago de intereses",
           "variableInterest": "Con interés variable"
+        },
+        "amountChange": {
+          "label": "Los {amount} de más son",
+          "contribution": "Una aportación nueva",
+          "correction": "Una corrección",
+          "contributionHint": "Se registra como otra inversión de ese día.",
+          "correctionHint": "Corrige la inversión ya registrada, también en las gráficas.",
+          "date": "Fecha de la aportación",
+          "choose": "Elige una de las dos"
         }
       },
       "toasts": {
@@ -4592,6 +4602,8 @@
           "generic": "Esta operación no se puede registrar.",
           "NOT_POSITIVE": "La cantidad tiene que ser mayor que cero, y el precio y las comisiones no pueden ser negativos.",
           "IN_FUTURE": "La fecha no puede ser posterior a hoy.",
+          "BEFORE_PURCHASE": "La fecha es anterior al {date}, cuando se hizo la inversión.",
+          "BEFORE_LAST_MOVEMENT": "No puede acabar antes de su último movimiento, del {date}.",
           "BEFORE_FIRST_RECORD": "Las operaciones que cambian esta posición tienen que tener fecha posterior al {date}, cuando se guardó por primera vez. Las compras anteriores se añaden con Completar historial.",
           "SALE_BEFORE_FIRST_RECORD": "Una venta no puede ser anterior al {date}, cuando se guardó esta posición por primera vez.",
           "UNCONFIRMED": "Ninguna posición guardada refleja la operación del {date}, así que sus ganancias nunca se podrían contar. Haz que cambie también la posición (Comprar más, Vender o «Actualizar también») o ponle la fecha en que cambió la cantidad.",

@@ -907,6 +907,7 @@ class LazyComponents:
             historic_repo,
             transaction_port=d.tx_repo,
             virtual_import_registry=d.virtual_repo,
+            valuation_ledger=alternative_valuation_ledger,
         )
         manual_deposit_ledger = ManualDepositLedger(
             d.tx_repo,

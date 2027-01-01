@@ -1353,6 +1353,7 @@ class FinanzeServer:
             historic_repository,
             transaction_port=transaction_repository,
             virtual_import_registry=virtual_import_registry,
+            valuation_ledger=alternative_valuation_ledger,
         )
         manual_deposit_ledger = ManualDepositLedger(
             transaction_port=transaction_repository,

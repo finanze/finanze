@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { getHistoric } from "@/services/api"
 import type { AlternativeEntry } from "@/types/historic"
-import { ProductType } from "@/types/position"
+import { ProductType, type EntitiesPosition } from "@/types/position"
 import { indexOngoingEntries } from "@/utils/alternatives"
 
 const PAGE_SIZE = 100
@@ -10,8 +10,12 @@ const MAX_PAGES = 10
 const NO_ENTRIES = new Map<string, AlternativeEntry>()
 
 /** The records of the alternative investments still held, which tell what they
- * already paid back. Without them the page only knows the capital recovered. */
-export function useOngoingAlternatives(enabled: boolean) {
+ * already paid back. Without them the page only knows the capital recovered.
+ * They are read again whenever the positions change. */
+export function useOngoingAlternatives(
+  enabled: boolean,
+  positions: EntitiesPosition | null,
+) {
   const [entries, setEntries] = useState(NO_ENTRIES)
   const requestRef = useRef(0)
 
@@ -38,7 +42,7 @@ export function useOngoingAlternatives(enabled: boolean) {
 
   useEffect(() => {
     if (enabled) reload()
-  }, [enabled, reload])
+  }, [enabled, positions, reload])
 
-  return { entries, reload }
+  return entries
 }

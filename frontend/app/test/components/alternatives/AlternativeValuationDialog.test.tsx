@@ -57,6 +57,7 @@ const stake: AlternativeHolding = {
   info: null,
   valuations: [],
   payments: [],
+  contributions: [],
   purchaseRecorded: false,
 }
 

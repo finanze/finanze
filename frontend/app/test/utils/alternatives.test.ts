@@ -256,6 +256,41 @@ describe("a held investment", () => {
   })
 })
 
+describe("what was put in", () => {
+  const contributions = (...amounts: [string, string, number][]) =>
+    toAlternativeHolding(
+      detail({ amount: 1200, start: "2025-01-10" }),
+      owner,
+      record({
+        invested: 1200,
+        related_txs: amounts.map(([id, date, amount]) => ({
+          id,
+          type: "INVESTMENT",
+          currency: "EUR",
+          date,
+          amount,
+        })),
+      } as unknown as Partial<AlternativeEntry>),
+    ).contributions.map(({ date, amount }) => [date.slice(0, 10), amount])
+
+  it("lists every purchase, the last first", () => {
+    expect(
+      contributions(["a", "2025-01-10", 1000], ["b", "2026-02-01", 200]),
+    ).toEqual([
+      ["2026-02-01", 200],
+      ["2025-01-10", 1000],
+    ])
+  })
+
+  it("counts what no purchase explains on the first day", () => {
+    expect(contributions(["b", "2026-02-01", 200])).toEqual([
+      ["2026-02-01", 200],
+      ["2025-01-10", 1000],
+    ])
+    expect(contributions()).toEqual([["2025-01-10", 1200]])
+  })
+})
+
 describe("how a finished investment ended", () => {
   it.each([
     [AlternativeStructure.EQUITY, "COMPLETED", "SOLD"],

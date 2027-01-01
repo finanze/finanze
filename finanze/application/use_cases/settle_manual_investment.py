@@ -23,6 +23,7 @@ from application.use_cases.manual_position_snapshot import ManualPositionSnapsho
 from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
 )
+from domain.alternative_capital import check_movement_day
 from domain.dezimal import Dezimal
 from domain.entity import Entity
 from domain.exception.exceptions import EntityNotFound, ManualInvestmentNotFound
@@ -79,6 +80,9 @@ class SettleManualInvestmentImpl(SettleManualInvestment):
         )
         existing_id = existing.id if existing else uuid4()
         prior_txs = existing.related_txs if existing else []
+        if isinstance(entry, AlternativeDetail):
+            today = datetime.now(tzlocal()).date()
+            check_movement_day(entry, maturity.date(), today, prior_txs)
 
         if is_stake(entry):
             state, new_txs = self._sell(entity, entry, request, maturity)

@@ -386,6 +386,7 @@
     "valuations": "Valorisations",
     "noteless": "Valeur saisie",
     "purchasePrice": "Prix d'achat",
+    "contributions": "Apports",
     "payments": "Encaissements",
     "soldUntold": "{entity} la donne pour vendue, mais ne connaît pas le montant. Indiquez-le sur son site et elle sera clôturée à la prochaine synchronisation.",
     "states": {
@@ -4432,6 +4433,15 @@
           "recovered": "Capital déjà remboursé",
           "interestPayment": "Paiement des intérêts",
           "variableInterest": "Avec intérêt variable"
+        },
+        "amountChange": {
+          "label": "Les {amount} en plus sont",
+          "contribution": "Un nouvel apport",
+          "correction": "Une correction",
+          "contributionHint": "Enregistré comme un autre investissement ce jour-là.",
+          "correctionHint": "Corrige l'investissement déjà enregistré, y compris dans les graphiques.",
+          "date": "Date de l'apport",
+          "choose": "Choisissez l'un des deux"
         }
       },
       "toasts": {
@@ -4504,6 +4514,8 @@
           "generic": "Cette opération ne peut pas être enregistrée.",
           "NOT_POSITIVE": "La quantité doit être supérieure à zéro, et le prix et les frais ne peuvent pas être négatifs.",
           "IN_FUTURE": "La date ne peut pas être postérieure à aujourd'hui.",
+          "BEFORE_PURCHASE": "La date est antérieure au {date}, jour de l'investissement.",
+          "BEFORE_LAST_MOVEMENT": "Il ne peut pas se terminer avant son dernier mouvement, le {date}.",
           "BEFORE_FIRST_RECORD": "Les opérations qui modifient cette position doivent être datées après le {date}, date de son premier enregistrement. Ajoutez les achats plus anciens avec Compléter l'historique.",
           "SALE_BEFORE_FIRST_RECORD": "Une vente ne peut pas être antérieure au {date}, date du premier enregistrement de cette position.",
           "UNCONFIRMED": "Aucune position enregistrée ne reflète l'opération du {date}, ses gains ne pourraient donc jamais être comptés. Faites-lui aussi modifier la position (Acheter plus, Vendre ou « Mettre aussi à jour »), ou datez-la du jour où la quantité a changé.",

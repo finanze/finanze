@@ -20,6 +20,8 @@ import { Switch } from "@/components/ui/Switch"
 import { getCurrencySymbol, cn } from "@/lib/utils"
 import { ProductType } from "@/types/position"
 import { settleManualInvestment } from "@/services/api"
+import { localDay } from "./depositDates"
+import { refusalMessage } from "./holdings/holdingUtils"
 import { PercentPresets } from "./PercentPresets"
 
 type InterestMode = "default" | "amount" | "rate" | "gain"
@@ -62,11 +64,11 @@ export function SettleManualInvestmentDialog({
   collectedInterests = 0,
   onSubmitted,
 }: SettleManualInvestmentDialogProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { showToast } = useAppContext()
   const st = t.management.manualPositions.settle
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDay()
 
   const [maturity, setMaturity] = useState<string>(today)
   const [interestMode, setInterestMode] = useState<InterestMode>("default")
@@ -148,7 +150,12 @@ export function SettleManualInvestmentDialog({
       onClose()
     } catch (e) {
       console.error("Settle manual investment failed", e)
-      showToast(st.error, "error")
+      const refusal = refusalMessage(
+        e,
+        t.management.manualPositions.holdings.errors,
+        locale,
+      )
+      showToast(refusal ?? st.error, "error", { reportable: !refusal })
     } finally {
       setIsSubmitting(false)
     }

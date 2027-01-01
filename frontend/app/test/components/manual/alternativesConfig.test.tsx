@@ -167,13 +167,87 @@ describe("editing an alternative", () => {
     )
   })
 
-  it("leaves the value to its valuations and moves it by the new capital", () => {
-    const entry = edit(saved(), { amount: "1200" })
+  it("adds new capital to its value, which its valuations tell", () => {
+    const contributed = { amount: "1200", contributed_on: "2026-02-01" }
+    const entry = edit(saved(), {
+      ...contributed,
+      amount_change: "CONTRIBUTION",
+    })
 
     expect(entry.market_value).toBe(1700)
-    expect(payload(entry, { originalId: "stake-1" })).not.toHaveProperty(
-      "market_value",
-    )
+    const sent = payload(entry, { originalId: "stake-1" })
+    expect(sent).not.toHaveProperty("market_value")
+    expect(sent).toMatchObject({
+      pending_amount: 1200,
+      tx_options: {
+        amount_change: { kind: "CONTRIBUTION", date: "2026-02-01" },
+      },
+    })
+  })
+
+  it("keeps its value when the amount was wrong", () => {
+    const larger = edit(saved(), {
+      amount: "1200",
+      amount_change: "CORRECTION",
+    })
+    expect(larger).toMatchObject({ pending_amount: 1200, market_value: 1500 })
+    expect(payload(larger)).toMatchObject({
+      tx_options: { amount_change: { kind: "CORRECTION" } },
+    })
+
+    const smaller = edit(saved(), { amount: "800" })
+    expect(smaller).toMatchObject({ pending_amount: 800, market_value: 1500 })
+    expect(payload(smaller)).not.toHaveProperty("tx_options")
+
+    const atCost = { market_value: 1000, value_source: "COST" as never }
+    expect(edit(saved(atCost), { amount: "800" }).market_value).toBe(800)
+  })
+
+  it("compares with what is saved when it is edited twice before saving", () => {
+    const draft = saved()
+    const change = {
+      amount_change: "CONTRIBUTION",
+      contributed_on: "2026-02-01",
+    }
+    const first = { ...draft, ...edit(draft, { amount: "1200", ...change }) }
+
+    expect(config.draftToForm(first as never)).toMatchObject({
+      saved_amount: "1000",
+      ...change,
+    })
+    const second = edit(first as never, { amount: "1300" })
+    expect(second).toMatchObject({ pending_amount: 1300, market_value: 1800 })
+    const back = edit({ ...first, ...second } as never, { amount: "1000" })
+    expect(back.market_value).toBe(1500)
+    expect(payload(back)).not.toHaveProperty("tx_options")
+  })
+
+  it("asks what a larger amount is", () => {
+    const fields = (changes: Record<string, unknown>) => {
+      const { container } = render(
+        <>
+          {config.renderFormFields({
+            form: { ...config.draftToForm(saved()), ...changes },
+            errors: {},
+            t,
+            currencyOptions: ["EUR"],
+            entityOptions: [],
+            locale: "en",
+          } as never)}
+        </>,
+      )
+      return container.querySelector("[data-testid=alternative-amount-change]")
+    }
+
+    expect(fields({})).toBeNull()
+    expect(fields({ amount: "900" })).toBeNull()
+    expect(fields({ amount: "1200", currency: "USD" })).toBeNull()
+    const question = fields({ amount: "1200" })
+    expect(question?.textContent).toContain("amountChange.contribution")
+    expect(question?.textContent).not.toContain("amountChange.date")
+    expect(
+      fields({ amount: "1200", amount_change: "CONTRIBUTION" })?.textContent,
+    ).toContain("amountChange.date")
   })
 
   it("keeps what a partly sold stake already recovered", () => {
@@ -263,6 +337,33 @@ describe("what the form does not accept", () => {
     ],
   ])("%s", (_, form, expected) => {
     expect(errorsOf(form)).toEqual(expected)
+  })
+
+  it.each([
+    ["without saying what it is", {}, ["amount_change"]],
+    ["put in with no day", { contributed_on: "" }, ["contributed_on"]],
+    [
+      "put in before the start",
+      { contributed_on: "2025-01-09" },
+      ["contributed_on"],
+    ],
+    [
+      "put in on a day to come",
+      { contributed_on: "2999-01-01" },
+      ["contributed_on"],
+    ],
+    ["put in on the first day", { contributed_on: "2025-01-10" }, []],
+    ["that was wrong", { amount_change: "CORRECTION" }, []],
+  ])("a larger amount %s", (_, changes, expected) => {
+    const amount_change = "contributed_on" in changes ? "CONTRIBUTION" : ""
+    const form = {
+      ...config.draftToForm(saved()),
+      amount: "1200",
+      amount_change,
+      ...changes,
+    }
+
+    expect(errorsOf(form as never)).toEqual(expected)
   })
 
   it("forgets what belongs to the other form", () => {

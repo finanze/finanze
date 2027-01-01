@@ -66,6 +66,12 @@ export function valueByCategory(
     .sort((a, b) => b.value - a.value)
 }
 
+export interface AlternativeContribution {
+  id: string
+  date: string
+  amount: number
+}
+
 /** An alternative investment the user still holds, as the page shows it.
  * Amounts come in its own currency. */
 export interface AlternativeHolding {
@@ -94,6 +100,8 @@ export interface AlternativeHolding {
   info: AlternativeInfo | null
   valuations: AlternativeValuation[]
   payments: BaseInvestmentTx[]
+  /** What was put in and when, the last first. */
+  contributions: AlternativeContribution[]
   /** Whether the movement of its purchase exists already. */
   purchaseRecorded: boolean
 }
@@ -169,6 +177,21 @@ export function collectedOf(
   return Math.max(recovered, capital) + extras
 }
 
+/** The purchases of an investment. What they do not explain of its cost was
+ * paid when it was made. */
+function contributionsOf(
+  detail: HeldAlternative,
+  purchases: BaseInvestmentTx[],
+  invested: number,
+): AlternativeContribution[] {
+  const known = purchases
+    .filter(tx => tx.currency === detail.currency)
+    .map(({ id, date, amount }) => ({ id, date, amount }))
+  const rest = invested - known.reduce((total, { amount }) => total + amount, 0)
+  if (rest > 0.005) known.push({ id: "", date: detail.start, amount: rest })
+  return known.sort((a, b) => (a.date < b.date ? 1 : -1))
+}
+
 export function toAlternativeHolding(
   detail: HeldAlternative,
   owner: HoldingOwner,
@@ -176,6 +199,9 @@ export function toAlternativeHolding(
 ): AlternativeHolding {
   const pending = detail.pending_amount ?? detail.amount
   const value = isStake(detail) ? (detail.market_value ?? pending) : pending
+  const purchases = (record?.related_txs ?? []).filter(
+    tx => tx.type === "INVESTMENT",
+  )
   return {
     id: detail.id ?? "",
     key: detail.key ?? null,
@@ -206,9 +232,13 @@ export function toAlternativeHolding(
     payments: (record?.related_txs ?? [])
       .filter(tx => PAYMENT_TX_TYPES.has(tx.type))
       .sort((a, b) => (a.date < b.date ? 1 : -1)),
-    purchaseRecorded: (record?.related_txs ?? []).some(
-      tx => tx.type === "INVESTMENT",
+    contributions: contributionsOf(
+      detail,
+      purchases,
+      // both change together, but the record is read a moment later
+      record?.invested ?? detail.amount,
     ),
+    purchaseRecorded: purchases.length > 0,
   }
 }
 

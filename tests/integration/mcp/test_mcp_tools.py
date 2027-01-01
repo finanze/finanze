@@ -29,6 +29,8 @@ from domain.exception.exceptions import (
 )
 from domain.fetch_record import DataSource
 from domain.manual_entry_options import (
+    AmountChangeKind,
+    ManualAmountChange,
     ManualPurchase,
     ManualShareChange,
     ShareChangeKind,
@@ -1047,6 +1049,38 @@ class TestManualPositionTools:
         assert saved.shares == Dezimal(shares)
         assert saved.initial_investment == Dezimal(initial_investment)
         assert saved.average_buy_price == Dezimal(average_buy_price)
+
+    @pytest.mark.asyncio
+    async def test_more_capital_in_an_alternative_has_to_be_explained(
+        self, tools, manual
+    ):
+        stake = _entries(manual.products, ProductType.ALTERNATIVE)[0]
+        stake.pending_amount = Dezimal("700")
+        sent = {
+            "entity_id": str(manual.entity_id),
+            "entry_id": str(stake.id),
+            "position": {"product_type": "ALTERNATIVE", "amount": "1200"},
+        }
+
+        error = await tools.error("save_manual_position", **sent)
+        assert "amount_change" in error
+
+        await tools.ok(
+            "save_manual_position",
+            **sent,
+            amount_change="CONTRIBUTION",
+            trade_date="2025-03-01",
+        )
+
+        request = manual.request()
+        [saved] = request.products[ProductType.ALTERNATIVE].entries
+        assert (saved.amount, saved.pending_amount) == (1200, 900)
+        # what it was worth before is not what it is worth now
+        assert saved.value_source == AlternativeValueSource.COST
+        options = request.options_for(ProductType.ALTERNATIVE, 0)
+        assert options.amount_change == ManualAmountChange(
+            AmountChangeKind.CONTRIBUTION, date(2025, 3, 1)
+        )
 
     @pytest.mark.asyncio
     async def test_update_keeps_links_and_tracking(self, tools, manual):

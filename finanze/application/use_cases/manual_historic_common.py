@@ -1,6 +1,6 @@
-from collections.abc import Collection
-from dataclasses import replace
-from datetime import datetime
+from collections.abc import Mapping
+from datetime import datetime, time
+from types import MappingProxyType
 from typing import Any, Callable, Optional, Union
 from uuid import uuid4
 
@@ -9,8 +9,16 @@ from dateutil.tz import tzlocal
 from application.ports.historic_port import HistoricPort
 from application.ports.transaction_port import TransactionPort
 from application.ports.virtual_import_registry import VirtualImportRegistry
+from application.use_cases.alternative_valuation_common import (
+    AlternativeValuationLedger,
+)
 from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
+)
+from domain.alternative_capital import (
+    AlternativeEdit,
+    CapitalHistory,
+    followed_movements,
 )
 from domain.dezimal import Dezimal
 from domain.entity import Entity, Feature
@@ -87,9 +95,11 @@ class ManualHistoricWriter:
         historic_port: HistoricPort,
         transaction_port: Optional[TransactionPort] = None,
         virtual_import_registry: Optional[VirtualImportRegistry] = None,
+        valuation_ledger: Optional[AlternativeValuationLedger] = None,
     ):
         self._historic_port = historic_port
         self._transaction_port = transaction_port
+        self._valuation_ledger = valuation_ledger
         self._tx_helper = (
             ManualTransactionVirtualImportHelper(virtual_import_registry)
             if virtual_import_registry is not None
@@ -113,10 +123,9 @@ class ManualHistoricWriter:
         entity: Entity,
         position: GlobalPosition,
         create_investment_txs: Union[bool, Callable[[Any], bool]] = True,
-        corrected: Collection[str] = (),
+        edits: Mapping[str, AlternativeEdit] = MappingProxyType({}),
     ) -> list[BaseInvestmentTx]:
-        """``corrected`` has the keys of the alternatives whose new amount is what
-        was paid for them, not more capital put in later."""
+        """``edits`` has, by their key, the alternatives that were saved before."""
         current_keys: set[str] = set()
         created_txs: list = []
         for product_type in MANUAL_HISTORIC_PRODUCT_TYPES:
@@ -133,7 +142,7 @@ class ManualHistoricWriter:
                     create_investment_txs=create_investment_txs(entry)
                     if callable(create_investment_txs)
                     else create_investment_txs,
-                    amount_corrected=getattr(entry, "key", None) in corrected,
+                    edit=edits.get(getattr(entry, "key", None)),
                 )
 
         await self._reconcile_orphans(entity, current_keys)
@@ -163,7 +172,7 @@ class ManualHistoricWriter:
         product_type: ProductType,
         created_txs: Optional[list] = None,
         create_investment_txs: bool = True,
-        amount_corrected: bool = False,
+        edit: Optional[AlternativeEdit] = None,
     ) -> BaseHistoricEntry | None:
         manual_key = self.manual_key_for(entity.id, entry)
         existing = await self._historic_port.get_by_manual_key(
@@ -176,27 +185,18 @@ class ManualHistoricWriter:
         entry_id = existing.id if existing else uuid4()
         related_txs = existing.related_txs if existing else []
 
-        initial_txs = self._build_initial_txs(
+        new_txs = self._build_initial_txs(
             entity,
             entry,
             product_type,
             is_new=existing is None,
             create_investment_txs=create_investment_txs,
         )
-        if initial_txs:
-            related_txs = list(related_txs) + initial_txs
-
-        purchase = (
-            self._followed_purchase(existing, entry, amount_corrected)
-            if existing and isinstance(entry, AlternativeDetail)
-            else None
-        )
-        if purchase is not None:
-            related_txs = [
-                purchase if tx.id == purchase.id else tx for tx in related_txs
-            ]
-            await self._transaction_port.delete_by_id(purchase.id)
-            await self._transaction_port.save(Transactions(investment=[purchase]))
+        related_txs = [*related_txs, *new_txs]
+        if existing and edit is not None:
+            related_txs, new_txs = await self._follow(
+                entity, entry, edit, related_txs, create_investment_txs
+            )
 
         historic_entry = self.build_entry(
             entity,
@@ -209,41 +209,85 @@ class ManualHistoricWriter:
             manual_key=manual_key,
         )
 
-        if initial_txs:
-            await self._transaction_port.save(Transactions(investment=initial_txs))
+        if new_txs:
+            await self._transaction_port.save(Transactions(investment=new_txs))
             if created_txs is not None:
-                created_txs.extend(initial_txs)
+                created_txs.extend(new_txs)
 
         await self._historic_port.upsert(historic_entry)
         return historic_entry
 
-    def _followed_purchase(
-        self, existing: BaseHistoricEntry, entry: AlternativeDetail, with_amount: bool
-    ) -> Optional[BaseInvestmentTx]:
-        """The purchase that was written along with the investment, changed as the
-        investment was, unless it already told something else."""
-        purchases = [
-            tx for tx in existing.related_txs or [] if tx.type == TxType.INVESTMENT
-        ]
-        if len(purchases) != 1 or self._tx_helper is None:
-            return None
-        [purchase] = purchases
-        day = entry.last_invest_date or entry.start
-        changes: dict[str, Any] = {}
-        if purchase.name == existing.name:
-            changes["name"] = entry.name
-        if purchase.date.date() == existing.last_invest_date.date() != day.date():
-            changes["date"] = day if day.tzinfo else day.replace(tzinfo=tzlocal())
-        if with_amount and (purchase.amount, purchase.currency) == (
-            existing.invested,
-            existing.currency,
+    def _build_contribution(
+        self, entity: Entity, entry: AlternativeDetail, edit: AlternativeEdit
+    ) -> list[BaseInvestmentTx]:
+        if edit.contributed_on is None:
+            return []
+        purchase = make_investment_tx(
+            entity,
+            entry,
+            ProductType.ALTERNATIVE,
+            TxType.INVESTMENT,
+            entry.amount - edit.before.amount,
+            Dezimal(0),
+            Dezimal(0),
+            datetime.combine(edit.contributed_on, time.min),
+        )
+        if self._tx_helper is not None:
+            self._tx_helper.update_derived_fields(purchase)
+        return [purchase]
+
+    async def _follow(
+        self,
+        entity: Entity,
+        entry: AlternativeDetail,
+        edit: AlternativeEdit,
+        movements: list[BaseInvestmentTx],
+        create_investment_txs: bool,
+    ) -> tuple[list[BaseInvestmentTx], list[BaseInvestmentTx]]:
+        """Brings what was already written of an investment in step with its edit:
+        its purchases and the positions saved before this one. Returns all its
+        movements and the ones to be written."""
+        followed = followed_movements(movements, edit, entry)
+        contribution = self._build_contribution(entity, entry, edit)
+        if self._tx_helper is not None:
+            for tx in movements:
+                if tx not in followed:
+                    await self._transaction_port.delete_by_id(tx.id)
+            changed = [tx for tx in followed if tx not in movements]
+            for tx in changed:
+                self._tx_helper.update_derived_fields(tx)
+            if changed:
+                await self._transaction_port.save(Transactions(investment=changed))
+
+        before = edit.before
+        start = entry.start.date()
+        if self._valuation_ledger is not None and start > before.start.date():
+            await self._valuation_ledger.open_on(entity.id, entry.key, start)
+        if self._valuation_ledger is not None and (
+            (entry.amount, entry.currency) != (before.amount, before.currency)
         ):
-            changes.update(amount=entry.amount, currency=entry.currency)
-        followed = replace(purchase, **changes)
-        if followed == purchase:
-            return None
-        self._tx_helper.update_derived_fields(followed)
-        return followed
+            was = CapitalHistory(before.amount, before.currency, movements)
+            now = CapitalHistory(
+                entry.amount, entry.currency, [*followed, *contribution]
+            )
+            pending = entry.pending_amount
+            moved = before.pending_amount + entry.amount - before.amount
+            if pending == max(moved, Dezimal(0)):
+                # unless another one is told, it depends on what came back
+                change = now.pending_on() - was.pending_on()
+                pending = max(before.pending_amount + change, Dezimal(0))
+            await self._valuation_ledger.restate(
+                entity.id,
+                entry.key,
+                entry.currency,
+                pending,
+                was,
+                now,
+                is_correction=edit.contributed_on is None,
+                valued_on=edit.valued_on,
+            )
+        written = contribution if create_investment_txs else []
+        return [*followed, *written], written
 
     def _build_initial_txs(
         self,

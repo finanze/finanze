@@ -386,6 +386,7 @@
     "valuations": "Valuations",
     "noteless": "Recorded value",
     "purchasePrice": "Purchase price",
+    "contributions": "Contributions",
     "payments": "Payments received",
     "soldUntold": "{entity} reports it as sold but does not know the amount. Enter it on their website and it will close on the next sync.",
     "states": {
@@ -4508,6 +4509,15 @@
           "recovered": "Capital already paid back",
           "interestPayment": "Interest payments",
           "variableInterest": "With variable interest"
+        },
+        "amountChange": {
+          "label": "The extra {amount} is",
+          "contribution": "A new contribution",
+          "correction": "A correction",
+          "contributionHint": "Recorded as another investment on that day.",
+          "correctionHint": "Fixes the investment already recorded, in the charts too.",
+          "date": "Contribution date",
+          "choose": "Choose one of the two"
         }
       },
       "toasts": {
@@ -4580,6 +4590,8 @@
           "generic": "This trade cannot be recorded.",
           "NOT_POSITIVE": "The quantity has to be more than zero, and price and fees cannot be negative.",
           "IN_FUTURE": "The date cannot be after today.",
+          "BEFORE_PURCHASE": "The date is before {date}, when the investment was made.",
+          "BEFORE_LAST_MOVEMENT": "It cannot end before its last movement, on {date}.",
           "BEFORE_FIRST_RECORD": "Trades that change this position have to be dated after {date}, when it was first saved. Add older purchases with Complete history.",
           "SALE_BEFORE_FIRST_RECORD": "A sale cannot be dated before {date}, when this position was first saved.",
           "UNCONFIRMED": "No saved position shows the trade of {date}, so its gains could never be counted. Let it change the position too (Buy more, Sell or “Also update”), or date it when the quantity changed.",

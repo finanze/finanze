@@ -1,4 +1,3 @@
-from collections.abc import Collection
 from datetime import date, datetime
 from typing import Optional
 from uuid import UUID
@@ -6,6 +5,7 @@ from uuid import UUID
 from application.ports.alternative_valuation_port import AlternativeValuationPort
 from application.ports.networth_timeline_port import NetworthTimelinePort
 from dateutil.tz import tzlocal
+from domain.alternative_capital import CapitalHistory
 from domain.alternative_valuation import apply_valuations, valuation_at, value_from
 from domain.dezimal import Dezimal
 from domain.global_position import (
@@ -19,8 +19,8 @@ from domain.global_position import (
 
 class AlternativeValuationLedger:
     """Keeps the saved positions in step with what is told later of an alternative
-    investment: its valuations, and the sales, payments and endings whose day is
-    before the last time it was saved."""
+    investment: its valuations, and the capital put in, the sales, the payments
+    and the endings whose day is before the last time it was saved."""
 
     def __init__(
         self,
@@ -55,17 +55,57 @@ class AlternativeValuationLedger:
         await self._valuation_port.delete(valuation.id)
         await self._refresh_after(valuation)
 
-    async def recover(
-        self, entity_id: UUID, asset_key: str, day: date, amount: Dezimal
+    async def restate(
+        self,
+        entity_id: UUID,
+        asset_key: str,
+        currency: str,
+        pending: Dezimal,
+        before: CapitalHistory,
+        after: CapitalHistory,
+        is_correction: bool = False,
+        valued_on: Optional[date] = None,
     ) -> None:
-        """Capital that came back on a day, already taken from the last save."""
+        """Brings the positions already saved in step with the capital put in, the
+        one that came back or what it really cost. ``pending`` is what is left
+        now. What the user said that it was worth stays if its cost was wrong,
+        and the value of ``valued_on`` counts with the right one already."""
+        changed_on = [datetime.now(tzlocal()).date()]
+        if is_correction:
+            by_key = await self._valuation_port.get_by_entity(entity_id)
+            for valuation in by_key.get(asset_key, []):
+                day = valuation.date
+                if day == valued_on:
+                    continue
+                change = after.pending_on(day) - before.pending_on(day)
+                if change != 0:
+                    valuation.pending_amount += change
+                    await self._valuation_port.save(valuation)
+                    changed_on.append(day)
         snapshots = await self._valuation_port.get_snapshots(entity_id, None, asset_key)
         for snapshot in snapshots[:-1]:
-            if snapshot.date >= day:
-                snapshot.pending_amount = max(
-                    snapshot.pending_amount - amount, Dezimal(0)
-                )
-        await self._refresh(entity_id, None, asset_key, day, snapshots)
+            day = snapshot.date
+            was = (snapshot.amount, snapshot.pending_amount, snapshot.currency)
+            snapshot.amount += after.cost_on(day) - before.cost_on(day)
+            snapshot.pending_amount = max(
+                snapshot.pending_amount
+                + after.pending_on(day)
+                - before.pending_on(day),
+                Dezimal(0),
+            )
+            snapshot.currency = currency
+            if (snapshot.amount, snapshot.pending_amount, snapshot.currency) != was:
+                changed_on.append(day)
+        snapshots[-1].pending_amount = pending
+        await self._refresh(entity_id, None, asset_key, min(changed_on), snapshots)
+
+    async def open_on(self, entity_id: UUID, asset_key: str, day: date) -> None:
+        """Nothing was held before the day it was really bought."""
+        day = min(day, datetime.now(tzlocal()).date())
+        await self._valuation_port.remove_manual_snapshots(
+            entity_id, asset_key, before=day
+        )
+        await self._networth_timeline_port.invalidate()
 
     async def close(self, entity_id: UUID, asset_key: str, day: date) -> None:
         """Nothing is held since the day it ended, whenever that is told."""
@@ -73,30 +113,15 @@ class AlternativeValuationLedger:
         await self._recount_networth([day])
 
     async def reopen(
-        self,
-        entity_id: UUID,
-        asset_key: str,
-        day: date,
-        paid: Dezimal,
-        recovered: Collection[tuple[date, Dezimal]],
+        self, entity_id: UUID, asset_key: str, day: date, capital: CapitalHistory
     ) -> None:
         """It was held all along since the day it was thought to have ended."""
         await self._valuation_port.restore_manual_snapshots(entity_id, asset_key, day)
         snapshots = await self._valuation_port.get_snapshots(entity_id, None, asset_key)
-        since, pending = date.min, paid
         for snapshot in snapshots[:-1]:
-            if snapshot.date < day:
-                since, pending = snapshot.date, snapshot.pending_amount
-                continue
-            back = sum(
-                (
-                    amount
-                    for paid_on, amount in recovered
-                    if since < paid_on <= snapshot.date
-                ),
-                Dezimal(0),
-            )
-            snapshot.pending_amount = max(pending - back, Dezimal(0))
+            if snapshot.date >= day:
+                snapshot.amount = capital.cost_on(snapshot.date)
+                snapshot.pending_amount = capital.pending_on(snapshot.date)
         await self._refresh(entity_id, None, asset_key, day, snapshots)
 
     async def _refresh_after(self, changed: AlternativeValuation) -> None:

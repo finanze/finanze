@@ -25,6 +25,8 @@ from domain.historic import (
     HistoricState,
     UnsettleManualInvestmentRequest,
 )
+from domain.manual_entry_options import AmountChangeKind, ManualAmountChange
+from domain.manual_holdings import InvalidManualTrade, InvalidManualTradeReason
 from domain.native_entities import SEGO
 from domain.networth_timeline import NetworthTimelineQuery
 from domain.transactions import Transactions, TxType
@@ -70,6 +72,26 @@ async def _add(env, sent):  # noqa: F811
     known = {entry.key for entry in held}
     [added] = [entry for entry in await env.entries() if entry.key not in known]
     return added.key
+
+
+async def _change_amount(env, key, difference, change):  # noqa: F811
+    held = await env.entries()
+    sent = [_as_sent(entry) for entry in held]
+    index = [entry.key for entry in held].index(key)
+    sent[index]["amount"] += difference
+    sent[index]["pending_amount"] = max(sent[index]["pending_amount"] + difference, 0)
+    await env.write(*sent, amount_changes=[None] * index + [change])
+
+
+async def _put_in(env, amount, day, key=None):  # noqa: F811
+    change = ManualAmountChange(AmountChangeKind.CONTRIBUTION, day)
+    await _change_amount(env, key or (await env.entry()).key, amount, change)
+
+
+async def _correct(env, amount, key=None):  # noqa: F811
+    held = await (_held(env, key) if key else env.entry())
+    change = ManualAmountChange(AmountChangeKind.CORRECTION)
+    await _change_amount(env, held.key, amount - held.amount, change)
 
 
 async def _has_position(env):  # noqa: F811
@@ -165,6 +187,27 @@ class TestOneInvestment:
         for day in (4, 10, 21, 26):
             assert await _gains(env, date(2026, 3, day)) == (1000, 0)
             assert await _networth(env, date(2026, 3, day)) == 1000
+
+    @pytest.mark.asyncio
+    async def test_a_sale_told_late_is_shown_on_its_day(self, owner):
+        env = owner  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        key = await _add(env, _stake(start="2026-02-01"))
+        await _add(env, _loan(start="2026-02-01"))
+        # paying interests repeats the last position on another day
+        env.at(_at(2026, 3, 10))
+        [loan] = [entry for entry in await env.entries() if entry.key != key]
+        await env.sell_part(
+            loan, _at(2026, 3, 10), amount=Dezimal(0), interests=Dezimal(15)
+        )
+        env.at(_at(2026, 3, 20))
+
+        await env.sell(await _held(env, key), _at(2026, 3, 8), proceeds=Dezimal(1200))
+
+        assert await _gains(env, date(2026, 3, 7)) == (1500, 0)
+        assert await _gains(env, date(2026, 3, 9)) == (500, 200)
+        assert await _gains(env, date(2026, 3, 10)) == (500, 215)
+        assert await _gains(env, date(2026, 3, 21)) == (500, 215)
 
     @pytest.mark.asyncio
     async def test_a_partial_sale_told_late_lowers_what_was_held_since(self, env):  # noqa: F811
@@ -272,9 +315,241 @@ class TestOneInvestment:
 
         await env.write(_as_sent(await env.entry(), amount=1200, pending_amount=1200))
 
-        assert await env.txs() == [(date(2026, 2, 1), TxType.INVESTMENT, 1000)]
+        assert await env.txs() == [
+            (date(2026, 2, 1), TxType.INVESTMENT, 1000),
+            (date(2026, 3, 10), TxType.INVESTMENT, 200),
+        ]
+        assert len((await env.historic_entry()).related_txs) == 2
         assert await _gains(env, date(2026, 3, 9)) == (1000, 0)
         assert await _gains(env, date(2026, 3, 10)) == (1200, 0)
+
+    @pytest.mark.asyncio
+    async def test_capital_put_in_days_ago_counts_since_then(self, owner):
+        env = owner  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        key = await _add(env, _stake(start="2026-02-01"))
+        await env.value(key, date(2026, 3, 1), 1500)
+        for day in (5, 10):
+            env.at(_at(2026, 3, day))
+            await env.write(_as_sent(await env.entry()))
+        env.at(_at(2026, 3, 20))
+
+        await _put_in(env, 200, date(2026, 3, 7))
+
+        assert await env.txs() == [
+            (date(2026, 2, 1), TxType.INVESTMENT, 1000),
+            (date(2026, 3, 7), TxType.INVESTMENT, 200),
+        ]
+        stake = await env.entry()
+        assert (stake.amount, stake.market_value) == (1200, 1700)
+        for day, held in ((5, 1500), (10, 1700), (20, 1700)):
+            assert await _gains(env, date(2026, 3, day)) == (held, 500), day
+            assert await _networth(env, date(2026, 3, day)) == held, day
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("amount", [800, 1200])
+    async def test_a_mistaken_amount_is_fixed_in_the_past_too(self, owner, amount):
+        env = owner  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        key = await _add(env, _stake(start="2026-02-01"))
+        env.at(_at(2026, 3, 5))
+        await env.write(_as_sent(await env.entry()))
+        env.at(_at(2026, 3, 10))
+        await env.value(key, date(2026, 3, 8), 1500)
+
+        await _correct(env, amount)
+
+        assert await env.txs() == [(date(2026, 2, 1), TxType.INVESTMENT, amount)]
+        stake = await env.entry()
+        assert (stake.amount, stake.market_value) == (amount, 1500)
+        assert await _gains(env, date(2026, 3, 5)) == (amount, 0)
+        assert await _networth(env, date(2026, 3, 5)) == amount
+        assert await _gains(env, date(2026, 3, 10)) == (1500, 1500 - amount)
+
+    @pytest.mark.asyncio
+    async def test_a_mistaken_amount_can_be_fixed_along_with_its_value(self, env):  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        key = await _add(env, _stake(start="2026-02-01"))
+        await env.value(key, date(2026, 3, 1), 1100)
+        env.at(_at(2026, 3, 10))
+
+        sent = _as_sent(await env.entry(), amount=1200, pending_amount=1200)
+        await env.write(
+            {**sent, "market_value": 1500},
+            amount_changes=[ManualAmountChange(AmountChangeKind.CORRECTION)],
+        )
+
+        assert (await env.entry()).market_value == 1500
+        assert await _gains(env, date(2026, 3, 9)) == (1100, -100)
+        assert await _gains(env, date(2026, 3, 10)) == (1500, 300)
+
+    @pytest.mark.asyncio
+    async def test_a_mistaken_contribution_can_be_fixed_or_taken_back(self, env):  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        await _add(env, _stake(start="2026-02-01"))
+        env.at(_at(2026, 3, 10))
+        await _put_in(env, 200, date(2026, 3, 10))
+        env.at(_at(2026, 3, 20))
+
+        await _correct(env, 1250)
+
+        first = (date(2026, 2, 1), TxType.INVESTMENT, 1000)
+        assert await env.txs() == [first, (date(2026, 3, 10), TxType.INVESTMENT, 250)]
+        assert await _gains(env, date(2026, 3, 9)) == (1000, 0)
+        assert await _gains(env, date(2026, 3, 10)) == (1250, 0)
+
+        await _correct(env, 1000)
+
+        assert await env.txs() == [first]
+        for day in (9, 10, 20):
+            assert await _gains(env, date(2026, 3, day)) == (1000, 0), day
+
+    @pytest.mark.asyncio
+    async def test_several_mistaken_contributions_are_fixed_at_once(self, env):  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        await _add(env, _stake(start="2026-02-01"))
+        env.at(_at(2026, 3, 10))
+        for day in (5, 6):
+            await _put_in(env, 200, date(2026, 3, day))
+
+        await _correct(env, 350)
+        await _correct(env, 50)
+
+        assert await env.txs() == [(date(2026, 2, 1), TxType.INVESTMENT, 50)]
+        assert await _gains(env, date(2026, 3, 10)) == (50, 0)
+
+    @pytest.mark.asyncio
+    async def test_a_mistaken_currency_is_fixed_in_the_past_too(self, env):  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        key = await _add(env, _stake(start="2026-02-01"))
+        env.at(_at(2026, 3, 10))
+        await env.sell_part(await env.entry(), _at(2026, 3, 10), amount=Dezimal(300))
+
+        await env.write(_as_sent(await env.entry(), currency="USD"))
+
+        stored = (await env.transactions.get_by_entity(env.entity_id)).investment
+        assert {(tx.amount, tx.currency) for tx in stored} == {
+            (1000, "USD"),
+            (300, "USD"),
+        }
+        saved = await env.valuations.get_snapshots(env.entity_id, None, key)
+        assert {snapshot.currency for snapshot in saved} == {"USD"}
+
+    @pytest.mark.asyncio
+    async def test_sold_for_more_than_it_cost_before_putting_in_more(self, env):  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        key = await _add(env, _stake(start="2026-02-01"))
+        await env.value(key, date(2026, 3, 1), 3000)
+        env.at(_at(2026, 3, 5))
+        await env.sell_part(await env.entry(), _at(2026, 3, 5), amount=Dezimal(1400))
+        env.at(_at(2026, 3, 10))
+        await _put_in(env, 200, date(2026, 3, 10))
+        await _correct(env, 1250)
+        stake = await env.entry()
+        assert (stake.pending_amount, stake.market_value) == (250, 1850)
+        env.at(_at(2026, 3, 20))
+        await env.sell(stake, _at(2026, 3, 20), proceeds=Dezimal(0))
+
+        await _undo(env, key)
+
+        stake = await env.entry()
+        assert (stake.pending_amount, stake.market_value) == (250, 1850)
+        assert stake.start.date() == date(2026, 2, 1)
+        assert await _gains(env, date(2026, 3, 21)) == (1850, 2000)
+
+    @pytest.mark.asyncio
+    async def test_the_cost_of_what_was_sold_for_more_can_be_fixed(self, env):  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        key = await _add(env, _stake(start="2026-02-01"))
+        await env.sell_part(
+            await env.entry(),
+            _at(2026, 3, 1),
+            amount=Dezimal(1400),
+            remaining_value=Dezimal(300),
+        )
+        env.at(_at(2026, 3, 10))
+
+        await _correct(env, 1200)
+
+        stake = await env.entry()
+        assert (stake.pending_amount, stake.market_value) == (0, 300)
+        await env.sell(stake, _at(2026, 3, 10), proceeds=Dezimal(0))
+        await _undo(env, key)
+        assert (await env.entry()).market_value == 300
+
+    @pytest.mark.asyncio
+    async def test_capital_cannot_be_put_in_on_any_day(self, env):  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        await _add(env, _stake(start="2026-02-01"))
+        env.at(_at(2026, 3, 10))
+
+        for day, reason in (
+            (date(2026, 1, 31), InvalidManualTradeReason.BEFORE_PURCHASE),
+            (date(2026, 3, 11), InvalidManualTradeReason.IN_FUTURE),
+        ):
+            with pytest.raises(InvalidManualTrade) as error:
+                await _put_in(env, 200, day)
+            assert error.value.reason == reason
+
+        assert (await env.entry()).amount == 1000
+        assert await env.txs() == [(date(2026, 2, 1), TxType.INVESTMENT, 1000)]
+
+    @pytest.mark.asyncio
+    async def test_nothing_happens_on_a_day_that_cannot_be(self, env):  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        await _add(env, _stake(start="2026-02-01"))
+        env.at(_at(2026, 3, 10))
+        await env.sell_part(await env.entry(), _at(2026, 3, 5), amount=Dezimal(300))
+        stake = await env.entry()
+
+        for move, day, reason in (
+            (env.sell_part, _at(2026, 1, 31), InvalidManualTradeReason.BEFORE_PURCHASE),
+            (env.sell_part, _at(2026, 3, 11), InvalidManualTradeReason.IN_FUTURE),
+            (env.sell, _at(2026, 3, 4), InvalidManualTradeReason.BEFORE_LAST_MOVEMENT),
+            (env.sell, _at(2026, 3, 11), InvalidManualTradeReason.IN_FUTURE),
+        ):
+            told = {"amount": Dezimal(1)} if move == env.sell_part else {}
+            with pytest.raises(InvalidManualTrade) as error:
+                await move(stake, day, **told)
+            assert error.value.reason == reason
+
+        assert (await env.entry()).pending_amount == 700
+
+    @pytest.mark.asyncio
+    async def test_undoing_an_ending_told_late_with_capital_put_in(self, env):  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        key = await _add(env, _stake(start="2026-02-01"))
+        for day in (5, 15):
+            env.at(_at(2026, 3, day))
+            await env.write(_as_sent(await env.entry()))
+        await _put_in(env, 200, date(2026, 3, 10))
+        env.at(_at(2026, 3, 20))
+        await env.sell(await env.entry(), _at(2026, 3, 12), proceeds=Dezimal(0))
+
+        await _undo(env, key)
+
+        for day, held in ((3, 1000), (5, 1000), (15, 1200), (20, 1200)):
+            assert await _networth(env, date(2026, 3, day)) == held, day
+            assert await _gains(env, date(2026, 3, day)) == (held, 0), day
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("bought", [date(2026, 1, 15), date(2026, 3, 4)])
+    async def test_the_day_it_was_bought_can_be_fixed(self, owner, bought):
+        env = owner  # noqa: F811
+        env.at(_at(2026, 3, 1))
+        await _add(env, _stake(start="2026-02-01"))
+        for day in (5, 10):
+            env.at(_at(2026, 3, day))
+            await env.write(_as_sent(await env.entry()))
+        assert await _networth(env, date(2026, 3, 1)) == 1000
+
+        await env.write(_as_sent(await env.entry(), start=bought.isoformat()))
+
+        assert await env.txs() == [(bought, TxType.INVESTMENT, 1000)]
+        for day in (5, 10, 20):
+            assert await _gains(env, date(2026, 3, day)) == (1000, 0), day
+        was_held = bought < date(2026, 3, 1)
+        assert await _networth(env, date(2026, 3, 1)) == (1000 if was_held else 0)
 
     @pytest.mark.asyncio
     async def test_a_purchase_changed_by_hand_is_left_alone(self, env):  # noqa: F811
@@ -441,13 +716,58 @@ class _Expected:
     """An investment as it should be, worked out apart from the app."""
 
     def __init__(self, amount, start, is_loan):
-        self.amount, self.start, self.is_loan = amount, start, is_loan
-        self.pending = amount
+        self.start, self.is_loan = start, is_loan
+        # the day of each one, and what was put in or came back
+        self.purchases = [[start, amount]]
+        self.told = [self.purchases[0]]
+        self.interest_days = []
         self.got_back = 0
         self.last_payment = 0
         self.is_sold_in_part = False
         self.valuations = {}
         self.closed = None
+
+    @property
+    def amount(self):
+        return sum(amount for _, amount in self.purchases)
+
+    def pending_on(self, day):
+        left = 0
+        first = min(self.purchases, key=lambda purchase: purchase[0])
+        moves = [move for move in self.told if move is not first]
+        for moved_on, amount in [first, *sorted(moves, key=lambda move: move[0])]:
+            if moved_on <= day:
+                left = max(left + amount, 0)
+        return left
+
+    @property
+    def pending(self):
+        return self.pending_on(date.max)
+
+    def put_in(self, day, amount):
+        purchase = [day, amount]
+        self.purchases.append(purchase)
+        self.told.append(purchase)
+
+    def get_back(self, day, amount):
+        self.told.append([day, -amount])
+
+    def correct(self, difference):
+        """The last purchase that is large enough is the one that was wrong."""
+        was_pending = {day: self.pending_on(day) for day in self.valuations}
+        by_day = sorted(self.purchases, key=lambda purchase: purchase[0])
+        latest = by_day[::-1]
+        wrong = [p for p in latest if p[1] + difference >= 0][:1] or latest
+        for purchase in wrong:
+            moved = max(difference, -purchase[1])
+            purchase[1] += moved
+            difference -= moved
+            if not purchase[1]:
+                self.purchases.remove(purchase)
+                self.told.remove(purchase)
+        for day, (value, pending_then) in self.valuations.items():
+            moved = self.pending_on(day) - was_pending[day]
+            self.valuations[day] = (value, pending_then + moved)
 
     @property
     def value(self):
@@ -490,6 +810,7 @@ class _Player:
             action = self.random.choice(
                 [self.add, self.value, self.sell_part, self.sell_part, self.close]
                 + [self.undo, self.undo, self.save_again]
+                + [self.put_in, self.correct]
             )
             await action()
             await self.check()
@@ -516,6 +837,26 @@ class _Player:
     async def save_again(self):
         await self.env.write(*[_as_sent(entry) for entry in await self.env.entries()])
 
+    async def put_in(self):
+        key, held = self._pick(lambda e: not e.closed)
+        if key is None:
+            return
+        day, amount = self._day_of(held), self.random.choice([50, 200])
+        self.log.append((self.today, "put in", day, amount))
+        await _put_in(self.env, amount, day, key)
+        held.put_in(day, amount)
+
+    async def correct(self):
+        key, held = self._pick(lambda e: not e.closed)
+        if key is None:
+            return
+        difference = self.random.choice([-200, -50, 100])
+        if held.amount + difference <= 0:
+            return
+        self.log.append((self.today, "correct", difference))
+        await _correct(self.env, held.amount + difference, key)
+        held.correct(difference)
+
     async def value(self):
         key, stake = self._pick(lambda e: not e.closed and not e.is_loan)
         if key is None:
@@ -541,7 +882,8 @@ class _Player:
                 amount=Dezimal(amount),
                 interests=Dezimal(interests),
             )
-            held.pending -= amount
+            held.get_back(day, amount)
+            held.interest_days.append(day)
             held.got_back += amount + interests
             return
         amount, fees = self.random.choice([100, 600, 1500]), self.random.choice([0, 5])
@@ -554,7 +896,7 @@ class _Player:
             fees=Dezimal(fees),
             remaining_value=Dezimal(kept),
         )
-        held.pending = max(held.pending - amount, 0)
+        held.get_back(day, amount)
         held.got_back += amount - fees
         held.is_sold_in_part = True
         if kept != held.value:
@@ -567,7 +909,8 @@ class _Player:
             return
         entry = await _held(self.env, key)
         # nothing is paid after the end
-        day = self.today
+        last = max([day for day, _ in held.told] + held.interest_days)
+        day = self.random.choice([self.today, last])
         if held.is_loan:
             lost = self.random.choice([0, held.pending])
             interests = self.random.choice([0, 40])

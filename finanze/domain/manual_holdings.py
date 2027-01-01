@@ -157,6 +157,10 @@ class InvalidManualTradeReason(str, Enum):
     IN_FUTURE = "IN_FUTURE"
     # trades changing an existing holding are dated after its first save
     BEFORE_FIRST_RECORD = "BEFORE_FIRST_RECORD"
+    # more capital cannot be put in an investment before it was made
+    BEFORE_PURCHASE = "BEFORE_PURCHASE"
+    # an investment cannot end before the last thing told about it
+    BEFORE_LAST_MOVEMENT = "BEFORE_LAST_MOVEMENT"
     # a sale cannot predate the first save of the holding
     SALE_BEFORE_FIRST_RECORD = "SALE_BEFORE_FIRST_RECORD"
     # no save of the holding would ever show the trade, so it would wait forever

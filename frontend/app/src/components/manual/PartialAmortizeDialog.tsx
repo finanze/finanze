@@ -21,6 +21,9 @@ import { getCurrencySymbol } from "@/lib/utils"
 import { ProductType } from "@/types/position"
 import { partialAmortizeManualInvestment } from "@/services/api"
 
+import { localDay } from "./depositDates"
+import { refusalMessage } from "./holdings/holdingUtils"
+
 type TaxMode = "percent" | "amount"
 
 const TAX_PRESETS = [19, 26, 33]
@@ -49,12 +52,12 @@ export function PartialAmortizeDialog({
   interestsAlone = false,
   onSubmitted,
 }: PartialAmortizeDialogProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { showToast } = useAppContext()
   const at = t.management.manualPositions.amortize
   const st = t.management.manualPositions.settle
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDay()
   const [amount, setAmount] = useState<number | null>(null)
   const [date, setDate] = useState<string>(today)
   const [interests, setInterests] = useState<number | null>(0)
@@ -98,7 +101,12 @@ export function PartialAmortizeDialog({
       onClose()
     } catch (e) {
       console.error("Partial amortize failed", e)
-      showToast(at.error, "error")
+      const refusal = refusalMessage(
+        e,
+        t.management.manualPositions.holdings.errors,
+        locale,
+      )
+      showToast(refusal ?? at.error, "error", { reportable: !refusal })
     } finally {
       setIsSubmitting(false)
     }

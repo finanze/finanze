@@ -81,6 +81,7 @@ _FLOW_COLUMNS = (
     "portfolio_name",
     "equity_type",
     "closed_on",
+    "told_order",
 )
 
 
@@ -222,6 +223,7 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 entity_id=row["entity_id"],
                 source=DataSource(row["source"]),
                 closed_on=_parse_date(row["closed_on"]),
+                told_order=row["told_order"],
             )
             for row in rows
             if (asset_key := self._flow_asset_key(row, deposit_terms))
@@ -684,14 +686,19 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                 entry["positions"][row["entity_id"]].append(row["gp_id"])
 
         known_entities: dict[str, set[str]] = defaultdict(set)
+        # saving another entity repeats the last positions of the rest
+        saved_on: dict[str, date] = {}
         snapshots: list[AssetSnapshot] = []
         for entry in sorted(imports.values(), key=lambda item: item["moment"]):
             source = entry["source"]
             positions: dict[str, list[str]] = entry["positions"]
+            today = entry["moment"].date()
             for entity_id in sorted(known_entities[source] | set(positions)):
                 values: list[AssetValuation] = []
-                for position_id in positions.get(entity_id, []):
+                position_ids = positions.get(entity_id, [])
+                for position_id in position_ids:
                     values.extend(valuations.get(position_id, []))
+                    saved_on.setdefault(position_id, today)
                 snapshots.append(
                     AssetSnapshot(
                         holder=_virtual_holder(source, entity_id),
@@ -699,6 +706,10 @@ class GainsTimelineSQLRepository(GainsTimelinePort):
                         valuations=values,
                         entity_id=entity_id,
                         source=DataSource(source),
+                        saved_on=max(
+                            (saved_on[position_id] for position_id in position_ids),
+                            default=today,
+                        ),
                     )
                 )
             known_entities[source].update(positions)

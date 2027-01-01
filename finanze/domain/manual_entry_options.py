@@ -50,6 +50,22 @@ class ManualShareChange:
     fees: Dezimal = Dezimal(0)
 
 
+class AmountChangeKind(str, Enum):
+    # more capital was put in
+    CONTRIBUTION = "CONTRIBUTION"
+    # the previous amount was wrong, nothing was paid
+    CORRECTION = "CORRECTION"
+
+
+@dataclass
+class ManualAmountChange:
+    """What a larger amount on an alternative investment already saved means."""
+
+    kind: AmountChangeKind
+    # the day the capital was put in, today without one
+    date: Optional[dt.date] = None
+
+
 @dataclass
 class ManualEntryOptions:
     """Per entry choices sent along with a manual position save."""
@@ -60,3 +76,5 @@ class ManualEntryOptions:
     purchases: list[ManualPurchase] = field(default_factory=list)
     # how to read a change in the share count of an existing holding
     share_change: Optional[ManualShareChange] = None
+    # how to read a larger amount of an existing alternative investment
+    amount_change: Optional[ManualAmountChange] = None

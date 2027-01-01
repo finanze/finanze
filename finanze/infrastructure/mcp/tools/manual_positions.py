@@ -11,6 +11,8 @@ from domain.dezimal import Dezimal
 from domain.external_integration import ExternalIntegrationId
 from domain.fetch_record import DataSource
 from domain.manual_entry_options import (
+    AmountChangeKind,
+    ManualAmountChange,
     ManualEntryOptions,
     ManualShareChange,
     ShareChangeKind,
@@ -521,6 +523,14 @@ def _apply(product_type: ProductType, base: dict, position: BaseModel) -> dict:
             if key in changes:
                 manual_data[key] = changes.pop(key)
         entry["manual_data"] = manual_data
+    if product_type == ProductType.ALTERNATIVE and base:
+        # its valuations tell what it is worth, unless a new value is given
+        entry["market_value"] = None
+        if "amount" in changes and "pending_amount" not in changes:
+            # what came back already does not change with it
+            moved = Decimal(changes["amount"]) - Decimal(base["amount"])
+            pending = Decimal(base["pending_amount"]) + moved
+            changes["pending_amount"] = str(max(pending, Decimal(0)))
     if "portfolio_id" in changes:
         entry["portfolio"] = {"id": changes.pop("portfolio_id")}
     provider = changes.pop("provider", None)
@@ -575,6 +585,7 @@ def _entry_options(
     create_investment_tx: bool,
     purchases,
     share_change,
+    amount_change,
     trade_date,
     trade_price,
     trade_fees,
@@ -608,6 +619,12 @@ def _entry_options(
                 kind=ShareChangeKind.REWARD,
                 date=trade_date,
                 price=Dezimal(trade_price) if trade_price is not None else None,
+            )
+        )
+    if product_type == ProductType.ALTERNATIVE and amount_change:
+        return ManualEntryOptions(
+            amount_change=ManualAmountChange(
+                kind=AmountChangeKind(amount_change), date=trade_date
             )
         )
     return ManualEntryOptions(create_transactions=False)
@@ -678,9 +695,17 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                 description="When changing the shares of a STOCK_ETF, FUND or CRYPTO entry: TRADE records the difference as a BUY or SELL at trade_price on trade_date; REWARD (CRYPTO only) as units received on trade_date without paying for them; CORRECTION (the default) records nothing. Prefer trade_manual_position, which also works out the invested amount."
             ),
         ] = None,
+        amount_change: Annotated[
+            Optional[Literal["CONTRIBUTION", "CORRECTION"]],
+            Field(
+                description="Required when raising the amount of an ALTERNATIVE entry: CONTRIBUTION records the difference as more capital put in on trade_date (today without one); CORRECTION says that the previous amount was wrong, and fixes its recorded purchase too."
+            ),
+        ] = None,
         trade_date: Annotated[
             Optional[date],
-            Field(description="Day of the TRADE or REWARD share change."),
+            Field(
+                description="Day of the TRADE or REWARD share change, or of the CONTRIBUTION."
+            ),
         ] = None,
         trade_price: Annotated[
             Optional[Decimal],
@@ -708,7 +733,16 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
 
         if entry_id:
             index = find_index(entries, entry_id)
-            entries[index] = _apply(product_type, entries[index], position)
+            before = entries[index]
+            entries[index] = _apply(product_type, before, position)
+            if (
+                product_type == ProductType.ALTERNATIVE
+                and amount_change is None
+                and Decimal(entries[index]["amount"]) > Decimal(before["amount"])
+            ):
+                raise ToolError(
+                    "Tell with amount_change whether the larger amount is a CONTRIBUTION or a CORRECTION."
+                )
         else:
             missing = [
                 f for f in position.required_on_create if getattr(position, f) is None
@@ -733,6 +767,7 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
                         create_investment_tx=create_investment_tx,
                         purchases=purchases,
                         share_change=share_change,
+                        amount_change=amount_change,
                         trade_date=trade_date,
                         trade_price=trade_price,
                         trade_fees=trade_fees,

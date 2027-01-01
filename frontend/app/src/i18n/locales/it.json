@@ -386,6 +386,7 @@
     "valuations": "Valutazioni",
     "noteless": "Valore annotato",
     "purchasePrice": "Prezzo di acquisto",
+    "contributions": "Versamenti",
     "payments": "Incassi",
     "soldUntold": "{entity} la dà per venduta, ma non conosce l'importo. Indicalo sul suo sito e si chiuderà alla prossima sincronizzazione.",
     "states": {
@@ -4501,6 +4502,15 @@
           "recovered": "Capitale già rimborsato",
           "interestPayment": "Pagamento degli interessi",
           "variableInterest": "Con interesse variabile"
+        },
+        "amountChange": {
+          "label": "I {amount} in più sono",
+          "contribution": "Un nuovo versamento",
+          "correction": "Una correzione",
+          "contributionHint": "Viene registrato come un altro investimento di quel giorno.",
+          "correctionHint": "Corregge l'investimento già registrato, anche nei grafici.",
+          "date": "Data del versamento",
+          "choose": "Scegli una delle due"
         }
       },
       "toasts": {
@@ -4573,6 +4583,8 @@
           "generic": "Questa operazione non può essere registrata.",
           "NOT_POSITIVE": "La quantità deve essere maggiore di zero e prezzo e commissioni non possono essere negativi.",
           "IN_FUTURE": "La data non può essere successiva a oggi.",
+          "BEFORE_PURCHASE": "La data è precedente al {date}, quando è stato fatto l'investimento.",
+          "BEFORE_LAST_MOVEMENT": "Non può finire prima del suo ultimo movimento, del {date}.",
           "BEFORE_FIRST_RECORD": "Le operazioni che modificano questa posizione devono avere una data successiva al {date}, quando è stata salvata per la prima volta. Aggiungi gli acquisti precedenti con Completa lo storico.",
           "SALE_BEFORE_FIRST_RECORD": "Una vendita non può essere precedente al {date}, quando questa posizione è stata salvata per la prima volta.",
           "UNCONFIRMED": "Nessuna posizione salvata mostra l'operazione del {date}, quindi i suoi guadagni non potrebbero mai essere contati. Fai in modo che modifichi anche la posizione (Compra ancora, Vendi o «Aggiorna anche») oppure datala al giorno in cui è cambiata la quantità.",

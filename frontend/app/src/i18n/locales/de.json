@@ -386,6 +386,7 @@
     "valuations": "Bewertungen",
     "noteless": "Eingetragener Wert",
     "purchasePrice": "Kaufpreis",
+    "contributions": "Einzahlungen",
     "payments": "Erhaltene Zahlungen",
     "soldUntold": "{entity} meldet sie als verkauft, kennt aber den Betrag nicht. Trage ihn auf der Website des Anbieters ein, dann wird sie bei der nächsten Synchronisierung geschlossen.",
     "states": {
@@ -4508,6 +4509,15 @@
           "recovered": "Bereits zurückgezahltes Kapital",
           "interestPayment": "Zinszahlung",
           "variableInterest": "Mit variablem Zins"
+        },
+        "amountChange": {
+          "label": "Die zusätzlichen {amount} sind",
+          "contribution": "Eine neue Einzahlung",
+          "correction": "Eine Korrektur",
+          "contributionHint": "Wird als weitere Investition an diesem Tag erfasst.",
+          "correctionHint": "Korrigiert die bereits erfasste Investition, auch in den Diagrammen.",
+          "date": "Datum der Einzahlung",
+          "choose": "Wähle eine der beiden Optionen"
         }
       },
       "toasts": {
@@ -4580,6 +4590,8 @@
           "generic": "Diese Transaktion kann nicht erfasst werden.",
           "NOT_POSITIVE": "Die Menge muss größer als null sein, Preis und Gebühren dürfen nicht negativ sein.",
           "IN_FUTURE": "Das Datum darf nicht nach heute liegen.",
+          "BEFORE_PURCHASE": "Das Datum liegt vor dem {date}, dem Tag der Investition.",
+          "BEFORE_LAST_MOVEMENT": "Sie kann nicht vor ihrer letzten Bewegung am {date} enden.",
           "BEFORE_FIRST_RECORD": "Transaktionen, die diese Position ändern, müssen nach dem {date} datiert sein, als sie zum ersten Mal gespeichert wurde. Ältere Käufe fügst du über „Historie ergänzen“ hinzu.",
           "SALE_BEFORE_FIRST_RECORD": "Ein Verkauf kann nicht vor dem {date} liegen, als diese Position zum ersten Mal gespeichert wurde.",
           "UNCONFIRMED": "Keine gespeicherte Position zeigt die Transaktion vom {date}, daher könnten ihre Gewinne nie gezählt werden. Lass sie auch die Position ändern („Nachkaufen“, „Verkaufen“ oder „Auch aktualisieren“) oder datiere sie auf den Tag, an dem sich die Menge geändert hat.",

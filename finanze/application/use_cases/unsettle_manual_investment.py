@@ -22,7 +22,7 @@ from application.use_cases.manual_position_snapshot import ManualPositionSnapsho
 from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
 )
-from domain.dezimal import Dezimal
+from domain.alternative_capital import CapitalHistory
 from domain.exception.exceptions import (
     ManualHistoricEntryNotFinal,
     ManualHistoricEntryNotFound,
@@ -47,7 +47,7 @@ from domain.historic import (
     RealEstateCFEntry,
     UnsettleManualInvestmentRequest,
 )
-from domain.transactions import TxType
+from domain.transactions import BaseInvestmentTx, TxType
 from domain.use_cases.unsettle_manual_investment import UnsettleManualInvestment
 
 RESTORED_STATE = "FUNDED"
@@ -95,12 +95,7 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
         settlement_txs = [tx for tx in related if is_settlement_tx(tx)]
         kept = [tx for tx in related if tx not in settlement_txs]
 
-        repaid = Dezimal(0)
-        for tx in kept:
-            if tx.type in (TxType.REPAYMENT, TxType.SELL):
-                repaid += tx.amount
-
-        detail = self._reconstruct_detail(entry, product_type, repaid)
+        detail = self._reconstruct_detail(entry, product_type, kept)
 
         position = await load_manual_position(
             self._virtual_import_registry, self._position_port, entity.id
@@ -143,16 +138,7 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
                     entity.id,
                     detail.key,
                     (entry.effective_maturity or position.date).date(),
-                    sum(
-                        (tx.amount for tx in kept if tx.type == TxType.INVESTMENT),
-                        Dezimal(0),
-                    )
-                    or detail.amount,
-                    [
-                        (tx.date.date(), tx.amount)
-                        for tx in kept
-                        if tx.type in (TxType.REPAYMENT, TxType.SELL)
-                    ],
+                    CapitalHistory(entry.invested, entry.currency, kept),
                 )
             await self._historic_port.upsert(ongoing)
 
@@ -165,8 +151,11 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
             await self._tx_helper.refresh(entity.id, has_transactions=has_transactions)
 
     @staticmethod
-    def _reconstruct_detail(entry, product_type: ProductType, repaid: Dezimal):
+    def _reconstruct_detail(
+        entry, product_type: ProductType, kept: list[BaseInvestmentTx]
+    ):
         start = entry.last_invest_date
+        pending = CapitalHistory(entry.invested, entry.currency, kept).pending_on()
         if product_type == ProductType.FACTORING and isinstance(entry, FactoringEntry):
             return FactoringDetail(
                 id=uuid4(),
@@ -183,9 +172,6 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
                 source=DataSource.MANUAL,
             )
         if isinstance(entry, RealEstateCFEntry):
-            pending = entry.invested - repaid
-            if pending < Dezimal(0):
-                pending = Dezimal(0)
             return RealEstateCFDetail(
                 id=uuid4(),
                 name=entry.name,
@@ -203,7 +189,9 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
                 source=DataSource.MANUAL,
             )
         if isinstance(entry, AlternativeEntry):
-            sold_part = repaid > 0 and entry.structure == AlternativeStructure.EQUITY
+            sold_part = entry.structure == AlternativeStructure.EQUITY and any(
+                tx.type == TxType.SELL for tx in kept
+            )
             return AlternativeDetail(
                 id=uuid4(),
                 key=entry.manual_key.removeprefix(ALTERNATIVE_KEY_PREFIX),
@@ -214,7 +202,7 @@ class UnsettleManualInvestmentImpl(UnsettleManualInvestment):
                 if sold_part
                 else AlternativeState.ACTIVE,
                 amount=entry.invested,
-                pending_amount=max(entry.invested - repaid, Dezimal(0)),
+                pending_amount=pending,
                 currency=entry.currency,
                 start=start,
                 interest_rate=entry.interest_rate,

@@ -14,12 +14,14 @@ from domain.historic import (
     UnsettleManualInvestmentRequest,
 )
 from domain.manual_deposit import SettleManualDepositRequest
+from domain.manual_holdings import InvalidManualTrade
 from pydantic import Field
 
 from infrastructure.controller.mappers.transaction_mapper import (
     map_manual_transaction_changes,
 )
 from infrastructure.mcp.registry import ToolRegistry
+from infrastructure.mcp.tools.manual_holdings import trade_error
 from infrastructure.mcp.use_cases import McpUseCases
 
 EntityId = Annotated[UUID, Field(description="Manual entity ID (see list_entities).")]
@@ -81,20 +83,23 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         create_investment_tx: CreateInvestmentTx = False,
     ):
         """Settle a manual Factoring, Real Estate Crowdfunding or Alternative investment: removes it from the current position and moves it to the historic, registering its repayment and interest transactions, or the sale of a stake."""
-        await ucs.settle_manual_investment.execute(
-            SettleManualInvestmentRequest(
-                entity_id=entity_id,
-                entry_id=entry_id,
-                product_type=ProductType(product_type),
-                maturity=_datetime(maturity),
-                interests=Dezimal(interests) if interests is not None else None,
-                fees=Dezimal(fees),
-                retentions=Dezimal(retentions),
-                pending_capital=Dezimal(pending_capital),
-                proceeds=Dezimal(proceeds) if proceeds is not None else None,
-                create_investment_tx=create_investment_tx,
+        try:
+            await ucs.settle_manual_investment.execute(
+                SettleManualInvestmentRequest(
+                    entity_id=entity_id,
+                    entry_id=entry_id,
+                    product_type=ProductType(product_type),
+                    maturity=_datetime(maturity),
+                    interests=Dezimal(interests) if interests is not None else None,
+                    fees=Dezimal(fees),
+                    retentions=Dezimal(retentions),
+                    pending_capital=Dezimal(pending_capital),
+                    proceeds=Dezimal(proceeds) if proceeds is not None else None,
+                    create_investment_tx=create_investment_tx,
+                )
             )
-        )
+        except InvalidManualTrade as error:
+            raise trade_error(error) from error
         return {"settled": str(entry_id)}
 
     @registry.write("Settle manual deposit", category="positions")
@@ -161,22 +166,27 @@ def register(registry: ToolRegistry, ucs: McpUseCases):
         create_investment_tx: CreateInvestmentTx = False,
     ):
         """Register a partial repayment of a manual Factoring, Real Estate Crowdfunding or Alternative investment that stays ongoing, or the sale of a part of a stake, reducing its pending amount and adding its transactions."""
-        await ucs.partial_amortize_manual_investment.execute(
-            PartialAmortizeManualInvestmentRequest(
-                entity_id=entity_id,
-                entry_id=entry_id,
-                product_type=ProductType(product_type),
-                amount=Dezimal(amount),
-                date=_datetime(payment_date),
-                interests=Dezimal(interests),
-                fees=Dezimal(fees),
-                retentions=Dezimal(retentions),
-                remaining_value=(
-                    Dezimal(remaining_value) if remaining_value is not None else None
-                ),
-                create_investment_tx=create_investment_tx,
+        try:
+            await ucs.partial_amortize_manual_investment.execute(
+                PartialAmortizeManualInvestmentRequest(
+                    entity_id=entity_id,
+                    entry_id=entry_id,
+                    product_type=ProductType(product_type),
+                    amount=Dezimal(amount),
+                    date=_datetime(payment_date),
+                    interests=Dezimal(interests),
+                    fees=Dezimal(fees),
+                    retentions=Dezimal(retentions),
+                    remaining_value=(
+                        Dezimal(remaining_value)
+                        if remaining_value is not None
+                        else None
+                    ),
+                    create_investment_tx=create_investment_tx,
+                )
             )
-        )
+        except InvalidManualTrade as error:
+            raise trade_error(error) from error
         return {"amortized": str(entry_id)}
 
     @registry.write("Unsettle manual investment", category="positions")

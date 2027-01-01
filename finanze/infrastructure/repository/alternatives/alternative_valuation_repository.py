@@ -105,6 +105,8 @@ class AlternativeValuationRepository(AlternativeValuationPort):
                     entry_id=UUID(row["id"]),
                     date=datetime.fromisoformat(row["date"]).date(),
                     structure=AlternativeStructure(row["structure"]),
+                    currency=row["currency"],
+                    amount=Dezimal(row["amount"]),
                     pending_amount=Dezimal(row["pending_amount"]),
                     market_value=Dezimal(row["market_value"]),
                     value_source=AlternativeValueSource(row["value_source"]),
@@ -121,6 +123,8 @@ class AlternativeValuationRepository(AlternativeValuationPort):
                 await cursor.execute(
                     AlternativeValuationQueries.UPDATE_SNAPSHOT,
                     (
+                        snapshot.currency,
+                        str(snapshot.amount),
                         str(snapshot.pending_amount),
                         str(snapshot.market_value),
                         snapshot.value_source.value,
@@ -132,12 +136,21 @@ class AlternativeValuationRepository(AlternativeValuationPort):
                 )
 
     async def remove_manual_snapshots(
-        self, entity_id: UUID, asset_key: str, from_date: date
+        self,
+        entity_id: UUID,
+        asset_key: str,
+        from_date: date = date.min,
+        before: date = date.max,
     ):
         async with self._db_client.tx() as cursor:
             await cursor.execute(
                 AlternativeValuationQueries.REMOVE_MANUAL_SNAPSHOTS,
-                (asset_key, str(entity_id), from_date.isoformat()),
+                (
+                    asset_key,
+                    str(entity_id),
+                    from_date.isoformat(),
+                    before.isoformat(),
+                ),
             )
 
     async def restore_manual_snapshots(

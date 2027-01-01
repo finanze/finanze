@@ -62,6 +62,7 @@ const stake: AlternativeHolding = {
   info: null,
   valuations: [],
   payments: [],
+  contributions: [],
   purchaseRecorded: false,
 }
 
@@ -177,6 +178,29 @@ describe("SellStakeDialog", () => {
     expect(showToast).toHaveBeenCalledWith(lossCopy.success, "success")
   })
 
+  it("tells why the day is not possible", async () => {
+    api.settleManualInvestment.mockRejectedValue({
+      data: {
+        code: "INVALID_TRADE",
+        reason: "BEFORE_LAST_MOVEMENT",
+        date: "2026-03-05",
+        limit: null,
+      },
+    })
+    const { onClose } = renderDialog({ lost: true })
+
+    press(lossCopy.confirm)
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        expect.stringMatching(/before its last movement, on .*2026/),
+        "error",
+        { reportable: false },
+      ),
+    )
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it("asks for what was paid instead of closing it as lost", () => {
     renderDialog()
 
@@ -235,7 +259,9 @@ describe("SellStakeDialog", () => {
       press(confirm)
 
       await waitFor(() =>
-        expect(showToast).toHaveBeenCalledWith(message, "error"),
+        expect(showToast).toHaveBeenCalledWith(message, "error", {
+          reportable: true,
+        }),
       )
       expect(onSaved).not.toHaveBeenCalled()
       expect(onClose).not.toHaveBeenCalled()

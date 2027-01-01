@@ -6,8 +6,12 @@ from domain.dezimal import Dezimal
 from domain.exception.exceptions import EntityNotFound, ManualInvestmentNotFound
 from domain.global_position import ProductType
 from domain.historic import PartialAmortizeManualInvestmentRequest
+from domain.manual_holdings import InvalidManualTrade
 from domain.use_cases.partial_amortize_manual_investment import (
     PartialAmortizeManualInvestment,
+)
+from infrastructure.controller.routes.manual_holding_errors import (
+    invalid_manual_trade_response,
 )
 from quart import jsonify, request
 
@@ -52,5 +56,7 @@ async def partial_amortize_manual_investment(
         await partial_amortize_uc.execute(req)
     except (EntityNotFound, ManualInvestmentNotFound) as e:
         return jsonify({"code": "NOT_FOUND", "message": str(e)}), 404
+    except InvalidManualTrade as e:
+        return invalid_manual_trade_response(e)
 
     return "", 204

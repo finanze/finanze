@@ -20,6 +20,7 @@ from application.use_cases.manual_holdings_common import ManualHoldingLedger
 from application.use_cases.manual_position_snapshot import (
     ManualPositionSnapshotWriter,
 )
+from domain.alternative_capital import AlternativeEdit, check_movement_day
 from domain.alternative_valuation import apply_valuations
 from domain.constants import SUPPORTED_CURRENCIES
 from domain.crypto import CryptoAsset
@@ -33,6 +34,7 @@ from domain.exception.exceptions import (
 )
 from domain.external_integration import ExternalIntegrationId
 from domain.fetch_record import DataSource
+from domain.manual_entry_options import AmountChangeKind
 from domain.manual_holding_entries import container_entries
 from domain.global_position import (
     AccountType,
@@ -491,13 +493,15 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         prior_position: Optional[GlobalPosition],
         request: UpdatePositionRequest,
         now: datetime,
-    ):
+    ) -> set[str]:
         """Follows each investment through the edits and values the stakes: a
         value that came with the entry is what it is worth today, and without
-        one it keeps what is already known."""
+        one it keeps what is already known. Returns the keys of the ones that
+        came with a new value."""
         entries = container_entries(request.products.get(ProductType.ALTERNATIVE))
+        valued = set()
         if not entries:
-            return
+            return valued
         prior = prior_position.products if prior_position else {}
         known_keys = {
             entry.key for entry in container_entries(prior.get(ProductType.ALTERNATIVE))
@@ -535,35 +539,53 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
                 [known for known in valuations if known.date != valuation.date]
                 + [valuation],
             )
+            valued.add(entry.key)
+        return valued
 
-    async def _corrected_alternatives(
+    async def _alternative_edits(
         self,
         entity: Entity,
         prior_position: Optional[GlobalPosition],
         request: UpdatePositionRequest,
+        valued: set[str],
         now: datetime,
-    ) -> set[str]:
-        """The ones whose amount changes the day they were written down. No save
-        says otherwise, so it was mistaken, while later it is more capital."""
+    ) -> dict[str, AlternativeEdit]:
+        """The alternatives that were already saved, by their key."""
         prior = prior_position.products if prior_position else {}
         known = {
             entry.key: entry
             for entry in container_entries(prior.get(ProductType.ALTERNATIVE))
         }
-        corrected = set()
-        for entry in container_entries(request.products.get(ProductType.ALTERNATIVE)):
+        edits = {}
+        entries = container_entries(request.products.get(ProductType.ALTERNATIVE))
+        for index, entry in enumerate(entries):
             before = known.get(entry.key)
-            if before is None or (before.amount, before.currency) == (
-                entry.amount,
-                entry.currency,
-            ):
+            if before is None:
                 continue
-            snapshots = await self._valuation_port.get_snapshots(
-                entity.id, None, entry.key
+            edit = edits[entry.key] = AlternativeEdit(
+                before, valued_on=now.date() if entry.key in valued else None
             )
-            if all(snapshot.date >= now.date() for snapshot in snapshots):
-                corrected.add(entry.key)
-        return corrected
+            # only a larger amount can be more capital
+            if entry.currency != before.currency or entry.amount <= before.amount:
+                continue
+            options = request.options_for(ProductType.ALTERNATIVE, index)
+            change = options.amount_change if options else None
+            if change is None:
+                if await self._is_written_today(entity, entry.key, now):
+                    continue
+            elif change.kind == AmountChangeKind.CORRECTION:
+                continue
+            day = (change.date if change else None) or now.date()
+            check_movement_day(entry, day, now.date())
+            edit.contributed_on = day
+        return edits
+
+    async def _is_written_today(
+        self, entity: Entity, asset_key: str, now: datetime
+    ) -> bool:
+        """No other day tells what it cost, so a new amount was a mistake."""
+        snapshots = await self._valuation_port.get_snapshots(entity.id, None, asset_key)
+        return all(snapshot.date >= now.date() for snapshot in snapshots)
 
     async def execute(self, request: UpdatePositionRequest) -> UpdatePositionResult:
         if request.entity_id:
@@ -627,7 +649,10 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
         self._unlink_removed_accounts(prior_position, base_position, request)
         await self._prepare_relationship_mappings(entity, base_position, request)
         await self._process_crypto_assets_in_position(base_position)
-        await self._value_alternatives(entity, prior_position, request, now)
+        valued = await self._value_alternatives(entity, prior_position, request, now)
+        alternative_edits = await self._alternative_edits(
+            entity, prior_position, request, valued, now
+        )
 
         deposit_edits, removed_deposits = (
             ManualDepositLedger.pair_edits(prior_position, base_position)
@@ -648,9 +673,7 @@ class UpdatePositionImpl(UpdatePosition, AtomicUCMixin):
             entity,
             base_position,
             create_investment_txs=creates_transactions,
-            corrected=await self._corrected_alternatives(
-                entity, prior_position, request, now
-            ),
+            edits=alternative_edits,
         )
         changes.created.extend(tx.id for tx in created)
         changes.extend(

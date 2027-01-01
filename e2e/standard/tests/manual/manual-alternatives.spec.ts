@@ -297,6 +297,65 @@ test.describe('Manual alternatives', () => {
         await expect(card).toContainText(/€900\.?00/)
     })
 
+    test('tells new capital from an amount that was wrong', async ({
+        authenticatedPage: page,
+    }) => {
+        await ensureEditMode(page, 'QUICK')
+        await openAlternatives(page)
+
+        const name = `E2E Growing Startup ${Date.now()}`
+        await addAlternative(page, {
+            entityName: `E2E Growing Venture ${Date.now()}`,
+            name,
+            amount: '1000',
+        })
+        const card = await expandCard(page, name)
+        await updateValue(page, card, '1500')
+        await expect(card).toContainText('+€500.00')
+        await expect(card).not.toContainText('Contributions')
+
+        const changeAmount = async (amount: string, meaning: string) => {
+            await card.getByRole('button', { name: 'Edit' }).click()
+            const dialog = lastDialog(page)
+            await expect(dialog.locator('#amount')).toBeVisible()
+            await expect(
+                dialog.getByTestId('alternative-amount-change'),
+            ).toHaveCount(0)
+            await dialog.locator('#amount').fill(amount)
+            // it is not saved until it says what the difference is
+            await dialog.getByRole('button', { name: 'Save' }).click()
+            await expect(
+                dialog.getByText('Choose one of the two'),
+            ).toBeVisible()
+            await dialog.getByRole('button', { name: meaning }).click()
+            await dialog.getByRole('button', { name: 'Save' }).click()
+            await expect(dialog.locator('#amount')).toHaveCount(0)
+        }
+
+        const expectPutIn = async (amounts: string[]) => {
+            await expandCard(page, name)
+            const rows = card
+                .getByText('Contributions', { exact: true })
+                .locator('..')
+                .getByRole('listitem')
+            await expect(rows).toHaveText(amounts.map(a => new RegExp(a)))
+            const days = await rows.locator('span:first-child').allInnerTexts()
+            expect(new Set(days).size, days.join(' | ')).toBe(amounts.length)
+        }
+
+        // it is worth the 200 more that were put in
+        await changeAmount('1200', 'A new contribution')
+        await expect(card).toContainText(/€1,700\.?00/)
+        await expect(card).toContainText('+€500.00')
+        await expectPutIn(['€200.00', '€1,000.00'])
+
+        // and still the same when only its cost was wrong
+        await changeAmount('1250', 'A correction')
+        await expect(card).toContainText('+€450.00')
+        await expect(card).toContainText(/€1,700\.?00/)
+        await expectPutIn(['€250.00', '€1,000.00'])
+    })
+
     test('records the interests of a loan and closes it', async ({
         authenticatedPage: page,
     }) => {

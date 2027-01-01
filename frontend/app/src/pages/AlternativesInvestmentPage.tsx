@@ -157,9 +157,7 @@ function AlternativesContent() {
     [positionsData, t],
   )
 
-  const { entries: ongoing, reload: reloadOngoing } = useOngoingAlternatives(
-    held.length > 0,
-  )
+  const ongoing = useOngoingAlternatives(held.length > 0, positionsData)
 
   const holdings = useMemo(
     () =>
@@ -378,10 +376,9 @@ function AlternativesContent() {
   const handleChanged = useCallback(
     (entityId?: string | null) => {
       if (entityId) refreshEntity(entityId)
-      reloadOngoing()
       if (isHistoricVisible) historic.reload()
     },
-    [refreshEntity, reloadOngoing, isHistoricVisible, historic],
+    [refreshEntity, isHistoricVisible, historic],
   )
 
   const handleDeleteValuation = async () => {

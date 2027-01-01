@@ -7,6 +7,7 @@ import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
 import { Switch } from "@/components/ui/Switch"
 import { localDay, toLocalDay } from "@/components/manual/depositDates"
+import { refusalMessage } from "@/components/manual/holdings/holdingUtils"
 import { formatCurrency } from "@/lib/formatters"
 import { getCurrencySymbol } from "@/lib/utils"
 import {
@@ -106,7 +107,14 @@ export function SellStakeDialog({
       onClose()
     } catch (error) {
       console.error("Register stake sale failed", error)
-      showToast(lost ? lossCopy.error : copy.error, "error")
+      const refusal = refusalMessage(
+        error,
+        t.management.manualPositions.holdings.errors,
+        locale,
+      )
+      showToast(refusal ?? (lost ? lossCopy.error : copy.error), "error", {
+        reportable: !refusal,
+      })
     } finally {
       setIsSubmitting(false)
     }

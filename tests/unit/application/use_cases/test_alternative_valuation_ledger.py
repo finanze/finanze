@@ -28,6 +28,8 @@ def _snapshot(days_ago: int) -> AlternativeSnapshot:
         entry_id=uuid4(),
         date=_ago(days_ago),
         structure=AlternativeStructure.EQUITY,
+        currency="EUR",
+        amount=Dezimal(1000),
         pending_amount=Dezimal(1000),
         market_value=Dezimal(1000),
         value_source=AlternativeValueSource.COST,

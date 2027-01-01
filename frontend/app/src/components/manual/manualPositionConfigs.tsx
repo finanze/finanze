@@ -127,7 +127,8 @@ import { cryptoAssetIdentity, cryptoUnitPrice } from "@/utils/cryptoAssets"
 import { BadgeOption } from "@/components/ui/BadgeOption"
 import { Switch } from "@/components/ui/Switch"
 import { cn, getCurrencySymbol } from "@/lib/utils"
-import { formatDate, formatNumber } from "@/lib/formatters"
+import { formatCurrency, formatDate, formatNumber } from "@/lib/formatters"
+import { localDay } from "./depositDates"
 import { getIssuerIconPath } from "@/utils/issuerIcons"
 
 const renderBadgeSelector = <FormState extends ManualPositionFormBase>(
@@ -645,6 +646,34 @@ const buildPortfolioLabel = (
   if (name) return name
   if (currency) return currency
   return ""
+}
+
+/** What is kept of an alternative investment while its edits are not saved. */
+interface AlternativeDraftNotes {
+  // as it is saved
+  _saved?: Pick<
+    AlternativeDetail,
+    "amount" | "pending_amount" | "market_value" | "value_source" | "currency"
+  >
+  _tx_options?: ManualEntryTxOptions
+}
+type AlternativeDraft = ManualPositionDraft<AlternativeDetail> &
+  AlternativeDraftNotes
+
+/** How much larger its amount is than the one already saved, if it is. */
+const amountGrowth = (form: {
+  amount: string
+  currency: string
+  saved_amount: string
+  saved_currency: string
+}) => {
+  const saved = parseNumberInput(form.saved_amount)
+  const amount = parseNumberInput(form.amount)
+  return saved === null ||
+    amount === null ||
+    form.currency !== form.saved_currency
+    ? 0
+    : Math.max(roundMoney(amount - saved), 0)
 }
 
 const requiredField = <FormState extends ManualPositionFormBase>(
@@ -7103,8 +7132,14 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       company_value: "",
       tax_relief: "",
       saved: "",
+      saved_amount: "",
+      saved_currency: "",
+      amount_change: "",
+      contributed_on: localDay(),
     }),
-    draftToForm: draft => {
+    draftToForm: (draft: AlternativeDraft) => {
+      const saved = draft.originalId ? (draft._saved ?? draft) : null
+      const change = draft._tx_options?.amount_change
       const pending = draft.pending_amount ?? draft.amount
       const optionalNumber = (value?: number | null) =>
         value != null ? formatNumberInput(value) : ""
@@ -7144,14 +7179,22 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         entry_company_value: optionalNumber(draft.info?.entry_company_value),
         company_value: optionalNumber(draft.info?.company_value),
         tax_relief: draft.info?.tax_relief ? "true" : "",
-        saved: draft.originalId ? "true" : "",
+        saved: saved ? "true" : "",
+        saved_amount: saved ? String(saved.amount) : "",
+        saved_currency: saved?.currency ?? "",
+        amount_change: change?.kind ?? "",
+        contributed_on: change?.date ?? localDay(),
       }
     },
     buildEntryFromForm: (form, { previous }) => {
       const amount = parseNumberInput(form.amount)
       if (amount === null) return null
       const stake = form.structure === AlternativeStructure.EQUITY
-      const saved = Boolean(previous?.originalId)
+      const before: AlternativeDraft | undefined = previous
+      // as it is saved, whatever was changed since and not saved yet
+      const saved = before?.originalId ? (before._saved ?? before) : null
+      const growth = amountGrowth(form)
+      const contributes = growth > 0 && form.amount_change === "CONTRIBUTION"
       // only told of a loan: a new stake has nothing sold yet
       const recovered =
         stake && !saved ? 0 : (parseNumberInput(form.recovered) ?? 0)
@@ -7161,15 +7204,15 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         : parseNumberInput(form.interest_rate)
       const typedValue =
         stake && !saved ? parseNumberInput(form.market_value) : null
-      // what was already valued moves by the capital put in or taken out
+      const valued = saved?.value_source === AlternativeValueSource.VALUATION
+      // what the user said that it is worth only moves with more capital
       const marketValue =
-        saved && stake && previous
-          ? Math.max(
-              previous.market_value + pending - previous.pending_amount,
-              0,
-            )
+        saved && stake
+          ? valued && !contributes
+            ? saved.market_value
+            : Math.max(saved.market_value + pending - saved.pending_amount, 0)
           : (typedValue ?? pending)
-      const entry: AlternativeDetail = {
+      const entry: AlternativeDetail & AlternativeDraftNotes = {
         id: previous?.id || previous?.originalId || "",
         key: previous?.key ?? null,
         name: form.name.trim(),
@@ -7183,7 +7226,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         pending_amount: pending,
         market_value: marketValue,
         value_source: saved
-          ? (previous?.value_source ?? AlternativeValueSource.COST)
+          ? saved.value_source
           : marketValue !== pending
             ? AlternativeValueSource.VALUATION
             : AlternativeValueSource.COST,
@@ -7208,6 +7251,22 @@ const manualPositionConfigs: ManualPositionConfigMap = {
         valuations: previous?.valuations ?? [],
         source: DataSource.MANUAL,
       }
+      if (saved) {
+        entry._saved = {
+          amount: saved.amount,
+          pending_amount: saved.pending_amount,
+          market_value: saved.market_value,
+          value_source: saved.value_source,
+          currency: saved.currency,
+        }
+      }
+      if (growth > 0) {
+        entry._tx_options = {
+          amount_change: contributes
+            ? { kind: "CONTRIBUTION", date: form.contributed_on }
+            : { kind: "CORRECTION" },
+        }
+      }
       if (!entry.id) {
         delete (entry as any).id
       }
@@ -7220,6 +7279,21 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       if (!form.start) errors.start = requiredField(t)
       const amount = parseNumberInput(form.amount)
       if (amount === null || amount <= 0) errors.amount = numberFieldError(t)
+      if (amountGrowth(form) > 0) {
+        if (!form.amount_change) {
+          errors.amount_change = t(
+            "management.manualPositions.alternatives.amountChange.choose",
+          )
+        } else if (form.amount_change === "CONTRIBUTION") {
+          if (!form.contributed_on) errors.contributed_on = requiredField(t)
+          else if (form.contributed_on > localDay())
+            errors.contributed_on = t(
+              "management.manualPositions.holdings.errors.IN_FUTURE",
+            )
+          else if (form.start && form.contributed_on < form.start)
+            errors.contributed_on = t("alternatives.valuation.beforePurchase")
+        }
+      }
       const optionalFields =
         form.structure === AlternativeStructure.EQUITY
           ? ([
@@ -7259,6 +7333,9 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       const symbol = form.currency
         ? getCurrencySymbol(form.currency)
         : undefined
+      const growth = amountGrowth(form)
+      const change = (name: string) =>
+        t(`management.manualPositions.alternatives.amountChange.${name}`)
       const money = {
         type: "number",
         step: "0.01",
@@ -7330,6 +7407,41 @@ const manualPositionConfigs: ManualPositionConfigMap = {
               t("management.manualPositions.shared.currency"),
               props,
               props.currencyOptions.map(value => ({ value, label: value })),
+            )}
+            {growth > 0 && (
+              <div
+                className="space-y-3 md:col-span-2"
+                data-testid="alternative-amount-change"
+              >
+                <div>
+                  {renderBadgeSelector(
+                    "amount_change",
+                    change("label").replace(
+                      "{amount}",
+                      formatCurrency(growth, props.locale, form.currency),
+                    ),
+                    props,
+                    [
+                      { value: "CONTRIBUTION", label: change("contribution") },
+                      { value: "CORRECTION", label: change("correction") },
+                    ],
+                  )}
+                  {form.amount_change && (
+                    <p className="text-xs text-muted-foreground">
+                      {change(
+                        form.amount_change === "CONTRIBUTION"
+                          ? "contributionHint"
+                          : "correctionHint",
+                      )}
+                    </p>
+                  )}
+                </div>
+                {form.amount_change === "CONTRIBUTION" && (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {renderDateInput("contributed_on", change("date"), props)}
+                  </div>
+                )}
+              </div>
             )}
             {renderDateInput("start", field("start"), props)}
             {stake
@@ -7438,7 +7550,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       variable_interest: Boolean(draft.info?.variable_interest),
       interest_payment: draft.info?.interest_payment ?? null,
     }),
-    toPayloadEntry: draft => ({
+    toPayloadEntry: (draft: AlternativeDraft) => ({
       id: draft.id || draft.originalId,
       key: draft.key ?? null,
       name: draft.name,
@@ -7457,6 +7569,7 @@ const manualPositionConfigs: ManualPositionConfigMap = {
       interest_rate: draft.interest_rate ?? null,
       maturity: draft.maturity ?? null,
       info: draft.info ?? null,
+      ...(draft._tx_options ? { tx_options: draft._tx_options } : {}),
     }),
   },
   crypto: {

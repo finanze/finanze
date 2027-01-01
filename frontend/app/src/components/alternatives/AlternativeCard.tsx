@@ -95,6 +95,7 @@ export function AlternativeCard({
   const copy = t.alternatives
   const stake = isStake(holding)
   const { info } = holding
+  const paidInParts = holding.contributions.length > 1
 
   const money = (amount: number) =>
     formatCurrency(amount, locale, holding.currency)
@@ -381,7 +382,30 @@ export function AlternativeCard({
                   </AlternativeFigure>
                 </div>
 
-                {stake && (
+                {paidInParts && (
+                  <section className="space-y-1">
+                    <h4 className="text-xs font-medium text-muted-foreground">
+                      {copy.contributions}
+                    </h4>
+                    <ul className="divide-y divide-border/50 text-sm">
+                      {holding.contributions.map(({ id, date, amount }) => (
+                        <li key={id} className="flex items-center gap-3 py-1.5">
+                          <span className="w-24 shrink-0 whitespace-nowrap text-muted-foreground">
+                            {formatDate(date, locale)}
+                          </span>
+                          <span className="min-w-0 flex-1 break-words">
+                            {t.enums.transactionType.INVESTMENT}
+                          </span>
+                          <span className="tabular-nums">
+                            <Sensitive>{money(amount)}</Sensitive>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
+                {stake && (holding.valuations.length > 0 || !paidInParts) && (
                   <section className="space-y-1">
                     <h4 className="text-xs font-medium text-muted-foreground">
                       {copy.valuations}
@@ -414,20 +438,22 @@ export function AlternativeCard({
                           )}
                         </li>
                       ))}
-                      <li className="flex items-center gap-3 py-1.5">
-                        <span className="w-24 shrink-0 whitespace-nowrap text-muted-foreground">
-                          {formatDate(holding.start, locale)}
-                        </span>
-                        <span className="min-w-0 flex-1 break-words">
-                          {copy.purchasePrice}
-                        </span>
-                        <span className="tabular-nums">
-                          <Sensitive>{money(holding.invested)}</Sensitive>
-                        </span>
-                        {canRegister && holding.valuations.length > 0 && (
-                          <span className="w-7" />
-                        )}
-                      </li>
+                      {!paidInParts && (
+                        <li className="flex items-center gap-3 py-1.5">
+                          <span className="w-24 shrink-0 whitespace-nowrap text-muted-foreground">
+                            {formatDate(holding.start, locale)}
+                          </span>
+                          <span className="min-w-0 flex-1 break-words">
+                            {copy.purchasePrice}
+                          </span>
+                          <span className="tabular-nums">
+                            <Sensitive>{money(holding.invested)}</Sensitive>
+                          </span>
+                          {canRegister && holding.valuations.length > 0 && (
+                            <span className="w-7" />
+                          )}
+                        </li>
+                      )}
                     </ul>
                   </section>
                 )}

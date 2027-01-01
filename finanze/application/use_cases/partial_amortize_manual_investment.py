@@ -25,6 +25,7 @@ from application.use_cases.manual_position_snapshot import ManualPositionSnapsho
 from application.use_cases.manual_transaction_common import (
     ManualTransactionVirtualImportHelper,
 )
+from domain.alternative_capital import CapitalHistory, check_movement_day
 from domain.alternative_valuation import apply_valuations
 from domain.dezimal import Dezimal
 from domain.entity import Entity
@@ -88,6 +89,9 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
         )
         existing_id = existing.id if existing else uuid4()
         prior_txs = existing.related_txs if existing else []
+        if isinstance(entry, AlternativeDetail):
+            today = datetime.now(tzlocal()).date()
+            check_movement_day(entry, tx_date.date(), today)
 
         new_txs = []
         has_investment_tx = any(tx.type == TxType.INVESTMENT for tx in prior_txs)
@@ -135,8 +139,13 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
             self._tx_helper.update_derived_fields(tx)
 
         rewrite_snapshot = hasattr(entry, "pending_amount") and amount > Dezimal(0)
+        was = CapitalHistory(entry.amount, entry.currency, prior_txs)
+        now = CapitalHistory(entry.amount, entry.currency, prior_txs + new_txs)
         if rewrite_snapshot:
             reduced = entry.pending_amount - amount
+            if isinstance(entry, AlternativeDetail):
+                # more capital may have been put in after that day
+                reduced = entry.pending_amount + now.pending_on() - was.pending_on()
             entry.pending_amount = reduced if reduced > Dezimal(0) else Dezimal(0)
             position.id = uuid4()
             position.date = datetime.now(tzlocal())
@@ -174,8 +183,13 @@ class PartialAmortizeManualInvestmentImpl(PartialAmortizeManualInvestment):
                     entity, position, compute_loan_refs=False
                 )
                 if isinstance(entry, AlternativeDetail):
-                    await self._valuation_ledger.recover(
-                        entity.id, entry.key, tx_date.date(), amount
+                    await self._valuation_ledger.restate(
+                        entity.id,
+                        entry.key,
+                        entry.currency,
+                        entry.pending_amount,
+                        was,
+                        now,
                     )
             if valuation is not None:
                 await self._valuation_ledger.record(valuation)

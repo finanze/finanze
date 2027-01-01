@@ -61,6 +61,8 @@ class HistoricQueries(str, Enum):
             JOIN investment_transactions t ON h_txs.tx_id = t.id
             JOIN entities e ON t.entity_id = e.id
         WHERE h_txs.historic_entry_id IN ({placeholders})
+        -- as they were told, whatever their day
+        ORDER BY h_txs.rowid
     """
 
     DELETE_BY_ENTITY_ACCOUNT = (

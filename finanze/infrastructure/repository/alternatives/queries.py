@@ -29,8 +29,8 @@ class AlternativeValuationQueries(str, Enum):
     DELETE = "DELETE FROM alternative_valuations WHERE id = ?"
 
     GET_SNAPSHOTS = """
-        SELECT ap.id, gp.date, ap.structure, ap.pending_amount, ap.market_value,
-               ap.value_source, ap.value_date
+        SELECT ap.id, gp.date, ap.structure, ap.currency, ap.amount, ap.pending_amount,
+               ap.market_value, ap.value_source, ap.value_date
         FROM alternative_positions ap
             JOIN global_positions gp ON gp.id = ap.global_position_id
         WHERE ap.asset_key = ?
@@ -41,7 +41,7 @@ class AlternativeValuationQueries(str, Enum):
 
     UPDATE_SNAPSHOT = """
         UPDATE alternative_positions
-        SET pending_amount = ?, market_value = ?, value_source = ?, value_date = ?
+        SET currency = ?, amount = ?, pending_amount = ?, market_value = ?, value_source = ?, value_date = ?
         WHERE id = ?
     """
 
@@ -54,6 +54,7 @@ class AlternativeValuationQueries(str, Enum):
               WHERE entity_id = ?
                 AND source = 'MANUAL'
                 AND substr(date, 1, 10) >= ?
+                AND substr(date, 1, 10) < ?
           )
     """
 

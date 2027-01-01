@@ -367,6 +367,59 @@ describe("AlternativesInvestmentPage", () => {
     expect(screen.getByText("Estimated interests: €45.00")).toBeInTheDocument()
   })
 
+  it("lists what was put in when it was more than once", async () => {
+    const purchase = (id: string, date: string, amount: number) => ({
+      id,
+      type: "INVESTMENT",
+      currency: "EUR",
+      date,
+      amount,
+    })
+    const ongoing = {
+      id: "ongoing",
+      name: "Film Loan",
+      structure: AlternativeStructure.LENDING,
+      manual_key: "alternative:key-2",
+      invested: 500,
+      related_txs: [
+        purchase("tx-1", "2026-01-15", 300),
+        purchase("tx-2", "2026-02-15", 200),
+      ],
+    }
+    showHistory([record(ongoing as unknown as Partial<AlternativeEntry>)])
+    renderPage()
+
+    const details = expand("Film Loan")
+    expect(
+      await within(details).findByText(copy.contributions),
+    ).toBeInTheDocument()
+    expect(within(details).getByText("€300.00")).toBeInTheDocument()
+    expect(within(details).getByText("€200.00")).toBeInTheDocument()
+    expect(
+      within(expand("Solar Startup")).queryByText(copy.contributions),
+    ).not.toBeInTheDocument()
+  })
+
+  it("reads the records again when the positions change", async () => {
+    const { rerender } = renderPage()
+    await waitFor(() => expect(api.getHistoric).toHaveBeenCalled())
+    api.getHistoric.mockClear()
+    const changed = [stake({ amount: 1200, pending_amount: 1200 })]
+
+    state.positionsData = {
+      positions: {
+        "manual-hub": [position(manualHub, DataSource.MANUAL, changed)],
+      },
+    }
+    rerender(
+      <MemoryRouter>
+        <AlternativesInvestmentPage />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(api.getHistoric).toHaveBeenCalledTimes(1))
+  })
+
   it("only lets the value of a synced stake be changed", () => {
     state.positionsData = {
       positions: {

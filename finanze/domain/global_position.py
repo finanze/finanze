@@ -456,6 +456,8 @@ class AlternativeSnapshot:
     entry_id: UUID
     date: date
     structure: AlternativeStructure
+    currency: str
+    amount: Dezimal
     pending_amount: Dezimal
     market_value: Dezimal
     value_source: AlternativeValueSource

@@ -386,6 +386,7 @@
     "valuations": "Avaliações",
     "noteless": "Valor registado",
     "purchasePrice": "Preço de compra",
+    "contributions": "Entradas de capital",
     "payments": "Recebimentos",
     "soldUntold": "{entity} dá-a como vendida, mas não conhece o montante. Indique-o no site da plataforma e será fechada na próxima sincronização.",
     "states": {
@@ -4435,6 +4436,15 @@
           "recovered": "Capital já devolvido",
           "interestPayment": "Pagamento de juros",
           "variableInterest": "Com juro variável"
+        },
+        "amountChange": {
+          "label": "Os {amount} a mais são",
+          "contribution": "Uma nova entrada de capital",
+          "correction": "Uma correção",
+          "contributionHint": "Fica registada como outro investimento desse dia.",
+          "correctionHint": "Corrige o investimento já registado, também nos gráficos.",
+          "date": "Data da entrada",
+          "choose": "Escolha uma das duas"
         }
       },
       "toasts": {
@@ -4507,6 +4517,8 @@
           "generic": "Esta operação não pode ser registada.",
           "NOT_POSITIVE": "A quantidade tem de ser maior do que zero, e o preço e as comissões não podem ser negativos.",
           "IN_FUTURE": "A data não pode ser posterior a hoje.",
+          "BEFORE_PURCHASE": "A data é anterior a {date}, quando foi feito o investimento.",
+          "BEFORE_LAST_MOVEMENT": "Não pode terminar antes do seu último movimento, de {date}.",
           "BEFORE_FIRST_RECORD": "As operações que alteram esta posição têm de ter data posterior a {date}, quando foi guardada pela primeira vez. Adicione compras anteriores com Completar histórico.",
           "SALE_BEFORE_FIRST_RECORD": "Uma venda não pode ser anterior a {date}, quando esta posição foi guardada pela primeira vez.",
           "UNCONFIRMED": "Nenhuma posição guardada mostra a operação de {date}, por isso os seus ganhos nunca poderiam ser contados. Faça com que altere também a posição (Comprar mais, Vender ou «Atualizar também») ou date-a do dia em que a quantidade mudou.",

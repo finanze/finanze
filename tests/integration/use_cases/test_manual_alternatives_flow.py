@@ -64,6 +64,7 @@ from domain.historic import (
     SettleManualInvestmentRequest,
     UnsettleManualInvestmentRequest,
 )
+from domain.manual_entry_options import ManualEntryOptions
 from domain.transactions import TxType
 from infrastructure.controller.mappers.manual_position_mapper import (
     map_manual_products,
@@ -157,7 +158,9 @@ class Env:
             handler,
             self.imports,
             writer,
-            ManualHistoricWriter(self.historic, self.transactions, self.imports),
+            ManualHistoricWriter(
+                self.historic, self.transactions, self.imports, ledger
+            ),
             ManualDepositLedger(
                 self.transactions, self.imports, position_port=self.positions
             ),
@@ -209,12 +212,19 @@ class Env:
         ):
             self._monkeypatch.setattr(module, "datetime", Frozen)
 
-    async def write(self, *entries):
+    async def write(self, *entries, amount_changes=()):
+        """``amount_changes`` has what the new amount of each entry means."""
         result = await self.update.execute(
             UpdatePositionRequest(
                 products=map_manual_products({"ALTERNATIVE": list(entries)}),
                 entity_id=self.entity_id,
                 new_entity_name=None if self.entity_id else "My startups",
+                entry_options={
+                    ProductType.ALTERNATIVE: [
+                        ManualEntryOptions(amount_change=change)
+                        for change in amount_changes
+                    ]
+                },
             )
         )
         self.entity_id = self.entity_id or result.entity_id

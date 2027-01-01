@@ -15,6 +15,8 @@ from domain.dezimal import Dezimal
 from domain.exception.exceptions import MissingFieldsError
 from domain.fetch_record import DataSource
 from domain.manual_entry_options import (
+    AmountChangeKind,
+    ManualAmountChange,
     ManualEntryOptions,
     ManualPurchase,
     ManualShareChange,
@@ -638,15 +640,26 @@ def _map_share_change(raw: dict) -> ManualShareChange:
     )
 
 
+def _map_amount_change(raw: dict) -> ManualAmountChange:
+    return ManualAmountChange(
+        kind=AmountChangeKind(raw.get("kind", AmountChangeKind.CORRECTION.value)),
+        date=_date(raw.get("date") or None),
+    )
+
+
 def _map_entry_options(raw: Any) -> ManualEntryOptions | None:
     if not isinstance(raw, dict):
         return None
     share_change = raw.get("share_change")
+    amount_change = raw.get("amount_change")
     return ManualEntryOptions(
         create_transactions=bool(raw.get("create_transactions", True)),
         purchases=[_map_purchase(p) for p in raw.get("purchases") or []],
         share_change=_map_share_change(share_change)
         if isinstance(share_change, dict)
+        else None,
+        amount_change=_map_amount_change(amount_change)
+        if isinstance(amount_change, dict)
         else None,
     )
 

@@ -679,11 +679,20 @@ export interface ShareChangePayload {
   fees?: number
 }
 
+export type AmountChangeKind = "CONTRIBUTION" | "CORRECTION"
+
+/** What a larger amount of an alternative investment already saved means. */
+export interface AmountChangePayload {
+  kind: AmountChangeKind
+  date?: string
+}
+
 /** Per entry choices sent with a manual position save. */
 export interface ManualEntryTxOptions {
   create_transactions?: boolean
   purchases?: ManualPurchasePayload[]
   share_change?: ShareChangePayload
+  amount_change?: AmountChangePayload
 }
 
 export type HoldingProductType =
@@ -984,6 +993,8 @@ export interface DiscardManualSplitRequest extends ManualHoldingRequest {
 export type InvalidTradeReason =
   | "NOT_POSITIVE"
   | "IN_FUTURE"
+  | "BEFORE_PURCHASE"
+  | "BEFORE_LAST_MOVEMENT"
   | "BEFORE_FIRST_RECORD"
   | "SALE_BEFORE_FIRST_RECORD"
   | "UNCONFIRMED"

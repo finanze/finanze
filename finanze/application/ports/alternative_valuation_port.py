@@ -36,14 +36,18 @@ class AlternativeValuationPort(metaclass=abc.ABCMeta):
 
     @abc.abstractmethod
     async def update_snapshots(self, snapshots: list[AlternativeSnapshot]):
-        """Changes what they say is pending and what they are worth."""
+        """Changes what they say it cost, what is pending and what they are worth."""
         raise NotImplementedError
 
     @abc.abstractmethod
     async def remove_manual_snapshots(
-        self, entity_id: UUID, asset_key: str, from_date: date
+        self,
+        entity_id: UUID,
+        asset_key: str,
+        from_date: date = date.min,
+        before: date = date.max,
     ):
-        """Takes the investment out of the positions saved by hand since a day."""
+        """Takes the investment out of the positions saved by hand on those days."""
         raise NotImplementedError
 
     @abc.abstractmethod
