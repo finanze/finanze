@@ -71,6 +71,7 @@ Liga-se a entidades financeiras reais através de meios públicos e de open bank
     - 📈 Ações, fundos, carteiras, contas, crowdfunding imobiliário, criptomoedas, entre outros, de fontes reais ou importados
     - 🏠 Investimentos imobiliários com várias métricas e KPIs
     - 🪙 Matérias-primas com acompanhamento do valor de mercado
+    - 🚀 Investimentos alternativos como startups, empréstimos a projetos ou objetos de coleção, com o valor que lhes atribuir ao longo do tempo
 - 💵 Registo de receitas, despesas e contribuições periódicas para prever posições futuras
 - 📊 Orçamentos mensais para necessidades, desejos e investimentos, com saldo disponível e despesas discriminadas por etiqueta
 - 🤖 Classificação de transações assistida por IA, com regras personalizadas e sugestões de modelos na nuvem, autoalojados ou executados no dispositivo
@@ -112,7 +113,7 @@ O Finanze inclui um servidor Model Context Protocol (MCP) que permite a clientes
 | ------------------- | ------ | ------- | ------ | ------------- | --------- | --------- | ------------------------- | ----- | ---------- | ---------- |
 | Urbanitae | ✅ | - | - | - | - | - | - | - | - | Investimentos de crédito |
 | MyInvestor | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Créditos | - | - | |
-| SEGO | ✅ | - | - | - | - | - | - | - | - | Factoring |
+| SEGO | ✅ | - | - | - | - | - | - | - | - | Factoring, Venture, Creative, Real Estate |
 | Trade Republic | ✅ | - | ✅ | ✅ | - | - | - | ✅ | ❌ | Mercados privados |
 | Unicaja | ✅ | ✅ | ❌ | ❌ | ❌ | - | ✅ | - | - | |
 | Wecity | ✅ | - | - | - | - | - | - | - | - | Investimentos |

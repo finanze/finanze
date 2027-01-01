@@ -71,6 +71,7 @@ Si collega a enti finanziari reali tramite canali pubblici e open banking (PSD2)
     - 📈 Azioni, fondi, portafogli, conti, crowdfunding immobiliare, criptovalute e altro, da fonti reali o importati
     - 🏠 Investimenti immobiliari con varie metriche e KPI
     - 🪙 Materie prime con monitoraggio del valore di mercato
+    - 🚀 Investimenti alternativi come startup, prestiti a progetti e oggetti da collezione, con il valore che assegni loro nel tempo
 - 💵 Monitoraggio di entrate, uscite e contributi periodici agli asset per prevedere le posizioni future
 - 📊 Budget mensili per necessità, desideri e investimenti, con reddito residuo e suddivisione delle spese per etichetta
 - 🤖 Classificazione delle transazioni assistita dall'IA, con regole personalizzate e suggerimenti di modelli cloud, self-hosted o locali
@@ -112,7 +113,7 @@ Finanze include un server Model Context Protocol (MCP) che consente ai client IA
 | ------------------ | ----- | ----- | ----- | ------------- | -------- | ---------- | ----------------- | ------ | ------------ | --------- |
 | Urbanitae | ✅ | - | - | - | - | - | - | - | - | Investimenti di credito |
 | MyInvestor | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Crediti | - | - | |
-| SEGO | ✅ | - | - | - | - | - | - | - | - | Factoring |
+| SEGO | ✅ | - | - | - | - | - | - | - | - | Factoring, Venture, Creative, Real Estate |
 | Trade Republic | ✅ | - | ✅ | ✅ | - | - | - | ✅ | ❌ | Mercati privati |
 | Unicaja | ✅ | ✅ | ❌ | ❌ | ❌ | - | ✅ | - | - | |
 | Wecity | ✅ | - | - | - | - | - | - | - | - | Investimenti |
