@@ -115,6 +115,10 @@ class LazyComponents:
         from infrastructure.table.pdf_file_table_adapter import PDFFileTableAdapter
         from infrastructure.table.table_rw_dispatcher import TableRWDispatcher
         from infrastructure.table.xlsx_file_table_adapter import XLSXFileTableAdapter
+        from infrastructure.ai.ai_task_runner import AITaskRunner
+        from infrastructure.ai_exposure.ai_instrument_exposure_suggester import (
+            AIInstrumentExposureSuggester,
+        )
         from infrastructure.ai_import.ai_import_extractor_adapter import (
             AIImportExtractorAdapter,
         )
@@ -337,6 +341,9 @@ class LazyComponents:
         )
         from application.use_cases.set_instrument_exposure import (
             SetInstrumentExposureImpl,
+        )
+        from application.use_cases.suggest_instrument_exposure import (
+            SuggestInstrumentExposureImpl,
         )
         from application.use_cases.get_saved_calculations import (
             GetSavedCalculationsImpl,
@@ -737,6 +744,10 @@ class LazyComponents:
             public_key_derivation, d.entity_repo
         )
 
+        ai_task_runner = AITaskRunner(d.ext_int_repo, ai_clients)
+        ai_document_reader = ImportDocumentReader(
+            table_rw_adapter, page_renderer=CapacitorPdfPageRenderer()
+        )
         self.import_file = ImportFileImpl(
             d.position_repo,
             d.tx_repo,
@@ -748,12 +759,7 @@ class LazyComponents:
             d.tx_handler,
             transaction_labeler,
             ai_import_extractor=AIImportExtractorAdapter(
-                config_port=d.settings_repository,
-                external_integration_port=d.ext_int_repo,
-                clients=ai_clients,
-                document_reader=ImportDocumentReader(
-                    table_rw_adapter, page_renderer=CapacitorPdfPageRenderer()
-                ),
+                d.settings_repository, ai_task_runner, ai_document_reader
             ),
             preview_store=d.import_preview_store,
         )
@@ -874,6 +880,12 @@ class LazyComponents:
         )
         self.set_instrument_exposure = SetInstrumentExposureImpl(
             instrument_repo, d.position_repo
+        )
+        self.suggest_instrument_exposure = SuggestInstrumentExposureImpl(
+            d.position_repo,
+            AIInstrumentExposureSuggester(
+                d.settings_repository, ai_task_runner, ai_document_reader
+            ),
         )
 
         self.forecast = ForecastImpl(

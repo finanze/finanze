@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { ChevronRight, Globe, Search } from "lucide-react"
+import { ChevronRight, Globe, Search, Sparkles } from "lucide-react"
 
 import { ManualDialog } from "@/components/manual/ManualDialog"
 import { SettingsSection } from "@/components/settings/SettingsSection"
@@ -10,30 +10,29 @@ import { useInstrumentExposure } from "@/context/InstrumentExposureContext"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
 import type { ExposureHolding } from "@/types/instrumentExposure"
+import { holdingMatches } from "@/utils/instrumentExposure"
+import { AIFillButton } from "./AIFillButton"
 import { ExposureEditor } from "./ExposureEditor"
 import { UpdateButton } from "./UpdateButton"
 import { weightsText } from "./exposureText"
 import { HoldingLogo } from "./HoldingLogo"
-
-const plain = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
 
 function UpdateAll() {
   const copy = useI18n().t.exposure.update
   const { canUpdate, isUpdatingAll, updateAll } = useInstrumentExposure()
 
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-xs text-muted-foreground">{copy.hint}</p>
-      <UpdateButton
-        label={copy.all}
-        isUpdating={isUpdatingAll}
-        disabled={!canUpdate}
-        onClick={() => void updateAll()}
-      />
+      <div className="flex flex-wrap gap-2">
+        <UpdateButton
+          label={copy.all}
+          isUpdating={isUpdatingAll}
+          disabled={!canUpdate}
+          onClick={() => void updateAll()}
+        />
+        <AIFillButton />
+      </div>
     </div>
   )
 }
@@ -48,16 +47,15 @@ function ExposureList() {
   const [onlyMissing, setOnlyMissing] = useState(false)
   const [editedKey, setEditedKey] = useState<string | null>(null)
 
-  const shown = useMemo(() => {
-    const words = plain(search).split(/\s+/).filter(Boolean)
-    return (holdings ?? []).filter(holding => {
-      if (onlyMissing && !isMissing(holding)) return false
-      const text = plain(
-        [holding.name, holding.ticker, holding.code].filter(Boolean).join(" "),
-      )
-      return words.every(word => text.includes(word))
-    })
-  }, [holdings, search, onlyMissing])
+  const shown = useMemo(
+    () =>
+      (holdings ?? []).filter(
+        holding =>
+          (!onlyMissing || isMissing(holding)) &&
+          holdingMatches(holding, search),
+      ),
+    [holdings, search, onlyMissing],
+  )
   const missing = holdings?.filter(isMissing).length ?? 0
   const edited = holdings?.find(({ key }) => key === editedKey)
 
@@ -148,6 +146,18 @@ function ExposureList() {
                       </span>
                     </span>
                   </span>
+                  {[holding.region, holding.sector].some(
+                    exposure => exposure?.source === "AI",
+                  ) && (
+                    <span
+                      className="shrink-0"
+                      role="img"
+                      aria-label={t.exposure.ai.filled}
+                      title={t.exposure.ai.filled}
+                    >
+                      <Sparkles className="h-4 w-4 text-violet-500" />
+                    </span>
+                  )}
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </button>
               </li>

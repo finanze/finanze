@@ -3,31 +3,17 @@ import json
 import logging
 import re
 import unicodedata
-from dataclasses import dataclass
 from typing import Optional
 
-from application.ports.ai_client import AIClient
 from application.ports.ai_import_extractor import AIImportExtractor
 from application.ports.config_port import ConfigPort
-from application.ports.external_integration_port import ExternalIntegrationPort
 from domain.ai import (
     AIClientFeature,
-    AIGeneration,
-    AIGenerationRequest,
     AIGenerationStatus,
-    AIInputModality,
     AIJsonSchema,
-    AIMessage,
-    AIMessageRole,
-    AIModel,
-    AIModelCapability,
+    AITask,
 )
 from domain.dezimal import Dezimal
-from domain.exception.exceptions import AIProviderError, TooManyRequests
-from domain.external_integration import (
-    ExternalIntegrationId,
-    ExternalIntegrationPayload,
-)
 from domain.importing import (
     AIImportExtraction,
     AIImportFailed,
@@ -35,8 +21,13 @@ from domain.importing import (
     AIImportRequest,
     ImportResultCode,
 )
-from domain.settings import AIProviderEntry, SettingsSection, effective_ai_providers
+from domain.settings import SettingsSection, effective_ai_providers
 from domain.template_fields import TemplateFieldType
+from infrastructure.ai.ai_task_runner import (
+    AICandidate,
+    AICandidateFailed,
+    AITaskRunner,
+)
 from infrastructure.ai_import.extracted_rows import (
     ExtractedRow,
     apply_balance_directions,
@@ -65,14 +56,6 @@ MAX_SPLIT_DEPTH = 2
 SEGMENT_PROMPT = "Extract the rows from this part ({index}/{total}) of the document."
 DOCUMENT_PROMPT = "Extract the rows from the attached document."
 _NON_ALNUM = re.compile(r"[^0-9a-z]+")
-
-
-@dataclass
-class _Candidate:
-    entry: AIProviderEntry
-    client: AIClient
-    credentials: ExternalIntegrationPayload
-    model: Optional[AIModel]
 
 
 def _normalized_name(value: str) -> str:
@@ -119,23 +102,16 @@ def _parse_rows(text: Optional[str]) -> list[dict]:
     return [row for row in rows if isinstance(row, dict)]
 
 
-class _CandidateFailed(Exception):
-    pass
-
-
 class AIImportExtractorAdapter(AIImportExtractor):
     def __init__(
         self,
         config_port: ConfigPort,
-        external_integration_port: ExternalIntegrationPort,
-        clients: dict[ExternalIntegrationId, AIClient],
+        ai_task_runner: AITaskRunner,
         document_reader: ImportDocumentReader,
     ):
         self._config_port = config_port
-        self._external_integration_port = external_integration_port
-        self._clients = clients
+        self._ai_task_runner = ai_task_runner
         self._document_reader = document_reader
-        self._no_vision: set[tuple[str, str]] = set()
         self._log = logging.getLogger(__name__)
 
     async def extract(self, request: AIImportRequest) -> AIImportExtraction:
@@ -148,12 +124,14 @@ class AIImportExtractorAdapter(AIImportExtractor):
             settings.ai.providers if settings.ai else [],
             import_config.providers if import_config else [],
         )
-        candidates = await self._candidates(entries, document.modality)
+        candidates = await self._ai_task_runner.candidates(
+            AITask.IMPORTING, entries, document.modality
+        )
         if not candidates:
             code = (
                 ImportResultCode.AI_VISION_UNSUPPORTED
                 if document.modality is not None
-                and await self._candidates(entries, None)
+                and await self._ai_task_runner.candidates(AITask.IMPORTING, entries)
                 else ImportResultCode.AI_UNAVAILABLE
             )
             raise AIImportFailed(code)
@@ -193,7 +171,7 @@ class AIImportExtractorAdapter(AIImportExtractor):
                 rows, requests = await self._run(
                     candidate, document, instructions, schema, field_types
                 )
-            except _CandidateFailed as e:
+            except AICandidateFailed as e:
                 last_error = str(e)
                 self._log.warning(
                     "AI import with %s:%s failed (%s), trying the next priority",
@@ -226,7 +204,7 @@ class AIImportExtractorAdapter(AIImportExtractor):
 
     async def _run(
         self,
-        candidate: _Candidate,
+        candidate: AICandidate,
         document: ImportDocument,
         instructions: str,
         schema: AIJsonSchema,
@@ -240,24 +218,18 @@ class AIImportExtractorAdapter(AIImportExtractor):
         rows: list[ExtractedRow] = []
         requests = 0
         total = len(segments)
-        temperature = (
-            Dezimal(0)
-            if candidate.model is not None
-            and AIModelCapability.TEMPERATURE in candidate.model.capabilities
-            else None
-        )
         for index, segment in enumerate(segments, start=1):
             pending = [(segment, 0)]
             while pending:
                 part, depth = pending.pop(0)
                 requests += 1
-                generation = await self._generate(
+                generation = await self._ai_task_runner.generate(
                     candidate,
-                    part,
                     self._prompt(part, index, total),
                     instructions,
                     schema,
-                    temperature,
+                    MAX_OUTPUT_TOKENS,
+                    part.attachments,
                 )
                 if (
                     generation.status == AIGenerationStatus.INCOMPLETE
@@ -273,52 +245,16 @@ class AIImportExtractorAdapter(AIImportExtractor):
                         pending[:0] = [(half, depth + 1) for half in halves]
                         continue
                 if generation.status != AIGenerationStatus.COMPLETED:
-                    raise _CandidateFailed(generation.status.value)
+                    raise AICandidateFailed(generation.status.value)
                 try:
                     rows += normalize_response(
                         _parse_rows(generation.text), field_types
                     )
                 except ValueError as e:
-                    raise _CandidateFailed("INVALID_RESPONSE") from e
+                    raise AICandidateFailed("INVALID_RESPONSE") from e
                 if len(rows) >= MAX_ROWS:
                     return rows[:MAX_ROWS], requests
         return rows, requests
-
-    async def _generate(
-        self,
-        candidate: _Candidate,
-        segment: DocumentSegment,
-        prompt: str,
-        instructions: str,
-        schema: AIJsonSchema,
-        temperature: Optional[Dezimal],
-    ) -> AIGeneration:
-        request = AIGenerationRequest(
-            model=candidate.entry.model,
-            messages=[
-                AIMessage(
-                    role=AIMessageRole.USER,
-                    content=prompt,
-                    attachments=segment.attachments,
-                )
-            ],
-            instructions=instructions,
-            response_schema=schema,
-            temperature=temperature,
-            max_output_tokens=MAX_OUTPUT_TOKENS,
-            upstream_provider=candidate.entry.upstreamProvider or None,
-        )
-        try:
-            return await candidate.client.generate(request, candidate.credentials)
-        except (AIProviderError, TooManyRequests) as e:
-            if segment.attachments and (
-                candidate.model is None or candidate.model.input_modalities is None
-            ):
-                self._no_vision.add((candidate.entry.provider, candidate.entry.model))
-            code = getattr(e, "code", None)
-            raise _CandidateFailed(
-                code.value if code is not None else type(e).__name__
-            ) from e
 
     @staticmethod
     def _prompt(segment: DocumentSegment, index: int, total: int) -> str:
@@ -330,54 +266,3 @@ class AIImportExtractorAdapter(AIImportExtractor):
         if not segment.text:
             return header
         return f"{header}\n<document>\n{segment.text}\n</document>"
-
-    async def _candidates(
-        self, entries: list[AIProviderEntry], modality: Optional[AIInputModality]
-    ) -> list[_Candidate]:
-        supported, unknown = [], []
-        for entry in entries:
-            candidate = await self._candidate(entry, modality)
-            if candidate is None:
-                continue
-            modalities = candidate.model.input_modalities if candidate.model else None
-            if modality is None or modalities is not None:
-                supported.append(candidate)
-            else:
-                unknown.append(candidate)
-        return supported + unknown
-
-    async def _candidate(
-        self, entry: AIProviderEntry, modality: Optional[AIInputModality]
-    ) -> Optional[_Candidate]:
-        try:
-            provider_id = ExternalIntegrationId(entry.provider)
-        except ValueError:
-            return None
-        client = self._clients.get(provider_id)
-        if client is None or AIClientFeature.GENERATION not in client.features():
-            return None
-        if modality is not None:
-            if AIClientFeature.ATTACHMENTS not in client.features():
-                return None
-            if (entry.provider, entry.model) in self._no_vision:
-                return None
-        credentials = await self._external_integration_port.get_payload(provider_id)
-        if credentials is None:
-            return None
-        try:
-            model = await client.get_model(entry.model, credentials)
-        except (AIProviderError, TooManyRequests):
-            model = None
-        if model is not None:
-            if (
-                model.capabilities
-                and AIModelCapability.STRUCTURED_OUTPUT not in model.capabilities
-            ):
-                return None
-            if (
-                modality is not None
-                and model.input_modalities is not None
-                and modality not in model.input_modalities
-            ):
-                return None
-        return _Candidate(entry, client, credentials, model)

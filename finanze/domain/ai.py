@@ -30,6 +30,7 @@ class AIModelCapability(str, Enum):
     TEMPERATURE = "TEMPERATURE"
     REASONING = "REASONING"
     DECISIONS = "DECISIONS"
+    WEB_SEARCH = "WEB_SEARCH"
 
 
 class AIReasoningEffort(str, Enum):
@@ -54,6 +55,7 @@ class AIGenerationStatus(str, Enum):
 class AITask(str, Enum):
     LABELING = "LABELING"
     IMPORTING = "IMPORTING"
+    INSTRUMENT_DATA = "INSTRUMENT_DATA"
 
 
 AI_TASK_REQUIREMENTS: dict[AITask, list[set[AIModelCapability]]] = {
@@ -62,6 +64,9 @@ AI_TASK_REQUIREMENTS: dict[AITask, list[set[AIModelCapability]]] = {
         {AIModelCapability.STRUCTURED_OUTPUT},
     ],
     AITask.IMPORTING: [
+        {AIModelCapability.STRUCTURED_OUTPUT},
+    ],
+    AITask.INSTRUMENT_DATA: [
         {AIModelCapability.STRUCTURED_OUTPUT},
     ],
 }
@@ -113,6 +118,7 @@ class AICatalogModel:
     load_failed: bool = False
     pricing: Optional[AIModelPricing] = None
     input_modalities: Optional[list[AIInputModality]] = None
+    web_search: bool = False
     eligible: Optional[bool] = None
 
 
@@ -236,6 +242,8 @@ class AIGenerationRequest:
     reasoning_effort: Optional[AIReasoningEffort] = None
     max_output_tokens: Optional[int] = None
     upstream_provider: Optional[str] = None
+    # Most searches the model can make on the web, None to keep it offline
+    web_searches: Optional[int] = None
 
 
 @dataclass

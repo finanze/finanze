@@ -181,6 +181,21 @@ class AIProviderError(Exception):
         super().__init__(details)
 
 
+class AITaskFailure(str, Enum):
+    # None of the models given is connected and able to do it
+    NO_MODEL = "NO_MODEL"
+    VISION_UNSUPPORTED = "VISION_UNSUPPORTED"
+    INVALID_DOCUMENT = "INVALID_DOCUMENT"
+    MODEL_FAILED = "MODEL_FAILED"
+
+
+class AITaskFailed(Exception):
+    def __init__(self, code: AITaskFailure, reason: Optional[str] = None):
+        self.code = code
+        self.reason = reason
+        super().__init__(reason or code.value)
+
+
 class LocalModelErrorCode(str, Enum):
     MISSING_SERVER_URL = "MISSING_SERVER_URL"
     INVALID_URL = "INVALID_URL"

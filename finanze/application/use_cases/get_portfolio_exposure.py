@@ -60,6 +60,7 @@ class GetPortfolioExposureImpl(GetPortfolioExposure):
                     name=held.name,
                     ticker=held.ticker,
                     issuer=held.issuer,
+                    has_sheet=held.sheet_url is not None,
                     value=round(
                         sum(
                             (

@@ -28,11 +28,14 @@ const holding = (
   code: key,
   ticker: null,
   issuer: null,
+  has_sheet: false,
   region: region && {
     dimension: "REGION",
     weights: region,
     source: "FINECT",
     updated_at: "2026-12-29T10:00:00Z",
+    manual: false,
+    ai: null,
   },
   sector: null,
 })

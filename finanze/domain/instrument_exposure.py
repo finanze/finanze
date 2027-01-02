@@ -5,6 +5,7 @@ bonds or cash, counts apart, so what is told of an instrument adds up to 100.
 What is missing up to there is not known, and is never shared out.
 """
 
+import re
 from datetime import datetime, timedelta
 from enum import Enum
 from typing import Iterable, Optional, Sequence
@@ -44,6 +45,10 @@ _RETRY_AFTER = timedelta(days=1)
 # the user can ask before that, but not for what was answered a moment ago
 _FORCED_AFTER = timedelta(hours=1)
 UNKNOWN = "UNKNOWN"
+_MONTH = re.compile(r"20\d\d-(0[1-9]|1[0-2])")
+_LINK = re.compile(r"https?://[^\s<>\"']+")
+_MAX_LINKS = 5
+_MAX_LINK_LENGTH = 500
 
 
 class ExposureDimension(str, Enum):
@@ -99,6 +104,7 @@ class ExposureSource(str, Enum):
     FINANCIAL_TIMES = "FINANCIAL_TIMES"
     EXTRAETF = "EXTRAETF"
     JUSTETF = "JUSTETF"
+    AI = "AI"
 
 
 class InstrumentKind(str, Enum):
@@ -211,16 +217,33 @@ def _rounded(weights: Weights) -> Weights:
     return {code: weight for code, weight in rounded.items() if weight > 0}
 
 
+class ExposureBasis(str, Enum):
+    """Where an AI took its figures from."""
+
+    PUBLISHED = "PUBLISHED"
+    INDEX = "INDEX"
+    ESTIMATE = "ESTIMATE"
+
+
+@dataclass(frozen=True)
+class AIExposureOrigin:
+    basis: ExposureBasis
+    provider: str
+    model: str
+    # the month of the figures, as YYYY-MM
+    as_of: Optional[str] = None
+    links: list[str] = Field(default_factory=list)
+
+
 @dataclass
 class InstrumentExposure:
     dimension: ExposureDimension
     weights: Weights
     source: ExposureSource
     updated_at: datetime
-
-    @property
-    def manual(self) -> bool:
-        return self.source == ExposureSource.MANUAL
+    # whether the user chose it over what was found, or over having nothing
+    manual: bool = False
+    ai: Optional[AIExposureOrigin] = None
 
     @property
     def known(self) -> Dezimal:
@@ -233,6 +256,113 @@ class InstrumentExposure:
     def is_worse_than(self, stored: "InstrumentExposure") -> bool:
         """Whether it tells so much less that the stored one is better kept."""
         return not self.complete and self.known < stored.known
+
+
+@dataclass(frozen=True)
+class AIComposition:
+    """What an AI answers of an instrument: its assets as percentages of all it
+    holds, and its countries or regions and its sectors of the part in shares."""
+
+    assets: dict[AssetBucket, Dezimal]
+    areas: dict[str, Dezimal]
+    sectors: dict[Sector, Dezimal]
+    assets_basis: Optional[ExposureBasis]
+    areas_basis: Optional[ExposureBasis]
+    sectors_basis: Optional[ExposureBasis]
+
+    def weights(self, dimension: ExposureDimension, kind: InstrumentKind) -> Weights:
+        parts = _ai_parts(
+            self._regions() if dimension == ExposureDimension.REGION else self.sectors
+        )
+        if kind == InstrumentKind.STOCK:
+            largest = max(parts, key=parts.get, default=None)
+            return {largest: HUNDRED} if largest else {}
+
+        assets = _ai_parts(self.assets) or {AssetBucket.EQUITY.value: HUNDRED}
+        in_shares = assets.pop(AssetBucket.EQUITY.value, ZERO)
+        if in_shares >= _ROUNDING:
+            assets.update(
+                {code: weight * in_shares / HUNDRED for code, weight in parts.items()}
+            )
+        return _rounded_together(assets)
+
+    def basis(
+        self, dimension: ExposureDimension, kind: InstrumentKind
+    ) -> ExposureBasis:
+        """How far all of it can be trusted: as much as its weakest part."""
+        is_region = dimension == ExposureDimension.REGION
+        used = [self.areas_basis if is_region else self.sectors_basis]
+        if kind != InstrumentKind.STOCK and self.assets:
+            in_shares = self.assets.get(AssetBucket.EQUITY, ZERO)
+            used = (
+                [self.assets_basis]
+                if in_shares < _ROUNDING or not used[0]
+                else [*used, self.assets_basis]
+            )
+        order = list(ExposureBasis)
+        return max((basis or ExposureBasis.ESTIMATE for basis in used), key=order.index)
+
+    def _regions(self) -> dict[Region, Dezimal]:
+        regions: dict[Region, Dezimal] = {}
+        for code, weight in self.areas.items():
+            region = Region(code) if code in Region.__members__ else region_of(code)
+            if region:
+                regions[region] = regions.get(region, ZERO) + weight
+        return regions
+
+
+def _rounded_together(weights: Weights) -> Weights:
+    """Rounded without changing what they add up to."""
+    if not weights:
+        return {}
+    rounded = {code: round(weight, 2) for code, weight in weights.items()}
+    largest = max(rounded, key=rounded.get)
+    rounded[largest] += round(sum(weights.values(), ZERO), 2) - sum(
+        rounded.values(), ZERO
+    )
+    return {code: weight for code, weight in rounded.items() if weight > 0}
+
+
+def _ai_parts(parts: dict) -> Weights:
+    """Parts of a whole, without the ones that do not hold up together."""
+    told = {
+        code.value: weight
+        for code, weight in parts.items()
+        if weight.val.is_finite() and weight > 0
+    }
+    total = sum(told.values(), ZERO)
+    if total > HUNDRED * (1 + _MAX_GAP):
+        return {}
+    return _at_most_all(told)
+
+
+def ai_origin(
+    provider: str,
+    model: str,
+    basis: ExposureBasis,
+    as_of: Optional[str],
+    links: Sequence[str],
+    has_read: bool,
+) -> AIExposureOrigin:
+    """Nothing counts as published unless it can be told where it was read."""
+    links = [
+        link
+        for link in dict.fromkeys(map(str.strip, links))
+        if _LINK.fullmatch(link) and len(link) <= _MAX_LINK_LENGTH
+    ][:_MAX_LINKS]
+    if not has_read and not links:
+        basis = ExposureBasis.ESTIMATE
+    return AIExposureOrigin(
+        basis=basis,
+        provider=provider,
+        model=model,
+        as_of=(
+            as_of
+            if basis != ExposureBasis.ESTIMATE and _MONTH.fullmatch(as_of or "")
+            else None
+        ),
+        links=links,
+    )
 
 
 def best_exposure(
@@ -339,7 +469,10 @@ class RegisteredInstrument:
         found = [self.found_exposure(dimension) for dimension in ExposureDimension]
         if not self.answered:
             wait = _RETRY_AFTER
-        elif not all(exposure and exposure.complete for exposure in found):
+        elif not all(
+            exposure and exposure.complete and exposure.source != ExposureSource.AI
+            for exposure in found
+        ):
             wait = _INCOMPLETE_FOR
         elif self.kind == InstrumentKind.STOCK:
             wait = _STOCK_FOR
@@ -361,6 +494,8 @@ class HeldInstrument:
     asset_type: Optional[AssetType]
     # what each entity says it is worth, with its currency
     values: list[tuple[Dezimal, str]]
+    # the document its entity links to
+    sheet_url: Optional[str] = None
 
     @property
     def code(self) -> Optional[str]:
@@ -404,6 +539,9 @@ def held_instruments(positions: Iterable[GlobalPosition]) -> list[HeldInstrument
                 values=[
                     (e.market_value, e.currency) for e in same if e.market_value > 0
                 ],
+                sheet_url=next(
+                    (u for e in same if (u := getattr(e, "info_sheet_url", None))), None
+                ),
             )
         )
     return held
@@ -433,6 +571,8 @@ class ManualExposureRequest:
     dimension: ExposureDimension
     # None to go back to what was found
     weights: Optional[dict[str, Dezimal]]
+    # when the user accepts what an AI proposed as it was
+    ai: Optional[AIExposureOrigin] = None
 
 
 @dataclass
@@ -459,6 +599,7 @@ class ExposureHolding:
     code: Optional[str] = None
     ticker: Optional[str] = None
     issuer: Optional[str] = None
+    has_sheet: bool = False
     region: Optional[InstrumentExposure] = None
     sector: Optional[InstrumentExposure] = None
 

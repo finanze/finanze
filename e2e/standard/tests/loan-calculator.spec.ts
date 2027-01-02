@@ -1,7 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from '../fixtures/auth'
-import { TEST_PASSWORD } from '../helpers/constants'
-import { sessionHeaders } from '../helpers/session'
+import { reenter, sessionHeaders } from '../helpers/session'
 
 const CALCULATION = '**/api/v1/calculations/loan'
 const NAME = 'E2E Mortgage'
@@ -290,16 +289,7 @@ test.describe('Loan calculator', () => {
         })
         expect(created.ok()).toBe(true)
 
-        // the positions are read when entering
-        await button(page, 'Logout').click()
-        await page
-            .locator('button.text-red-500', { hasText: 'Logout' })
-            .click()
-        await page.locator('#password').fill(TEST_PASSWORD)
-        await page.locator('button[type="submit"]').click()
-        await expect(
-            page.getByRole('heading', { name: 'Summary' }),
-        ).toBeVisible()
+        await reenter(page)
 
         await openCalculator(page)
         await amount(page).fill('150000')

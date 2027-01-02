@@ -9,6 +9,8 @@ from domain.exception.exceptions import (
     INTEGRATION_SETUP_UNAUTHORIZED_CODES,
     AddressNotFound,
     AIProviderError,
+    AITaskFailed,
+    AITaskFailure,
     BackupConflict,
     BenchmarkHistoryUnavailable,
     BackupTransferFailed,
@@ -163,6 +165,11 @@ def handle_ai_provider_error(e: AIProviderError):
     ), 502
 
 
+def handle_ai_task_failed(e: AITaskFailed):
+    status = 502 if e.code == AITaskFailure.MODEL_FAILED else 422
+    return jsonify({"code": f"AI_{e.code.value}", "reason": e.reason}), status
+
+
 def handle_invalid_login_credentials(e):
     return jsonify({"code": "INVALID_CREDENTIALS", "message": str(e)}), 401
 
@@ -297,6 +304,7 @@ def register_exception_handlers(
         ExternalLabelingUnavailable, handle_external_labeling_unavailable
     )
     app.register_error_handler(AIProviderError, handle_ai_provider_error)
+    app.register_error_handler(AITaskFailed, handle_ai_task_failed)
     app.register_error_handler(GoalNotFound, handle_goal_not_found)
     app.register_error_handler(GoalAlreadyExists, handle_goal_already_exists)
     app.register_error_handler(InvalidGoal, handle_invalid_goal)

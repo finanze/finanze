@@ -32,6 +32,7 @@ import { FinancialDataProvider } from "./context/FinancialDataContext"
 import { LabelsProvider } from "./context/LabelsContext"
 import { GoalsProvider } from "./context/GoalsContext"
 import { InstrumentExposureProvider } from "./context/InstrumentExposureContext"
+import { ExposureSuggestionsProvider } from "./context/ExposureSuggestionsContext"
 import { CalculationsProvider } from "./context/CalculationsContext"
 import { PinnedShortcutsProvider } from "./context/PinnedShortcutsContext"
 import { BottomNavProvider } from "./context/BottomNavContext"
@@ -175,107 +176,112 @@ function App() {
                   <BackupAlertSync />
                   <CalculationsProvider>
                     <InstrumentExposureProvider>
-                      <Layout>
-                        <Routes>
-                          <Route path="/" element={<DashboardPage />} />
-                          <Route path="/banking" element={<BankingPage />} />
-                          <Route
-                            path="/real-estate"
-                            element={<RealEstatePage />}
-                          />
-                          <Route
-                            path="/real-estate/:id"
-                            element={<RealEstateDetailsPage />}
-                          />
-                          <Route
-                            path="/entities"
-                            element={<EntityIntegrationsPage />}
-                          />
-                          <Route
-                            path="/transactions"
-                            element={<TransactionsPage />}
-                          />
-                          <Route
-                            path="/investments"
-                            element={<InvestmentsPage />}
-                          />
-                          <Route
-                            path="/investments/stocks-etfs"
-                            element={<StocksInvestmentPage />}
-                          />
-                          <Route
-                            path="/investments/funds"
-                            element={<FundsInvestmentPage />}
-                          />
-                          <Route
-                            path="/investments/deposits"
-                            element={<DepositsInvestmentPage />}
-                          />
-                          <Route
-                            path="/investments/factoring"
-                            element={<FactoringInvestmentPage />}
-                          />
-                          <Route
-                            path="/investments/real-estate-cf"
-                            element={<RealEstateCFInvestmentPage />}
-                          />
-                          <Route
-                            path="/investments/alternatives"
-                            element={<AlternativesInvestmentPage />}
-                          />
-                          <Route
-                            path="/investments/crypto"
-                            element={<CryptoInvestmentPage />}
-                          />
-                          <Route
-                            path="/investments/market-forecast"
-                            element={<MarketForecastInvestmentPage />}
-                          />
-                          <Route
-                            path="/investments/commodities"
-                            element={<CommoditiesInvestmentPage />}
-                          />
-                          <Route
-                            path="/management"
-                            element={<ManagementPage />}
-                          />
-                          <Route
-                            path="/management/recurring"
-                            element={<RecurringMoneyPage />}
-                          />
-                          <Route
-                            path="/management/pending"
-                            element={<PendingMoneyPage />}
-                          />
-                          <Route
-                            path="/management/auto-contributions"
-                            element={
-                              <Navigate
-                                to="/management/recurring?tab=investments"
-                                replace
-                              />
-                            }
-                          />
-                          <Route
-                            path="/management/labels"
-                            element={<LegacyLabelsRedirect />}
-                          />
-                          <Route
-                            path="/management/cashflow"
-                            element={<CashflowPage />}
-                          />
-                          <Route
-                            path="/calculations"
-                            element={<CalculationsPage />}
-                          />
-                          <Route path="/export" element={<ExportPage />} />
-                          <Route path="/settings" element={<SettingsPage />} />
-                          <Route
-                            path="*"
-                            element={<Navigate to="/" replace />}
-                          />
-                        </Routes>
-                      </Layout>
+                      <ExposureSuggestionsProvider>
+                        <Layout>
+                          <Routes>
+                            <Route path="/" element={<DashboardPage />} />
+                            <Route path="/banking" element={<BankingPage />} />
+                            <Route
+                              path="/real-estate"
+                              element={<RealEstatePage />}
+                            />
+                            <Route
+                              path="/real-estate/:id"
+                              element={<RealEstateDetailsPage />}
+                            />
+                            <Route
+                              path="/entities"
+                              element={<EntityIntegrationsPage />}
+                            />
+                            <Route
+                              path="/transactions"
+                              element={<TransactionsPage />}
+                            />
+                            <Route
+                              path="/investments"
+                              element={<InvestmentsPage />}
+                            />
+                            <Route
+                              path="/investments/stocks-etfs"
+                              element={<StocksInvestmentPage />}
+                            />
+                            <Route
+                              path="/investments/funds"
+                              element={<FundsInvestmentPage />}
+                            />
+                            <Route
+                              path="/investments/deposits"
+                              element={<DepositsInvestmentPage />}
+                            />
+                            <Route
+                              path="/investments/factoring"
+                              element={<FactoringInvestmentPage />}
+                            />
+                            <Route
+                              path="/investments/real-estate-cf"
+                              element={<RealEstateCFInvestmentPage />}
+                            />
+                            <Route
+                              path="/investments/alternatives"
+                              element={<AlternativesInvestmentPage />}
+                            />
+                            <Route
+                              path="/investments/crypto"
+                              element={<CryptoInvestmentPage />}
+                            />
+                            <Route
+                              path="/investments/market-forecast"
+                              element={<MarketForecastInvestmentPage />}
+                            />
+                            <Route
+                              path="/investments/commodities"
+                              element={<CommoditiesInvestmentPage />}
+                            />
+                            <Route
+                              path="/management"
+                              element={<ManagementPage />}
+                            />
+                            <Route
+                              path="/management/recurring"
+                              element={<RecurringMoneyPage />}
+                            />
+                            <Route
+                              path="/management/pending"
+                              element={<PendingMoneyPage />}
+                            />
+                            <Route
+                              path="/management/auto-contributions"
+                              element={
+                                <Navigate
+                                  to="/management/recurring?tab=investments"
+                                  replace
+                                />
+                              }
+                            />
+                            <Route
+                              path="/management/labels"
+                              element={<LegacyLabelsRedirect />}
+                            />
+                            <Route
+                              path="/management/cashflow"
+                              element={<CashflowPage />}
+                            />
+                            <Route
+                              path="/calculations"
+                              element={<CalculationsPage />}
+                            />
+                            <Route path="/export" element={<ExportPage />} />
+                            <Route
+                              path="/settings"
+                              element={<SettingsPage />}
+                            />
+                            <Route
+                              path="*"
+                              element={<Navigate to="/" replace />}
+                            />
+                          </Routes>
+                        </Layout>
+                      </ExposureSuggestionsProvider>
                     </InstrumentExposureProvider>
                   </CalculationsProvider>
 

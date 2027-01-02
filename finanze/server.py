@@ -162,6 +162,9 @@ from application.use_cases.get_telemetry_consent import GetTelemetryConsentImpl
 from application.use_cases.update_telemetry_consent import UpdateTelemetryConsentImpl
 from application.use_cases.update_template import UpdateTemplateImpl
 from application.use_cases.set_instrument_exposure import SetInstrumentExposureImpl
+from application.use_cases.suggest_instrument_exposure import (
+    SuggestInstrumentExposureImpl,
+)
 from application.use_cases.update_instrument_profiles import (
     UpdateInstrumentProfilesImpl,
 )
@@ -531,6 +534,10 @@ from infrastructure.table.csv_file_table_adapter import CSVFileTableAdapter
 from infrastructure.table.html_file_table_adapter import HTMLFileTableAdapter
 from infrastructure.table.pdf_file_table_adapter import PDFFileTableAdapter
 from infrastructure.table.table_rw_dispatcher import TableRWDispatcher
+from infrastructure.ai.ai_task_runner import AITaskRunner
+from infrastructure.ai_exposure.ai_instrument_exposure_suggester import (
+    AIInstrumentExposureSuggester,
+)
 from infrastructure.ai_import.ai_import_extractor_adapter import (
     AIImportExtractorAdapter,
 )
@@ -863,13 +870,12 @@ class FinanzeServer:
 
         transaction_handler = TransactionHandler(client=db_client)
         import_preview_store = MemoryImportPreviewStore()
+        ai_task_runner = AITaskRunner(external_integration_repository, ai_clients)
+        ai_document_reader = ImportDocumentReader(
+            table_rw_adapter, PillowImageNormalizer(), PdfiumPageRenderer()
+        )
         ai_import_extractor = AIImportExtractorAdapter(
-            config_port=settings_repository,
-            external_integration_port=external_integration_repository,
-            clients=ai_clients,
-            document_reader=ImportDocumentReader(
-                table_rw_adapter, PillowImageNormalizer(), PdfiumPageRenderer()
-            ),
+            settings_repository, ai_task_runner, ai_document_reader
         )
 
         transaction_labeler = TransactionLabelerAdapter(
@@ -1227,6 +1233,12 @@ class FinanzeServer:
         )
         set_instrument_exposure = SetInstrumentExposureImpl(
             instrument_repository, position_repository
+        )
+        suggest_instrument_exposure = SuggestInstrumentExposureImpl(
+            position_repository,
+            AIInstrumentExposureSuggester(
+                settings_repository, ai_task_runner, ai_document_reader
+            ),
         )
         update_instrument_profiles = UpdateInstrumentProfilesImpl(
             instrument_repository,
@@ -1885,6 +1897,7 @@ class FinanzeServer:
             get_commodity_price_uc=get_commodity_price,
             get_portfolio_exposure_uc=get_portfolio_exposure,
             set_instrument_exposure_uc=set_instrument_exposure,
+            suggest_instrument_exposure_uc=suggest_instrument_exposure,
             update_instrument_profiles_uc=update_instrument_profiles,
             save_alternative_valuation_uc=save_alternative_valuation,
             delete_alternative_valuation_uc=delete_alternative_valuation,

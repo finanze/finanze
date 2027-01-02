@@ -105,6 +105,7 @@ def _model(
     max_input_tokens: int | None = 1_000_000,
     lifecycle: str = "active",
     with_capabilities: bool = True,
+    web_search: bool = False,
 ) -> dict:
     capabilities = None
     if with_capabilities:
@@ -116,6 +117,7 @@ def _model(
             },
             "image_input": {"supported": image},
             "pdf_input": {"supported": pdf},
+            "server_tools": {"web_search": {"supported": web_search}},
             "structured_outputs": {"supported": structured},
             "thinking": {"supported": True, "types": {"adaptive": {"supported": True}}},
         }
@@ -530,6 +532,48 @@ class TestAnthropicClientGenerate:
                 "format": {"type": "json_schema", "schema": SCHEMA.schema}
             },
         }
+
+    @pytest.mark.asyncio
+    async def test_searches_the_web_and_keeps_only_the_answer(self):
+        searched = [
+            {
+                "type": "content_block_start",
+                "index": 2,
+                "content_block": {"type": "server_tool_use", "name": "web_search"},
+            },
+            {
+                "type": "content_block_start",
+                "index": 3,
+                "content_block": {"type": "web_search_tool_result", "content": []},
+            },
+        ]
+        said, answered = (
+            await _stream("I will look it up {").text(),
+            await _stream('{"ok": true}').text(),
+        )
+        start = said.index("event: message_delta")
+        stream = (
+            said[:start]
+            + _sse(*searched)
+            + answered.replace('"index": 1', '"index": 4')
+        )
+        client = _generation_client(
+            _response(200, text=stream), model=_model(web_search=True)
+        )
+
+        result = await client.generate(_request(web_searches=5), CREDENTIALS)
+
+        assert _sent(client, 1)[2]["json"]["tools"] == [
+            {"type": "web_search_20250305", "name": "web_search", "max_uses": 5}
+        ]
+        assert result.text == '{"ok": true}'
+
+    @pytest.mark.parametrize("supported", [True, False])
+    @pytest.mark.asyncio
+    async def test_the_model_tells_whether_it_searches(self, supported):
+        client = _client(_response(200, _model(web_search=supported)))
+        model = await client.get_model(MODEL, CREDENTIALS)
+        assert (AIModelCapability.WEB_SEARCH in model.capabilities) is supported
 
     @pytest.mark.asyncio
     async def test_max_tokens_never_exceeds_the_model_limit(self):

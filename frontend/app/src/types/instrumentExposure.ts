@@ -1,3 +1,5 @@
+import type { AIProviderEntry } from "./ai"
+
 export type ExposureDimension = "REGION" | "SECTOR"
 
 export const REGIONS = [
@@ -59,12 +61,29 @@ export type ExposureSource =
   | "FINANCIAL_TIMES"
   | "EXTRAETF"
   | "JUSTETF"
+  | "AI"
+
+/** Where the figures of an AI come from: of the instrument itself, of the
+ * index it follows, or worked out. */
+export type ExposureBasis = "PUBLISHED" | "INDEX" | "ESTIMATE"
+
+export interface AIExposureOrigin {
+  basis: ExposureBasis
+  provider: string
+  model: string
+  /** The month of the figures, as YYYY-MM. */
+  as_of: string | null
+  links: string[]
+}
 
 export interface InstrumentExposure {
   dimension: ExposureDimension
   weights: ExposureWeights
   source: ExposureSource
   updated_at: string
+  /** Whether it stays whatever is found later. */
+  manual: boolean
+  ai: AIExposureOrigin | null
 }
 
 export type InstrumentKind =
@@ -79,6 +98,8 @@ export interface ExposureHolding {
   code: string | null
   ticker: string | null
   issuer: string | null
+  /** Whether its entity links to a document about it. */
+  has_sheet: boolean
   region: InstrumentExposure | null
   sector: InstrumentExposure | null
 }
@@ -94,6 +115,30 @@ export interface SetInstrumentExposureRequest {
   dimension: ExposureDimension
   /** Null to go back to what was found. */
   weights: ExposureWeights | null
+  /** When it is what an AI proposed, as it was. */
+  ai?: AIExposureOrigin
+}
+
+export interface ExposureSuggestionRequest {
+  key: string
+  /** Null to go through the models of the settings in their order. */
+  model: AIProviderEntry | null
+  webSearch: boolean
+  /** Whether to read the document its entity links to. */
+  entitySheet: boolean
+  document?: File | null
+  instructions?: string
+}
+
+/** What an AI proposes. Nothing of it is kept until the user accepts it. */
+export interface ExposureSuggestion {
+  key: string
+  provider: string
+  model: string
+  web_searched: boolean
+  document_read: boolean
+  region: InstrumentExposure | null
+  sector: InstrumentExposure | null
 }
 
 export interface InstrumentProfilesUpdate {

@@ -55,7 +55,12 @@ class YFinanceClient:
 
         results: list[InstrumentOverview] = []
         for _, row in df.iterrows():
-            name = row.get("shortName") or row.get("longName") or row.get("name")
+            names = map(row.get, ("shortName", "longName", "name"))
+            name = next(
+                (name for name in names if name and isinstance(name, str)), None
+            )
+            if name is None:
+                continue
             symbol = row.name
             currency = row.get("currency")
             market = row.get("exchange")

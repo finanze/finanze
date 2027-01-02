@@ -190,3 +190,67 @@ async def test_only_pence_are_turned_into_pounds(label, price):
 
     for quote in (found, info):
         assert (quote.price, quote.currency) == (Dezimal(price), "GBP")
+
+
+def _fund_chain(**answers):
+    """Each client answers what it is told, or fails with it if it is an error."""
+    adapter = InstrumentProviderAdapter(enabled_clients=[])
+    for name, answer in answers.items():
+        ask = (
+            AsyncMock(side_effect=answer)
+            if isinstance(answer, Exception)
+            else AsyncMock(return_value=answer)
+        )
+        client = AsyncMock(search=ask, lookup=ask, get_instrument_info=ask)
+        setattr(adapter, f"_{name}", client)
+    return adapter
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("finect", [[], RuntimeError()])
+async def test_funds_are_searched_in_quefondos_after_finect(finect):
+    found = [InstrumentOverview(name="Fund", type=InstrumentType.MUTUAL_FUND)]
+    adapter = _fund_chain(finect=finect, qf=found, ft=[], yf=[])
+
+    request = InstrumentDataRequest(type=InstrumentType.MUTUAL_FUND, name="Fund")
+
+    assert await adapter.lookup(request) == found
+    adapter._ft.search.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("quefondos", [[], RuntimeError()])
+async def test_fund_search_goes_on_after_quefondos(quefondos):
+    found = [InstrumentOverview(name="Fund", type=InstrumentType.MUTUAL_FUND)]
+    adapter = _fund_chain(finect=[], qf=quefondos, ft=found)
+
+    request = InstrumentDataRequest(type=InstrumentType.MUTUAL_FUND, name="Fund")
+
+    assert await adapter.lookup(request) == found
+
+
+@pytest.mark.asyncio
+async def test_etfs_are_not_searched_in_quefondos():
+    adapter = _fund_chain(finect=[], qf=[], ft=[], ee=[], yf=[], le=[])
+
+    await adapter.lookup(InstrumentDataRequest(type=InstrumentType.ETF, name="ETF"))
+
+    adapter._qf.search.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("yahoo", [None, RuntimeError()])
+async def test_the_price_of_a_fund_is_asked_to_quefondos_after_yahoo(yahoo):
+    info = InstrumentInfo(
+        name="Fund",
+        currency="EUR",
+        type=InstrumentType.MUTUAL_FUND,
+        price=Dezimal("20.26"),
+    )
+    adapter = _fund_chain(finect=RuntimeError(), yf=yahoo, qf=info, je=None, ee=None)
+
+    request = InstrumentDataRequest(type=InstrumentType.MUTUAL_FUND, isin="N5396")
+
+    assert await adapter.get_info(request) == info
+    adapter._je.get_instrument_info.assert_not_awaited()
+    adapter._ee.get_instrument_info.assert_not_awaited()

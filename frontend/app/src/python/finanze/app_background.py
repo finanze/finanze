@@ -171,7 +171,7 @@ class MobileBackgroundApp:
         inst_provider = InstrumentProviderAdapter(
             enabled_clients=(
                 (["ft"] if INCLUDE_CONNECTIONS else [])
-                + ["yf", "finect", "jeh", "tv", "ee", "le"]
+                + ["yf", "finect", "qf", "jeh", "tv", "ee", "le"]
             )
         )
         metal_history_client = MetalHistoryDatasetClient(

@@ -253,6 +253,28 @@ class TestOpenRouterClientGenerate:
         assert body["provider"] == {"order": ["openai"], "allow_fallbacks": False}
 
     @pytest.mark.asyncio
+    async def test_searches_the_web_up_to_a_limit(self):
+        client = _client((200, _completion({"content": "{}"})))
+        await client.generate(_request(web_searches=5), CREDENTIALS)
+        assert _sent(client)[2]["json"]["tools"] == [
+            {"type": "openrouter:web_search", "parameters": {"max_uses": 5}}
+        ]
+
+    @pytest.mark.parametrize(
+        "parameters, expected",
+        [(["structured_outputs", "tools"], True), (["structured_outputs"], False)],
+    )
+    @pytest.mark.asyncio
+    async def test_models_with_tools_search_the_web(self, parameters, expected):
+        data = {
+            "architecture": {"output_modalities": ["text"]},
+            "supported_parameters": parameters,
+        }
+        client = _client((200, {"data": data}))
+        model = await client.get_model("author/model", CREDENTIALS)
+        assert (AIModelCapability.WEB_SEARCH in model.capabilities) is expected
+
+    @pytest.mark.asyncio
     async def test_omits_optional_fields(self):
         client = _client((200, _completion({"content": "{}"})))
         await client.generate(_request(), CREDENTIALS)

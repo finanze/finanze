@@ -2,26 +2,48 @@
 database: what is registered, looked for, classified by hand and added up."""
 
 import asyncio
+import json
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timedelta
-from unittest.mock import AsyncMock
+from io import BytesIO
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
+import httpx
 import pytest
 import pytest_asyncio
 from dateutil.tz import tzlocal
+from quart.datastructures import FileStorage
 
+from application.ports.ai_client import AIClient
 from application.use_cases import update_instrument_profiles as update_module
 from application.use_cases.get_portfolio_exposure import GetPortfolioExposureImpl
 from application.use_cases.set_instrument_exposure import SetInstrumentExposureImpl
+from application.use_cases.suggest_instrument_exposure import (
+    SuggestInstrumentExposureImpl,
+)
 from application.use_cases.update_instrument_profiles import (
     UpdateInstrumentProfilesImpl,
+)
+from domain.ai import (
+    AIClientFeature,
+    AIGeneration,
+    AIGenerationStatus,
+    AIInputModality,
+    AIModel,
+    AIModelCapability,
+    AIReasoningEffort,
 )
 from domain.data_init import DatasourceInitContext
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import (
+    AIProviderError,
+    AIProviderErrorCode,
     ExecutionConflict,
+    TooManyRequests,
 )
+from domain.external_integration import ExternalIntegrationId
 from domain.global_position import (
     AssetType,
     EquityType,
@@ -42,11 +64,21 @@ from domain.instrument_exposure import (
     Sector,
 )
 from domain.native_entities import F24, IBKR
+from domain.settings import AIConfig, AIProviderEntry, PartialSettings
+from infrastructure.ai.ai_task_runner import AITaskRunner
+from infrastructure.ai_exposure.ai_instrument_exposure_suggester import (
+    AIInstrumentExposureSuggester,
+)
+from infrastructure.ai_import import import_document
+from infrastructure.ai_import.import_document import ImportDocumentReader
 from infrastructure.controller.config import quart
 from infrastructure.controller.exception_handler import register_exception_handlers
 from infrastructure.controller.routes.portfolio_exposure import portfolio_exposure
 from infrastructure.controller.routes.set_instrument_exposure import (
     set_instrument_exposure,
+)
+from infrastructure.controller.routes.suggest_instrument_exposure import (
+    suggest_instrument_exposure,
 )
 from infrastructure.controller.routes.update_instrument_profiles import (
     update_instrument_profiles,
@@ -106,6 +138,57 @@ def _plan(value):
     )
 
 
+AI_MODEL = ("OPENAI", "gpt-6")
+ANSWER = {
+    "assets_basis": "PUBLISHED",
+    "areas_basis": "PUBLISHED",
+    "sectors_basis": "ESTIMATE",
+    "as_of": "2026-11",
+    "sources": ["https://manager.example/fund"],
+    "assets": [{"code": "EQUITY", "weight": 90}, {"code": "CASH", "weight": 10}],
+    "areas": [{"code": "US", "weight": 60.5}, {"code": "JP", "weight": 39.5}],
+    "sectors": [{"code": "ENERGY", "weight": 100}],
+}
+ORIGIN = {
+    "basis": "PUBLISHED",
+    "provider": "OPENAI",
+    "model": "gpt-6",
+    "as_of": "2026-11",
+    "links": ["https://manager.example/fund"],
+}
+
+
+class FakeAIClient(AIClient):
+    def __init__(self):
+        self.capabilities = {
+            AIModelCapability.STRUCTURED_OUTPUT,
+            AIModelCapability.REASONING,
+            AIModelCapability.WEB_SEARCH,
+        }
+        self.modalities = {AIInputModality.TEXT}
+        self.answers = [json.dumps(ANSWER)]
+        self.status = AIGenerationStatus.COMPLETED
+        self.requests = []
+
+    async def setup(self, payload):
+        pass
+
+    def features(self):
+        return {AIClientFeature.GENERATION, AIClientFeature.ATTACHMENTS}
+
+    async def get_model(self, model_id, credentials):
+        return AIModel(
+            model_id, model_id, self.capabilities, input_modalities=self.modalities
+        )
+
+    async def generate(self, request, credentials):
+        self.requests.append(request)
+        answer = self.answers[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return AIGeneration(status=self.status, text=answer)
+
+
 class _App:
     def __init__(self, client, connection, tmp_path):
         self.connection = connection
@@ -128,6 +211,27 @@ class _App:
             self.instruments, self.positions, self.entity_port, rates
         )
 
+        self.ai = FakeAIClient()
+        self.other_ai = FakeAIClient()
+        self.integrations = AsyncMock()
+        self.integrations.get_payload.return_value = {"api_key": "k"}
+        self.config = AsyncMock()
+        self.priorities(AI_MODEL)
+        suggester = AIInstrumentExposureSuggester(
+            self.config,
+            AITaskRunner(
+                self.integrations,
+                {
+                    ExternalIntegrationId.OPENAI: self.ai,
+                    ExternalIntegrationId.ANTHROPIC: self.other_ai,
+                },
+            ),
+            ImportDocumentReader(AsyncMock()),
+        )
+        self.sheets = AsyncMock()
+        suggester._session = self.sheets
+        suggest_uc = SuggestInstrumentExposureImpl(self.positions, suggester)
+
         static_dir = tmp_path / "static"
         static_dir.mkdir()
         app = quart(static_dir)
@@ -140,6 +244,10 @@ class _App:
         @app.route(URL, methods=["PUT"])
         async def set_route():
             return await set_instrument_exposure(set_uc)
+
+        @app.route(f"{URL}/suggestion", methods=["POST"])
+        async def suggest_route():
+            return await suggest_instrument_exposure(suggest_uc)
 
         @app.route(f"{URL}/update", methods=["POST"])
         async def update_route():
@@ -187,9 +295,23 @@ class _App:
         assert response.status_code == 200
         return await response.get_json()
 
-    async def classify(self, key, dimension, weights):
+    def priorities(self, *entries):
+        self.config.load_sections.return_value = PartialSettings(
+            ai=AIConfig(providers=[AIProviderEntry(*entry) for entry in entries])
+        )
+
+    async def suggest(self, key=WORLD, file=None, **form):
+        response = await self.http.post(
+            f"{URL}/suggestion",
+            form={"key": key, **form},
+            files={"file": file} if file else None,
+        )
+        return response.status_code, await response.get_json()
+
+    async def classify(self, key, dimension, weights, ai=None):
         response = await self.http.put(
-            URL, json={"key": key, "dimension": dimension, "weights": weights}
+            URL,
+            json={"key": key, "dimension": dimension, "weights": weights, "ai": ai},
         )
         body = await response.get_json() if response.status_code != 204 else None
         return response.status_code, body and body["code"]
@@ -467,3 +589,296 @@ async def test_rejects_a_wrong_classification(app, key, dimension, weights, answ
 
     assert await app.classify(key, dimension, weights) == answer
     assert (await app.holding(APPLE))["region"] is None
+
+
+def _fund(sheet=None):
+    return replace(_plan(100), info_sheet_url=sheet, asset_type=None)
+
+
+@pytest.mark.asyncio
+async def test_an_ai_proposes_without_saving_anything(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+
+    status, suggestion = await app.suggest(webSearch="true")
+
+    assert status == 200
+    assert (suggestion["provider"], suggestion["model"]) == AI_MODEL
+    assert suggestion["web_searched"] is True
+    assert suggestion["region"]["weights"] == {
+        "UNITED_STATES": 54.45,
+        "JAPAN": 35.55,
+        "CASH": 10,
+    }
+    assert suggestion["region"]["ai"] == ORIGIN
+    assert suggestion["sector"]["weights"] == {"ENERGY": 90, "CASH": 10}
+    assert suggestion["sector"]["ai"] == {
+        **ORIGIN,
+        "basis": "ESTIMATE",
+        "as_of": None,
+    }
+    [request] = app.ai.requests
+    assert request.web_searches
+    assert request.reasoning_effort == AIReasoningEffort.MEDIUM
+    # what the user has in it is nobody's business
+    assert json.loads(request.messages[0].content.split("\n", 1)[1]) == {
+        "name": f"Name of {WORLD}",
+        "code": WORLD,
+        "kind": "ETF",
+    }
+    assert (await app.holding(WORLD))["region"] is None
+
+
+@pytest.mark.asyncio
+async def test_what_an_ai_fills_in_gives_way_to_a_source(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+    world = app.known.pop(WORLD)
+    await app.update()
+
+    saved = await app.classify(WORLD, "REGION", {"JAPAN": 100}, ORIGIN)
+    assert saved == (204, None)
+    region = (await app.holding(WORLD))["region"]
+    assert (region["source"], region["manual"]) == ("AI", False)
+    assert region["ai"] == ORIGIN
+
+    app.known[WORLD] = world
+    app.forget_when_checked()
+    await app.update()
+    region = (await app.holding(WORLD))["region"]
+    assert (region["source"], region["ai"]) == ("FINECT", None)
+
+
+@pytest.mark.asyncio
+async def test_what_an_ai_says_over_other_data_stays_until_the_user_goes_back(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+    await app.update()
+
+    await app.classify(WORLD, "REGION", {"JAPAN": 100}, ORIGIN)
+    app.forget_when_checked()
+    await app.update()
+    region = (await app.holding(WORLD))["region"]
+    assert (region["source"], region["manual"]) == ("AI", True)
+
+    await app.classify(WORLD, "REGION", None)
+    assert (await app.holding(WORLD))["region"]["source"] == "FINECT"
+
+
+@pytest.mark.asyncio
+async def test_the_user_can_remove_what_an_ai_filled_in(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+    await app.classify(WORLD, "REGION", {"JAPAN": 100}, ORIGIN)
+    await app.classify(WORLD, "REGION", {"AFRICA": 100}, ORIGIN)
+    assert (await app.holding(WORLD))["region"]["weights"] == {"AFRICA": 100}
+
+    await app.classify(WORLD, "REGION", None)
+
+    assert (await app.holding(WORLD))["region"] is None
+
+
+@pytest.mark.asyncio
+async def test_goes_to_the_next_model_when_one_fails(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+    app.priorities(AI_MODEL, ("ANTHROPIC", "claude"))
+    app.ai.answers = [AIProviderError(AIProviderErrorCode.UNAVAILABLE, "down")]
+
+    status, suggestion = await app.suggest()
+
+    assert (status, suggestion["provider"]) == (200, "ANTHROPIC")
+
+
+@pytest.mark.asyncio
+async def test_the_model_chosen_for_once_is_the_only_one_asked(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+    chosen = json.dumps({"provider": "ANTHROPIC", "model": "claude"})
+
+    _, suggestion = await app.suggest(model=chosen)
+    assert suggestion["provider"] == "ANTHROPIC"
+
+    app.other_ai.answers = [
+        AIProviderError(AIProviderErrorCode.INSUFFICIENT_FUNDS, "no money")
+    ]
+    assert await app.suggest(model=chosen) == (
+        502,
+        {"code": "AI_MODEL_FAILED", "reason": "INSUFFICIENT_FUNDS"},
+    )
+    assert app.ai.requests == []
+
+
+@pytest.mark.asyncio
+async def test_a_model_that_searches_goes_first_to_search(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+    app.priorities(AI_MODEL, ("ANTHROPIC", "claude"))
+    app.ai.capabilities = {AIModelCapability.STRUCTURED_OUTPUT}
+
+    assert (await app.suggest(webSearch="true"))[1]["provider"] == "ANTHROPIC"
+    assert (await app.suggest())[1]["provider"] == "OPENAI"
+
+    # without any, it says what it can, and not that it was published
+    app.priorities(AI_MODEL)
+    _, suggestion = await app.suggest(webSearch="true")
+    assert suggestion["web_searched"] is False
+    assert suggestion["region"]["ai"]["basis"] == "ESTIMATE"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "status", "reason"),
+    [
+        ("not json", AIGenerationStatus.COMPLETED, "INVALID_RESPONSE"),
+        ("{}", AIGenerationStatus.COMPLETED, "INVALID_RESPONSE"),
+        (
+            json.dumps({**ANSWER, "sectors": [{"code": "FOOD", "weight": 1}]}),
+            AIGenerationStatus.COMPLETED,
+            "INVALID_RESPONSE",
+        ),
+        (
+            json.dumps({**ANSWER, "areas": [{"code": "US", "weight": None}]}),
+            AIGenerationStatus.COMPLETED,
+            "INVALID_RESPONSE",
+        ),
+        (json.dumps(ANSWER), AIGenerationStatus.INCOMPLETE, "INCOMPLETE"),
+        (None, AIGenerationStatus.REFUSED, "REFUSED"),
+        (TooManyRequests(), AIGenerationStatus.COMPLETED, "RATE_LIMITED"),
+    ],
+)
+async def test_tells_why_the_model_failed(app, answer, status, reason):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+    app.ai.answers, app.ai.status = [answer], status
+
+    assert await app.suggest() == (502, {"code": "AI_MODEL_FAILED", "reason": reason})
+
+
+@pytest.mark.asyncio
+async def test_reads_the_answer_after_what_it_tells_of_its_search(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+    app.ai.answers = [f"I looked at {{two}} pages.\n{json.dumps(ANSWER)}"]
+
+    assert (await app.suggest())[0] == 200
+
+
+@pytest.mark.asyncio
+async def test_an_ai_that_knows_nothing_proposes_nothing(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+    app.ai.answers = [json.dumps({**ANSWER, "assets": [], "areas": [], "sectors": []})]
+
+    status, suggestion = await app.suggest()
+
+    assert status == 200
+    assert suggestion["region"] is suggestion["sector"] is None
+
+
+@pytest.mark.asyncio
+async def test_there_is_no_model_to_ask(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+    nobody = (422, {"code": "AI_NO_MODEL", "reason": None})
+
+    app.ai.capabilities = {AIModelCapability.DECISIONS}
+    assert await app.suggest() == nobody
+    app.priorities()
+    assert await app.suggest() == nobody
+    app.integrations.get_payload.return_value = None
+    assert await app.suggest(model=json.dumps(dict(provider="OPENAI", model="x"))) == (
+        nobody
+    )
+
+
+@pytest.mark.asyncio
+async def test_reads_the_document_of_the_user(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+
+    status, suggestion = await app.suggest(
+        file=FileStorage(BytesIO(b"Japan 100 %"), "sheet.txt"),
+        instructions="Class A",
+    )
+
+    assert (status, suggestion["document_read"]) == (200, True)
+    assert suggestion["region"]["ai"]["basis"] == "PUBLISHED"
+    prompt = app.ai.requests[0].messages[0].content
+    assert "<document>\nJapan 100 %\n</document>" in prompt
+    assert "Class A" in prompt
+
+
+@pytest.mark.asyncio
+async def test_a_picture_needs_a_model_that_sees(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+
+    def picture():
+        return FileStorage(BytesIO(b"\x89PNG\r\n\x1a\n" + bytes(20)), "sheet.png")
+
+    assert await app.suggest(file=picture()) == (
+        422,
+        {"code": "AI_VISION_UNSUPPORTED", "reason": None},
+    )
+    app.ai.modalities = {AIInputModality.TEXT, AIInputModality.IMAGE}
+    assert (await app.suggest(file=picture()))[0] == 200
+    assert len(app.ai.requests[0].messages[0].attachments) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_document_that_cannot_be_read(app):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+
+    assert await app.suggest(file=FileStorage(BytesIO(b"%PDF-broken"), "a.pdf")) == (
+        422,
+        {"code": "AI_INVALID_DOCUMENT", "reason": "UNSUPPORTED_FILE_FORMAT"},
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_sheet_of_the_entity_helps_when_it_can_be_read(app, monkeypatch):
+    await app.hold(funds=[_fund("https://bank.example/kid.pdf?apiKey=secret")])
+    assert (await app.holding(PLAN))["has_sheet"] is True
+    response = Mock(ok=True, read=AsyncMock(return_value=b"%PDF-1.4"))
+    app.sheets.get.return_value = response
+    monkeypatch.setattr(
+        import_document, "_pdf_texts", lambda _: ["At least 75 % in shares of Japan"]
+    )
+
+    _, suggestion = await app.suggest(PLAN, entitySheet="true")
+    assert suggestion["document_read"] is True
+    content = app.ai.requests[-1].messages[0].content
+    assert "At least 75 % in shares of Japan" in content
+    assert "secret" not in content
+
+    for failure in (
+        {"side_effect": httpx.ConnectError("down")},
+        {"return_value": Mock(ok=False)},
+        {"return_value": Mock(ok=True, read=AsyncMock(return_value=b"<html>"))},
+    ):
+        app.sheets.get.configure_mock(**{"side_effect": None, **failure})
+        status, suggestion = await app.suggest(PLAN, entitySheet="true")
+        assert (status, suggestion["document_read"]) == (200, False)
+
+    app.sheets.get.reset_mock()
+    await app.suggest(PLAN)
+    app.sheets.get.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("form", "status"),
+    [
+        ({"key": "NOBODY"}, 404),
+        ({"key": " "}, 400),
+        ({"model": "gpt"}, 400),
+        ({"model": "[1]"}, 400),
+        ({"model": '{"provider": "OPENAI"}'}, 400),
+        ({"instructions": "x" * 1001}, 400),
+    ],
+)
+async def test_rejects_a_wrong_suggestion_request(app, form, status):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+
+    assert (await app.suggest(**form))[0] == status
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "origin", ["AI", {"provider": "OPENAI"}, {**ORIGIN, "basis": "GUESS"}]
+)
+async def test_rejects_a_wrong_origin(app, origin):
+    await app.hold(stocks=[_stock(WORLD, 100, type=EquityType.ETF)])
+
+    assert await app.classify(WORLD, "REGION", {"JAPAN": 100}, origin) == (
+        400,
+        "INVALID_REQUEST",
+    )

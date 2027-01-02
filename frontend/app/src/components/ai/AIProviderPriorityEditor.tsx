@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { ReactNode } from "react"
 import { useNavigate } from "react-router-dom"
 import { Reorder, useDragControls } from "framer-motion"
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
-  Check,
   CheckCircle2,
   ChevronDown,
   Coins,
@@ -26,7 +24,6 @@ import {
 } from "lucide-react"
 import { useI18n } from "@/i18n"
 import { useAppContext } from "@/context/AppContext"
-import { AdaptiveLogo } from "@/components/ui/AdaptiveLogo"
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { Label as FieldLabel } from "@/components/ui/Label"
@@ -61,14 +58,19 @@ import {
   type AIProviderDetails,
   type AIProviderEntry,
 } from "@/types/ai"
+import {
+  ModelChip,
+  ProviderLogo,
+  RadioMark,
+  WebSearchChip,
+  aiEntryKey,
+  useAIProviderName,
+} from "./aiModelParts"
 
 const CUSTOM_MODEL = "__custom__"
 const LOCAL_MODELS_PROVIDER = "LOCAL_MODELS"
 const SMALL_MODEL_SIZE = 2_000_000_000
 const MODEL_SEARCH_THRESHOLD = 6
-
-export const aiEntryKey = (entry: AIProviderEntry) =>
-  JSON.stringify([entry.provider, entry.model, entry.upstreamProvider || null])
 
 export const hasDuplicateAIEntries = (entries: AIProviderEntry[]) =>
   new Set(entries.map(aiEntryKey)).size !== entries.length
@@ -94,59 +96,6 @@ const formatTokenPrice = (value: number, currency: string, locale: string) =>
     narrowSymbol: true,
     maximumFractionDigits: 3,
   })
-
-function ProviderLogo({ id, name }: { id: string; name: string }) {
-  return (
-    <AdaptiveLogo
-      src={`icons/external-integrations/${id}.png`}
-      alt={name}
-      className="flex h-5 w-5 flex-shrink-0 items-center justify-center overflow-hidden rounded"
-      imgClassName="h-5 w-5 object-contain"
-      lightBgClassName="bg-white p-0.5"
-    />
-  )
-}
-
-function RadioMark({ checked }: { checked: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors",
-        checked
-          ? "border-violet-500 bg-violet-500 text-white"
-          : "border-muted-foreground/40 bg-background",
-      )}
-    >
-      <Check
-        className={cn("h-2.5 w-2.5", !checked && "invisible")}
-        strokeWidth={3.5}
-      />
-    </span>
-  )
-}
-
-function ModelChip({
-  className,
-  title,
-  children,
-}: {
-  className: string
-  title?: string
-  children: ReactNode
-}) {
-  return (
-    <span
-      title={title}
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none",
-        className,
-      )}
-    >
-      {children}
-    </span>
-  )
-}
 
 function PriorityRow({
   entry,
@@ -274,22 +223,6 @@ function PriorityRow({
         </Button>
       </div>
     </Reorder.Item>
-  )
-}
-
-export function useAIProviderName() {
-  const { t } = useI18n()
-  const { externalIntegrations } = useAppContext()
-  return useCallback(
-    (providerId: string) => {
-      const integration = externalIntegrations.find(
-        item => item.id === providerId,
-      )
-      return integration?.family
-        ? `${getIntegrationFamilyName(t, integration.family)} - ${getIntegrationMethodName(t, providerId, integration)}`
-        : getIntegrationName(t, providerId, integration)
-    },
-    [externalIntegrations, t],
   )
 }
 
@@ -943,6 +876,7 @@ export function AIProviderPriorityEditor({
                               ineligible ||
                               images ||
                               documents ||
+                              model.web_search ||
                               !!model.size ||
                               !!model.pricing) && (
                               <span className="flex flex-wrap gap-1 pt-0.5">
@@ -969,6 +903,7 @@ export function AIProviderPriorityEditor({
                                     {t.settings.aiModalities.DOCUMENT}
                                   </ModelChip>
                                 )}
+                                {model.web_search && <WebSearchChip />}
                                 {model.loaded && (
                                   <ModelChip className="border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-400">
                                     <span className="h-1.5 w-1.5 rounded-full bg-green-500" />

@@ -10,6 +10,8 @@ from application.ports.instrument_port import InstrumentPort
 from domain.dezimal import Dezimal
 from domain.global_position import AssetType
 from domain.instrument_exposure import (
+    AIExposureOrigin,
+    ExposureBasis,
     ExposureDimension,
     ExposureSource,
     InstrumentExposure,
@@ -28,6 +30,35 @@ def _map_exposure(row) -> InstrumentExposure:
         },
         source=ExposureSource(row["source"]),
         updated_at=datetime.fromisoformat(row["updated_at"]),
+        manual=bool(row["is_manual"]),
+        ai=_map_origin(row["origin"]),
+    )
+
+
+def _map_origin(origin: Optional[str]) -> Optional[AIExposureOrigin]:
+    if not origin:
+        return None
+    data = json.loads(origin)
+    return AIExposureOrigin(
+        basis=ExposureBasis(data["basis"]),
+        provider=data["provider"],
+        model=data["model"],
+        as_of=data.get("as_of"),
+        links=data.get("links") or [],
+    )
+
+
+def _origin_json(origin: Optional[AIExposureOrigin]) -> Optional[str]:
+    if origin is None:
+        return None
+    return json.dumps(
+        {
+            "basis": origin.basis.value,
+            "provider": origin.provider,
+            "model": origin.model,
+            "as_of": origin.as_of,
+            "links": origin.links,
+        }
     )
 
 
@@ -110,15 +141,16 @@ class InstrumentRepository(InstrumentPort):
                     ),
                     exposure.source.value,
                     exposure.updated_at.isoformat(),
+                    _origin_json(exposure.ai),
                 ),
             )
 
-    async def delete_manual_exposure(
+    async def delete_chosen_exposure(
         self, instrument_id: UUID, dimension: ExposureDimension
     ):
         async with self._db_client.tx() as cursor:
             await cursor.execute(
-                InstrumentQueries.DELETE_MANUAL_EXPOSURE,
+                InstrumentQueries.DELETE_CHOSEN_EXPOSURE,
                 (str(instrument_id), dimension.value),
             )
 
