@@ -17,6 +17,7 @@ from application.use_cases.calculate_loan import CalculateLoanImpl
 from application.use_cases.calculate_rental import CalculateRentalImpl
 from application.use_cases.calculate_savings import CalculateSavingsImpl
 from application.use_cases.change_user_password import ChangeUserPasswordImpl
+from application.use_cases.change_username import ChangeUsernameImpl
 from application.use_cases.complete_external_entity_connection import (
     CompleteExternalEntityConnectionImpl,
 )
@@ -910,6 +911,7 @@ class FinanzeServer:
         change_user_password = ChangeUserPasswordImpl(
             db_manager, data_manager, settings_repository
         )
+        change_username = ChangeUsernameImpl(db_manager, data_manager)
         server_options_port = ServerDetailsAdapter(args)
         if os.getenv("ENV_FF"):
             feature_flag_port = EnvFeatureFlagAdapter()
@@ -1754,6 +1756,7 @@ class FinanzeServer:
             user_login,
             register_user,
             change_user_password,
+            change_username,
             get_available_entities,
             fetch_financial_data,
             fetch_crypto_data,

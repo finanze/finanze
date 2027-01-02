@@ -12,6 +12,7 @@ import {
   logout as apiLogout,
   signup as apiSignup,
   changePassword as apiChangePassword,
+  changeUsername as apiChangeUsername,
 } from "@/services/api"
 import { AuthResultCode, type User } from "@/types"
 import { getFeatureFlags, setFeatureFlags } from "@/context/featureFlagsStore"
@@ -34,6 +35,7 @@ interface AuthContextType {
   lastLoggedUser: string | null
   pendingRegister: boolean
   apiSessionEnabled: boolean
+  usernameChangeAllowed: boolean
   pendingPasswordChangeUser: string | null
   login: (
     username: string,
@@ -48,6 +50,7 @@ interface AuthContextType {
   guestSignup: (username: string) => Promise<boolean>
   logout: () => Promise<void>
   changePassword: (oldPassword: string, newPassword: string) => Promise<boolean>
+  changeUsername: (newUsername: string) => Promise<void>
   setIsChangingPassword: (isChanging: boolean) => void
   startPasswordChange: () => Promise<void>
   cancelPasswordChange: () => void
@@ -67,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   >(null)
   const [pendingRegister, setPendingRegister] = useState(false)
   const [apiSessionEnabled, setApiSessionEnabled] = useState(false)
+  const [usernameChangeAllowed, setUsernameChangeAllowed] = useState(false)
   const knownFlagsRef = useRef<Promise<void> | null>(null)
 
   const syncFeatureFlags = async (): Promise<void> => {
@@ -112,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: statusUser,
       pendingRegister: pending,
       apiSession,
+      usernameChangeAllowed: canChangeUsername,
     } = await checkStatus()
 
     setFeatureFlags(features)
@@ -121,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLastLoggedUser(last_logged || null)
     setPendingRegister(pending ?? false)
     setApiSessionEnabled(apiSession ?? false)
+    setUsernameChangeAllowed(canChangeUsername ?? false)
   }
 
   useEffect(() => {
@@ -277,6 +283,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const changeUsername = async (newUsername: string): Promise<void> => {
+    await apiChangeUsername({ username: newUsername })
+    setLastLoggedUser(newUsername)
+    setUser(current => current && { ...current, username: newUsername })
+  }
+
   const startPasswordChange = async (): Promise<void> => {
     if (!lastLoggedUser) {
       console.error("startPasswordChange: No lastLoggedUser available")
@@ -308,12 +320,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         lastLoggedUser,
         pendingRegister,
         apiSessionEnabled,
+        usernameChangeAllowed,
         pendingPasswordChangeUser,
         login,
         signup,
         guestSignup,
         logout,
         changePassword,
+        changeUsername,
         setIsChangingPassword,
         startPasswordChange,
         cancelPasswordChange,

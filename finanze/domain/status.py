@@ -57,3 +57,4 @@ class GlobalStatus:
     last_logged: Optional[str] = None
     pending_register: bool = False
     api_session: bool = False
+    username_change_allowed: bool = False

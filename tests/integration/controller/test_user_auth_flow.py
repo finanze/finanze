@@ -4,11 +4,13 @@ SIGNUP_URL = "/api/v1/signup"
 LOGIN_URL = "/api/v1/login"
 LOGOUT_URL = "/api/v1/logout"
 CHANGE_PASSWORD_URL = "/api/v1/change-password"
+CHANGE_USERNAME_URL = "/api/v1/change-username"
 STATUS_URL = "/api/v1/status"
 
 USERNAME = "testuser"
 PASSWORD = "securePass123"
 NEW_PASSWORD = "newPass456"
+NEW_USERNAME = "renamed"
 
 
 async def _signup(client, username=USERNAME, password=PASSWORD):
@@ -38,6 +40,10 @@ async def _change_password(
             "newPassword": new_password,
         },
     )
+
+
+async def _change_username(client, username=NEW_USERNAME):
+    return await client.post(CHANGE_USERNAME_URL, json={"username": username})
 
 
 async def _status(client):
@@ -218,6 +224,77 @@ class TestChangePassword:
         await _logout(client)
         response = await _change_password(client, old_password="wrongPassword")
         assert response.status_code == 401
+
+
+class TestChangeUsername:
+    @pytest.fixture(autouse=True)
+    def allowed(self, monkeypatch):
+        monkeypatch.setenv("ALLOW_USERNAME_CHANGE", "1")
+
+    @pytest.mark.asyncio
+    async def test_renames_and_keeps_the_data_reachable(self, client):
+        await _signup(client)
+        before = await _status(client)
+        assert before["usernameChangeAllowed"] is True
+
+        response = await _change_username(client)
+
+        assert response.status_code == 204
+        after = await _status(client)
+        assert after["status"] == "UNLOCKED"
+        assert after["user"] == {**before["user"], "username": NEW_USERNAME}
+        assert after["lastLogged"] == NEW_USERNAME
+
+        await _logout(client)
+        assert (await _login(client)).status_code == 404
+        assert (await _login(client, username=NEW_USERNAME)).status_code == 204
+        assert (await _status(client))["user"] == after["user"]
+
+    @pytest.mark.asyncio
+    async def test_returns_403_when_not_allowed(self, client, monkeypatch):
+        monkeypatch.delenv("ALLOW_USERNAME_CHANGE")
+        await _signup(client)
+
+        response = await _change_username(client)
+
+        assert response.status_code == 403
+        body = await _status(client)
+        assert body["usernameChangeAllowed"] is False
+        assert body["user"]["username"] == USERNAME
+
+    @pytest.mark.asyncio
+    async def test_returns_401_when_logged_out(self, client):
+        await _signup(client)
+        await _logout(client)
+
+        response = await _change_username(client)
+
+        assert response.status_code == 401
+        assert (await _status(client))["lastLogged"] == USERNAME
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("username", [None, "", "a", "two words"])
+    async def test_returns_400_when_username_is_not_valid(self, client, username):
+        await _signup(client)
+
+        response = await _change_username(client, username=username)
+
+        assert response.status_code == 400
+        assert (await _status(client))["user"]["username"] == USERNAME
+
+    @pytest.mark.asyncio
+    async def test_returns_409_when_another_user_has_the_name(
+        self, client, monkeypatch
+    ):
+        monkeypatch.setenv("MULTI_USER", "1")
+        await _signup(client, username=NEW_USERNAME)
+        await _logout(client)
+        await _signup(client)
+
+        response = await _change_username(client)
+
+        assert response.status_code == 409
+        assert (await _status(client))["user"]["username"] == USERNAME
 
 
 class TestStatusEndpoint:

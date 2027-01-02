@@ -8,6 +8,7 @@ from infrastructure.controller.routes.register_user import register_user
 from infrastructure.controller.routes.user_login import user_login
 from infrastructure.controller.routes.logout import logout
 from infrastructure.controller.routes.change_user_password import change_user_password
+from infrastructure.controller.routes.change_username import change_username
 from infrastructure.controller.routes.get_status import status
 from infrastructure.controller.routes.get_settings import get_settings
 from infrastructure.controller.routes.update_settings import update_settings
@@ -153,6 +154,7 @@ from application.use_cases.register_user import RegisterUserImpl
 from application.use_cases.user_login import UserLoginImpl
 from application.use_cases.user_logout import UserLogoutImpl
 from application.use_cases.change_user_password import ChangeUserPasswordImpl
+from application.use_cases.change_username import ChangeUsernameImpl
 from application.use_cases.get_status import GetStatusImpl
 from application.use_cases.get_settings import GetSettingsImpl
 from application.use_cases.update_settings import UpdateSettingsImpl
@@ -337,6 +339,7 @@ async def app(tmp_path):
         db_manager, config_loader, sheets_initiator, cloud_register
     )
     change_password_uc = ChangeUserPasswordImpl(db_manager, data_manager, config_loader)
+    change_username_uc = ChangeUsernameImpl(db_manager, data_manager)
     get_status_uc = GetStatusImpl(
         db_manager, data_manager, server_details_port, feature_flag_port
     )
@@ -589,6 +592,10 @@ async def app(tmp_path):
     @test_app.route("/api/v1/change-password", methods=["POST"])
     async def change_password_route():
         return await change_user_password(change_password_uc)
+
+    @test_app.route("/api/v1/change-username", methods=["POST"])
+    async def change_username_route():
+        return await change_username(change_username_uc)
 
     @test_app.route("/api/v1/status", methods=["GET"])
     async def get_status_route():

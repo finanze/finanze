@@ -30,6 +30,7 @@ import {
   User,
   LogOut,
   KeyRound,
+  UserPen,
   Scale,
   ExternalLink,
   Zap,
@@ -54,6 +55,7 @@ import {
 } from "@/utils/autoRefreshUtils"
 import { copyToClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
+import { ChangeUsernameDialog } from "@/components/auth/ChangeUsernameDialog"
 import { PrivacyCard } from "@/components/settings/PrivacyCard"
 import { AccountExclusionsEditor } from "@/components/settings/AccountExclusionsEditor"
 import { IntervalField } from "@/components/settings/IntervalField"
@@ -124,7 +126,8 @@ export function GeneralTab() {
     saveSettings,
     entities,
   } = useAppContext()
-  const { user, logout, startPasswordChange } = useAuth()
+  const { user, logout, startPasswordChange, usernameChangeAllowed } = useAuth()
+  const [isChangingUsername, setIsChangingUsername] = useState(false)
 
   const [settings, setSettings] = useState<AppSettings>(storedSettings)
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1165,7 +1168,7 @@ export function GeneralTab() {
             <CardDescription>{t.settings.userDescription}</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-4">
               <Button
                 variant="outline"
                 className="justify-start"
@@ -1174,6 +1177,16 @@ export function GeneralTab() {
                 <KeyRound className="mr-2 h-4 w-4" />
                 {t.login.changePassword}
               </Button>
+              {usernameChangeAllowed && (
+                <Button
+                  variant="outline"
+                  className="justify-start"
+                  onClick={() => setIsChangingUsername(true)}
+                >
+                  <UserPen className="mr-2 h-4 w-4" />
+                  {t.login.changeUsername}
+                </Button>
+              )}
               <Button
                 variant="outline"
                 className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 justify-start"
@@ -1258,6 +1271,10 @@ export function GeneralTab() {
           by marcosav
         </p>
       </div>
+      <ChangeUsernameDialog
+        isOpen={isChangingUsername}
+        onClose={() => setIsChangingUsername(false)}
+      />
     </>
   )
 }

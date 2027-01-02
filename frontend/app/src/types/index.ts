@@ -198,6 +198,10 @@ export interface ChangePasswordRequest {
   newPassword: string
 }
 
+export interface ChangeUsernameRequest {
+  username: string
+}
+
 export interface User {
   id: string
   username: string
@@ -307,6 +311,7 @@ export interface StatusResponse {
   lastLogged?: string | null
   pendingRegister?: boolean
   apiSession?: boolean
+  usernameChangeAllowed?: boolean
   user?: User | null
   server: {
     version: string
