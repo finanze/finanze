@@ -26,14 +26,16 @@ class InstrumentPort(metaclass=abc.ABCMeta):
 
     @abc.abstractmethod
     async def save_exposure(self, instrument_id: UUID, exposure: InstrumentExposure):
-        """Replaces the one it had in that dimension. The one the user gave and
+        """Replaces the one it had in that dimension. The one the user chose and
         the one that was found are kept apart."""
         raise NotImplementedError
 
     @abc.abstractmethod
-    async def delete_manual_exposure(
+    async def delete_chosen_exposure(
         self, instrument_id: UUID, dimension: ExposureDimension
     ):
+        """Forgets what the user said or accepted from an AI, to go back to what
+        the sources tell."""
         raise NotImplementedError
 
     @abc.abstractmethod

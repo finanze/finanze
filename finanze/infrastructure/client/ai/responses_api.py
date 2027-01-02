@@ -2,6 +2,8 @@ import json
 
 from domain.ai import AIGeneration, AIGenerationStatus, AIUsage
 
+WEB_SEARCH_TOOL = {"type": "web_search"}
+
 
 def parse_response_output(response: dict) -> AIGeneration:
     texts, refusals = [], []

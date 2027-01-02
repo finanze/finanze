@@ -1935,6 +1935,8 @@
     "aiModalities": {
       "IMAGE": "Bilder",
       "DOCUMENT": "PDF",
+      "WEB_SEARCH": "Web",
+      "webSearchHint": "Kann im Internet suchen",
       "notEligible": "Für diese Aufgabe nicht geeignet"
     }
   },
@@ -2243,7 +2245,89 @@
     "sources": {
       "manual": "Von dir angegeben",
       "ENTITY": "Nach der Anlageart, die dein Anbieter angibt",
-      "found": "Laut {source}, {date}"
+      "found": "Laut {source}, {date}",
+      "ai": "Mit KI ausgefüllt ({model})"
+    },
+    "ai": {
+      "fill": "Mit KI ausfüllen",
+      "asking": "Suche läuft…",
+      "askingHint": "Das kann ein paar Minuten dauern. Wenn du das Fenster schließt, sagen wir dir Bescheid.",
+      "reviewTitle": "Vorschläge prüfen",
+      "review": "Prüfen",
+      "ready": "Die KI hat Vorschläge für deine Anlagen",
+      "allFailed": "Die KI konnte die Daten deiner Anlagen nicht suchen",
+      "filled": "Mit KI ausgefüllt",
+      "model": "Modell, nur für dieses Mal",
+      "webSearch": "Im Internet suchen",
+      "webSearchHint": "Viel zuverlässiger, aber langsamer und teurer.",
+      "modelWithoutWeb": "Dieses Modell kann nicht im Internet suchen.",
+      "modelsWithoutWeb": "Keines deiner Modelle kann im Internet suchen.",
+      "entitySheet": "Dokument deiner Bank lesen",
+      "entitySheetHint": "Öffnet den Link deiner Bank. Meist steht dort, worin investiert wird, nicht immer die Zahlen.",
+      "entitySheetsHint": "{count} der ausgewählten haben eines.",
+      "addDocument": "PDF oder Screenshot hinzufügen",
+      "removeDocument": "Dokument entfernen",
+      "documentHint": "Zum Beispiel das Monatsblatt der Fondsgesellschaft: Das ist am genauesten.",
+      "note": "Hinweis hinzufügen",
+      "notePlaceholder": "z. B. Bildet den MSCI World ab",
+      "privacy": "Gesendet werden nur Name, Kennnummer, Fondsgesellschaft und was du hier hinzufügst oder aktivierst. Nie, wie viel du hast.",
+      "whatToFill": "Was ausgefüllt wird",
+      "ask": "Suchen",
+      "askFor": "{count} suchen",
+      "proposedBy": "Vorgeschlagen von {model}. Du kannst es vor dem Speichern korrigieren.",
+      "nothingFound": "Die KI hat nichts gefunden. Füge das Datenblatt der Fondsgesellschaft hinzu.",
+      "proposed": "Prüfe den Vorschlag vor dem Speichern.",
+      "withoutWeb": "Es wurde nicht im Internet gesucht, weil das antwortende Modell das nicht kann.",
+      "incomplete": "Unvollständig",
+      "all": "Alle",
+      "markAll": "Alle auswählen",
+      "unmarkAll": "Auswahl aufheben",
+      "progress": "{ready} von {count} fertig",
+      "stop": "Stoppen",
+      "now": "Jetzt: {weights}",
+      "published": "Veröffentlicht",
+      "estimated": "Geschätzt",
+      "estimatedHint": "Es gibt keine vollständigen veröffentlichten Zahlen. Die KI berechnet sie und kann sich irren.",
+      "noResult": "Ohne Ergebnis",
+      "saveChosen": "{count} speichern",
+      "proposedOnly": {
+        "REGION": "Die KI hat nur die Region gefunden. Prüfe sie vor dem Speichern.",
+        "SECTOR": "Die KI hat nur den Sektor gefunden. Prüfe ihn vor dem Speichern."
+      },
+      "basis": {
+        "PUBLISHED": "Veröffentlicht",
+        "INDEX": "Vom Index",
+        "ESTIMATE": "Geschätzt"
+      },
+      "basisHints": {
+        "PUBLISHED": "Veröffentlichte Zahlen dieser Anlage",
+        "INDEX": "Veröffentlichte Zahlen des Index, dem sie folgt",
+        "ESTIMATE": "Von der KI berechnet"
+      },
+      "status": {
+        "waiting": "Wartet",
+        "asking": "Suche läuft",
+        "done": "Fertig",
+        "failed": "Keine Antwort"
+      },
+      "descriptions": {
+        "choose": "Sucht fehlende Regionen und Sektoren oder sucht sie neu. Nichts wird ohne deine Prüfung gespeichert.",
+        "review": "Gespeichert wird nur, was du auswählst. Der Rest wird verworfen."
+      },
+      "errors": {
+        "AI_NO_MODEL": "Keines deiner KI-Modelle kann das. Wähle ein anderes oder verbinde eines.",
+        "AI_VISION_UNSUPPORTED": "Dieses Modell kann keine Bilder oder gescannten Dokumente lesen. Wähle ein anderes.",
+        "AI_INVALID_DOCUMENT": "Das Dokument konnte nicht gelesen werden. Versuche es mit einem PDF oder Screenshot.",
+        "INVALID_CREDENTIALS": "Der KI-Anbieter hat die Verbindung abgelehnt. Prüfe sie unter Integrationen.",
+        "REAUTHENTICATION_REQUIRED": "Die Sitzung beim KI-Anbieter ist abgelaufen. Melde dich unter Integrationen neu an.",
+        "INSUFFICIENT_FUNDS": "Beim KI-Anbieter ist kein Guthaben mehr.",
+        "RATE_LIMITED": "Du hast das Nutzungslimit des KI-Anbieters erreicht. Versuche es später.",
+        "MODEL_NOT_FOUND": "Dieses Modell ist nicht mehr verfügbar. Wähle ein anderes.",
+        "REFUSED": "Das Modell wollte nicht antworten. Versuche ein anderes.",
+        "INCOMPLETE": "Das Modell hat die Antwort nicht beendet. Versuche es noch einmal oder mit einem anderen.",
+        "INVALID_RESPONSE": "Das Modell hat keine gültigen Daten geliefert. Versuche ein anderes.",
+        "other": "Das Modell hat nicht geantwortet. Versuche es noch einmal oder mit einem anderen."
+      }
     },
     "editor": {
       "add": {
@@ -5869,5 +5953,16 @@
     "syncedBadge": "Synchronisiert",
     "manualBadge": "Manuell",
     "previewLabel": "Neuer Kontostand"
+  },
+  "aiModelPicker": {
+    "automatic": "Automatisch",
+    "automaticHint": "Deine Modelle aus den Einstellungen, der Reihe nach: Fällt eines aus, antwortet das nächste.",
+    "choose": "Modell wählen",
+    "noAutomatic": "Du hast in den Einstellungen noch keine Modelle gewählt",
+    "noProviders": "Verbinde einen KI-Anbieter, um diese Option zu nutzen.",
+    "connect": "KI verbinden",
+    "loadError": "Die KI-Anbieter konnten nicht geladen werden",
+    "otherModel": "ID eines anderen Modells",
+    "use": "Verwenden"
   }
 }

@@ -38,6 +38,7 @@ def _to_catalog_model(
             if model.input_modalities is not None
             else None
         ),
+        web_search=AIModelCapability.WEB_SEARCH in capabilities,
         eligible=supports_task(capabilities, task) if task else None,
     )
 

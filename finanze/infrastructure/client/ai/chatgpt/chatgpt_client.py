@@ -39,6 +39,7 @@ from infrastructure.client.ai.http_ai_client import HttpAIClient
 from infrastructure.client.ai.input_modalities import parse_input_modalities
 from infrastructure.client.ai.reasoning_levels import pick_reasoning_level
 from infrastructure.client.ai.responses_api import (
+    WEB_SEARCH_TOOL,
     parse_response_output,
     parse_stream_events,
 )
@@ -132,7 +133,7 @@ def _parse_models(data) -> list[ChatGPTModelEntry]:
 
 
 def _to_model(entry: ChatGPTModelEntry) -> AIModel:
-    capabilities = {AIModelCapability.STRUCTURED_OUTPUT}
+    capabilities = {AIModelCapability.STRUCTURED_OUTPUT, AIModelCapability.WEB_SEARCH}
     if entry.efforts:
         capabilities.add(AIModelCapability.REASONING)
     return AIModel(
@@ -303,7 +304,17 @@ class ChatGPTClient(HttpAIClient, OAuthConnectableIntegration):
         if effort:
             body["reasoning"] = {"effort": effort}
 
-        response = await self._request("POST", "/responses", credentials, json=body)
+        if request.web_searches:
+            # this route does not accept a limit of searches
+            body["tools"] = [WEB_SEARCH_TOOL]
+
+        response = await self._request(
+            "POST",
+            "/responses",
+            credentials,
+            json=body,
+            timeout=self._generation_timeout(request),
+        )
         if not response.ok:
             raise await self._response_error(response, credentials)
         return self._stream_result(await response.text(), credentials)

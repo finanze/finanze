@@ -1,6 +1,7 @@
 export enum AITask {
   LABELING = "LABELING",
   IMPORTING = "IMPORTING",
+  INSTRUMENT_DATA = "INSTRUMENT_DATA",
 }
 
 export enum AIInputModality {
@@ -36,6 +37,7 @@ export interface AICatalogModel {
   load_failed?: boolean
   pricing?: AIModelPricing | null
   input_modalities?: AIInputModality[] | null
+  web_search?: boolean
   eligible?: boolean | null
 }
 
@@ -62,6 +64,7 @@ export enum AIModelCapability {
   TEMPERATURE = "TEMPERATURE",
   REASONING = "REASONING",
   DECISIONS = "DECISIONS",
+  WEB_SEARCH = "WEB_SEARCH",
 }
 
 export interface AIModelValidation {

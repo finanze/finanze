@@ -128,6 +128,7 @@ class TestOpenAIClientGetModel:
         assert model.capabilities == {
             AIModelCapability.STRUCTURED_OUTPUT,
             AIModelCapability.DECISIONS,
+            AIModelCapability.WEB_SEARCH,
         }
         assert _sent(client)[1] == "https://api.openai.com/v1/models/gpt-6-luna"
         method, url, kwargs = _sent(client, 1)
@@ -146,7 +147,25 @@ class TestOpenAIClientGetModel:
             (status, {"error": {"message": "Model not supported"}}),
         )
         model = await client.get_model("gpt-6", CREDENTIALS)
-        assert model.capabilities == {AIModelCapability.STRUCTURED_OUTPUT}
+        assert model.capabilities == {
+            AIModelCapability.STRUCTURED_OUTPUT,
+            AIModelCapability.WEB_SEARCH,
+        }
+
+    @pytest.mark.parametrize(
+        "model_id, expected",
+        [
+            ("gpt-5-mini", True),
+            ("gpt-10", True),
+            ("gpt-4.1-nano", False),
+            ("o1", False),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_only_recent_models_search_the_web(self, model_id, expected):
+        client = _client((200, {"id": model_id}), (400, {"error": {}}))
+        model = await client.get_model(model_id, CREDENTIALS)
+        assert (AIModelCapability.WEB_SEARCH in model.capabilities) is expected
 
     @pytest.mark.asyncio
     async def test_decisions_probe_quota_error_is_raised(self):
@@ -252,6 +271,17 @@ class TestOpenAIClientGenerate:
             "reasoning": {"effort": "none"},
             "max_output_tokens": 200,
         }
+
+    @pytest.mark.asyncio
+    async def test_searches_the_web_up_to_a_limit(self):
+        client = _client((200, _output(_text("{}"))), (200, _output(_text("{}"))))
+        await client.generate(_request(web_searches=5), CREDENTIALS)
+        await client.generate(_request(), CREDENTIALS)
+        searching, offline = _sent(client)[2], _sent(client, 1)[2]
+        assert searching["json"]["tools"] == [{"type": "web_search"}]
+        assert searching["json"]["max_tool_calls"] == 5
+        assert searching["timeout"] > offline["timeout"]
+        assert not {"tools", "max_tool_calls"} & set(offline["json"])
 
     @pytest.mark.asyncio
     async def test_sends_temperature_only_when_given(self):

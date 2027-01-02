@@ -130,6 +130,7 @@ from domain.use_cases.update_settings import UpdateSettings
 from domain.use_cases.update_telemetry_consent import UpdateTelemetryConsent
 from domain.use_cases.update_template import UpdateTemplate
 from domain.use_cases.set_instrument_exposure import SetInstrumentExposure
+from domain.use_cases.suggest_instrument_exposure import SuggestInstrumentExposure
 from domain.use_cases.update_instrument_profiles import UpdateInstrumentProfiles
 from domain.use_cases.update_tracked_quotes import UpdateTrackedQuotes
 from domain.use_cases.update_tracked_loans import UpdateTrackedLoans
@@ -401,6 +402,9 @@ from infrastructure.controller.routes.portfolio_exposure import portfolio_exposu
 from infrastructure.controller.routes.set_instrument_exposure import (
     set_instrument_exposure,
 )
+from infrastructure.controller.routes.suggest_instrument_exposure import (
+    suggest_instrument_exposure,
+)
 from infrastructure.controller.routes.update_instrument_profiles import (
     update_instrument_profiles,
 )
@@ -563,6 +567,7 @@ async def register_routes(
     get_commodity_price_uc: GetCommodityPrice,
     get_portfolio_exposure_uc: GetPortfolioExposure,
     set_instrument_exposure_uc: SetInstrumentExposure,
+    suggest_instrument_exposure_uc: SuggestInstrumentExposure,
     update_instrument_profiles_uc: UpdateInstrumentProfiles,
     save_alternative_valuation_uc: SaveAlternativeValuation,
     delete_alternative_valuation_uc: DeleteAlternativeValuation,
@@ -1066,6 +1071,10 @@ async def register_routes(
     @app.route("/api/v1/assets/instruments/exposure", methods=["PUT"])
     async def set_instrument_exposure_route():
         return await set_instrument_exposure(set_instrument_exposure_uc)
+
+    @app.route("/api/v1/assets/instruments/exposure/suggestion", methods=["POST"])
+    async def suggest_instrument_exposure_route():
+        return await suggest_instrument_exposure(suggest_instrument_exposure_uc)
 
     @app.route("/api/v1/assets/instruments/exposure/update", methods=["POST"])
     async def update_instrument_profiles_route():

@@ -41,6 +41,7 @@ MAX_MODEL_PAGES = 5
 MODEL_TTL_SECONDS = 600
 MAX_RETRY_AFTER_SECONDS = 60
 MAX_ERROR_DETAIL_LENGTH = 300
+WEB_SEARCH_TOOL = "web_search_20250305"
 WORKSPACE_HEADER = "anthropic-workspace-id"
 ADMIN_KEY_PREFIX = "sk-ant-admin"
 IMAGE_MEDIA_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
@@ -137,6 +138,8 @@ def _parse_model(data) -> Optional[_ModelInfo]:
         model_capabilities.add(AIModelCapability.STRUCTURED_OUTPUT)
     if efforts:
         model_capabilities.add(AIModelCapability.REASONING)
+    if _supported(capabilities, "server_tools", "web_search"):
+        model_capabilities.add(AIModelCapability.WEB_SEARCH)
     return _ModelInfo(
         model=AIModel(
             id=model_id,
@@ -459,7 +462,22 @@ class AnthropicClient(HttpAIClient):
         if output_config:
             body["output_config"] = output_config
 
-        response = await self._request("POST", "/messages", credentials, json=body)
+        if request.web_searches:
+            body["tools"] = [
+                {
+                    "type": WEB_SEARCH_TOOL,
+                    "name": "web_search",
+                    "max_uses": request.web_searches,
+                }
+            ]
+
+        response = await self._request(
+            "POST",
+            "/messages",
+            credentials,
+            json=body,
+            timeout=self._generation_timeout(request),
+        )
         try:
             await self._check(response)
         except AIProviderError as e:
@@ -610,6 +628,9 @@ class AnthropicClient(HttpAIClient):
                 if isinstance(index, int) and isinstance(block, dict):
                     if block.get("type") == "text":
                         texts[index] = [_text_value(block.get("text"))]
+                    elif block.get("type") == "web_search_tool_result":
+                        # what it said until then was about its searches
+                        texts.clear()
             elif kind == "content_block_delta":
                 delta = event.get("delta")
                 parts = texts.get(index) if isinstance(index, int) else None

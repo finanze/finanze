@@ -3,7 +3,7 @@ import logging
 from typing import Optional
 
 from application.ports.ai_client import AIClient
-from domain.ai import AIReasoningEffort
+from domain.ai import AIGenerationRequest, AIReasoningEffort
 from domain.dezimal import Dezimal
 from domain.exception.exceptions import (
     AIProviderError,
@@ -36,6 +36,7 @@ class HttpAIClient(AIClient):
     PROVIDER_NAME = "AI provider"
     BASE_URL = ""
     REQUEST_TIMEOUT_SECONDS = 90.0
+    WEB_SEARCH_TIMEOUT_SECONDS = 240.0
     MAX_RETRIES = 3
     BACKOFF_SECONDS = 1.0
     RETRYABLE_STATUSES: tuple[int, ...] = (429, 500, 502, 503)
@@ -63,6 +64,13 @@ class HttpAIClient(AIClient):
 
     def _retry_delay(self, response: HttpResponse, attempt: int) -> float:
         return self.BACKOFF_SECONDS * (2 ** (attempt - 1))
+
+    def _generation_timeout(self, request: AIGenerationRequest) -> float:
+        return (
+            self.WEB_SEARCH_TIMEOUT_SECONDS
+            if request.web_searches
+            else self.REQUEST_TIMEOUT_SECONDS
+        )
 
     async def _request(
         self,

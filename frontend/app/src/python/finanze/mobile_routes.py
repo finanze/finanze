@@ -710,6 +710,13 @@ def setup_lazy_routes(router: "Router", lazy: "LazyComponents") -> None:
             lz.set_instrument_exposure,
         ),
         (
+            "POST",
+            "/api/v1/assets/instruments/exposure/suggestion",
+            "suggest_instrument_exposure",
+            "suggest_instrument_exposure",
+            lz.suggest_instrument_exposure,
+        ),
+        (
             "GET",
             "/api/v1/assets/commodities/price",
             "commodity_price",

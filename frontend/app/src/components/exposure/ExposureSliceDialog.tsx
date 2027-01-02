@@ -15,7 +15,12 @@ import {
   type ExposureCode,
   type ExposureDimension,
 } from "@/types/instrumentExposure"
-import type { ExposureByKey, ExposurePart } from "@/utils/instrumentExposure"
+import {
+  incompleteDimensions,
+  type ExposureByKey,
+  type ExposurePart,
+} from "@/utils/instrumentExposure"
+import { AIFillButton } from "./AIFillButton"
 import { shareText } from "./exposureText"
 import { ExposureMark } from "./ExposureMark"
 import { HoldingLogo } from "./HoldingLogo"
@@ -46,6 +51,12 @@ export function ExposureSliceDialog({
 }: ExposureSliceDialogProps) {
   const { t, locale } = useI18n()
   const total = parts.reduce((sum, part) => sum + part.value, 0)
+  const fillable = parts.flatMap(({ key }) => {
+    const holding = byKey.get(key)
+    return holding && incompleteDimensions(holding).includes(dimension)
+      ? [key]
+      : []
+  })
 
   return (
     <Card className={DIALOG_CARD_CLASS} data-testid="exposure-slice">
@@ -77,9 +88,14 @@ export function ExposureSliceDialog({
       </CardHeader>
       <CardContent className={cn("space-y-3 px-0", DIALOG_BODY_CLASS)}>
         {code === UNKNOWN_EXPOSURE && (
-          <p className="px-6 text-sm text-muted-foreground">
-            {t.exposure.classify[dimension]}
-          </p>
+          <div className="space-y-3 px-6">
+            <p className="text-sm text-muted-foreground">
+              {t.exposure.classify[dimension]}
+            </p>
+            {fillable.length > 0 && (
+              <AIFillButton request={{ keys: fillable }} onOpen={onClose} />
+            )}
+          </div>
         )}
         <ul className="divide-y divide-border/50">
           {parts.map(part => {

@@ -1,14 +1,22 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-import { exposures, holding, known, resetExposures } from "./setup"
+import {
+  exposures,
+  holding,
+  known,
+  resetExposures,
+  WithSuggestions,
+} from "./setup"
 import { InstrumentExposureSettings } from "@/components/exposure/InstrumentExposureSettings"
 import en from "@/i18n/locales/en.json"
 
 const copy = en.exposure.settings
 
 const open = () =>
-  render(<InstrumentExposureSettings expanded onToggle={() => {}} />)
+  render(<InstrumentExposureSettings expanded onToggle={() => {}} />, {
+    wrapper: WithSuggestions,
+  })
 
 const names = () =>
   screen

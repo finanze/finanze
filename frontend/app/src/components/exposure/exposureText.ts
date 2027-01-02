@@ -4,6 +4,7 @@ import {
   formatPercentage,
   formatPercentTick,
 } from "@/lib/formatters"
+import type { SuggestionError } from "@/context/ExposureSuggestionsContext"
 import type {
   ExposureCode,
   ExposureHolding,
@@ -11,7 +12,7 @@ import type {
   ExposureWeights,
   InstrumentExposure,
 } from "@/types/instrumentExposure"
-import { sumWeights } from "@/utils/instrumentExposure"
+import { roundedWeights, sumWeights } from "@/utils/instrumentExposure"
 
 const SOURCE_NAMES: Partial<Record<ExposureSource, string>> = {
   FINANCE_DATABASE: "FinanceDatabase",
@@ -40,12 +41,43 @@ export function sourceText(
   locale: Locale,
   exposure: InstrumentExposure,
 ): string {
-  const { manual, ENTITY, found } = t.exposure.sources
+  const { manual, ENTITY, found, ai } = t.exposure.sources
   if (exposure.source === "MANUAL") return manual
+  if (exposure.source === "AI") {
+    return ai.replace("{model}", exposure.ai?.model ?? "")
+  }
   if (exposure.source === "ENTITY") return ENTITY
   return found
     .replace("{source}", SOURCE_NAMES[exposure.source] ?? exposure.source)
     .replace("{date}", formatDate(exposure.updated_at, locale))
+}
+
+/** Its largest parts. */
+export function partsText(
+  t: Translations,
+  locale: Locale,
+  weights: ExposureWeights,
+  count: number,
+): string {
+  const parts = roundedWeights(weights)
+  const shown = parts
+    .slice(0, count)
+    .map(
+      ([code, weight]) =>
+        `${t.exposure.codes[code]} ${formatPercentTick(weight / 100, locale)}`,
+    )
+  return shown.join(", ") + (parts.length > count ? "…" : "")
+}
+
+export function suggestionErrorText(
+  t: Translations,
+  { code, reason }: SuggestionError,
+): string {
+  if (reason === "AI_FILE_TOO_LARGE") return t.errors.AI_FILE_TOO_LARGE
+  const errors: Record<string, string> = t.exposure.ai.errors
+  return (
+    errors[(code === "AI_MODEL_FAILED" ? reason : code) ?? ""] ?? errors.other
+  )
 }
 
 /** Its largest part and how many others there are, or null when unknown. */

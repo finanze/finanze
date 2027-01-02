@@ -136,6 +136,8 @@ import type {
   SavedCalculationRequest,
 } from "../types/savedCalculation"
 import type {
+  ExposureSuggestion,
+  ExposureSuggestionRequest,
   InstrumentProfilesUpdate,
   PortfolioExposure,
   SetInstrumentExposureRequest,
@@ -985,6 +987,28 @@ export async function setInstrumentExposure(
   request: SetInstrumentExposureRequest,
 ): Promise<void> {
   await (await getApiClient()).put("/assets/instruments/exposure", request)
+}
+
+/** Asks an AI for the regions and sectors of an instrument, which are not saved. */
+export async function suggestInstrumentExposure({
+  key,
+  model,
+  webSearch,
+  entitySheet,
+  document,
+  instructions,
+}: ExposureSuggestionRequest): Promise<ExposureSuggestion> {
+  const formData = new FormData()
+  formData.append("key", key)
+  if (model) formData.append("model", JSON.stringify(model))
+  formData.append("webSearch", String(webSearch))
+  formData.append("entitySheet", String(entitySheet))
+  if (document) formData.append("file", document)
+  if (instructions?.trim()) formData.append("instructions", instructions.trim())
+  return (await getApiClient()).post(
+    "/assets/instruments/exposure/suggestion",
+    formData,
+  )
 }
 
 /** The ones whose time has come, all of them when forced, or only one. */

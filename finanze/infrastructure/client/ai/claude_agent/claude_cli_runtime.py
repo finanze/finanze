@@ -11,6 +11,8 @@ from uuid import uuid4
 from infrastructure.agent_runtime.runtime_sandbox import AgentRuntimeInstanceDirs
 from infrastructure.client.ai.claude_agent.claude_agent_types import (
     ISOLATION_ARGUMENTS,
+    NO_TOOLS_ARGUMENTS,
+    WEB_TOOLS_ARGUMENTS,
     ClaudeAgentError,
     ClaudeCompletion,
     ClaudeErrorKind,
@@ -20,6 +22,8 @@ from infrastructure.client.ai.claude_agent.claude_agent_types import (
 )
 
 MAX_TURNS = 5
+# A search is a turn, and so is opening one of its results
+TURNS_PER_SEARCH = 3
 MAX_BUDGET_USD = "1.00"
 STREAM_LIMIT_BYTES = 16 * 1024 * 1024
 STDERR_LIMIT_BYTES = 2048
@@ -155,12 +159,18 @@ class ClaudeCliRuntime:
         effort: Optional[str],
         timeout: float,
         attachments: Optional[list[dict]] = None,
+        web_searches: Optional[int] = None,
     ) -> ClaudeCompletion:
         system_prompt = self._write_system_prompt(instructions or "")
         try:
             process = await asyncio.create_subprocess_exec(
                 *self._arguments(
-                    model, system_prompt, schema, effort, bool(attachments)
+                    model,
+                    system_prompt,
+                    schema,
+                    effort,
+                    bool(attachments),
+                    web_searches or 0,
                 ),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
@@ -217,6 +227,7 @@ class ClaudeCliRuntime:
         schema: Optional[dict],
         effort: Optional[str],
         stream_input: bool = False,
+        web_searches: int = 0,
     ) -> list[str]:
         arguments = [
             self._executable,
@@ -226,13 +237,14 @@ class ClaudeCliRuntime:
             "--verbose",
             "--no-session-persistence",
             *ISOLATION_ARGUMENTS,
+            *(WEB_TOOLS_ARGUMENTS if web_searches else NO_TOOLS_ARGUMENTS),
             "--disable-slash-commands",
             "--permission-mode",
             "dontAsk",
             "--permission-prompts",
             "none",
             "--max-turns",
-            str(MAX_TURNS),
+            str(MAX_TURNS + web_searches * TURNS_PER_SEARCH),
             "--max-budget-usd",
             MAX_BUDGET_USD,
             "--model",

@@ -210,8 +210,12 @@ class TestModels:
         assert models[0].capabilities == {
             AIModelCapability.STRUCTURED_OUTPUT,
             AIModelCapability.REASONING,
+            AIModelCapability.WEB_SEARCH,
         }
-        assert models[1].capabilities == {AIModelCapability.STRUCTURED_OUTPUT}
+        assert models[1].capabilities == {
+            AIModelCapability.STRUCTURED_OUTPUT,
+            AIModelCapability.WEB_SEARCH,
+        }
 
     @pytest.mark.asyncio
     async def test_unknown_or_hidden_model_is_not_found(self):
@@ -295,6 +299,17 @@ class TestGenerate:
             },
             "reasoning": {"effort": "medium"},
         }
+
+    @pytest.mark.asyncio
+    async def test_searches_the_web_without_the_limit_it_rejects(self):
+        api = FakeApi()
+        api.responses.append((200, _completed()))
+
+        await _client(api=api).generate(_request(web_searches=5), _payload())
+
+        body = api.posts()[0][3]["json"]
+        assert body["tools"] == [{"type": "web_search"}]
+        assert "max_tool_calls" not in body
 
     @pytest.mark.asyncio
     async def test_models_without_reasoning_levels_omit_reasoning(self):

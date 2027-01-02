@@ -1,5 +1,5 @@
-import { useId, useState } from "react"
-import { X } from "lucide-react"
+import { useEffect, useId, useRef, useState } from "react"
+import { Sparkles, X } from "lucide-react"
 
 import {
   DIALOG_BODY_CLASS,
@@ -8,6 +8,7 @@ import {
 } from "@/components/manual/ManualDialog"
 import { SELECT_CLASS } from "@/components/labels/RuleConditionGroupFields"
 import { Button } from "@/components/ui/Button"
+import { Collapse } from "@/components/ui/Collapse"
 import {
   Card,
   CardContent,
@@ -17,6 +18,10 @@ import {
 } from "@/components/ui/Card"
 import { DecimalInput } from "@/components/ui/DecimalInput"
 import { Label } from "@/components/ui/Label"
+import {
+  useExposureSuggestions,
+  type ExposureSuggestionItem,
+} from "@/context/ExposureSuggestionsContext"
 import { useInstrumentExposure } from "@/context/InstrumentExposureContext"
 import { useModalBackLock } from "@/hooks/useModalBackLock"
 import { useI18n } from "@/i18n"
@@ -24,6 +29,7 @@ import { formatPercentage } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
 import {
   OTHER_ASSETS,
+  type AIExposureOrigin,
   type ExposureCode,
   type ExposureDimension,
   type ExposureHolding,
@@ -31,10 +37,14 @@ import {
   type SetInstrumentExposureRequest,
 } from "@/types/instrumentExposure"
 import {
+  DIMENSIONS,
   SHARE_CODES,
   exposureOf,
+  isChosen,
   roundedWeights,
 } from "@/utils/instrumentExposure"
+import { AIFillPanel } from "./AIFillPanel"
+import { AIOrigin } from "./AIOrigin"
 import { kindLabel, sourceText } from "./exposureText"
 import { ExposureMark } from "./ExposureMark"
 import { RegionCountries } from "./RegionCountries"
@@ -46,7 +56,11 @@ interface Row {
   text: string
 }
 
-const DIMENSIONS: ExposureDimension[] = ["REGION", "SECTOR"]
+interface Change {
+  rows: Row[]
+  /** When it is what an AI proposes, as it was. */
+  ai?: AIExposureOrigin
+}
 
 const rowsOf = (exposure: InstrumentExposure | null): Row[] =>
   roundedWeights(exposure?.weights ?? {}).map(([code, weight]) => ({
@@ -95,7 +109,28 @@ interface FieldProps {
   exposure: InstrumentExposure | null
   rows: Row[]
   touched: boolean
+  proposal?: AIExposureOrigin
   onChange: (rows: Row[]) => void
+}
+
+/** Where what it shows comes from. */
+function Origin({
+  exposure,
+  touched,
+  proposal,
+}: Pick<FieldProps, "exposure" | "touched" | "proposal">) {
+  const { t, locale } = useI18n()
+  const origin = touched ? proposal : exposure?.ai
+  const text = touched
+    ? proposal && t.exposure.ai.proposedBy.replace("{model}", proposal.model)
+    : exposure && sourceText(t, locale, exposure)
+
+  return (
+    <>
+      {text && <p className="text-xs text-muted-foreground">{text}</p>}
+      {origin && <AIOrigin origin={origin} />}
+    </>
+  )
 }
 
 /** A company is in one region and one sector. */
@@ -104,9 +139,10 @@ function SingleField({
   exposure,
   rows,
   touched,
+  proposal,
   onChange,
 }: FieldProps) {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const id = useId()
   const isKnown = exposure !== null || rows.length > 0
 
@@ -133,11 +169,7 @@ function SingleField({
         <CodeOptions dimension={dimension} except={[]} />
       </select>
       {rows.length > 0 && <RegionCountries code={rows[0].code} />}
-      {!touched && exposure && (
-        <p className="text-xs text-muted-foreground">
-          {sourceText(t, locale, exposure)}
-        </p>
-      )}
+      <Origin exposure={exposure} touched={touched} proposal={proposal} />
     </div>
   )
 }
@@ -147,23 +179,23 @@ function WeightsField({
   exposure,
   rows,
   touched,
+  proposal,
   onChange,
 }: FieldProps) {
   const { t, locale } = useI18n()
   const copy = t.exposure.editor
   const sum = total(rows)
   const left = Math.round((100 - sum) * 100) / 100
-  const isManual = exposure?.source === "MANUAL"
+  const canGoBack = isChosen(exposure)
 
   return (
     <div className="space-y-3">
       <div className="flex min-h-8 items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>
-          {touched
-            ? rows.length === 0 && isManual && copy.automaticHint
-            : exposure && sourceText(t, locale, exposure)}
-        </span>
-        {isManual && rows.length > 0 && (
+        <div className="min-w-0 space-y-1">
+          {touched && rows.length === 0 && canGoBack && copy.automaticHint}
+          <Origin exposure={exposure} touched={touched} proposal={proposal} />
+        </div>
+        {canGoBack && rows.length > 0 && (
           <Button
             type="button"
             variant="ghost"
@@ -257,9 +289,16 @@ function WeightsField({
 function UpdateData({
   holding,
   disabled,
+  proposed,
+  isFilling,
+  onFill,
 }: {
   holding: ExposureHolding
   disabled: boolean
+  /** What the AI answered. */
+  proposed: string | null
+  isFilling: boolean
+  onFill: () => void
 }) {
   const { t } = useI18n()
   const copy = t.exposure.update
@@ -273,7 +312,7 @@ function UpdateData({
     try {
       const { updated, unanswered } = await updateOne(holding.key)
       const isManual = DIMENSIONS.some(
-        dimension => exposureOf(holding, dimension)?.source === "MANUAL",
+        dimension => exposureOf(holding, dimension)?.manual,
       )
       const parts = [
         updated > 0 && copy.updated,
@@ -289,21 +328,39 @@ function UpdateData({
   }
 
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="space-y-3">
       <p role="status" className="text-xs text-muted-foreground">
         {outcome ??
+          proposed ??
           [t.exposure.editor.scope, !holding.code && copy.noCode]
             .filter(Boolean)
             .join(" ")}
       </p>
-      {holding.code && (
-        <UpdateButton
-          label={copy.one}
-          isUpdating={isUpdating}
-          disabled={disabled || !canUpdate}
-          onClick={() => void update()}
-        />
-      )}
+      <div className="flex flex-wrap gap-2">
+        {holding.code && (
+          <UpdateButton
+            label={copy.one}
+            isUpdating={isUpdating}
+            disabled={disabled || !canUpdate}
+            onClick={() => void update()}
+          />
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          aria-expanded={isFilling}
+          onClick={() => {
+            setOutcome(null)
+            onFill()
+          }}
+          data-testid="exposure-ai-fill"
+        >
+          <Sparkles className="mr-2 h-4 w-4 text-violet-500" />
+          {t.exposure.ai.fill}
+        </Button>
+      </div>
     </div>
   )
 }
@@ -324,46 +381,101 @@ export function ExposureEditor({
   const { saveExposures } = useInstrumentExposure()
   const [shown, setShown] = useState(initialDimension)
   const [changes, setChanges] = useState<
-    Partial<Record<ExposureDimension, Row[]>>
+    Partial<Record<ExposureDimension, Change>>
   >({})
+  const [isFilling, setIsFilling] = useState(false)
+  const [proposed, setProposed] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   useModalBackLock(isSaving)
 
   const isStock = holding.kind === "STOCK"
-  const changed = Object.entries(changes) as [ExposureDimension, Row[]][]
+  const changed = Object.entries(changes) as [ExposureDimension, Change][]
   const canSave =
     !isSaving &&
     changed.length > 0 &&
-    changed.every(([, rows]) => total(rows) <= 100)
+    changed.every(([, { rows }]) => total(rows) <= 100)
 
   const field = (dimension: ExposureDimension): FieldProps => {
     const exposure = exposureOf(holding, dimension)
     return {
       dimension,
       exposure,
-      rows: changes[dimension] ?? rowsOf(exposure),
+      rows: changes[dimension]?.rows ?? rowsOf(exposure),
       touched: dimension in changes,
+      proposal: changes[dimension]?.ai,
       onChange: rows =>
-        setChanges(current => ({ ...current, [dimension]: rows })),
+        setChanges(current => ({ ...current, [dimension]: { rows } })),
     }
   }
 
+  const propose = ({
+    suggestion,
+    dimensions,
+    options,
+  }: ExposureSuggestionItem) => {
+    if (!suggestion) return
+    const copy = t.exposure.ai
+    const found = dimensions.filter(
+      dimension => exposureOf(suggestion, dimension)?.ai,
+    )
+    setChanges(current => {
+      const next = { ...current }
+      for (const dimension of found) {
+        const exposure = exposureOf(suggestion, dimension)
+        next[dimension] = {
+          rows: rowsOf(exposure),
+          ai: exposure?.ai ?? undefined,
+        }
+      }
+      return next
+    })
+    if (found.length > 0 && !found.includes(shown)) setShown(found[0])
+    setIsFilling(false)
+    setProposed(
+      [
+        found.length === 0
+          ? copy.nothingFound
+          : found.length === dimensions.length
+            ? copy.proposed
+            : copy.proposedOnly[found[0]],
+        options.webSearch && !suggestion.web_searched && copy.withoutWeb,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    )
+  }
+
+  // What is asked from here is shown here. If it is closed before, the answer
+  // waits to be reviewed
+  const { items, remove, unwatch } = useExposureSuggestions()
+  const asked = items.find(
+    ({ isWatched, holding: { key } }) => isWatched && key === holding.key,
+  )
+  useEffect(() => () => unwatch(holding.key), [holding.key, unwatch])
+  const proposeRef = useRef(propose)
+  proposeRef.current = propose
+  useEffect(() => {
+    if (asked?.status !== "done") return
+    remove([asked.id])
+    proposeRef.current(asked)
+  }, [asked, remove])
+
   const save = async () => {
     const requests: SetInstrumentExposureRequest[] = []
-    for (const [dimension, rows] of changed) {
+    for (const [dimension, { rows, ai }] of changed) {
       const weights = Object.fromEntries(
         rows
           .map(({ code, text }) => [code, Number(text) || 0] as const)
           .filter(([, weight]) => weight > 0),
       )
       const isEmpty = Object.keys(weights).length === 0
-      const isManual = exposureOf(holding, dimension)?.source === "MANUAL"
-      if (isEmpty && !isManual) continue
+      if (isEmpty && !isChosen(exposureOf(holding, dimension))) continue
       requests.push({
         key: holding.key,
         dimension,
         weights: isEmpty ? null : weights,
+        ...(ai && { ai }),
       })
     }
 
@@ -407,7 +519,18 @@ export function ExposureEditor({
         </Button>
       </CardHeader>
       <CardContent className={cn("space-y-4", DIALOG_BODY_CLASS)}>
-        <UpdateData holding={holding} disabled={isSaving} />
+        <div>
+          <UpdateData
+            holding={holding}
+            disabled={isSaving}
+            proposed={proposed}
+            isFilling={isFilling}
+            onFill={() => setIsFilling(current => !current)}
+          />
+          <Collapse open={isFilling}>
+            <AIFillPanel holding={holding} item={asked} onLeave={onClose} />
+          </Collapse>
+        </div>
         {isStock ? (
           DIMENSIONS.map(dimension => (
             <SingleField key={dimension} {...field(dimension)} />

@@ -1934,6 +1934,8 @@
     "aiModalities": {
       "IMAGE": "Immagini",
       "DOCUMENT": "PDF",
+      "WEB_SEARCH": "Internet",
+      "webSearchHint": "Può cercare su internet",
       "notEligible": "Non adatto a questa attività"
     }
   },
@@ -2242,7 +2244,89 @@
     "sources": {
       "manual": "Indicato da te",
       "ENTITY": "In base al tipo di attivo indicato dalla tua entità",
-      "found": "Secondo {source}, {date}"
+      "found": "Secondo {source}, {date}",
+      "ai": "Compilato con l'IA ({model})"
+    },
+    "ai": {
+      "fill": "Compila con l'IA",
+      "asking": "Ricerca in corso…",
+      "askingHint": "Può richiedere un paio di minuti. Se chiudi, ti avvisiamo alla fine.",
+      "reviewTitle": "Controlla le proposte",
+      "review": "Controlla",
+      "ready": "L'IA ha delle proposte per i tuoi investimenti",
+      "allFailed": "L'IA non è riuscita a cercare i dati dei tuoi investimenti",
+      "filled": "Compilato con l'IA",
+      "model": "Modello, solo per questa volta",
+      "webSearch": "Cerca su internet",
+      "webSearchHint": "Molto più affidabile, ma più lento e costoso.",
+      "modelWithoutWeb": "Questo modello non può cercare su internet.",
+      "modelsWithoutWeb": "Nessuno dei tuoi modelli può cercare su internet.",
+      "entitySheet": "Leggi il documento del tuo istituto",
+      "entitySheetHint": "Apre il link fornito dal tuo istituto. Di solito dice in cosa investe, non sempre le cifre.",
+      "entitySheetsHint": "Ce l'hanno {count} di quelli scelti.",
+      "addDocument": "Aggiungi PDF o schermata",
+      "removeDocument": "Rimuovi il documento",
+      "documentHint": "Ad esempio, la scheda mensile del gestore: è la più precisa.",
+      "note": "Aggiungi un'indicazione",
+      "notePlaceholder": "es. Replica l'MSCI World",
+      "privacy": "Si inviano solo il nome, il codice, il gestore e ciò che aggiungi o attivi qui. Mai quanto possiedi.",
+      "whatToFill": "Cosa compilare",
+      "ask": "Cerca",
+      "askFor": "Cerca {count}",
+      "proposedBy": "Proposto da {model}. Puoi correggerlo prima di salvare.",
+      "nothingFound": "L'IA non ha trovato nulla. Prova ad aggiungere la scheda del gestore.",
+      "proposed": "Controlla la proposta prima di salvare.",
+      "withoutWeb": "Non si è cercato su internet, perché il modello che ha risposto non può farlo.",
+      "incomplete": "Incompleti",
+      "all": "Tutti",
+      "markAll": "Seleziona tutti",
+      "unmarkAll": "Deseleziona tutti",
+      "progress": "{ready} di {count} pronti",
+      "stop": "Ferma",
+      "now": "Ora: {weights}",
+      "published": "Pubblicati",
+      "estimated": "Stimati",
+      "estimatedHint": "Non ci sono dati pubblicati completi. Li calcola l'IA e possono essere sbagliati.",
+      "noResult": "Senza risultato",
+      "saveChosen": "Salva {count}",
+      "proposedOnly": {
+        "REGION": "L'IA ha trovato solo la regione. Controllala prima di salvare.",
+        "SECTOR": "L'IA ha trovato solo il settore. Controllalo prima di salvare."
+      },
+      "basis": {
+        "PUBLISHED": "Pubblicato",
+        "INDEX": "Dal suo indice",
+        "ESTIMATE": "Stimato"
+      },
+      "basisHints": {
+        "PUBLISHED": "Cifre pubblicate di questo investimento",
+        "INDEX": "Cifre pubblicate dell'indice che segue",
+        "ESTIMATE": "Calcolate dall'IA"
+      },
+      "status": {
+        "waiting": "In attesa",
+        "asking": "Ricerca in corso",
+        "done": "Pronto",
+        "failed": "Nessuna risposta"
+      },
+      "descriptions": {
+        "choose": "Cerca la regione e il settore mancanti, o li cerca di nuovo. Nulla viene salvato senza il tuo controllo.",
+        "review": "Si salva solo ciò che selezioni. Il resto viene scartato."
+      },
+      "errors": {
+        "AI_NO_MODEL": "Nessuno dei tuoi modelli di IA può farlo. Scegline un altro o collegane uno.",
+        "AI_VISION_UNSUPPORTED": "Questo modello non può leggere immagini o documenti scansionati. Scegline un altro.",
+        "AI_INVALID_DOCUMENT": "Non è stato possibile leggere il documento. Prova con un PDF o una schermata.",
+        "INVALID_CREDENTIALS": "Il fornitore di IA ha rifiutato la connessione. Controllala in Integrazioni.",
+        "REAUTHENTICATION_REQUIRED": "La sessione del fornitore di IA è scaduta. Accedi di nuovo in Integrazioni.",
+        "INSUFFICIENT_FUNDS": "Non c'è più credito nel fornitore di IA.",
+        "RATE_LIMITED": "Hai raggiunto il limite di utilizzo del fornitore di IA. Riprova più tardi.",
+        "MODEL_NOT_FOUND": "Questo modello non è più disponibile. Scegline un altro.",
+        "REFUSED": "Il modello non ha voluto rispondere. Prova con un altro.",
+        "INCOMPLETE": "Il modello non ha finito la risposta. Riprova o usane un altro.",
+        "INVALID_RESPONSE": "Il modello non ha risposto con dati validi. Prova con un altro.",
+        "other": "Il modello non ha risposto. Riprova o usane un altro."
+      }
     },
     "editor": {
       "add": {
@@ -5862,5 +5946,16 @@
     "syncedBadge": "Sincronizzato",
     "manualBadge": "Manuale",
     "previewLabel": "Nuovo saldo"
+  },
+  "aiModelPicker": {
+    "automatic": "Automatico",
+    "automaticHint": "I tuoi modelli delle Impostazioni, in ordine: se uno fallisce, risponde il successivo.",
+    "choose": "Scegli un modello",
+    "noAutomatic": "Non hai ancora scelto modelli nelle Impostazioni",
+    "noProviders": "Collega un fornitore di IA per usare questa opzione.",
+    "connect": "Collega un'IA",
+    "loadError": "Non è stato possibile caricare i fornitori di IA",
+    "otherModel": "ID di un altro modello",
+    "use": "Usa"
   }
 }

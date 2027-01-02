@@ -56,6 +56,7 @@ class ClaudeRuntimeHandle(Protocol):
         effort: Optional[str],
         timeout: float,
         attachments: Optional[list[dict]] = None,
+        web_searches: Optional[int] = None,
     ) -> ClaudeCompletion: ...
 
 
@@ -95,7 +96,7 @@ QUIET_ENV = {
 }
 ISOLATION_SETTINGS = '{"disableAllHooks":true,"enabledPlugins":{}}'
 EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
-# Only the sign-in is reused: no personal settings, CLAUDE.md, hooks, plugins, MCP or tools.
+# Only the sign-in is reused: no personal settings, CLAUDE.md, hooks, plugins or MCP.
 ISOLATION_ARGUMENTS = (
     "--setting-sources",
     "project",
@@ -104,9 +105,10 @@ ISOLATION_ARGUMENTS = (
     "--strict-mcp-config",
     "--mcp-config",
     EMPTY_MCP_CONFIG,
-    "--tools",
-    "",
 )
+NO_TOOLS_ARGUMENTS = ("--tools", "")
+WEB_TOOLS = "WebSearch,WebFetch"
+WEB_TOOLS_ARGUMENTS = ("--tools", WEB_TOOLS, "--allowedTools", WEB_TOOLS)
 
 
 def claude_environment() -> dict[str, str]:

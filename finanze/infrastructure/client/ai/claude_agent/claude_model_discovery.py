@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from infrastructure.client.ai.claude_agent.claude_agent_types import (
     ISOLATION_ARGUMENTS,
+    NO_TOOLS_ARGUMENTS,
     ClaudeAgentError,
     ClaudeErrorKind,
     ClaudeModelEntry,
@@ -127,6 +128,7 @@ class ClaudeModelDiscovery:
                 "--permission-prompt-tool",
                 "stdio",
                 *ISOLATION_ARGUMENTS,
+                *NO_TOOLS_ARGUMENTS,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,

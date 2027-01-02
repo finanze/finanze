@@ -24,6 +24,7 @@ from infrastructure.agent_runtime.runtime_sandbox import AgentRuntimeSandbox
 from infrastructure.client.ai.claude_agent.claude_agent_client import (
     CATALOG_TTL_SECONDS,
     GENERATION_TIMEOUT_SECONDS,
+    WEB_SEARCH_TIMEOUT_SECONDS,
     ClaudeAgentClient,
 )
 from infrastructure.client.ai.claude_agent.claude_agent_types import (
@@ -286,8 +287,12 @@ class TestModels:
         assert haiku.capabilities == {
             AIModelCapability.STRUCTURED_OUTPUT,
             AIModelCapability.REASONING,
+            AIModelCapability.WEB_SEARCH,
         }
-        assert legacy.capabilities == {AIModelCapability.STRUCTURED_OUTPUT}
+        assert legacy.capabilities == {
+            AIModelCapability.STRUCTURED_OUTPUT,
+            AIModelCapability.WEB_SEARCH,
+        }
         assert haiku.pricing is None
 
     @pytest.mark.asyncio
@@ -384,6 +389,14 @@ class TestGenerate:
         assert runtime.dirs.root.parent == env.tmp_path / "claude_agent" / "instances"
         assert env.locator.paths == ["/custom/claude"]
         assert env.locator.auth_checks == []
+
+    @pytest.mark.asyncio
+    async def test_searching_the_web_takes_longer(self, env):
+        await env.client.generate(_request(web_searches=5), CREDENTIALS)
+
+        [completion] = env.completions
+        assert completion["web_searches"] == 5
+        assert completion["timeout"] == WEB_SEARCH_TIMEOUT_SECONDS
 
     @pytest.mark.parametrize(
         "model, requested, expected",
