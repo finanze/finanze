@@ -5,6 +5,7 @@ from domain.use_cases.calculate_loan import CalculateLoan
 from domain.use_cases.calculate_rental import CalculateRental
 from domain.use_cases.calculate_savings import CalculateSavings
 from domain.use_cases.change_user_password import ChangeUserPassword
+from domain.use_cases.change_username import ChangeUsername
 from domain.use_cases.complete_external_entity_connection import (
     CompleteExternalEntityConnection,
 )
@@ -230,6 +231,7 @@ from infrastructure.controller.routes.calculate_loan import calculate_loan
 from infrastructure.controller.routes.calculate_rental import calculate_rental
 from infrastructure.controller.routes.calculate_savings import calculate_savings
 from infrastructure.controller.routes.change_user_password import change_user_password
+from infrastructure.controller.routes.change_username import change_username
 from infrastructure.controller.routes.complete_external_entity_connection import (
     complete_external_entity_connection,
 )
@@ -420,6 +422,7 @@ async def register_routes(
     user_login_uc: UserLogin,
     register_user_uc: RegisterUser,
     change_user_password_uc: ChangeUserPassword,
+    change_username_uc: ChangeUsername,
     get_available_entities_uc: GetAvailableEntities,
     fetch_financial_data_uc: FetchFinancialData,
     fetch_crypto_data_uc: FetchCryptoData,
@@ -578,6 +581,10 @@ async def register_routes(
     @app.route("/api/v1/change-password", methods=["POST"])
     async def change_user_password_route():
         return await change_user_password(change_user_password_uc)
+
+    @app.route("/api/v1/change-username", methods=["POST"])
+    async def change_username_route():
+        return await change_username(change_username_uc)
 
     @app.route("/api/v1/status", methods=["GET"])
     async def get_status_route():

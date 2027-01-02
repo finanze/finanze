@@ -7,6 +7,7 @@ import {
   LoginResponse,
   AuthRequest,
   ChangePasswordRequest,
+  ChangeUsernameRequest,
   StatusResponse,
   ExchangeRates,
   CreateCryptoWalletRequest,
@@ -442,6 +443,12 @@ export const changePassword = async (
   data: ChangePasswordRequest,
 ): Promise<void> => {
   return (await getApiClient()).post("/change-password", data)
+}
+
+export const changeUsername = async (
+  data: ChangeUsernameRequest,
+): Promise<void> => {
+  return (await getApiClient()).post("/change-username", data)
 }
 
 export async function logout(): Promise<void> {

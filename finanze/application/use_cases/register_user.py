@@ -1,6 +1,5 @@
 import logging
 import os
-import re
 from typing import Optional
 from uuid import uuid4
 
@@ -12,12 +11,14 @@ from application.ports.datasource_initiator import DatasourceInitiator
 from application.ports.error_reporter_port import ErrorReporterPort
 from application.ports.sheets_initiator import SheetsInitiator
 from domain.data_init import DatasourceInitContext, DatasourceInitParams
-from domain.exception.exceptions import InvalidUsername
 from domain.use_cases.register_user import RegisterUser
 from domain.user import UserRegistration
-from domain.user_login import LoginRequest, LoginResult, validate_new_password
-
-USERNAME_PATTERN = re.compile(r"^[a-zA-Z0-9_\-.$€#]{2,}$")
+from domain.user_login import (
+    LoginRequest,
+    LoginResult,
+    validate_new_password,
+    validate_username,
+)
 
 
 class RegisterUserImpl(RegisterUser):
@@ -41,8 +42,7 @@ class RegisterUserImpl(RegisterUser):
         self._log = logging.getLogger(__name__)
 
     async def execute(self, login_request: LoginRequest) -> LoginResult:
-        if not USERNAME_PATTERN.match(login_request.username):
-            raise InvalidUsername()
+        validate_username(login_request.username)
 
         existing_user = await self._data_manager.get_user(login_request.username)
         is_guest_flow = login_request.guest or (
