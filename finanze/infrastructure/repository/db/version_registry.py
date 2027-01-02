@@ -290,6 +290,9 @@ from infrastructure.repository.db.versions.v0.v13.v0130_10_instruments import (
 from infrastructure.repository.db.versions.v0.v13.v0130_11_alternatives import (
     V013011Alternatives,
 )
+from infrastructure.repository.db.versions.v0.v13.v0130_12_ai_exposures import (
+    V013012AIExposures,
+)
 
 versions = [
     V0Genesis(),
@@ -399,6 +402,7 @@ versions = [
     V01309SavedCalculations(),
     V013010Instruments(),
     V013011Alternatives(),
+    V013012AIExposures(),
 ]
 
 

@@ -9,6 +9,7 @@ from domain.exception.exceptions import InstrumentNotFound
 from domain.global_position import PositionQueryRequest
 from domain.instrument_exposure import (
     EXPOSURE_PRODUCTS,
+    ExposureDimension,
     ExposureSource,
     InstrumentExposure,
     ManualExposureRequest,
@@ -29,7 +30,7 @@ class SetInstrumentExposureImpl(SetInstrumentExposure):
         if request.weights is None:
             if instrument is None:
                 raise InstrumentNotFound()
-            await self._instrument_port.delete_manual_exposure(
+            await self._instrument_port.delete_chosen_exposure(
                 instrument.id, request.dimension
             )
             return
@@ -42,12 +43,23 @@ class SetInstrumentExposureImpl(SetInstrumentExposure):
             weights=check_manual_weights(
                 request.dimension, instrument.kind, request.weights
             ),
-            source=ExposureSource.MANUAL,
+            source=ExposureSource.AI if request.ai else ExposureSource.MANUAL,
             updated_at=datetime.now(tzlocal()),
+            manual=not (request.ai and self._is_gap(instrument, request.dimension)),
+            ai=request.ai,
         )
         if is_new:
             await self._instrument_port.save(instrument)
         await self._instrument_port.save_exposure(instrument.id, exposure)
+
+    @staticmethod
+    def _is_gap(instrument: RegisteredInstrument, dimension: ExposureDimension) -> bool:
+        """What an AI says where there was nothing gives way to any source that
+        knows it later on. Over other data, it is what the user chose."""
+        current = instrument.exposure(dimension)
+        return current is None or (
+            current.source == ExposureSource.AI and not current.manual
+        )
 
     async def _held(self, key: str) -> RegisteredInstrument:
         """The ones without an ISIN are only registered when the user tells

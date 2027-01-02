@@ -7,7 +7,18 @@ import {
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { exposures, holding, known, resetExposures } from "./setup"
+import {
+  ai,
+  aiFailure,
+  exposures,
+  holding,
+  known,
+  proposed,
+  resetExposures,
+  suggestion,
+  WITH_WEB,
+  WithSuggestions,
+} from "./setup"
 import { ExposureEditor } from "@/components/exposure/ExposureEditor"
 import en from "@/i18n/locales/en.json"
 import type { ExposureHolding } from "@/types/instrumentExposure"
@@ -16,7 +27,9 @@ const copy = en.exposure.editor
 const onClose = vi.fn()
 
 const open = (held: ExposureHolding) =>
-  render(<ExposureEditor holding={held} onClose={onClose} />)
+  render(<ExposureEditor holding={held} onClose={onClose} />, {
+    wrapper: WithSuggestions,
+  })
 
 const saveButton = () => screen.getByTestId("exposure-save")
 const save = () => fireEvent.click(saveButton())
@@ -249,5 +262,225 @@ describe("updating the data of an investment", () => {
     open(holding({ code: null }))
     expect(screen.queryByRole("button", { name: update.one })).toBeNull()
     expect(screen.getByRole("status")).toHaveTextContent(update.noCode)
+  })
+})
+
+describe("filling in an investment with an AI", () => {
+  const aiCopy = en.exposure.ai
+  const fund = holding({ has_sheet: true })
+
+  const fill = () => fireEvent.click(screen.getByTestId("exposure-ai-fill"))
+  const ask = async () => {
+    await waitFor(() =>
+      expect(screen.getByTestId("exposure-ai-ask")).toBeEnabled(),
+    )
+    fireEvent.click(screen.getByTestId("exposure-ai-ask"))
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+  })
+
+  it("shows the proposal, which is only kept when saved", async () => {
+    const region = proposed("REGION", { UNITED_STATES: 70, JAPAN: 30 })
+    const sector = proposed("SECTOR", { TECHNOLOGY: 100 }, "ESTIMATE")
+    ai.suggest.mockResolvedValue(suggestion({ region, sector }))
+    open(fund)
+    fill()
+    await ask()
+
+    expect(await screen.findByText(aiCopy.proposed)).toBeInTheDocument()
+    expect(ai.suggest).toHaveBeenCalledWith({
+      key: fund.key,
+      model: null,
+      webSearch: true,
+      entitySheet: true,
+      document: null,
+      instructions: "",
+    })
+    expect(weight("United States")).toHaveValue("70")
+    const origin = screen.getByTestId("exposure-ai-origin")
+    expect(origin).toHaveTextContent(aiCopy.basis.PUBLISHED)
+    expect(origin).toHaveTextContent("November 2026")
+    expect(screen.getByRole("link", { name: "manager.com" })).toHaveAttribute(
+      "href",
+      "https://www.manager.com/fund",
+    )
+    expect(exposures.saveExposures).not.toHaveBeenCalled()
+
+    save()
+
+    await waitFor(() =>
+      expect(exposures.saveExposures).toHaveBeenCalledWith([
+        {
+          key: fund.key,
+          dimension: "REGION",
+          weights: region.weights,
+          ai: region.ai,
+        },
+        {
+          key: fund.key,
+          dimension: "SECTOR",
+          weights: sector.weights,
+          ai: sector.ai,
+        },
+      ]),
+    )
+  })
+
+  it("counts as of the user once they correct it", async () => {
+    ai.suggest.mockResolvedValue(
+      suggestion({ region: proposed("REGION", { JAPAN: 100 }) }),
+    )
+    open(holding({ sector: known("SECTOR", { ENERGY: 100 }) }))
+    fill()
+    await ask()
+    await screen.findByText(aiCopy.proposed)
+
+    fireEvent.change(weight("Japan"), { target: { value: "90" } })
+    expect(screen.queryByTestId("exposure-ai-origin")).toBeNull()
+    save()
+
+    await waitFor(() =>
+      expect(exposures.saveExposures).toHaveBeenCalledWith([
+        { key: fund.key, dimension: "REGION", weights: { JAPAN: 90 } },
+      ]),
+    )
+  })
+
+  it("asks for what is missing, or for what is chosen", async () => {
+    ai.suggest.mockResolvedValue(
+      suggestion({
+        region: proposed("REGION", { JAPAN: 100 }),
+        sector: proposed("SECTOR", { TECHNOLOGY: 100 }),
+      }),
+    )
+    open(holding({ region: known("REGION", { EUROZONE: 100 }) }))
+    fill()
+    const wanted = (name: string) => screen.getByRole("button", { name })
+    expect(wanted(en.exposure.region)).toHaveAttribute("aria-pressed", "false")
+    expect(wanted(en.exposure.sector)).toHaveAttribute("aria-pressed", "true")
+    await ask()
+    await screen.findByText(aiCopy.proposed)
+    save()
+
+    await waitFor(() => expect(exposures.saveExposures).toHaveBeenCalled())
+    const [[saved]] = exposures.saveExposures.mock.calls
+    expect(
+      saved.map(({ dimension }: { dimension: string }) => dimension),
+    ).toEqual(["SECTOR"])
+  })
+
+  it("asks only the model chosen for the occasion", async () => {
+    ai.entries = []
+    ai.suggest.mockResolvedValue(suggestion())
+    open(fund)
+    fill()
+    await screen.findByText(en.aiModelPicker.choose)
+    expect(screen.getByTestId("exposure-ai-ask")).toBeDisabled()
+
+    fireEvent.click(screen.getByTestId("ai-model-picker"))
+    fireEvent.click(await screen.findByRole("radio", { name: /Basic/ }))
+    const web = screen.getByRole("switch", { name: aiCopy.webSearch })
+    expect(web).toBeDisabled()
+    expect(screen.getByText(aiCopy.modelWithoutWeb)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId("ai-model-picker"))
+    fireEvent.click(await screen.findByRole("radio", { name: /Luna/ }))
+    expect(web).toBeChecked()
+    await ask()
+
+    await waitFor(() =>
+      expect(ai.suggest).toHaveBeenCalledWith(
+        expect.objectContaining({ model: WITH_WEB, webSearch: true }),
+      ),
+    )
+    expect(await screen.findByText(aiCopy.nothingFound)).toBeInTheDocument()
+  })
+
+  it("sends the document of the user in place of the one of the entity", async () => {
+    ai.suggest.mockResolvedValue(suggestion())
+    open(fund)
+    fill()
+    await screen.findByText("Luna")
+    const sheet = { name: aiCopy.entitySheet }
+    expect(screen.getByRole("switch", sheet)).toBeChecked()
+
+    const document = new File(["%PDF"], "sheet.pdf", {
+      type: "application/pdf",
+    })
+    fireEvent.change(screen.getByTestId("exposure-ai-document"), {
+      target: { files: [document] },
+    })
+    expect(screen.getByText("sheet.pdf")).toBeInTheDocument()
+    expect(screen.queryByRole("switch", sheet)).toBeNull()
+    await ask()
+
+    await waitFor(() =>
+      expect(ai.suggest).toHaveBeenCalledWith(
+        expect.objectContaining({ document }),
+      ),
+    )
+  })
+
+  it("says why it failed and can be tried again", async () => {
+    ai.suggest.mockRejectedValueOnce(aiFailure("INSUFFICIENT_FUNDS"))
+    ai.suggest.mockResolvedValueOnce(
+      suggestion({ region: proposed("REGION", { JAPAN: 100 }) }),
+    )
+    open(fund)
+    fill()
+    await ask()
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      aiCopy.errors.INSUFFICIENT_FUNDS,
+    )
+    await ask()
+    expect(
+      await screen.findByText(aiCopy.proposedOnly.REGION),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  it("leaves the answer to be reviewed when it is closed before", async () => {
+    let answer: (value: unknown) => void = () => {}
+    ai.suggest.mockReturnValue(new Promise(resolve => (answer = resolve)))
+    const { rerender } = open(fund)
+    fill()
+    await ask()
+    await screen.findByText(aiCopy.asking)
+
+    rerender(<div />)
+    answer(suggestion({ region: proposed("REGION", { JAPAN: 100 }) }))
+
+    await waitFor(() => expect(ai.showToast).toHaveBeenCalled())
+    render(ai.showToast.mock.calls[0][0])
+    fireEvent.click(screen.getByTestId("exposure-suggestions-review"))
+    expect(
+      await screen.findByTestId("exposure-ai-proposals"),
+    ).toHaveTextContent("World ETF")
+  })
+
+  it("goes back from what an AI filled in to the automatic data", async () => {
+    open(
+      holding({
+        region: {
+          ...proposed("REGION", { JAPAN: 100 }),
+          manual: false,
+        },
+      }),
+    )
+    expect(
+      screen.getByText(en.exposure.sources.ai.replace("{model}", "luna")),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText(copy.backToAutomatic))
+    save()
+
+    await waitFor(() =>
+      expect(exposures.saveExposures).toHaveBeenCalledWith([
+        { key: fund.key, dimension: "REGION", weights: null },
+      ]),
+    )
   })
 })

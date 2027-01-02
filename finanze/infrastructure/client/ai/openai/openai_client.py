@@ -1,4 +1,5 @@
 import json
+import re
 from typing import Optional
 from urllib.parse import quote
 
@@ -27,7 +28,10 @@ from infrastructure.client.ai.http_ai_client import (
     to_dezimal,
 )
 from infrastructure.client.ai.input_modalities import openai_input_modalities
-from infrastructure.client.ai.responses_api import parse_response_output
+from infrastructure.client.ai.responses_api import (
+    WEB_SEARCH_TOOL,
+    parse_response_output,
+)
 from infrastructure.client.http.http_response import HttpResponse
 
 INSUFFICIENT_QUOTA = "insufficient_quota"
@@ -37,6 +41,9 @@ DECISIONS_PROBE_QUESTION = {
     "name": "probe",
     "instructions": "Is the input text non-empty?",
 }
+
+# The models API does not tell which ones can search
+WEB_SEARCH_MODELS = re.compile(r"gpt-([5-9]|\d{2,})")
 
 NON_TEXT_MODEL_PREFIXES = (
     "text-embedding",
@@ -98,6 +105,8 @@ class OpenAIClient(HttpAIClient):
         input_modalities = None
         if _is_text_model(model_id):
             capabilities.add(AIModelCapability.STRUCTURED_OUTPUT)
+            if WEB_SEARCH_MODELS.match(model_id.casefold()):
+                capabilities.add(AIModelCapability.WEB_SEARCH)
             input_modalities = openai_input_modalities(model_id)
             if await self._supports_decisions(model_id, credentials):
                 capabilities.add(AIModelCapability.DECISIONS)
@@ -200,7 +209,17 @@ class OpenAIClient(HttpAIClient):
         if request.max_output_tokens is not None:
             body["max_output_tokens"] = request.max_output_tokens
 
-        response = await self._send("POST", "/responses", credentials, json=body)
+        if request.web_searches:
+            body["tools"] = [WEB_SEARCH_TOOL]
+            body["max_tool_calls"] = request.web_searches
+
+        response = await self._send(
+            "POST",
+            "/responses",
+            credentials,
+            json=body,
+            timeout=self._generation_timeout(request),
+        )
         return parse_response_output(response)
 
     async def _should_retry(self, response: HttpResponse) -> bool:

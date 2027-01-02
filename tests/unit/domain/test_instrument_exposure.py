@@ -24,7 +24,9 @@ from domain.instrument_exposure import (
     _REGION_BY_COUNTRY,
     EXPOSURE_CODES,
     UNKNOWN,
+    AIComposition,
     AssetBucket,
+    ExposureBasis,
     ExposureDimension,
     ExposureHolding,
     ExposureSource,
@@ -34,6 +36,7 @@ from domain.instrument_exposure import (
     RegisteredInstrument,
     Region,
     Sector,
+    ai_origin,
     best_exposure,
     check_manual_weights,
     composition_by_asset_type,
@@ -153,7 +156,11 @@ class TestBestExposure:
 
 def _exposure(weights, source=ExposureSource.FINECT, dimension=REGION):
     return InstrumentExposure(
-        dimension, {code: D(weight) for code, weight in weights.items()}, source, NOW
+        dimension,
+        {code: D(weight) for code, weight in weights.items()},
+        source,
+        NOW,
+        manual=source == ExposureSource.MANUAL,
     )
 
 
@@ -216,6 +223,18 @@ class TestRegisteredInstrument:
 
         assert instrument.is_due(NOW) is due
 
+    def test_what_an_ai_said_does_not_stop_looking_for_it(self):
+        instrument = self._instrument(
+            checked_at=NOW - timedelta(days=7),
+            answered=True,
+            exposures=[
+                _exposure({"JAPAN": 100}, ExposureSource.AI),
+                _exposure({"ENERGY": 100}, dimension=SECTOR),
+            ],
+        )
+
+        assert instrument.is_due(NOW)
+
     def test_is_looked_for_as_soon_as_it_is_known(self):
         assert self._instrument().is_due(NOW)
 
@@ -238,6 +257,99 @@ class TestRegisteredInstrument:
         )
 
         assert instrument.is_due(NOW, force=True) is due
+
+
+PUBLISHED, INDEX, ESTIMATE = ExposureBasis
+FUND, STOCK = InstrumentKind.MUTUAL_FUND, InstrumentKind.STOCK
+
+
+def _answer(assets=None, areas=None, sectors=None, basis=(PUBLISHED,) * 3):
+    def decimals(weights):
+        return {code: D(str(weight)) for code, weight in (weights or {}).items()}
+
+    return AIComposition(decimals(assets), decimals(areas), decimals(sectors), *basis)
+
+
+class TestAIComposition:
+    def test_countries_are_grouped_and_counted_over_the_whole_fund(self):
+        fund = _answer(
+            {EQUITY: 60, BONDS: 30, CASH: 10}, {"DE": 30, "FR": 20, "JAPAN": 50}
+        )
+
+        assert fund.weights(REGION, FUND) == {
+            "EUROZONE": 30,
+            "JAPAN": 30,
+            "FIXED_INCOME": 30,
+            "CASH": 10,
+        }
+        # the part in shares is there, but nobody said where
+        assert fund.weights(SECTOR, FUND) == {"FIXED_INCOME": 30, "CASH": 10}
+
+    def test_what_is_left_out_is_not_shared_out(self):
+        fund = _answer({EQUITY: 100}, {"US": 50, "XX": 20, "JP": 10})
+
+        assert fund.weights(REGION, FUND) == {"UNITED_STATES": 50, "JAPAN": 10}
+
+    def test_nothing_said_of_the_assets_means_shares(self):
+        assert _answer(areas={"US": 40}).weights(REGION, FUND) == {"UNITED_STATES": 40}
+        assert _answer().weights(REGION, FUND) == {}
+
+    def test_what_does_not_add_up_is_dropped(self):
+        fund = _answer({EQUITY: 50, BONDS: 50}, {"US": 90, "JP": 40})
+
+        assert fund.weights(REGION, FUND) == {"FIXED_INCOME": 50}
+        assert (
+            _answer({EQUITY: 100}, {"US": "NaN", "JP": -5}).weights(REGION, FUND) == {}
+        )
+
+    def test_never_adds_up_to_more_than_all(self):
+        fund = _answer(
+            {EQUITY: "99.7", CASH: "0.9"},
+            {"US": "33.337", "JP": "33.337", "DE": "34.1"},
+        )
+        weights = fund.weights(REGION, FUND)
+
+        assert sum(weights.values(), D(0)) == 100
+        assert check_manual_weights(REGION, FUND, weights) == weights
+
+    def test_a_company_is_in_one_place(self):
+        company = _answer({EQUITY: 100}, {"US": 70, "IE": 30}, {Sector.ENERGY: 100})
+
+        assert company.weights(REGION, STOCK) == {"UNITED_STATES": 100}
+        assert company.weights(SECTOR, STOCK) == {"ENERGY": 100}
+        assert _answer().weights(REGION, STOCK) == {}
+
+    @pytest.mark.parametrize(
+        ("assets", "basis", "expected"),
+        [
+            ({EQUITY: 100}, (PUBLISHED, PUBLISHED, ESTIMATE), PUBLISHED),
+            ({EQUITY: 100}, (ESTIMATE, PUBLISHED, PUBLISHED), ESTIMATE),
+            ({EQUITY: 100}, (PUBLISHED, INDEX, PUBLISHED), INDEX),
+            ({BONDS: 100}, (PUBLISHED, None, None), PUBLISHED),
+            ({EQUITY: 40, BONDS: 60}, (PUBLISHED, None, None), PUBLISHED),
+            ({}, (None, PUBLISHED, None), PUBLISHED),
+            ({EQUITY: 100}, (None, None, None), ESTIMATE),
+        ],
+    )
+    def test_is_as_good_as_its_weakest_part(self, assets, basis, expected):
+        assert _answer(assets, {"US": 100}, basis=basis).basis(REGION, FUND) == expected
+
+    def test_is_only_published_when_it_was_read_somewhere(self):
+        def origin(basis=PUBLISHED, as_of="2026-07", links=(), has_read=False):
+            return ai_origin("OPENAI", "gpt-6", basis, as_of, links, has_read)
+
+        read = origin(
+            links=["https://a.com/x", "javascript:alert(1)", "https://a.com/x"]
+        )
+        assert (read.basis, read.as_of) == (PUBLISHED, "2026-07")
+        assert read.links == ["https://a.com/x"]
+        assert origin(has_read=True).basis == PUBLISHED
+
+        made_up = origin()
+        assert (made_up.basis, made_up.as_of) == (ESTIMATE, None)
+        estimated = origin(ESTIMATE, links=["https://a.com"])
+        assert (estimated.as_of, estimated.links) == (None, ["https://a.com"])
+        assert origin(as_of="last month", has_read=True).as_of is None
 
 
 class TestManualWeights:

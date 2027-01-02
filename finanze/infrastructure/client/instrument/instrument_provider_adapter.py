@@ -26,7 +26,17 @@ MAX_INSTRUMENTS_RETURNED = 15
 class InstrumentProviderAdapter(InstrumentInfoProvider):
     def __init__(self, enabled_clients: Optional[list[str]] = None):
         if enabled_clients is None:
-            enabled_clients = ["ft", "yf", "finect", "tv", "ee", "je", "jeh", "le"]
+            enabled_clients = [
+                "ft",
+                "yf",
+                "finect",
+                "qf",
+                "tv",
+                "ee",
+                "je",
+                "jeh",
+                "le",
+            ]
 
         self._clients_enabled = {name.lower() for name in enabled_clients}
         self._log = logging.getLogger(__name__)
@@ -34,6 +44,7 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
         self._ft = None
         self._yf = None
         self._finect = None
+        self._qf = None
         self._tv = None
         self._ee = None
         self._je = None
@@ -54,6 +65,13 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
             from infrastructure.client.instrument.finect_client import FinectClient
 
             self._finect = FinectClient()
+
+        if "qf" in self._clients_enabled:
+            from infrastructure.client.instrument.quefondos_client import (
+                QueFondosClient,
+            )
+
+            self._qf = QueFondosClient()
 
         if "tv" in self._clients_enabled:
             from infrastructure.client.instrument.tradingview_client import (
@@ -135,11 +153,24 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
                 if results:
                     return results
                 self._log.debug(
-                    "FinectClient returned no results, falling back to FtClient"
+                    "FinectClient returned no results, falling back to QueFondosClient/FtClient"
                 )
             except Exception:
                 self._log.exception(
-                    "FinectClient search failed, falling back to FtClient"
+                    "FinectClient search failed, falling back to QueFondosClient/FtClient"
+                )
+
+        if request.type == InstrumentType.MUTUAL_FUND and self._qf is not None:
+            try:
+                results = await self._qf.search(request)
+                if results:
+                    return results
+                self._log.debug(
+                    "QueFondosClient returned no results, falling back to FtClient"
+                )
+            except Exception:
+                self._log.exception(
+                    "QueFondosClient search failed, falling back to FtClient"
                 )
 
         if self._ft is not None:
@@ -400,15 +431,17 @@ class InstrumentProviderAdapter(InstrumentInfoProvider):
                 if info is not None:
                     return info
                 self._log.debug(
-                    "YFinanceClient returned no info, falling back to JustEtfClient"
+                    "YFinanceClient returned no info, falling back to QueFondosClient/JustEtfClient"
                 )
             except Exception:
-                if instrument_type == InstrumentType.ETF:
-                    self._log.exception(
-                        "YFinanceClient get_instrument_info failed for ETF, falling back to ExtraEtfClient"
-                    )
-                else:
-                    raise
+                self._log.exception(
+                    "YFinanceClient get_instrument_info failed, falling back to QueFondosClient/JustEtfClient"
+                )
+
+        if instrument_type == InstrumentType.MUTUAL_FUND:
+            if self._qf is None:
+                return None
+            return await self._qf.get_instrument_info(query, instrument_type)
 
         if self._je is not None:
             try:

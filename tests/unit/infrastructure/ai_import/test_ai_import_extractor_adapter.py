@@ -43,6 +43,7 @@ from domain.settings import (
 )
 from domain.template_fields import TEMPLATE_FIELD_MATRIX
 from domain.template_type import TemplateType
+from infrastructure.ai.ai_task_runner import AITaskRunner
 from infrastructure.ai_import.ai_import_extractor_adapter import (
     AIImportExtractorAdapter,
 )
@@ -156,8 +157,7 @@ def _adapter(settings, clients, table_rows=None, renderer=None, normalizer=None)
     ]
     return AIImportExtractorAdapter(
         config,
-        integrations,
-        clients,
+        AITaskRunner(integrations, clients),
         ImportDocumentReader(
             table, image_normalizer=normalizer, page_renderer=renderer
         ),

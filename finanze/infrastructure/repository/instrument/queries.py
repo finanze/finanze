@@ -15,13 +15,13 @@ class InstrumentQueries(str, Enum):
     """
 
     GET_ALL_EXPOSURES = """
-        SELECT instrument_id, dimension, weights, source, updated_at
+        SELECT instrument_id, dimension, weights, source, updated_at, is_manual, origin
         FROM instrument_exposures
         ORDER BY instrument_id, dimension, is_manual
     """
 
     GET_EXPOSURES = """
-        SELECT instrument_id, dimension, weights, source, updated_at
+        SELECT instrument_id, dimension, weights, source, updated_at, is_manual, origin
         FROM instrument_exposures
         WHERE instrument_id = ?
         ORDER BY dimension, is_manual
@@ -44,17 +44,18 @@ class InstrumentQueries(str, Enum):
 
     SAVE_EXPOSURE = """
         INSERT INTO instrument_exposures (instrument_id, dimension, is_manual, weights,
-                                          source, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+                                          source, updated_at, origin)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (instrument_id, dimension, is_manual)
             DO UPDATE SET weights    = excluded.weights,
                           source     = excluded.source,
-                          updated_at = excluded.updated_at
+                          updated_at = excluded.updated_at,
+                          origin     = excluded.origin
     """
 
-    DELETE_MANUAL_EXPOSURE = """
+    DELETE_CHOSEN_EXPOSURE = """
         DELETE FROM instrument_exposures
-        WHERE instrument_id = ? AND dimension = ? AND is_manual = 1
+        WHERE instrument_id = ? AND dimension = ? AND (is_manual = 1 OR source = 'AI')
     """
 
 

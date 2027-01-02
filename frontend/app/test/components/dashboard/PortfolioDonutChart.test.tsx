@@ -6,10 +6,15 @@ import {
   within,
 } from "@testing-library/react"
 import { useState } from "react"
-import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { exposures, holding, known, resetExposures } from "../exposure/setup"
+import {
+  exposures,
+  holding,
+  known,
+  resetExposures,
+  WithSuggestions,
+} from "../exposure/setup"
 import {
   PortfolioDonutChart,
   type DistributionView,
@@ -23,7 +28,7 @@ const unknown = { name: "New fund", isin: "NEW", value: 100 }
 function Chart({ positions }: { positions: ExposurePosition[] }) {
   const [view, setView] = useState<DistributionView>("by-asset")
   return (
-    <MemoryRouter>
+    <WithSuggestions>
       <PortfolioDonutChart
         totalValue={5000}
         investedAmount={4000}
@@ -49,7 +54,7 @@ function Chart({ positions }: { positions: ExposurePosition[] }) {
         }}
         setDashboardOptions={vi.fn()}
       />
-    </MemoryRouter>
+    </WithSuggestions>
   )
 }
 

@@ -2,6 +2,7 @@ import logging
 from datetime import date
 from unittest.mock import Mock
 
+import pandas as pd
 import pytest
 import yfinance as yf
 from yfinance.data import YfData
@@ -180,3 +181,25 @@ async def test_not_reaching_yahoo_for_the_timezone_is_not_having_no_prices(monke
     history = await client.get_history(request, date(2024, 1, 1), date(2024, 2, 1))
     assert history == ([], None, None)
     assert yf.config.debug.hide_exceptions is True
+
+
+@pytest.mark.asyncio
+async def test_lookup_leaves_out_the_results_without_a_name(monkeypatch):
+    rows = pd.DataFrame(
+        {
+            "shortName": [float("nan"), None, "Fund"],
+            "longName": ["Long name", float("nan"), "Other"],
+        },
+        index=["A.F", "B.F", "C.F"],
+    )
+    lookup = Mock(get_mutualfund=Mock(return_value=rows))
+    monkeypatch.setattr(yf, "Lookup", Mock(return_value=lookup))
+
+    found = await YFinanceClient().lookup(
+        InstrumentDataRequest(type=InstrumentType.MUTUAL_FUND, name="Fund")
+    )
+
+    assert [(entry.symbol, entry.name) for entry in found] == [
+        ("A.F", "Long name"),
+        ("C.F", "Fund"),
+    ]

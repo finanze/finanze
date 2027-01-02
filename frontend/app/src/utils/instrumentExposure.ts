@@ -115,7 +115,7 @@ export function heldInstrumentKeys(
 }
 
 export const exposureOf = (
-  holding: ExposureHolding | undefined,
+  holding: Pick<ExposureHolding, "region" | "sector"> | undefined,
   dimension: ExposureDimension,
 ): InstrumentExposure | null =>
   (dimension === "REGION" ? holding?.region : holding?.sector) ?? null
@@ -220,3 +220,38 @@ export function exposureParts(
   }
   return [...parts.values()].sort((a, b) => b.value - a.value)
 }
+
+export const DIMENSIONS: readonly ExposureDimension[] = ["REGION", "SECTOR"]
+
+// Mirrors the backend: with less than that there is something left to look for
+const COMPLETE_FROM = 90
+
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+
+/** Whether it has all the words, in its name, ticker or code. */
+export function holdingMatches(
+  { name, ticker, code }: ExposureHolding,
+  search: string,
+): boolean {
+  const text = plain([name, ticker, code].filter(Boolean).join(" "))
+  return plain(search)
+    .split(/\s+/)
+    .every(word => text.includes(word))
+}
+
+/** What there is little or nothing known of. */
+export const incompleteDimensions = (
+  holding: ExposureHolding,
+): ExposureDimension[] =>
+  DIMENSIONS.filter(
+    dimension =>
+      sumWeights(exposureOf(holding, dimension)?.weights ?? {}) < COMPLETE_FROM,
+  )
+
+/** Whether the user, or an AI in their name, said it instead of a source. */
+export const isChosen = (exposure: InstrumentExposure | null): boolean =>
+  exposure !== null && (exposure.manual || exposure.source === "AI")

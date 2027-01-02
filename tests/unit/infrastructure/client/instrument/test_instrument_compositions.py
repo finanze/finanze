@@ -1,5 +1,6 @@
 """What each source tells of the assets, regions and sectors of an instrument."""
 
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -135,6 +136,77 @@ class TestFinect:
     async def test_a_failure_is_not_a_no(self):
         with pytest.raises(RuntimeError):
             await self._client(_response(503)).get_composition(ISIN, InstrumentKind.ETF)
+
+    def _page(self, isin=ISIN):
+        product = self._body(self.BREAKDOWN)["data"] | {"isin": isin}
+        state = json.dumps({"fund": {"fund": {"model": product}}})
+        return f"<script>window.INITIAL_STATE={json.dumps(state)};</script>"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            _response(401, {"code": 401}),
+            _response(503),
+            # what it answers where there is nothing to ask
+            _response(404, {"message": "no Route matched with those values"}),
+            TimeoutError(),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("kind", "code", "section"),
+        [
+            (InstrumentKind.MUTUAL_FUND, ISIN, "fondos-inversion"),
+            (InstrumentKind.ETF, ISIN, "etfs"),
+            (InstrumentKind.PENSION_FUND, "N5396", "planes-pensiones"),
+        ],
+    )
+    async def test_reads_the_page_when_the_api_fails(
+        self, failure, kind, code, section
+    ):
+        client = self._client(None)
+        client._session.get.side_effect = [failure, _response(text=self._page(code))]
+
+        composition = await client.get_composition(code, kind)
+
+        assert (
+            client._session.get.await_args.args[0]
+            == f"https://www.finect.com/{section}/{code}"
+        )
+        by_api = self._client(_response(body=self._body(self.BREAKDOWN)))
+        assert composition == await by_api.get_composition(code, kind)
+
+    @pytest.mark.asyncio
+    async def test_the_page_may_not_know_it_either(self):
+        client = self._client(None)
+        client._session.get.side_effect = [_response(401), _response(404)]
+
+        assert await client.get_composition(ISIN, InstrumentKind.ETF) is None
+
+    @pytest.mark.asyncio
+    async def test_does_not_read_the_page_of_what_the_api_does_not_know(self):
+        client = self._client(_response(404, {"code": 404, "internalCode": "E-404"}))
+
+        assert await client.get_composition(ISIN, InstrumentKind.ETF) is None
+        client._session.get.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_does_not_read_the_page_when_asked_to_slow_down(self):
+        client = self._client(_response(429, {"code": 429}))
+
+        with pytest.raises(RuntimeError):
+            await client.get_composition(ISIN, InstrumentKind.ETF)
+        client._session.get.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("isin", ["IE00B5BMR087", None])
+    async def test_an_unexpected_page_is_a_failure(self, isin):
+        page = self._page(isin) if isin else "<html>Another design</html>"
+        client = self._client(None)
+        client._session.get.side_effect = [_response(401), _response(text=page)]
+
+        with pytest.raises(ValueError):
+            await client.get_composition(ISIN, InstrumentKind.ETF)
 
 
 class TestExtraEtf:

@@ -50,6 +50,8 @@ def _capabilities(supported_parameters: list, text_output: bool = True) -> set:
         capabilities.add(AIModelCapability.TEMPERATURE)
     if "reasoning" in supported:
         capabilities.add(AIModelCapability.REASONING)
+    if "tools" in supported:
+        capabilities.add(AIModelCapability.WEB_SEARCH)
     return capabilities
 
 
@@ -144,7 +146,21 @@ class OpenRouterClient(HttpAIClient):
                 "allow_fallbacks": False,
             }
 
-        response = await self._send("POST", "/chat/completions", credentials, json=body)
+        if request.web_searches:
+            body["tools"] = [
+                {
+                    "type": "openrouter:web_search",
+                    "parameters": {"max_uses": request.web_searches},
+                }
+            ]
+
+        response = await self._send(
+            "POST",
+            "/chat/completions",
+            credentials,
+            json=body,
+            timeout=self._generation_timeout(request),
+        )
         return parse_chat_completion(response)
 
     async def decide(

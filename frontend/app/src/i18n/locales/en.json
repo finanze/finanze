@@ -1935,6 +1935,8 @@
     "aiModalities": {
       "IMAGE": "Images",
       "DOCUMENT": "PDF",
+      "WEB_SEARCH": "Web",
+      "webSearchHint": "Can search the web",
       "notEligible": "Not suitable for this task"
     }
   },
@@ -2243,7 +2245,89 @@
     "sources": {
       "manual": "Set by you",
       "ENTITY": "From the kind of asset your entity reports",
-      "found": "From {source}, {date}"
+      "found": "From {source}, {date}",
+      "ai": "Filled in with AI ({model})"
+    },
+    "ai": {
+      "fill": "Fill in with AI",
+      "asking": "Searching…",
+      "askingHint": "It can take a couple of minutes. If you close this, we'll let you know when it's done.",
+      "reviewTitle": "Review suggestions",
+      "review": "Review",
+      "ready": "The AI has suggestions for your investments",
+      "allFailed": "The AI couldn't look for the data of your investments",
+      "filled": "Filled in with AI",
+      "model": "Model, just for this time",
+      "webSearch": "Search the web",
+      "webSearchHint": "Much more reliable, though slower and more expensive.",
+      "modelWithoutWeb": "This model can't search the web.",
+      "modelsWithoutWeb": "None of your models can search the web.",
+      "entitySheet": "Read your entity's document",
+      "entitySheetHint": "Opens the link your entity gives. It usually tells what it invests in, not always the figures.",
+      "entitySheetsHint": "{count} of the chosen ones have it.",
+      "addDocument": "Add a PDF or screenshot",
+      "removeDocument": "Remove the document",
+      "documentHint": "For example, the manager's monthly fact sheet: it's the most accurate.",
+      "note": "Add a note",
+      "notePlaceholder": "e.g. It tracks the MSCI World",
+      "privacy": "Only the name, code, manager and what you add or turn on here are sent. Never how much you have.",
+      "whatToFill": "What to fill in",
+      "ask": "Search",
+      "askFor": "Search {count}",
+      "proposedBy": "Suggested by {model}. You can correct it before saving.",
+      "nothingFound": "The AI found nothing. Try adding the manager's fact sheet.",
+      "proposed": "Review the suggestion before saving.",
+      "withoutWeb": "The web wasn't searched, because the model that answered can't.",
+      "incomplete": "Incomplete",
+      "all": "All",
+      "markAll": "Select all",
+      "unmarkAll": "Unselect all",
+      "progress": "{ready} of {count} ready",
+      "stop": "Stop",
+      "now": "Now: {weights}",
+      "published": "Published",
+      "estimated": "Estimated",
+      "estimatedHint": "There are no complete published figures. The AI works them out and can be wrong.",
+      "noResult": "No result",
+      "saveChosen": "Save {count}",
+      "proposedOnly": {
+        "REGION": "The AI only found the region. Review it before saving.",
+        "SECTOR": "The AI only found the sector. Review it before saving."
+      },
+      "basis": {
+        "PUBLISHED": "Published",
+        "INDEX": "From its index",
+        "ESTIMATE": "Estimated"
+      },
+      "basisHints": {
+        "PUBLISHED": "Figures published for this investment",
+        "INDEX": "Figures published for the index it tracks",
+        "ESTIMATE": "Worked out by the AI"
+      },
+      "status": {
+        "waiting": "Waiting",
+        "asking": "Searching",
+        "done": "Ready",
+        "failed": "No answer"
+      },
+      "descriptions": {
+        "choose": "Looks for missing regions and sectors, or looks for them again. Nothing is saved until you review it.",
+        "review": "Only what you select is saved. The rest is discarded."
+      },
+      "errors": {
+        "AI_NO_MODEL": "None of your AI models can do this. Choose another one or connect one.",
+        "AI_VISION_UNSUPPORTED": "This model can't read images or scanned documents. Choose another one.",
+        "AI_INVALID_DOCUMENT": "The document couldn't be read. Try a PDF or a screenshot.",
+        "INVALID_CREDENTIALS": "The AI provider rejected the connection. Check it in Integrations.",
+        "REAUTHENTICATION_REQUIRED": "The AI provider session has expired. Sign in again in Integrations.",
+        "INSUFFICIENT_FUNDS": "There's no credit left in the AI provider.",
+        "RATE_LIMITED": "You've reached the AI provider's usage limit. Try again later.",
+        "MODEL_NOT_FOUND": "This model is no longer available. Choose another one.",
+        "REFUSED": "The model declined to answer. Try another one.",
+        "INCOMPLETE": "The model didn't finish its answer. Try again or use another one.",
+        "INVALID_RESPONSE": "The model didn't answer with valid data. Try another one.",
+        "other": "The model didn't answer. Try again or use another one."
+      }
     },
     "editor": {
       "add": {
@@ -5869,5 +5953,16 @@
     "syncedBadge": "Synced",
     "manualBadge": "Manual",
     "previewLabel": "New balance"
+  },
+  "aiModelPicker": {
+    "automatic": "Automatic",
+    "automaticHint": "Your models from Settings, in order: if one fails, the next one answers.",
+    "choose": "Choose a model",
+    "noAutomatic": "You haven't chosen models in Settings yet",
+    "noProviders": "Connect an AI provider to use this option.",
+    "connect": "Connect an AI",
+    "loadError": "The AI providers couldn't be loaded",
+    "otherModel": "ID of another model",
+    "use": "Use"
   }
 }

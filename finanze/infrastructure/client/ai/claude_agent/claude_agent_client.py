@@ -53,6 +53,7 @@ PROVIDER = "claude_agent"
 APPLICATION_NAME = "finanze"
 CATALOG_TTL_SECONDS = 600
 GENERATION_TIMEOUT_SECONDS = 180
+WEB_SEARCH_TIMEOUT_SECONDS = 300
 FALLBACK_EFFORT_LEVELS = ("low", "medium", "high")
 FALLBACK_MODELS = (
     ClaudeModelEntry("haiku", "Claude Haiku (latest)", FALLBACK_EFFORT_LEVELS),
@@ -73,7 +74,7 @@ class _Catalog:
 
 
 def _to_model(entry: ClaudeModelEntry) -> AIModel:
-    capabilities = {AIModelCapability.STRUCTURED_OUTPUT}
+    capabilities = {AIModelCapability.STRUCTURED_OUTPUT, AIModelCapability.WEB_SEARCH}
     if entry.effort_levels:
         capabilities.add(AIModelCapability.REASONING)
     return AIModel(
@@ -216,8 +217,17 @@ class ClaudeAgentClient(AIClient):
                     effort=pick_reasoning_level(
                         entry.effort_levels, request.reasoning_effort
                     ),
-                    timeout=GENERATION_TIMEOUT_SECONDS,
+                    timeout=(
+                        WEB_SEARCH_TIMEOUT_SECONDS
+                        if request.web_searches
+                        else GENERATION_TIMEOUT_SECONDS
+                    ),
                     **({"attachments": attachments} if attachments else {}),
+                    **(
+                        {"web_searches": request.web_searches}
+                        if request.web_searches
+                        else {}
+                    ),
                 )
         except ClaudeAgentError as e:
             raise await self._provider_error(cli, e) from e

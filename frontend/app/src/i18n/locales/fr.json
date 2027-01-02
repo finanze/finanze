@@ -1914,6 +1914,8 @@
     "aiModalities": {
       "IMAGE": "Images",
       "DOCUMENT": "PDF",
+      "WEB_SEARCH": "Internet",
+      "webSearchHint": "Peut chercher sur Internet",
       "notEligible": "Inadapté à cette tâche"
     }
   },
@@ -2222,7 +2224,89 @@
     "sources": {
       "manual": "Indiqué par vous",
       "ENTITY": "Selon le type d’actif donné par votre entité",
-      "found": "Selon {source}, {date}"
+      "found": "Selon {source}, {date}",
+      "ai": "Rempli par l'IA ({model})"
+    },
+    "ai": {
+      "fill": "Remplir avec l'IA",
+      "asking": "Recherche…",
+      "askingHint": "Cela peut prendre quelques minutes. Si vous fermez, nous vous préviendrons à la fin.",
+      "reviewTitle": "Vérifier les propositions",
+      "review": "Vérifier",
+      "ready": "L'IA a des propositions pour vos investissements",
+      "allFailed": "L'IA n'a pas pu chercher les données de vos investissements",
+      "filled": "Rempli par l'IA",
+      "model": "Modèle, pour cette fois seulement",
+      "webSearch": "Chercher sur Internet",
+      "webSearchHint": "Bien plus fiable, mais plus lent et plus cher.",
+      "modelWithoutWeb": "Ce modèle ne peut pas chercher sur Internet.",
+      "modelsWithoutWeb": "Aucun de vos modèles ne peut chercher sur Internet.",
+      "entitySheet": "Lire le document de votre établissement",
+      "entitySheetHint": "Ouvre le lien donné par votre établissement. Il dit souvent où il investit, pas toujours les chiffres.",
+      "entitySheetsHint": "{count} des investissements choisis en ont un.",
+      "addDocument": "Ajouter un PDF ou une capture",
+      "removeDocument": "Retirer le document",
+      "documentHint": "Par exemple, la fiche mensuelle du gestionnaire : c'est le plus précis.",
+      "note": "Ajouter une indication",
+      "notePlaceholder": "p. ex. Il suit le MSCI World",
+      "privacy": "Seuls le nom, le code, le gestionnaire et ce que vous ajoutez ou activez ici sont envoyés. Jamais combien vous possédez.",
+      "whatToFill": "Quoi remplir",
+      "ask": "Chercher",
+      "askFor": "Chercher {count}",
+      "proposedBy": "Proposé par {model}. Vous pouvez le corriger avant d'enregistrer.",
+      "nothingFound": "L'IA n'a rien trouvé. Essayez d'ajouter la fiche du gestionnaire.",
+      "proposed": "Vérifiez la proposition avant d'enregistrer.",
+      "withoutWeb": "Aucune recherche sur Internet, car le modèle qui a répondu ne peut pas.",
+      "incomplete": "Incomplets",
+      "all": "Tous",
+      "markAll": "Tout cocher",
+      "unmarkAll": "Tout décocher",
+      "progress": "{ready} sur {count} prêts",
+      "stop": "Arrêter",
+      "now": "Actuellement : {weights}",
+      "published": "Publiés",
+      "estimated": "Estimés",
+      "estimatedHint": "Il n'y a pas de chiffres publiés complets. L'IA les calcule et peut se tromper.",
+      "noResult": "Sans résultat",
+      "saveChosen": "Enregistrer {count}",
+      "proposedOnly": {
+        "REGION": "L'IA n'a trouvé que la région. Vérifiez-la avant d'enregistrer.",
+        "SECTOR": "L'IA n'a trouvé que le secteur. Vérifiez-le avant d'enregistrer."
+      },
+      "basis": {
+        "PUBLISHED": "Publié",
+        "INDEX": "De son indice",
+        "ESTIMATE": "Estimé"
+      },
+      "basisHints": {
+        "PUBLISHED": "Chiffres publiés de cet investissement",
+        "INDEX": "Chiffres publiés de l'indice qu'il suit",
+        "ESTIMATE": "Calculés par l'IA"
+      },
+      "status": {
+        "waiting": "En attente",
+        "asking": "Recherche",
+        "done": "Prêt",
+        "failed": "Sans réponse"
+      },
+      "descriptions": {
+        "choose": "Cherche la région et le secteur manquants, ou les cherche à nouveau. Rien n'est enregistré sans votre vérification.",
+        "review": "Seul ce que vous cochez est enregistré. Le reste est abandonné."
+      },
+      "errors": {
+        "AI_NO_MODEL": "Aucun de vos modèles d'IA ne peut le faire. Choisissez-en un autre ou connectez-en un.",
+        "AI_VISION_UNSUPPORTED": "Ce modèle ne peut pas lire d'images ni de documents scannés. Choisissez-en un autre.",
+        "AI_INVALID_DOCUMENT": "Le document n'a pas pu être lu. Essayez avec un PDF ou une capture.",
+        "INVALID_CREDENTIALS": "Le fournisseur d'IA a refusé la connexion. Vérifiez-la dans Intégrations.",
+        "REAUTHENTICATION_REQUIRED": "La session du fournisseur d'IA a expiré. Reconnectez-vous dans Intégrations.",
+        "INSUFFICIENT_FUNDS": "Il n'y a plus de crédit chez le fournisseur d'IA.",
+        "RATE_LIMITED": "Vous avez atteint la limite d'utilisation du fournisseur d'IA. Réessayez plus tard.",
+        "MODEL_NOT_FOUND": "Ce modèle n'est plus disponible. Choisissez-en un autre.",
+        "REFUSED": "Le modèle a refusé de répondre. Essayez avec un autre.",
+        "INCOMPLETE": "Le modèle n'a pas terminé sa réponse. Réessayez ou prenez-en un autre.",
+        "INVALID_RESPONSE": "Le modèle n'a pas répondu avec des données valides. Essayez avec un autre.",
+        "other": "Le modèle n'a pas répondu. Réessayez ou prenez-en un autre."
+      }
     },
     "editor": {
       "add": {
@@ -5793,5 +5877,16 @@
     "syncedBadge": "Synchronisé",
     "manualBadge": "Manuel",
     "previewLabel": "Nouveau solde"
+  },
+  "aiModelPicker": {
+    "automatic": "Automatique",
+    "automaticHint": "Vos modèles des Paramètres, dans l'ordre : si l'un échoue, le suivant répond.",
+    "choose": "Choisissez un modèle",
+    "noAutomatic": "Vous n'avez pas encore choisi de modèles dans les Paramètres",
+    "noProviders": "Connectez un fournisseur d'IA pour utiliser cette option.",
+    "connect": "Connecter une IA",
+    "loadError": "Les fournisseurs d'IA n'ont pas pu être chargés",
+    "otherModel": "ID d'un autre modèle",
+    "use": "Utiliser"
   }
 }

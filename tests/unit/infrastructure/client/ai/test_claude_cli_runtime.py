@@ -125,7 +125,7 @@ async def ctx(tmp_path, monkeypatch):
     await runtime.stop()
 
 
-async def _complete(ctx, schema=SCHEMA, effort="low", timeout=30.0):
+async def _complete(ctx, schema=SCHEMA, effort="low", timeout=30.0, **kwargs):
     return await ctx.runtime.complete(
         model="claude-haiku-5-5",
         instructions="Label movements",
@@ -133,6 +133,7 @@ async def _complete(ctx, schema=SCHEMA, effort="low", timeout=30.0):
         schema=schema,
         effort=effort,
         timeout=timeout,
+        **kwargs,
     )
 
 
@@ -410,3 +411,16 @@ async def test_stderr_is_truncated():
 )
 def test_classify_claude_error(category, status, text, kind):
     assert classify_claude_error(category, status, text) == kind
+
+
+@pytest.mark.asyncio
+async def test_only_the_web_tools_are_open_when_it_searches(ctx):
+    ctx.scenario([INIT, _result(structured_output={"results": []})])
+
+    await _complete(ctx, web_searches=5)
+
+    argv = ctx.record()["argv"]
+    assert argv[argv.index("--tools") + 1] == "WebSearch,WebFetch"
+    assert argv[argv.index("--allowedTools") + 1] == "WebSearch,WebFetch"
+    assert argv.count("--tools") == 1
+    assert int(argv[argv.index("--max-turns") + 1]) > MAX_TURNS
