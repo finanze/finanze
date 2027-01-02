@@ -6,3 +6,6 @@ xlrd==2.0.2
 pypdf==7.1.1
 base58==2.1.1
 ecdsa==0.19.2
+degiro-connector==4.1.0
+isodate==0.7.2
+pyotp==2.12.5

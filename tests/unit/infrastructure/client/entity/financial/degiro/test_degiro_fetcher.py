@@ -1,29 +1,30 @@
+import subprocess
+import sys
 from unittest.mock import AsyncMock
 
 import pytest
 
 from domain.dezimal import Dezimal
 from domain.fetch_result import FetchOptions
+from domain.global_position import ProductType
 from domain.transactions import TxType
 from infrastructure.client.entity.financial.degiro.degiro_fetcher import DegiroFetcher
 
 PRODUCTS = {
-    "data": {
-        "331868": {
-            "name": "Apple Inc",
-            "isin": "US0378331005",
-            "symbol": "AAPL",
-            "currency": "USD",
-            "productType": "STOCK",
-        },
-        "96008": {
-            "name": "Vanguard FTSE All-World",
-            "isin": "IE00B3RBWM25",
-            "symbol": "VWRL",
-            "currency": "EUR",
-            "productType": "ETF",
-        },
-    }
+    331868: {
+        "name": "Apple Inc",
+        "isin": "US0378331005",
+        "symbol": "AAPL",
+        "currency": "USD",
+        "productType": "STOCK",
+    },
+    96008: {
+        "name": "Vanguard FTSE All-World",
+        "isin": "IE00B3RBWM25",
+        "symbol": "VWRL",
+        "currency": "EUR",
+        "productType": "ETF",
+    },
 }
 DOLLAR_BUY = {
     "id": 188748018,
@@ -105,3 +106,38 @@ async def test_trade_in_euros(missing):
     assert tx.amount == Dezimal(300)
     assert tx.fees == Dezimal(2)
     assert tx.net_amount == Dezimal(302)
+
+
+@pytest.mark.asyncio
+async def test_position_with_cash_and_closed_holdings():
+    fetcher = DegiroFetcher()
+    fetcher._client = AsyncMock()
+    fetcher._client.get_portfolio.return_value = [
+        {"id": "FLATEX_EUR", "positionType": "CASH", "size": 12.5, "value": 12.5},
+        {"id": "331868", "size": 10, "value": 3000.0, "breakEvenPrice": 275.34},
+        {"id": "96008", "size": 0, "value": 0},
+    ]
+    fetcher._client.get_cash_funds.return_value = [
+        {"currencyCode": "EUR", "value": 12.5},
+        {"currencyCode": "USD", "value": 0},
+    ]
+    fetcher._client.get_products_info.return_value = PRODUCTS
+
+    position = await fetcher.global_position()
+
+    fetcher._client.get_products_info.assert_awaited_once_with([331868, 96008])
+    [stock] = position.products[ProductType.STOCK_ETF].entries
+    assert (stock.ticker, stock.shares, stock.currency) == ("AAPL", Dezimal(10), "USD")
+    assert stock.initial_investment == Dezimal("2753.4")
+    [account] = position.products[ProductType.ACCOUNT].entries
+    assert (account.currency, account.total) == ("EUR", Dezimal("12.5"))
+
+
+def test_fetcher_does_not_load_the_library_until_it_is_used():
+    script = (
+        "import sys; from infrastructure.client.entity.financial.degiro.degiro_fetcher"
+        " import DegiroFetcher; DegiroFetcher().cancel_login();"
+        " sys.exit('degiro_connector' in sys.modules)"
+    )
+
+    assert subprocess.run([sys.executable, "-c", script], cwd="finanze").returncode == 0
