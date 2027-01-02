@@ -527,9 +527,11 @@ export function ExposureEditor({
             isFilling={isFilling}
             onFill={() => setIsFilling(current => !current)}
           />
-          <Collapse open={isFilling}>
-            <AIFillPanel holding={holding} item={asked} onLeave={onClose} />
-          </Collapse>
+          <div className="-mx-6 sm:mx-0">
+            <Collapse open={isFilling}>
+              <AIFillPanel holding={holding} item={asked} onLeave={onClose} />
+            </Collapse>
+          </div>
         </div>
         {isStock ? (
           DIMENSIONS.map(dimension => (

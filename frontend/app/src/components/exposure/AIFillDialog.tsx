@@ -50,6 +50,7 @@ import {
   roundedWeights,
 } from "@/utils/instrumentExposure"
 import {
+  AI_FILL_SURFACE_CLASS,
   AIFillForm,
   DEFAULT_AI_FILL,
   candidatesOf,
@@ -152,7 +153,7 @@ function ChooseStep({
 
   return (
     <>
-      <CardContent className={cn("space-y-4", DIALOG_BODY_CLASS)}>
+      <CardContent className={cn("space-y-4 pb-0 sm:pb-6", DIALOG_BODY_CLASS)}>
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             {[true, false].map(value => (
@@ -189,79 +190,86 @@ function ChooseStep({
             </div>
           )}
         </div>
-        {shown.length === 0 ? (
-          <p className="py-2 text-center text-sm text-muted-foreground">
-            {t.exposure.settings.noMatches}
-          </p>
-        ) : (
-          <div className="-mx-6 border-y border-border/50">
-            <label className="flex cursor-pointer items-center gap-3 bg-muted/30 px-6 py-2 text-xs text-muted-foreground">
-              <Checkbox
-                checked={
-                  shownChosen === shown.length
-                    ? true
-                    : shownChosen > 0
-                      ? "indeterminate"
-                      : false
-                }
-                onCheckedChange={isChosen =>
-                  mark(
-                    shown.map(({ key }) => key),
-                    isChosen,
-                  )
-                }
-                aria-label={copy.markAll}
-              />
-              {copy.markAll}
-            </label>
-            <ul
-              className="max-h-64 divide-y divide-border/50 overflow-y-auto overscroll-contain"
-              data-testid="exposure-ai-choices"
-            >
-              {shown.map(holding => (
-                <li key={holding.key}>
-                  <div
-                    className="flex cursor-pointer items-center gap-3 px-6 py-2.5 transition-colors hover:bg-muted/50"
-                    onClick={() =>
-                      mark([holding.key], !chosen.has(holding.key))
-                    }
-                  >
-                    <span
-                      className="flex"
-                      onClick={event => event.stopPropagation()}
+        <div className="sm:space-y-4">
+          {shown.length === 0 ? (
+            <p className="pb-6 pt-2 text-center text-sm text-muted-foreground sm:pb-2">
+              {t.exposure.settings.noMatches}
+            </p>
+          ) : (
+            <div className="-mx-6 border-t border-border/50 sm:border-b">
+              <label className="flex cursor-pointer items-center gap-3 bg-muted/30 px-6 py-2 text-xs text-muted-foreground">
+                <Checkbox
+                  checked={
+                    shownChosen === shown.length
+                      ? true
+                      : shownChosen > 0
+                        ? "indeterminate"
+                        : false
+                  }
+                  onCheckedChange={isChosen =>
+                    mark(
+                      shown.map(({ key }) => key),
+                      isChosen,
+                    )
+                  }
+                  aria-label={copy.markAll}
+                />
+                {copy.markAll}
+              </label>
+              <ul
+                className="max-h-64 divide-y divide-border/50 overflow-y-auto overscroll-contain"
+                data-testid="exposure-ai-choices"
+              >
+                {shown.map(holding => (
+                  <li key={holding.key}>
+                    <div
+                      className="flex cursor-pointer items-center gap-3 px-6 py-2.5 transition-colors hover:bg-muted/50"
+                      onClick={() =>
+                        mark([holding.key], !chosen.has(holding.key))
+                      }
                     >
-                      <Checkbox
-                        checked={chosen.has(holding.key)}
-                        onCheckedChange={isChosen =>
-                          mark([holding.key], isChosen)
-                        }
-                        aria-label={holding.name}
-                      />
-                    </span>
-                    <HoldingLogo holding={holding} size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">
-                        {holding.name}
+                      <span
+                        className="flex"
+                        onClick={event => event.stopPropagation()}
+                      >
+                        <Checkbox
+                          checked={chosen.has(holding.key)}
+                          onCheckedChange={isChosen =>
+                            mark([holding.key], isChosen)
+                          }
+                          aria-label={holding.name}
+                        />
                       </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        <Known holding={holding} />
+                      <HoldingLogo holding={holding} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">
+                          {holding.name}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          <Known holding={holding} />
+                        </span>
                       </span>
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <ExternalSuggestionsSurface className="p-4">
-          <AIFillForm
-            models={models}
-            value={choice}
-            onChange={setChoice}
-            sheets={asked.filter(({ has_sheet }) => has_sheet).length}
-            onLeave={onClose}
-          />
-        </ExternalSuggestionsSurface>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <ExternalSuggestionsSurface
+            className={cn(
+              "-mx-6 border-b-0 sm:mx-0 sm:border-b",
+              AI_FILL_SURFACE_CLASS,
+            )}
+          >
+            <AIFillForm
+              models={models}
+              value={choice}
+              onChange={setChoice}
+              sheets={asked.filter(({ has_sheet }) => has_sheet).length}
+              onLeave={onClose}
+            />
+          </ExternalSuggestionsSurface>
+        </div>
       </CardContent>
       <CardFooter className={DIALOG_FOOTER_CLASS}>
         <Button variant="outline" onClick={onClose}>

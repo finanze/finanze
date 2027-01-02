@@ -18,6 +18,11 @@ const DOCUMENT_ACCEPT = [
 ].join(",")
 const MAX_NOTE_LENGTH = 1000
 
+/** From side to side of the dialog on narrow screens, whose margin its parent
+ * takes back. */
+export const AI_FILL_SURFACE_CLASS =
+  "rounded-none border-x-0 px-6 py-4 sm:rounded-lg sm:border-x sm:px-4"
+
 export interface AIFillChoice {
   /** Null for the ones of the settings. */
   model: AIModelOption | null

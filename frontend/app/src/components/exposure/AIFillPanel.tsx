@@ -18,6 +18,7 @@ import type {
 } from "@/types/instrumentExposure"
 import { DIMENSIONS, incompleteDimensions } from "@/utils/instrumentExposure"
 import {
+  AI_FILL_SURFACE_CLASS,
   AIFillForm,
   DEFAULT_AI_FILL,
   candidatesOf,
@@ -46,7 +47,10 @@ export function AIFillPanel({ holding, item, onLeave }: AIFillPanelProps) {
   })
 
   return (
-    <ExternalSuggestionsSurface className="p-4" data-testid="exposure-ai-panel">
+    <ExternalSuggestionsSurface
+      className={AI_FILL_SURFACE_CLASS}
+      data-testid="exposure-ai-panel"
+    >
       {item && !item.error ? (
         <div className="flex items-center gap-3" role="status">
           <LoadingSpinner size="sm" className="shrink-0" />
