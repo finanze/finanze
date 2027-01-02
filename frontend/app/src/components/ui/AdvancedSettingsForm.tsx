@@ -43,6 +43,8 @@ const LOG_LEVELS: BackendLogLevel[] = [
 ]
 
 const LOG_FILE_LEVEL_INHERIT = "__inherit__"
+const DEFAULT_LOG_LEVEL: BackendLogLevel = "INFO"
+const DEFAULT_THIRD_PARTY_LOG_LEVEL: BackendLogLevel = "ERROR"
 
 const SERVER_URL_PATTERN = /^https?:\/\/.+/i
 
@@ -61,9 +63,10 @@ const normalizeConfig = (config: FinanzeConfig): FinanzeConfig => {
       ? {
           dataDir: config.backend.dataDir || undefined,
           logDir: config.backend.logDir || undefined,
-          logLevel: config.backend.logLevel,
-          logFileLevel: config.backend.logFileLevel,
-          thirdPartyLogLevel: config.backend.thirdPartyLogLevel,
+          logLevel: config.backend.logLevel || DEFAULT_LOG_LEVEL,
+          logFileLevel: config.backend.logFileLevel || undefined,
+          thirdPartyLogLevel:
+            config.backend.thirdPartyLogLevel || DEFAULT_THIRD_PARTY_LOG_LEVEL,
           port: config.backend.port,
         }
       : undefined,
@@ -76,6 +79,32 @@ const areConfigsEqual = (a: FinanzeConfig, b: FinanzeConfig): boolean => {
   return JSON.stringify(normA) === JSON.stringify(normB)
 }
 
+// The options in use are those of the server that answers, which may run on
+// another computer, so they are only shown and never saved as chosen here.
+const withOptionsInUse = (
+  config: FinanzeConfig,
+  options: BackendStartOptions | undefined,
+  fromRemoteServer: boolean,
+): FinanzeConfig => {
+  const switchingToLocalServer = fromRemoteServer && !config.serverUrl?.trim()
+
+  return {
+    ...config,
+    backend: {
+      ...(!switchingToLocalServer && {
+        dataDir: options?.dataDir,
+        thirdPartyLogLevel: options?.thirdPartyLogLevel,
+      }),
+      ...(!fromRemoteServer && {
+        logDir: options?.logDir,
+        logLevel: options?.logLevel,
+        logFileLevel: options?.logFileLevel,
+      }),
+      ...config.backend,
+    },
+  }
+}
+
 export function AdvancedSettingsForm({
   onSaveComplete,
   onError,
@@ -84,6 +113,7 @@ export function AdvancedSettingsForm({
   const { t } = useI18n()
   const [config, setConfig] = useState<FinanzeConfig>({})
   const [initialConfig, setInitialConfig] = useState<FinanzeConfig>({})
+  const [optionsInUse, setOptionsInUse] = useState<BackendStartOptions>()
   const [hasStoredConfig, setHasStoredConfig] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
@@ -116,32 +146,9 @@ export function AdvancedSettingsForm({
         console.error("Failed to fetch backend status:", error)
       }
 
-      const backendOptions: BackendStartOptions | undefined =
-        status?.server?.options
-      const userBackend = currentConfig.backend
-
-      const mergedBackend =
-        backendOptions || userBackend
-          ? {
-              dataDir: userBackend?.dataDir || backendOptions?.dataDir,
-              logDir: userBackend?.logDir || backendOptions?.logDir,
-              logLevel: userBackend?.logLevel ?? backendOptions?.logLevel,
-              logFileLevel:
-                userBackend?.logFileLevel ?? backendOptions?.logFileLevel,
-              thirdPartyLogLevel:
-                userBackend?.thirdPartyLogLevel ??
-                backendOptions?.thirdPartyLogLevel,
-              port: userBackend?.port ?? backendOptions?.port,
-            }
-          : undefined
-
-      const loadedConfig = {
-        ...currentConfig,
-        backend: mergedBackend,
-      }
-
-      setConfig(loadedConfig)
-      setInitialConfig(loadedConfig)
+      setOptionsInUse(status?.server?.options)
+      setConfig(currentConfig)
+      setInitialConfig(currentConfig)
     } catch (error) {
       console.error("Failed to load config:", error)
     } finally {
@@ -159,9 +166,17 @@ export function AdvancedSettingsForm({
     setServerUrlInvalid(!isServerUrlFormatValid(config.serverUrl || ""))
   }, [config.serverUrl])
 
+  const fromRemoteServer = Boolean(initialConfig.serverUrl)
+  const shownConfig = useMemo(
+    () => withOptionsInUse(config, optionsInUse, fromRemoteServer),
+    [config, optionsInUse, fromRemoteServer],
+  )
   const hasChanges = useMemo(() => {
-    return !areConfigsEqual(config, initialConfig)
-  }, [config, initialConfig])
+    return !areConfigsEqual(
+      shownConfig,
+      withOptionsInUse(initialConfig, optionsInUse, fromRemoteServer),
+    )
+  }, [shownConfig, initialConfig, optionsInUse, fromRemoteServer])
 
   const handleSave = async () => {
     try {
@@ -178,28 +193,11 @@ export function AdvancedSettingsForm({
         configToSave.serverUrl = trimmedServerUrl
       }
 
-      if (config.backend) {
-        const backendConfig: BackendStartOptions = {}
-        if (config.backend.dataDir)
-          backendConfig.dataDir = config.backend.dataDir
-        if (config.backend.logDir) backendConfig.logDir = config.backend.logDir
-        if (config.backend.logLevel && config.backend.logLevel !== "INFO") {
-          backendConfig.logLevel = config.backend.logLevel
-        }
-        if (config.backend.logFileLevel) {
-          backendConfig.logFileLevel = config.backend.logFileLevel
-        }
-        if (
-          config.backend.thirdPartyLogLevel &&
-          config.backend.thirdPartyLogLevel !== "WARNING"
-        ) {
-          backendConfig.thirdPartyLogLevel = config.backend.thirdPartyLogLevel
-        }
-        if (config.backend.port) backendConfig.port = config.backend.port
-
-        if (Object.keys(backendConfig).length > 0) {
-          configToSave.backend = backendConfig
-        }
+      const backendConfig: BackendStartOptions = Object.fromEntries(
+        Object.entries(config.backend ?? {}).filter(([, value]) => value),
+      )
+      if (Object.keys(backendConfig).length > 0) {
+        configToSave.backend = backendConfig
       }
 
       saveConfig(configToSave)
@@ -259,7 +257,7 @@ export function AdvancedSettingsForm({
   const handlePickDirectory = async (key: "dataDir" | "logDir") => {
     if (window.ipcAPI?.selectDirectory) {
       const selected = await window.ipcAPI.selectDirectory(
-        config.backend?.[key] || "",
+        shownConfig.backend?.[key] || "",
       )
       if (selected) updateBackendConfig(key, selected)
     }
@@ -306,12 +304,12 @@ export function AdvancedSettingsForm({
   }
 
   const usingRemoteServer = Boolean(config.serverUrl?.trim())
-  const dataDirectory = config.backend?.dataDir
-  const logDirectory = config.backend?.logDir
+  const dataDirectory = shownConfig.backend?.dataDir
+  const logDirectory = shownConfig.backend?.logDir
   const canOpenDirectories =
     !usingRemoteServer && Boolean(window.ipcAPI?.showItemInFolder)
   const logFileLevelValue =
-    config.backend?.logFileLevel ?? LOG_FILE_LEVEL_INHERIT
+    shownConfig.backend?.logFileLevel || LOG_FILE_LEVEL_INHERIT
 
   const id = (suffix: string) => (idPrefix ? `${idPrefix}-${suffix}` : suffix)
 
@@ -412,13 +410,10 @@ export function AdvancedSettingsForm({
               <FolderOpen className="mr-2 h-4 w-4 flex-shrink-0 text-muted-foreground" />
               <span
                 className={
-                  config.backend?.dataDir
-                    ? "truncate"
-                    : "text-muted-foreground truncate"
+                  dataDirectory ? "truncate" : "text-muted-foreground truncate"
                 }
               >
-                {config.backend?.dataDir ||
-                  t.advancedSettings.dataDirPlaceholder}
+                {dataDirectory || t.advancedSettings.dataDirPlaceholder}
               </span>
             </button>
             {canOpenDirectories && dataDirectory && (
@@ -453,12 +448,10 @@ export function AdvancedSettingsForm({
               <FolderOpen className="mr-2 h-4 w-4 flex-shrink-0 text-muted-foreground" />
               <span
                 className={
-                  config.backend?.logDir
-                    ? "truncate"
-                    : "text-muted-foreground truncate"
+                  logDirectory ? "truncate" : "text-muted-foreground truncate"
                 }
               >
-                {config.backend?.logDir || t.advancedSettings.logDirPlaceholder}
+                {logDirectory || t.advancedSettings.logDirPlaceholder}
               </span>
             </button>
             {canOpenDirectories && logDirectory && (
@@ -488,7 +481,7 @@ export function AdvancedSettingsForm({
             <select
               id={id("logLevel")}
               className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-              value={config.backend?.logLevel || "INFO"}
+              value={shownConfig.backend?.logLevel || DEFAULT_LOG_LEVEL}
               onChange={e => updateBackendConfig("logLevel", e.target.value)}
             >
               {LOG_LEVELS.map(level => (
@@ -552,7 +545,10 @@ export function AdvancedSettingsForm({
               <select
                 id={id("thirdPartyLogLevel")}
                 className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                value={config.backend?.thirdPartyLogLevel}
+                value={
+                  shownConfig.backend?.thirdPartyLogLevel ||
+                  DEFAULT_THIRD_PARTY_LOG_LEVEL
+                }
                 onChange={e =>
                   updateBackendConfig("thirdPartyLogLevel", e.target.value)
                 }

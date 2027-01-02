@@ -40,15 +40,47 @@ export class Logger {
     }
   }
 
-  initialize(): void {
-    ensureLogDirectory(this.config.logDir)
-    this.rotateIfNeeded()
+  initialize(getFallbackLogDir?: () => string): void {
+    const requestedLogDir = this.config.logDir
+    const error = this.openLogDirectory(() => requestedLogDir)
+    const fallbackError =
+      error && getFallbackLogDir && this.openLogDirectory(getFallbackLogDir)
     this.interceptConsole()
+
+    if (error) {
+      this.warn(`Log directory not available: ${requestedLogDir}`, error)
+    }
+    if (fallbackError) {
+      this.warn("Default log directory not available", fallbackError)
+    }
 
     const fileLevel = this.config.minFileLevel ?? this.config.minLevel
     this.info(
       `Logger initialized - logs at: ${this.currentLogFile} with console level: ${this.config.minLevel}, file level: ${fileLevel}`,
     )
+  }
+
+  /**
+   * Starts writing in the given directory, or keeps the current one and returns
+   * the error when it cannot be used: logging must never stop the app.
+   */
+  private openLogDirectory(getLogDir: () => string): Error | null {
+    const previousLogDir = this.config.logDir
+    const previousLogFile = this.currentLogFile
+
+    try {
+      const logDir = getLogDir()
+      ensureLogDirectory(logDir)
+      this.config.logDir = logDir
+      this.currentLogFile = null
+      this.rotateIfNeeded()
+      appendFileSync(getLogFilePath(logDir), "")
+      return null
+    } catch (error) {
+      this.config.logDir = previousLogDir
+      this.currentLogFile = previousLogFile
+      return error instanceof Error ? error : new Error(String(error))
+    }
   }
 
   private interceptConsole(): void {
@@ -177,8 +209,8 @@ export class Logger {
 
     // Also write to file
     if (shouldFile && this.currentLogFile) {
-      this.rotateIfNeeded()
       try {
+        this.rotateIfNeeded()
         appendFileSync(this.currentLogFile, logEntry)
       } catch (error) {
         this.originalConsole.error("Failed to write to log file:", error)
@@ -239,13 +271,18 @@ export class Logger {
       oldLevel !== this.config.minLevel || oldFileLevel !== newFileLevel
 
     if (options.logDir && options.logDir !== oldLogDir) {
-      this.config.logDir = options.logDir
-      ensureLogDirectory(this.config.logDir)
-      this.currentLogFile = null
-      this.rotateIfNeeded()
-      this.info(
-        `Logger directory changed: ${oldLogDir} -> ${this.config.logDir}`,
-      )
+      const requestedLogDir = options.logDir
+      const error = this.openLogDirectory(() => requestedLogDir)
+      if (error) {
+        this.warn(
+          `Log directory not available: ${requestedLogDir}, still using ${oldLogDir}`,
+          error,
+        )
+      } else {
+        this.info(
+          `Logger directory changed: ${oldLogDir} -> ${this.config.logDir}`,
+        )
+      }
     }
 
     if (levelsChanged) {
