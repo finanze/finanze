@@ -71,6 +71,7 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.exifinterface:exifinterface:1.3.7"
+    fullImplementation "androidx.webkit:webkit:$androidxWebkitVersion"
     implementation project(':capacitor-android')
     implementation "com.google.android.gms:play-services-auth-api-phone:18.2.0"
     testImplementation "junit:junit:$junitVersion"

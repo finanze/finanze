@@ -1,5 +1,6 @@
 import { LoginWebView } from "../loginWebView"
 import { emitCompletion } from "."
+import { ING_APPROVAL_SCRIPT } from "./ingApprovalScript"
 import type {
   ExternalLoginRequest,
   ExternalLoginRequestResult,
@@ -187,6 +188,7 @@ export async function promptLogin(
       title: "ING",
       clearSession: false,
       interceptUrlPatterns: ["/genoma_api/rest/client", "/position-keeping"],
+      injectScript: ING_APPROVAL_SCRIPT,
     })
 
     return { success: true }
