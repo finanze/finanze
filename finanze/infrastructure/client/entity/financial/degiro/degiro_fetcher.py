@@ -36,6 +36,9 @@ PRODUCT_TYPE_STOCK = "STOCK"
 PRODUCT_TYPE_ETF = "ETF"
 PRODUCT_TYPE_FUND = "FUND"
 
+# Older than any trade Finanze had stored when a migration deleted them to be read again
+FIRST_DAY = date(2021, 1, 1)
+
 
 def _absolute(raw_tx: dict, *names: str) -> Dezimal:
     value = next((raw_tx[name] for name in names if raw_tx.get(name) is not None), 0)
@@ -111,10 +114,9 @@ class DegiroFetcher(FinancialEntityFetcher):
         self, registered_txs: set[str], options: FetchOptions
     ) -> Transactions:
         to_date = date.today()
-        from_date = to_date.replace(year=to_date.year - 5, day=min(to_date.day, 28))
 
-        raw_txs = await self._client.get_transactions_history(from_date, to_date)
-        raw_cash_movements = await self._client.get_account_overview(from_date, to_date)
+        raw_txs = await self._client.get_transactions_history(FIRST_DAY, to_date)
+        raw_cash_movements = await self._client.get_account_overview(FIRST_DAY, to_date)
 
         tx_product_ids = {tx["productId"] for tx in raw_txs if tx.get("productId")}
         products = await self._client.get_products_info(list(tx_product_ids))

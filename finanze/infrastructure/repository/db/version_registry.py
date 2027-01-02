@@ -293,6 +293,9 @@ from infrastructure.repository.db.versions.v0.v13.v0130_11_alternatives import (
 from infrastructure.repository.db.versions.v0.v13.v0130_12_ai_exposures import (
     V013012AIExposures,
 )
+from infrastructure.repository.db.versions.v0.v13.v0130_13_reload_degiro_trades import (
+    V013013ReloadDegiroTrades,
+)
 
 versions = [
     V0Genesis(),
@@ -403,6 +406,7 @@ versions = [
     V013010Instruments(),
     V013011Alternatives(),
     V013012AIExposures(),
+    V013013ReloadDegiroTrades(),
 ]
 
 
