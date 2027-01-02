@@ -14,6 +14,11 @@ export {
 
 let loggerInstance: Logger | null = null
 
+function getDefaultLogDir(): string {
+  app.setAppLogsPath(path.join(app.getPath("appData"), "finanze", "logs"))
+  return app.getPath("logs")
+}
+
 export function initializeLogger(options?: {
   logDir?: string
   maxFileSize?: number
@@ -25,23 +30,15 @@ export function initializeLogger(options?: {
     return loggerInstance
   }
 
-  let logDir: string
-  if (options?.logDir) {
-    logDir = options.logDir
-  } else {
-    app.setAppLogsPath(path.join(app.getPath("appData"), "finanze", "logs"))
-    logDir = app.getPath("logs")
-  }
-
   loggerInstance = new Logger({
-    logDir,
+    logDir: options?.logDir || getDefaultLogDir(),
     maxFileSize: options?.maxFileSize ?? DEFAULT_CONFIG.maxFileSize,
     maxFiles: options?.maxFiles ?? DEFAULT_CONFIG.maxFiles,
     minLevel: options?.minLevel ?? DEFAULT_CONFIG.minLevel,
     minFileLevel: options?.minFileLevel,
   })
 
-  loggerInstance.initialize()
+  loggerInstance.initialize(options?.logDir ? getDefaultLogDir : undefined)
 
   return loggerInstance
 }
