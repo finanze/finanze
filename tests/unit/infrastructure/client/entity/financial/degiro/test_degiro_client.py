@@ -448,6 +448,42 @@ async def test_remembered_device_logs_in_again_without_approval(
 
 
 @pytest.mark.asyncio
+async def test_remembered_device_is_renewed_when_it_is_about_to_end(degiro):
+    renewed = _tokens("RENEWED")
+    degiro.on(CLIENT, EXPIRED, DETAILS).on(LOGIN, LOGGED)
+    degiro.on(
+        REMEMBER,
+        (
+            200,
+            {"data": {"userTokens": renewed}},
+            "deviceToken=NEW; Path=/login; Secure; HttpOnly",
+        ),
+    )
+
+    result = await _login(session=_session_with(_device(days=9)), avoid_new_login=True)
+
+    assert result.code == LoginResultCode.CREATED
+    assert degiro.paths() == [CLIENT, LOGIN, CLIENT, REMEMBER]
+    assert result.session.payload["device"] == {
+        "user_tokens": renewed,
+        "device_cookies": {"deviceUUID": "UUID", "deviceToken": "NEW"},
+        "device_id": "UUID",
+    }
+
+
+@pytest.mark.asyncio
+async def test_remembered_device_is_kept_when_it_cannot_be_renewed(degiro):
+    device = _device(days=9)
+    degiro.on(CLIENT, EXPIRED, DETAILS).on(LOGIN, LOGGED)
+    degiro.on(REMEMBER, httpx.ConnectError("lost"))
+
+    result = await _login(session=_session_with(device))
+
+    assert result.code == LoginResultCode.CREATED
+    assert result.session.payload["device"] == device
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("device", [_device(days=-1), None])
 async def test_automatic_refresh_does_not_ask_for_approval(degiro, device):
     degiro.on(CLIENT, EXPIRED)

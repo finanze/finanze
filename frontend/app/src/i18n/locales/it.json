@@ -532,7 +532,7 @@
     "addAccountName": "Assegna un nome a questo conto",
     "accountNamePlaceholder": "Nome del conto (opzionale)",
     "rememberDevice": "Ricorda questo dispositivo",
-    "rememberDeviceHint": "Per 30 giorni non dovrai confermare l'accesso a ogni aggiornamento.",
+    "rememberDeviceHint": "Non dovrai confermare l'accesso a ogni aggiornamento. Dura 30 giorni e si rinnova con l'uso.",
     "showCredential": "Mostra valore",
     "hideCredential": "Nascondi valore",
     "credentialsSecurityTitle": "I tuoi dati sono al sicuro",

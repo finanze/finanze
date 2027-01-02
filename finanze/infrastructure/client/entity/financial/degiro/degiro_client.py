@@ -3,7 +3,7 @@ import logging
 import re
 import time
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import TypeVar
 
 from dateutil.tz import tzlocal
@@ -73,6 +73,7 @@ class DegiroClient:
     TOTP_LENGTH = 6
     IN_APP_POLL_INTERVAL = 5
     IN_APP_TIMEOUT_SECONDS = 120
+    DEVICE_RENEWAL = timedelta(days=10)
 
     def __init__(self) -> None:
         self._bridge: RequestsBridge | None = None
@@ -125,7 +126,10 @@ class DegiroClient:
             "int_account": trading_session.int_account,
         }
         if login_options.remember_device or (session and "device" in session.payload):
-            device = device or await self._remember_device()
+            if not device or _time_left(device) < self.DEVICE_RENEWAL:
+                # It ends the previous permission, which other copies of the same data may
+                # be using, so it is not done on every login
+                device = await self._remember_device() or device
             payload["device"] = device.model_dump() if device else None
         self._open(trading_session)
         return EntityLoginResult(
@@ -302,8 +306,9 @@ def _valid_device(session: EntitySession | None) -> RememberedDevice | None:
     if not payload:
         return None
     device = RememberedDevice.model_validate(payload)
-    now = datetime.now(tzlocal())
-    expired = any(
-        datetime.fromisoformat(token["ttl"]) <= now for token in device.user_tokens
-    )
-    return None if expired else device
+    return device if _time_left(device) > timedelta(0) else None
+
+
+def _time_left(device: RememberedDevice) -> timedelta:
+    ends = min(datetime.fromisoformat(token["ttl"]) for token in device.user_tokens)
+    return ends - datetime.now(tzlocal())
