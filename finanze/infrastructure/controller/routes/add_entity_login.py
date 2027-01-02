@@ -2,7 +2,7 @@ from uuid import UUID
 
 from quart import request, jsonify
 
-from domain.entity_login import TwoFactor, EntityLoginRequest
+from domain.entity_login import EntityLoginRequest, LoginOptions, TwoFactor
 from domain.use_cases.add_entity_credentials import AddEntityCredentials
 
 
@@ -23,11 +23,13 @@ async def add_entity_login(add_entity_credentials: AddEntityCredentials):
     token = body.get("token", None)
     entity_account_id = body.get("entityAccountId", None)
     account_name = body.get("accountName", None)
+    remember_device = body.get("rememberDevice", False)
 
     login_request = EntityLoginRequest(
         entity_id=entity,
         credentials=credentials,
         two_factor=TwoFactor(code=code, process_id=process_id, token=token),
+        options=LoginOptions(remember_device=remember_device),
         entity_account_id=UUID(entity_account_id) if entity_account_id else None,
         account_name=account_name,
     )

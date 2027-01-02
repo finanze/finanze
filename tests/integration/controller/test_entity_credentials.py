@@ -12,7 +12,7 @@ from domain.entity_login import (
     LoginConfirmationType,
     LoginResultCode,
 )
-from domain.native_entities import MY_INVESTOR, POLYMARKET, UNICAJA, MINTOS
+from domain.native_entities import DEGIRO, MY_INVESTOR, POLYMARKET, UNICAJA, MINTOS
 
 LOGIN_ENTITY_URL = "/api/v1/entities/login"
 
@@ -505,3 +505,30 @@ class TestChallengeFlow:
         assert body["challengeType"] == "AWSWAF"
         assert body["processId"] == "waf-proc-001"
         credentials_port.save.assert_not_awaited()
+
+
+class TestRememberDevice:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "sent,expected", [({"rememberDevice": True}, True), ({}, False)]
+    )
+    async def test_choice_reaches_the_entity(
+        self, client, entity_fetchers, entity_account_port, sent, expected
+    ):
+        _setup_entity_account_port_no_existing(entity_account_port)
+        fetcher = _setup_fetcher(
+            entity_fetchers, DEGIRO, EntityLoginResult(code=LoginResultCode.CREATED)
+        )
+
+        response = await client.post(
+            LOGIN_ENTITY_URL,
+            json={
+                "entity": str(DEGIRO.id),
+                "credentials": {"user": "myuser", "password": "mypass"},
+                **sent,
+            },
+        )
+
+        assert response.status_code == 200
+        options = fetcher.login.await_args.args[0].options
+        assert options.remember_device is expected

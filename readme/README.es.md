@@ -183,7 +183,7 @@ Algunas entidades requieren autenticación en dos pasos (2FA) para iniciar sesi�
 - **Trade Republic** (aplicación móvil o SMS)
 - **Wecity** (SMS)
 - A veces **MyInvestor** (SMS), que también puede solicitar un CAPTCHA
-- **DEGIRO** (confirmación en la aplicación móvil)
+- **DEGIRO** (confirmación en la aplicación móvil, salvo que se recuerde el dispositivo)
 
 Notas importantes:
 

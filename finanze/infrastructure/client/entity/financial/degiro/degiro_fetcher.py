@@ -6,11 +6,7 @@ from uuid import uuid4
 from application.ports.financial_entity_fetcher import FinancialEntityFetcher
 from dateutil.tz import tzlocal
 from domain.dezimal import Dezimal
-from domain.entity_login import (
-    EntityLoginParams,
-    EntityLoginResult,
-    LoginResultCode,
-)
+from domain.entity_login import EntityLoginParams, EntityLoginResult
 from domain.fetch_record import DataSource
 from domain.fetch_result import FetchOptions
 from domain.global_position import (
@@ -26,6 +22,7 @@ from domain.global_position import (
     StockDetail,
     StockInvestments,
 )
+from domain.money import round_money
 from domain.native_entities import DEGIRO
 from domain.transactions import (
     AccountTx,
@@ -34,21 +31,18 @@ from domain.transactions import (
     Transactions,
     TxType,
 )
-from infrastructure.client.entity.financial.degiro.degiro_client import DegiroClient
 
 PRODUCT_TYPE_STOCK = "STOCK"
 PRODUCT_TYPE_ETF = "ETF"
 PRODUCT_TYPE_FUND = "FUND"
 
+# DEGIRO opened that year. The gain of a sale needs its purchase, however old it is
+FIRST_DAY = date(2008, 1, 1)
 
-def _extract_position_fields(position_values: list[dict]) -> dict:
-    fields = {}
-    for item in position_values:
-        name = item.get("name")
-        value = item.get("value")
-        if name:
-            fields[name] = value
-    return fields
+
+def _absolute(raw_tx: dict, *names: str) -> Dezimal:
+    value = next((raw_tx[name] for name in names if raw_tx.get(name) is not None), 0)
+    return abs(Dezimal(str(value)))
 
 
 def _get_ref(tx_id: str | int) -> str:
@@ -57,92 +51,75 @@ def _get_ref(tx_id: str | int) -> str:
 
 class DegiroFetcher(FinancialEntityFetcher):
     def __init__(self) -> None:
-        self._client = DegiroClient()
+        self._client = None
         self._log = logging.getLogger(__name__)
 
     def cancel_login(self) -> None:
-        self._client.cancel_login()
+        if self._client:
+            self._client.cancel_login()
 
     async def login(self, login_params: EntityLoginParams) -> EntityLoginResult:
-        credentials = login_params.credentials
-        two_factor = login_params.two_factor
-        session = login_params.session
+        if self._client is None:
+            # Its library takes long to load on mobile, so only those who use it wait
+            from infrastructure.client.entity.financial.degiro.degiro_client import (
+                DegiroClient,
+            )
 
-        if session and not login_params.options.force_new_session:
-            restored = self._client.restore_session(session)
-            if restored:
-                return EntityLoginResult(LoginResultCode.RESUMED)
-
-        if two_factor and two_factor.process_id:
-            return await self._client.complete_login(two_factor.process_id)
-
-        username = credentials["user"]
-        password = credentials["password"]
-        totp_secret = credentials.get("totp_secret")
-        one_time_password = None
-        if two_factor and two_factor.code:
-            try:
-                one_time_password = int(two_factor.code)
-            except (ValueError, TypeError):
-                pass
-
+            self._client = DegiroClient()
         return await self._client.login(
-            username=username,
-            password=password,
-            totp_secret=totp_secret,
-            one_time_password=one_time_password,
+            username=login_params.credentials["user"],
+            password=login_params.credentials["password"],
+            login_options=login_params.options,
+            two_factor=login_params.two_factor,
+            session=login_params.session,
         )
 
     async def global_position(self) -> GlobalPosition:
-        raw_portfolio = await self._client.get_portfolio()
-        raw_totals = await self._client.get_total_portfolio()
+        # The cash is listed among the positions, without a numeric id
+        positions = [
+            position
+            for position in await self._client.get_portfolio()
+            if position.get("id", "").isdigit()
+        ]
+        cash_funds = await self._client.get_cash_funds()
+        products = await self._client.get_products_info(
+            [int(position["id"]) for position in positions]
+        )
 
-        positions = self._parse_portfolio_positions(raw_portfolio)
-        product_ids = [p["id"] for p in positions if p.get("id")]
-        products_info = await self._client.get_products_info(product_ids)
-        products_data = products_info.get("data", {}) if products_info else {}
-
-        accounts = self._map_cash_positions(raw_totals)
+        accounts = self._map_cash_funds(cash_funds)
 
         stocks: list[StockDetail] = []
         funds: list[FundDetail] = []
 
         for position in positions:
-            product_id = position.get("id")
-            if not product_id:
+            if position.get("size", 0) == 0:
                 continue
 
-            size = position.get("size", 0)
-            if size == 0:
-                continue
-
-            product_info = products_data.get(str(product_id), {})
+            product_info = products.get(int(position["id"]), {})
             investment = self._map_investment(position, product_info)
             if isinstance(investment, StockDetail):
                 stocks.append(investment)
             elif isinstance(investment, FundDetail):
                 funds.append(investment)
 
-        products: dict = {ProductType.ACCOUNT: Accounts(accounts)}
+        holdings: dict = {ProductType.ACCOUNT: Accounts(accounts)}
         if stocks:
-            products[ProductType.STOCK_ETF] = StockInvestments(stocks)
+            holdings[ProductType.STOCK_ETF] = StockInvestments(stocks)
         if funds:
-            products[ProductType.FUND] = FundInvestments(funds)
+            holdings[ProductType.FUND] = FundInvestments(funds)
 
-        return GlobalPosition(id=uuid4(), entity=DEGIRO, products=products)
+        return GlobalPosition(id=uuid4(), entity=DEGIRO, products=holdings)
 
     async def transactions(
         self, registered_txs: set[str], options: FetchOptions
     ) -> Transactions:
         to_date = date.today()
-        from_date = to_date.replace(year=to_date.year - 5, day=min(to_date.day, 28))
 
-        raw_txs = await self._client.get_transactions_history(from_date, to_date)
-        raw_cash_movements = await self._client.get_account_overview(from_date, to_date)
+        raw_txs = await self._client.get_transactions_history(FIRST_DAY, to_date)
+        raw_cash_movements = await self._client.get_account_overview(FIRST_DAY, to_date)
 
         tx_product_ids = {tx["productId"] for tx in raw_txs if tx.get("productId")}
-        products_info = await self._client.get_products_info(list(tx_product_ids))
-        products_data = products_info.get("data", {}) if products_info else {}
+        products = await self._client.get_products_info(list(tx_product_ids))
 
         investment_txs: list[StockTx | FundTx] = []
         account_txs: list[AccountTx] = []
@@ -156,8 +133,7 @@ class DegiroFetcher(FinancialEntityFetcher):
             if ref in registered_txs:
                 continue
 
-            product_id = raw_tx.get("productId")
-            product_info = products_data.get(str(product_id), {}) if product_id else {}
+            product_info = products.get(raw_tx.get("productId"), {})
 
             mapped_tx = self._map_trade_tx(raw_tx, ref, product_info)
             if mapped_tx:
@@ -179,37 +155,11 @@ class DegiroFetcher(FinancialEntityFetcher):
         return Transactions(investment=investment_txs, account=account_txs)
 
     @staticmethod
-    def _parse_portfolio_positions(raw_portfolio: dict | None) -> list[dict]:
-        if not raw_portfolio:
-            return []
-
-        portfolio = raw_portfolio.get("portfolio", {})
-        raw_values = portfolio.get("value", [])
-
-        positions = []
-        for entry in raw_values:
-            entry_values = entry.get("value", [])
-            fields = _extract_position_fields(entry_values)
-            if fields.get("id"):
-                positions.append(fields)
-
-        return positions
-
-    @staticmethod
-    def _map_cash_positions(raw_totals: dict | None) -> list[Account]:
-        if not raw_totals:
-            return []
-
+    def _map_cash_funds(cash_funds: list[dict]) -> list[Account]:
         accounts = []
-        cash_funds = raw_totals.get("cashFunds", {})
-        cash_entries = cash_funds.get("value", [])
-
-        for entry in cash_entries:
-            entry_values = entry.get("value", [])
-            fields = _extract_position_fields(entry_values)
-
-            currency = fields.get("currencyCode")
-            value = fields.get("value")
+        for fund in cash_funds:
+            currency = fund.get("currencyCode")
+            value = fund.get("value")
             if currency and value is not None:
                 amount = Dezimal(str(value))
                 if amount == Dezimal(0):
@@ -334,11 +284,9 @@ class DegiroFetcher(FinancialEntityFetcher):
         else:
             return None
 
-        quantity = Dezimal(str(raw_tx.get("quantity", 0)))
+        quantity = _absolute(raw_tx, "quantity")
         price = Dezimal(str(raw_tx.get("price", 0)))
-        total = abs(Dezimal(str(raw_tx.get("total", 0))))
-        fee = abs(Dezimal(str(raw_tx.get("feeInBaseCurrency", 0))))
-        total_plus_fee = abs(Dezimal(str(raw_tx.get("totalPlusFeeInBaseCurrency", 0))))
+        amount = _absolute(raw_tx, "total")
 
         isin = product_info.get("isin", "")
         name = product_info.get("name", "Unknown")
@@ -346,7 +294,12 @@ class DegiroFetcher(FinancialEntityFetcher):
         currency = product_info.get("currency", "EUR")
         product_type = product_info.get("productType", "").upper()
 
-        amount = total_plus_fee if total_plus_fee else total + fee
+        # Fees come in the currency of the account, the rest in that of the product
+        base_amount = _absolute(raw_tx, "totalInBaseCurrency")
+        rate = amount / base_amount if base_amount != 0 else Dezimal(1)
+        base_fees = _absolute(raw_tx, "totalFeesInBaseCurrency", "feeInBaseCurrency")
+        fees = round_money(base_fees * rate, currency)
+        net_amount = amount + fees if tx_type == TxType.BUY else amount - fees
 
         if product_type == PRODUCT_TYPE_FUND:
             return FundTx(
@@ -360,8 +313,8 @@ class DegiroFetcher(FinancialEntityFetcher):
                 entity=DEGIRO,
                 shares=quantity,
                 price=price,
-                fees=fee,
-                net_amount=total,
+                fees=fees,
+                net_amount=net_amount,
                 isin=isin,
                 retentions=Dezimal(0),
                 fund_type=FundType.MUTUAL_FUND,
@@ -383,8 +336,8 @@ class DegiroFetcher(FinancialEntityFetcher):
             entity=DEGIRO,
             shares=quantity,
             price=price,
-            fees=fee,
-            net_amount=total,
+            fees=fees,
+            net_amount=net_amount,
             isin=isin,
             ticker=symbol,
             retentions=Dezimal(0),

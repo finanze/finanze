@@ -274,6 +274,7 @@ DEGIRO = NativeFinancialEntity(
         "password": CredentialType.PASSWORD,
     },
     icon_url=None,
+    internal_features=[InternalFeature.REMEMBER_DEVICE],
 )
 
 IBKR = NativeFinancialEntity(

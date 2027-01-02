@@ -214,6 +214,7 @@ class DeferredComponents:
                     domain.native_entities.INDEXA_CAPITAL,
                     domain.native_entities.ING,
                     domain.native_entities.CAJAMAR,
+                    domain.native_entities.DEGIRO,
                     domain.native_entities.UNICAJA,
                     domain.native_entities.IBKR,
                     domain.native_entities.B100,

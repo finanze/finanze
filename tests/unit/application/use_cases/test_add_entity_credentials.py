@@ -5,8 +5,13 @@ from uuid import uuid4
 import pytest
 
 from application.use_cases.add_entity_credentials import AddEntityCredentialsImpl
-from domain.entity_login import EntityLoginRequest, EntityLoginResult, EntitySession
-from domain.native_entities import POLYMARKET, URBANITAE
+from domain.entity_login import (
+    EntityLoginRequest,
+    EntityLoginResult,
+    EntitySession,
+    LoginOptions,
+)
+from domain.native_entities import DEGIRO, POLYMARKET, URBANITAE
 from domain.public_keychain import PublicKeychain
 
 
@@ -145,3 +150,22 @@ class TestAddEntityCredentials:
             POLYMARKET.id,
             {"identifier": "updated-user"},
         )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("remember_device", [True, False])
+    async def test_choice_of_remembering_the_device_reaches_the_entity(
+        self, remember_device
+    ):
+        use_case, fetcher, _, _, _ = self._build_use_case(DEGIRO)
+
+        await use_case.execute(
+            EntityLoginRequest(
+                entity_id=DEGIRO.id,
+                credentials={"user": "investor", "password": "secret"},
+                options=LoginOptions(remember_device=remember_device),
+            )
+        )
+
+        options = fetcher.login.await_args.args[0].options
+        assert options.remember_device is remember_device
+        assert options.force_new_session is True

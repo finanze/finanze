@@ -26,6 +26,7 @@ class PinDetails:
 
 class InternalFeature(str, Enum):
     TWO_FACTOR_OLD_TXS = "TWO_FACTOR_OLD_TXS"
+    REMEMBER_DEVICE = "REMEMBER_DEVICE"
 
 
 class CredentialType(str, Enum):

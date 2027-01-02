@@ -183,7 +183,7 @@ Algumas entidades exigem autenticação de dois fatores (2FA) para iniciar sess�
 - **Trade Republic** (aplicação móvel ou SMS)
 - **Wecity** (SMS)
 - Por vezes **MyInvestor** (SMS), podendo também pedir um CAPTCHA
-- **DEGIRO** (confirmação na aplicação móvel)
+- **DEGIRO** (confirmação na aplicação móvel, salvo se o dispositivo for memorizado)
 
 Notas importantes:
 

@@ -7,19 +7,22 @@ import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { SecretInput } from "@/components/ui/SecretInput"
 import { Label } from "@/components/ui/Label"
+import { Switch } from "@/components/ui/Switch"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/Popover"
-import { CredentialType } from "@/types"
+import { CredentialType, InternalFeature } from "@/types"
 
 export function LoginForm() {
   const {
     selectedEntity,
     login,
     storedCredentials,
+    rememberDevice,
+    setRememberDevice,
     selectedFeatures,
     fetchOptions,
     setView,
@@ -52,6 +55,10 @@ export function LoginForm() {
 
   const entityNote = (t.login as any).entityNotes?.[selectedEntity.id] as
     string | undefined
+
+  const canRememberDevice = selectedEntity.internal_features?.includes(
+    InternalFeature.REMEMBER_DEVICE,
+  )
 
   const handleInputChange = (key: string, value: string) => {
     setCredentials(prev => ({ ...prev, [key]: value }))
@@ -149,6 +156,21 @@ export function LoginForm() {
               </div>
             )
           })}
+          {canRememberDevice && (
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <Label htmlFor="rememberDevice">{t.login.rememberDevice}</Label>
+                <p className="text-xs text-muted-foreground">
+                  {t.login.rememberDeviceHint}
+                </p>
+              </div>
+              <Switch
+                id="rememberDevice"
+                checked={rememberDevice}
+                onCheckedChange={setRememberDevice}
+              />
+            </div>
+          )}
           {entityNote && (
             <div className="flex items-start gap-2 rounded-lg border border-blue-200/50 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-100">
               <Info className="mt-[2px] h-4 w-4 flex-shrink-0" />
