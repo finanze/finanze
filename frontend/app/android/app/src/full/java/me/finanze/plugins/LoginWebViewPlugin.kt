@@ -19,6 +19,8 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.widget.Toolbar
+import androidx.webkit.WebStorageCompat
+import androidx.webkit.WebViewFeature
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -31,6 +33,7 @@ class LoginWebViewPlugin : Plugin() {
 
     private var webView: WebView? = null
     private var dialog: Dialog? = null
+    private var siteUrl: String? = null
     private var interceptUrlPatterns: List<String> = emptyList()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -139,11 +142,12 @@ class LoginWebViewPlugin : Plugin() {
     fun clearData(call: PluginCall) {
         mainHandler.post {
             try {
-                CookieManager.getInstance().removeAllCookies(null)
-                WebStorage.getInstance().deleteAllData()
-                webView?.clearCache(true)
-                webView?.clearHistory()
-                call.resolve()
+                val wv = webView
+                if (wv == null) {
+                    call.resolve()
+                } else {
+                    clearSiteData(wv) { call.resolve() }
+                }
             } catch (e: Exception) {
                 call.reject("Failed to clear data: ${e.message}", e)
             }
@@ -281,6 +285,7 @@ class LoginWebViewPlugin : Plugin() {
         wv.webChromeClient = WebChromeClient()
 
         webView = wv
+        siteUrl = url
         rootLayout.addView(wv)
 
         dlg.setContentView(rootLayout)
@@ -290,18 +295,29 @@ class LoginWebViewPlugin : Plugin() {
 
         // Clear session data if needed
         if (clearSession) {
-            CookieManager.getInstance().removeAllCookies {
-                WebStorage.getInstance().deleteAllData()
-                wv.clearCache(true)
-                wv.clearHistory()
-                wv.loadUrl(url)
-            }
+            clearSiteData(wv) { wv.loadUrl(url) }
         } else {
             wv.loadUrl(url)
         }
 
         dlg.show()
         call.resolve()
+    }
+
+    // Cookies and storage are shared by every entity and by the app itself, so only the site being
+    // logged in is cleared. Old WebViews can only clear everything.
+    private fun clearSiteData(wv: WebView, onCleared: () -> Unit) {
+        val site = siteUrl
+        wv.clearHistory()
+        if (site != null && WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            WebStorageCompat.deleteBrowsingDataForSite(WebStorage.getInstance(), site) { onCleared() }
+            return
+        }
+        CookieManager.getInstance().removeAllCookies {
+            WebStorage.getInstance().deleteAllData()
+            wv.clearCache(true)
+            onCleared()
+        }
     }
 
     private fun dismissWebView() {

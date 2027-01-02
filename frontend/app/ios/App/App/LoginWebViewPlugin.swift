@@ -20,6 +20,16 @@ public class LoginWebViewPlugin: CAPPlugin, CAPBridgedPlugin {
     private var navController: UINavigationController?
     private var interceptUrlPatterns: [String] = []
     private var dataStore: WKWebsiteDataStore?
+    private var siteHost: String?
+
+    public override func load() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(keepWebViewRunning),
+            name: UIApplication.willResignActiveNotification,
+            object: nil
+        )
+    }
 
     // MARK: - Plugin Methods
 
@@ -139,9 +149,18 @@ public class LoginWebViewPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
-        let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        dataStore.removeData(ofTypes: types, modifiedSince: .distantPast) {
-            call.resolve()
+        // The data store is shared by every entity, so only the site being logged in is cleared
+        DispatchQueue.main.async {
+            let host = self.siteHost ?? ""
+            let types = WKWebsiteDataStore.allWebsiteDataTypes()
+            dataStore.fetchDataRecords(ofTypes: types) { records in
+                let siteRecords = records.filter {
+                    host == $0.displayName || host.hasSuffix(".\($0.displayName)")
+                }
+                dataStore.removeData(ofTypes: types, for: siteRecords) {
+                    call.resolve()
+                }
+            }
         }
     }
 
@@ -169,6 +188,7 @@ public class LoginWebViewPlugin: CAPPlugin, CAPBridgedPlugin {
             dataStore = WKWebsiteDataStore.default()
         }
         config.websiteDataStore = dataStore!
+        siteHost = url.host?.lowercased()
 
         // Register custom scheme handler for request interception
         let schemeHandler = LoginSchemeHandler(plugin: self)
@@ -256,6 +276,22 @@ public class LoginWebViewPlugin: CAPPlugin, CAPBridgedPlugin {
         loginWebView = nil
         navController = nil
         interceptUrlPatterns = []
+    }
+
+    // iOS suspends a web view as soon as the app leaves the screen, which breaks logins approved in
+    // the entity's own app. WebKit keeps the page running (about 30 seconds) while a script that was
+    // started in the foreground is pending.
+    @objc private func keepWebViewRunning() {
+        loginWebView?.callAsyncJavaScript(
+            """
+            globalThis.releasePage?.();
+            await new Promise(resolve => { globalThis.releasePage = resolve; });
+            """,
+            arguments: [:],
+            in: nil,
+            in: .defaultClient,
+            completionHandler: nil
+        )
     }
 
     // MARK: - Interception Script
