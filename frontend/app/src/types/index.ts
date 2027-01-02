@@ -121,6 +121,7 @@ export interface Entity {
 
 export enum InternalFeature {
   TWO_FACTOR_OLD_TXS = "TWO_FACTOR_OLD_TXS",
+  REMEMBER_DEVICE = "REMEMBER_DEVICE",
 }
 
 export enum FetchStage {
@@ -330,6 +331,7 @@ export interface LoginRequest {
   token?: string
   entityAccountId?: string
   accountName?: string
+  rememberDevice?: boolean
 }
 
 export interface FetchRequest {

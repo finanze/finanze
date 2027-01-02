@@ -47,6 +47,9 @@ class LazyComponents:
             from infrastructure.client.entity.financial.cajamar.cajamar_fetcher import (
                 CajamarFetcher,
             )
+            from infrastructure.client.entity.financial.degiro.degiro_fetcher import (
+                DegiroFetcher,
+            )
             from infrastructure.client.entity.financial.f24.f24_fetcher import (
                 F24Fetcher,
             )
@@ -527,6 +530,7 @@ class LazyComponents:
                 domain.native_entities.INDEXA_CAPITAL: IndexaCapitalFetcher(),
                 domain.native_entities.ING: INGFetcher(),
                 domain.native_entities.CAJAMAR: CajamarFetcher(),
+                domain.native_entities.DEGIRO: DegiroFetcher(),
                 domain.native_entities.UNICAJA: UnicajaFetcher(use_mobile_client=True),
                 domain.native_entities.IBKR: IBKRFetcher(),
                 domain.native_entities.B100: B100Fetcher(),

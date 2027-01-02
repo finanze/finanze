@@ -188,7 +188,7 @@ following ones:
 - **Trade Republic** (mobile app or SMS)
 - **Wecity** (SMS)
 - Sometimes **MyInvestor** (SMS) and may ask sometimes for captcha
-- **DEGIRO** (mobile app confirmation)
+- **DEGIRO** (mobile app confirmation, unless the device is remembered)
 
 Important points to remark:
 

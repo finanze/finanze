@@ -6,11 +6,7 @@ from uuid import uuid4
 from application.ports.financial_entity_fetcher import FinancialEntityFetcher
 from dateutil.tz import tzlocal
 from domain.dezimal import Dezimal
-from domain.entity_login import (
-    EntityLoginParams,
-    EntityLoginResult,
-    LoginResultCode,
-)
+from domain.entity_login import EntityLoginParams, EntityLoginResult
 from domain.fetch_record import DataSource
 from domain.fetch_result import FetchOptions
 from domain.global_position import (
@@ -26,6 +22,7 @@ from domain.global_position import (
     StockDetail,
     StockInvestments,
 )
+from domain.money import round_money
 from domain.native_entities import DEGIRO
 from domain.transactions import (
     AccountTx,
@@ -51,6 +48,11 @@ def _extract_position_fields(position_values: list[dict]) -> dict:
     return fields
 
 
+def _absolute(raw_tx: dict, *names: str) -> Dezimal:
+    value = next((raw_tx[name] for name in names if raw_tx.get(name) is not None), 0)
+    return abs(Dezimal(str(value)))
+
+
 def _get_ref(tx_id: str | int) -> str:
     return sha1(f"degiro-{tx_id}".encode("UTF-8")).hexdigest()
 
@@ -64,33 +66,12 @@ class DegiroFetcher(FinancialEntityFetcher):
         self._client.cancel_login()
 
     async def login(self, login_params: EntityLoginParams) -> EntityLoginResult:
-        credentials = login_params.credentials
-        two_factor = login_params.two_factor
-        session = login_params.session
-
-        if session and not login_params.options.force_new_session:
-            restored = self._client.restore_session(session)
-            if restored:
-                return EntityLoginResult(LoginResultCode.RESUMED)
-
-        if two_factor and two_factor.process_id:
-            return await self._client.complete_login(two_factor.process_id)
-
-        username = credentials["user"]
-        password = credentials["password"]
-        totp_secret = credentials.get("totp_secret")
-        one_time_password = None
-        if two_factor and two_factor.code:
-            try:
-                one_time_password = int(two_factor.code)
-            except (ValueError, TypeError):
-                pass
-
         return await self._client.login(
-            username=username,
-            password=password,
-            totp_secret=totp_secret,
-            one_time_password=one_time_password,
+            username=login_params.credentials["user"],
+            password=login_params.credentials["password"],
+            login_options=login_params.options,
+            two_factor=login_params.two_factor,
+            session=login_params.session,
         )
 
     async def global_position(self) -> GlobalPosition:
@@ -334,11 +315,9 @@ class DegiroFetcher(FinancialEntityFetcher):
         else:
             return None
 
-        quantity = Dezimal(str(raw_tx.get("quantity", 0)))
+        quantity = _absolute(raw_tx, "quantity")
         price = Dezimal(str(raw_tx.get("price", 0)))
-        total = abs(Dezimal(str(raw_tx.get("total", 0))))
-        fee = abs(Dezimal(str(raw_tx.get("feeInBaseCurrency", 0))))
-        total_plus_fee = abs(Dezimal(str(raw_tx.get("totalPlusFeeInBaseCurrency", 0))))
+        amount = _absolute(raw_tx, "total")
 
         isin = product_info.get("isin", "")
         name = product_info.get("name", "Unknown")
@@ -346,7 +325,12 @@ class DegiroFetcher(FinancialEntityFetcher):
         currency = product_info.get("currency", "EUR")
         product_type = product_info.get("productType", "").upper()
 
-        amount = total_plus_fee if total_plus_fee else total + fee
+        # Fees come in the currency of the account, the rest in that of the product
+        base_amount = _absolute(raw_tx, "totalInBaseCurrency")
+        rate = amount / base_amount if base_amount != 0 else Dezimal(1)
+        base_fees = _absolute(raw_tx, "totalFeesInBaseCurrency", "feeInBaseCurrency")
+        fees = round_money(base_fees * rate, currency)
+        net_amount = amount + fees if tx_type == TxType.BUY else amount - fees
 
         if product_type == PRODUCT_TYPE_FUND:
             return FundTx(
@@ -360,8 +344,8 @@ class DegiroFetcher(FinancialEntityFetcher):
                 entity=DEGIRO,
                 shares=quantity,
                 price=price,
-                fees=fee,
-                net_amount=total,
+                fees=fees,
+                net_amount=net_amount,
                 isin=isin,
                 retentions=Dezimal(0),
                 fund_type=FundType.MUTUAL_FUND,
@@ -383,8 +367,8 @@ class DegiroFetcher(FinancialEntityFetcher):
             entity=DEGIRO,
             shares=quantity,
             price=price,
-            fees=fee,
-            net_amount=total,
+            fees=fees,
+            net_amount=net_amount,
             isin=isin,
             ticker=symbol,
             retentions=Dezimal(0),

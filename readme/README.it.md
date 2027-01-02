@@ -183,7 +183,7 @@ Alcune entità richiedono l'autenticazione a due fattori (2FA) per accedere o re
 - **Trade Republic** (app mobile o SMS)
 - **Wecity** (SMS)
 - A volte **MyInvestor** (SMS), che può anche richiedere un CAPTCHA
-- **DEGIRO** (conferma nell'app mobile)
+- **DEGIRO** (conferma nell'app mobile, salvo che il dispositivo sia memorizzato)
 
 Note importanti:
 

@@ -72,7 +72,11 @@ class AddEntityCredentialsImpl(AddEntityCredentials):
 
         keychain = await self._keychain_loader.load()
 
-        login_options = LoginOptions(avoid_new_login=False, force_new_session=True)
+        login_options = LoginOptions(
+            avoid_new_login=False,
+            force_new_session=True,
+            remember_device=login_request.options.remember_device,
+        )
 
         login_params = EntityLoginParams(
             credentials=credentials,

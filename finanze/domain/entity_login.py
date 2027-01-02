@@ -84,6 +84,7 @@ class TwoFactor:
 class LoginOptions:
     avoid_new_login: bool = False
     force_new_session: bool = False
+    remember_device: bool = False
 
 
 @dataclass

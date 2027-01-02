@@ -182,7 +182,7 @@ Bei einigen Instituten ist für die Anmeldung oder den Datenabruf eine Zwei-Fakt
 - **Trade Republic** (mobile App oder SMS)
 - **Wecity** (SMS)
 - Manchmal **MyInvestor** (SMS); gelegentlich ist auch ein CAPTCHA erforderlich
-- **DEGIRO** (Bestätigung in der mobilen App)
+- **DEGIRO** (Bestätigung in der mobilen App, außer wenn das Gerät gespeichert ist)
 
 Wichtige Hinweise:
 

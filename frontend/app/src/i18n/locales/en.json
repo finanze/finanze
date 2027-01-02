@@ -532,6 +532,8 @@
     },
     "addAccountName": "Name this account",
     "accountNamePlaceholder": "Account name (optional)",
+    "rememberDevice": "Remember this device",
+    "rememberDeviceHint": "For 30 days, you will not have to confirm the login on each update.",
     "showCredential": "Show value",
     "hideCredential": "Hide value",
     "credentialsSecurityTitle": "Your data is safe",

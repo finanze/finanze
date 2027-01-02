@@ -115,6 +115,8 @@ interface EntityWorkflowContextValue {
   setFetchOptions: (options: FetchOptions) => void
   currentAction: "login" | "scrape" | null
   storedCredentials: Record<string, string> | null
+  rememberDevice: boolean
+  setRememberDevice: (remember: boolean) => void
   view: "entities" | "login" | "features" | "external-login"
   setView: (view: "entities" | "login" | "features" | "external-login") => void
   login: (
@@ -258,6 +260,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
     string,
     string
   > | null>(null)
+  const [rememberDevice, setRememberDevice] = useState(false)
   const pendingAccountNameRef = useRef<string | undefined>(undefined)
   const [view, setView] = useState<
     "entities" | "login" | "features" | "external-login"
@@ -361,6 +364,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
 
     setCurrentAction(null)
     setStoredCredentials(null)
+    setRememberDevice(false)
     pendingAccountNameRef.current = undefined
     setPinError(false)
     scrapeManualLogin.current = {
@@ -641,6 +645,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
           code: pin,
           processId: processId || undefined,
           accountName: pendingAccountNameRef.current,
+          rememberDevice,
         })
 
         if (response.code === "CODE_REQUESTED") {
@@ -667,6 +672,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
                 credentials: credentials,
                 processId: response.processId || undefined,
                 accountName: pendingAccountNameRef.current,
+                rememberDevice,
               })
               if (
                 confirmResponse.code === "CREATED" ||
@@ -812,6 +818,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
       setView,
       showToast,
       storedCredentials,
+      rememberDevice,
       t,
       updateEntityAccount,
       updateEntityStatus,
@@ -1704,6 +1711,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
           credentials: storedCredentials,
           token: token,
           accountName: pendingAccountNameRef.current,
+          rememberDevice,
         })
           .then(response => {
             if (response.code === "CREATED" || response.code === "RESUMED") {
@@ -1797,6 +1805,7 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
       formatCooldownTime,
       requestAuthenticatorCode,
       storedCredentials,
+      rememberDevice,
       selectedEntity,
       selectedFeatures,
       fetchOptions,
@@ -2363,6 +2372,8 @@ export function EntityWorkflowProvider({ children }: { children: ReactNode }) {
         setFetchOptions,
         currentAction,
         storedCredentials,
+        rememberDevice,
+        setRememberDevice,
         view,
         setView,
         login,

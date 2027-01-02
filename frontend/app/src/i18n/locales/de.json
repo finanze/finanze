@@ -532,6 +532,8 @@
     },
     "addAccountName": "Gib diesem Konto einen Namen",
     "accountNamePlaceholder": "Kontoname (optional)",
+    "rememberDevice": "Dieses Gerät merken",
+    "rememberDeviceHint": "30 Tage lang musst du die Anmeldung nicht bei jeder Aktualisierung bestätigen.",
     "showCredential": "Wert anzeigen",
     "hideCredential": "Wert ausblenden",
     "credentialsSecurityTitle": "Deine Daten sind sicher",

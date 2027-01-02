@@ -532,6 +532,8 @@
     },
     "addAccountName": "Donnez un nom à ce compte",
     "accountNamePlaceholder": "Nom du compte (facultatif)",
+    "rememberDevice": "Se souvenir de cet appareil",
+    "rememberDeviceHint": "Pendant 30 jours, vous n'aurez pas à confirmer la connexion à chaque mise à jour.",
     "showCredential": "Afficher la valeur",
     "hideCredential": "Masquer la valeur",
     "credentialsSecurityTitle": "Vos données sont en sécurité",
