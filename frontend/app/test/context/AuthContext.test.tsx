@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   logout: vi.fn(),
   signup: vi.fn(),
   changePassword: vi.fn(),
+  changeUsername: vi.fn(),
 }))
 const mobile = vi.hoisted(() => ({
   connectBackgroundWorker: vi.fn(),
@@ -129,5 +130,47 @@ describe("AuthContext feature flags on mobile", () => {
     const result = await act(() => auth.login("user", "pass"))
 
     expect(result.code).toBe(AuthResultCode.SUCCESS)
+  })
+})
+
+describe("AuthContext username change", () => {
+  const unlocked = {
+    ...statusWith(SAVED, "UNLOCKED"),
+    user: { id: "id", username: "user", path: "/data" },
+  }
+
+  it("is not allowed when the server does not say so", async () => {
+    api.checkStatus.mockResolvedValue(unlocked)
+    await start()
+
+    expect(auth.usernameChangeAllowed).toBe(false)
+  })
+
+  it("shows the new name everywhere once the server accepts it", async () => {
+    api.checkStatus.mockResolvedValue({
+      ...unlocked,
+      usernameChangeAllowed: true,
+    })
+    await start()
+    expect(auth.usernameChangeAllowed).toBe(true)
+
+    await act(() => auth.changeUsername("renamed"))
+
+    expect(api.changeUsername).toHaveBeenCalledWith({ username: "renamed" })
+    expect(auth.user).toEqual({ ...unlocked.user, username: "renamed" })
+    expect(auth.lastLoggedUser).toBe("renamed")
+  })
+
+  it("keeps the old name when the server rejects the new one", async () => {
+    api.checkStatus.mockResolvedValue(unlocked)
+    api.changeUsername.mockRejectedValue(new Error("taken"))
+    await start()
+
+    await act(() =>
+      expect(auth.changeUsername("renamed")).rejects.toThrow("taken"),
+    )
+
+    expect(auth.user).toEqual(unlocked.user)
+    expect(auth.lastLoggedUser).toBe("user")
   })
 })

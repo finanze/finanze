@@ -51,6 +51,7 @@ import type { BiometricAvailability } from "@/lib/mobile/biometric"
 import { generateFloatingLogos } from "@/lib/floatingLogos"
 import { copyToClipboard } from "@/lib/clipboard"
 import { getEncryptionKeyIssue } from "@/utils/encryptionKey"
+import { isValidUsername } from "@/utils/username"
 import { CloudRestore } from "@/components/auth/CloudRestore"
 import {
   authInputClass,
@@ -63,7 +64,6 @@ import {
   useErrorReportingConsent,
 } from "@/components/telemetry/TelemetryConsentDialog"
 
-const USERNAME_PATTERN = /^[a-zA-Z0-9_\-.$€#]{2,}$/
 const REMEMBER_SESSION_KEY = "finanze_remember_session"
 
 export default function LoginPage() {
@@ -306,7 +306,7 @@ export default function LoginPage() {
       return
     }
 
-    if (isSignupMode && !USERNAME_PATTERN.test(username)) {
+    if (isSignupMode && !isValidUsername(username)) {
       showError(t.login.invalidUsername)
       return
     }

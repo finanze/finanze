@@ -94,6 +94,7 @@ export const test = base.extend<
             PYTHONUNBUFFERED: "1",
             E2E_TEST_MODE: "1",
             ENV_FF: "1",
+            ALLOW_USERNAME_CHANGE: "1",
             POSITION_UPDATE_COOLDOWN_SECONDS: "0",
             CRYPTO_POSITION_UPDATE_COOLDOWN: "0",
             PYTHONPATH: PYTHON_PATH,

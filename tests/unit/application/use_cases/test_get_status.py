@@ -96,3 +96,21 @@ class TestGetStatusApiSession:
         assert result.status == LoginStatusCode.LOCKED
         assert result.user is user
         assert result.pending_register is True
+
+
+class TestGetStatusUsernameChange:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("value", "allowed"), [(None, False), ("0", False), ("1", True)]
+    )
+    async def test_reports_whether_the_username_can_change(
+        self, monkeypatch, value, allowed
+    ):
+        monkeypatch.delenv("ALLOW_USERNAME_CHANGE", raising=False)
+        if value is not None:
+            monkeypatch.setenv("ALLOW_USERNAME_CHANGE", value)
+        use_case = _build(unlocked=True, user=_make_user())
+
+        result = await use_case.execute()
+
+        assert result.username_change_allowed is allowed

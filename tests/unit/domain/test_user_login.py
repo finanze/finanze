@@ -1,7 +1,20 @@
 import pytest
 
-from domain.exception.exceptions import InvalidPassword
-from domain.user_login import validate_new_password
+from domain.exception.exceptions import InvalidPassword, InvalidUsername
+from domain.user_login import validate_new_password, validate_username
+
+
+@pytest.mark.parametrize("username", ["ab", "Alice_01", "a-b.c", "$€#"])
+def test_accepts_valid_usernames(username):
+    validate_username(username)
+
+
+@pytest.mark.parametrize(
+    "username", ["", "a", "two words", "ñandú", "alice\n", "a@b.c"]
+)
+def test_rejects_invalid_usernames(username):
+    with pytest.raises(InvalidUsername):
+        validate_username(username)
 
 
 @pytest.mark.parametrize(

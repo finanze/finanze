@@ -1,9 +1,12 @@
+import re
 import unicodedata
 from typing import Optional
 
 from pydantic.dataclasses import dataclass
 
-from domain.exception.exceptions import InvalidPassword
+from domain.exception.exceptions import InvalidPassword, InvalidUsername
+
+USERNAME_PATTERN = re.compile(r"[a-zA-Z0-9_\-.$€#]{2,}")
 
 MIN_PASSWORD_LENGTH = 8
 
@@ -29,6 +32,11 @@ class ChangePasswordRequest:
     username: str
     old_password: str
     new_password: str
+
+
+def validate_username(username: str) -> None:
+    if not USERNAME_PATTERN.fullmatch(username):
+        raise InvalidUsername()
 
 
 def validate_new_password(password: Optional[str]) -> None:

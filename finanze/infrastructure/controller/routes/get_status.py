@@ -42,6 +42,7 @@ async def status(get_status_uc: GetStatus):
         "lastLogged": result.last_logged,
         "pendingRegister": result.pending_register,
         "apiSession": result.api_session,
+        "usernameChangeAllowed": result.username_change_allowed,
     }
 
     return jsonify(response), 200

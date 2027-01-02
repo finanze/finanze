@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   KeyRound,
+  UserPen,
   Sun,
   Moon,
   ChevronRight,
@@ -30,6 +31,7 @@ import {
   ChartPie,
 } from "lucide-react"
 import { useState, useEffect, useMemo, useRef } from "react"
+import { ChangeUsernameDialog } from "@/components/auth/ChangeUsernameDialog"
 import { Button } from "@/components/ui/Button"
 import {
   Popover,
@@ -49,7 +51,8 @@ import { getPlatformType, isNativeMobile } from "@/lib/platform"
 export function Sidebar() {
   const { t } = useI18n()
   const { theme, setThemeMode } = useTheme()
-  const { logout, startPasswordChange } = useAuth()
+  const { logout, startPasswordChange, usernameChangeAllowed } = useAuth()
+  const [isChangingUsername, setIsChangingUsername] = useState(false)
   const { positionsData, realEstateList } = useFinancialData()
   const { pinnedShortcuts } = usePinnedShortcuts()
   const { role, permissions } = useCloud()
@@ -708,6 +711,17 @@ export function Sidebar() {
                         <KeyRound size={16} className="mr-2" />
                         {t.login.changePassword}
                       </Button>
+                      {usernameChangeAllowed && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="justify-start"
+                          onClick={() => setIsChangingUsername(true)}
+                        >
+                          <UserPen size={16} className="mr-2" />
+                          {t.login.changeUsername}
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="sm"
@@ -802,6 +816,17 @@ export function Sidebar() {
                       <KeyRound size={18} className="mr-2" />
                       {t.login.changePassword}
                     </Button>
+                    {usernameChangeAllowed && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="justify-start"
+                        onClick={() => setIsChangingUsername(true)}
+                      >
+                        <UserPen size={18} className="mr-2" />
+                        {t.login.changeUsername}
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -826,6 +851,10 @@ export function Sidebar() {
           aria-label={t.common.close}
         />
       ) : null}
+      <ChangeUsernameDialog
+        isOpen={isChangingUsername}
+        onClose={() => setIsChangingUsername(false)}
+      />
     </div>
   )
 }
