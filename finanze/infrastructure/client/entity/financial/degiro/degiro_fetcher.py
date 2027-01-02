@@ -36,8 +36,8 @@ PRODUCT_TYPE_STOCK = "STOCK"
 PRODUCT_TYPE_ETF = "ETF"
 PRODUCT_TYPE_FUND = "FUND"
 
-# Older than any trade Finanze had stored when a migration deleted them to be read again
-FIRST_DAY = date(2021, 1, 1)
+# DEGIRO opened that year. The gain of a sale needs its purchase, however old it is
+FIRST_DAY = date(2008, 1, 1)
 
 
 def _absolute(raw_tx: dict, *names: str) -> Dezimal:
